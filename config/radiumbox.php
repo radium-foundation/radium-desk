@@ -76,6 +76,8 @@ return [
         'enabled' => filter_var(env('RADIUMBOX_PAYMENT_CONFIRM_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
         'connect_timeout_seconds' => (int) env('RADIUMBOX_PAYMENT_CONFIRM_CONNECT_TIMEOUT_SECONDS', 3),
         'timeout_seconds' => (int) env('RADIUMBOX_PAYMENT_CONFIRM_TIMEOUT_SECONDS', 15),
+        'outbox_enabled' => filter_var(env('RADIUMBOX_PAYMENT_CONFIRM_OUTBOX_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'drain_on_enqueue' => filter_var(env('RADIUMBOX_PAYMENT_CONFIRM_DRAIN_ON_ENQUEUE', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'handoff_reconciliation' => [
