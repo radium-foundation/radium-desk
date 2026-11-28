@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.1.135 — 2026-11-28 — Watchdog parity enrichment and wallet auto-approval spoke gates (P-28-27 / P-28-33 / PR #451 / PR #452)
+
+- **PR #451 (P-28-27):** Watchdog alert hygiene design documentation, enriched read-only `watchdog:alert-parity` output (flags and buckets), and parity/DLQ classifier test coverage. No production hygiene flag changes in this release.
+- **PR #452 (P-28-33):** Remove hardcoded `rdservice.net` exclusion from `RefundWalletAutoApprovalEvaluator`; `rdservice.net` eligibility is governed only by `REFUNDS_WALLET_AUTO_APPROVAL_SPOKES`. **Default/configured production allowlist remains `rdservice.in,radiumbox.com`** — `rdservice.net` is **not** enabled for auto-approval unless Owner explicitly changes spokes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve production flags as on v4.1.134 (`REFUNDS_STATUTORY_ADJUSTMENT_ENABLED=false`; wallet auto-approval spokes unchanged; Watchdog hygiene flags unchanged).
+- Rollback target: v4.1.134 / `937b1b0b3f99811a6f5d401f50c874ae7361a243`.
+- Merge commits: PR #451 `7e1e55636dc3f7cadb35c5633d8bf565f67f79a6`; PR #452 squash `9adadda3914c378ec328e0873f6cdb212cb374fd` (code base); release-prep changelog only atop that SHA (P-28-41).
+
 ## 4.1.134 — 2026-11-28 — PSC refund automation and commercial-state hardening (P-28-21 / PR #450)
 
 - **PR #450:** Permanent PSC post-commit refund auto-link, desk-first wallet auto-credit when both runtime flags are enabled, PSC `already_refunded_amount` reconciliation, Service Case commercial resolver hardening (`approved` no longer shows completed), and PSC operator refund status UI.
