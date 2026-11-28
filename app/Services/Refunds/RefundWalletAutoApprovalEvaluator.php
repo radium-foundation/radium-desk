@@ -108,10 +108,6 @@ final class RefundWalletAutoApprovalEvaluator
             $reasons[] = 'Order owner could not be resolved from the business order id.';
         }
 
-        if ($owner !== null && $this->destinations->isRdServiceNet($orderId)) {
-            $reasons[] = 'rdservice.net orders are excluded from Phase 1 wallet auto-approval.';
-        }
-
         $effectiveSpokes = $this->effectivePilotSpokeOwners();
         if ($owner !== null && ! in_array(strtolower($owner), $effectiveSpokes, true)) {
             $reasons[] = 'Order owner is not in the effective wallet auto-approval pilot allowlist.';
