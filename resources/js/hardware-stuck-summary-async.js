@@ -95,7 +95,15 @@ const syncUpdatedLabel = (host) => {
         return;
     }
 
-    updatedEl.textContent = formatMetricUpdatedAgo(capturedAt * 1000);
+    const agoLabel = formatMetricUpdatedAgo(capturedAt * 1000);
+    updatedEl.textContent = agoLabel;
+
+    const freshnessTarget = host.querySelector('[data-hardware-stuck-breakdown-trigger]')
+        ?? host.querySelector('.admin-hardware-stuck-kpi__nav');
+
+    if (freshnessTarget && agoLabel) {
+        freshnessTarget.title = agoLabel;
+    }
 };
 
 const fetchStuckSummary = async (host, { background = false } = {}) => {

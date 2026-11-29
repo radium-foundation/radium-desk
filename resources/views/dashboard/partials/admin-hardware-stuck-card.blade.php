@@ -55,7 +55,9 @@
                     </span>
                 @endif
             </div>
-            <div data-hardware-stuck-updated class="dashboard-kpi-updated small text-secondary mb-0" aria-live="polite"></div>
+            <div data-hardware-stuck-updated
+                 class="dashboard-kpi-updated visually-hidden"
+                 aria-live="polite"></div>
             @if($stale)
                 <span class="visually-hidden">Counts refreshing in background</span>
             @endif

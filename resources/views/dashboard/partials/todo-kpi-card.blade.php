@@ -8,9 +8,12 @@
         $todoWidget = $stats['todo_widget'] ?? ['pending' => 0, 'overdue' => 0];
         $pending = (int) ($todoWidget['pending'] ?? 0);
         $overdue = (int) ($todoWidget['overdue'] ?? 0);
-        $subtitle = $overdue > 0
+        $agentMeta = $overdue > 0
             ? number_format($overdue).' overdue'
             : 'Pending tasks';
+        $tooltipTitle = $overdue > 0
+            ? number_format($overdue).' overdue'
+            : 'Open to-dos';
     @endphp
 
     @if($variant === 'agent')
@@ -21,7 +24,7 @@
                 aria-label="Open to-dos">
             <span class="agent-kpi-tile__title">To-Do</span>
             <span class="agent-kpi-tile__value">{{ number_format($pending) }}</span>
-            <span class="agent-kpi-tile__meta">{{ $subtitle }}</span>
+            <span class="agent-kpi-tile__meta">{{ $agentMeta }}</span>
         </button>
     @else
         <button type="button"
@@ -37,11 +40,11 @@
                 ])
                 data-todo-modal-open
                 data-todo-url="{{ route('todos.index') }}"
-                aria-label="Open to-dos">
+                aria-label="Open to-dos"
+                title="{{ $tooltipTitle }}">
             <div class="dashboard-todo-kpi__body">
                 <div class="dashboard-todo-kpi__title">To-Do</div>
                 <div class="dashboard-todo-kpi__value">{{ number_format($pending) }}</div>
-                <div class="dashboard-todo-kpi__subtitle">{{ $subtitle }}</div>
             </div>
         </button>
     @endif

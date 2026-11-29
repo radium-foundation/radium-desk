@@ -80,7 +80,7 @@
             @endif
         </div>
         @if($viewOnlyRefresh && $metric)
-            <div class="dashboard-kpi-updated"
+            <div class="dashboard-kpi-updated visually-hidden"
                  data-dashboard-metric-updated="{{ $metric }}"
                  aria-live="polite"></div>
         @endif

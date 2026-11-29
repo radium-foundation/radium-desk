@@ -120,6 +120,17 @@ describe('dashboard view-only metric refresh', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it('moves freshness into the refresh control title instead of a visible subtitle', () => {
+        const pageRoot = buildPage();
+        seedViewOnlyMetricFromDom(pageRoot, 'active_cases');
+
+        const refreshBtn = pageRoot.querySelector('[data-dashboard-metric-refresh="active_cases"]');
+        const updatedEl = pageRoot.querySelector('[data-dashboard-metric-updated="active_cases"]');
+
+        expect(refreshBtn?.title).toMatch(/^Updated /);
+        expect(updatedEl?.textContent).toMatch(/^Updated /);
+    });
+
     it('preserves existing value on failure and shows error state', async () => {
         const pageRoot = buildPage();
         seedViewOnlyMetricFromDom(pageRoot, 'active_cases');

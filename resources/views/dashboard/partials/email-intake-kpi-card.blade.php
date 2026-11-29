@@ -19,7 +19,6 @@
         <div class="dashboard-email-intake-kpi__body">
             <div class="dashboard-email-intake-kpi__title">{{ $widget['title'] }}</div>
             <div class="dashboard-email-intake-kpi__value">{{ number_format($widget['needs_attention']) }}</div>
-            <div class="dashboard-email-intake-kpi__subtitle">{{ $widget['subtitle'] }}</div>
         </div>
 
         <div class="dashboard-email-intake-kpi__hover" role="tooltip" aria-hidden="true">
