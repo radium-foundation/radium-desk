@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.2 — 2026-11-30 — Strict human inactivity and live status glow (P-30-03 / P-30-05 / PR #456)
+
+- **PR #456 (P-30-03 / P-30-05):** Strict wall-clock human inactivity logout — **15 minutes** for authenticated non–Super Admin users, **60 minutes** for Super Admin; background polling and timer-only heartbeats do not advance `human_last_interaction_at`; genuine interaction via `POST /session/human-activity` and non-background app requests; one-time legacy session initialization when the key is missing; presence heartbeat records attendance only when human interaction is fresh per `presence.active_threshold_minutes`; animated connected-state sidebar emerald dot with reduced-motion support. **No** change to Laravel `SESSION_LIFETIME`, staff attendance away-timeout policy, or payment/wallet behavior.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.1.
+- Rollback target: v4.2.1 / `bab6b97c9688aedab760751487720ee3e67663ba`.
+- Merge commit (PR #456): `396725c693a7b23076255758b0fbace1ee1426d4`.
+
 ## 4.2.1 — 2026-11-30 — Stale-session redirect and connection indicator (P-30-02 / PR #455)
 
 - **PR #455 (P-30-02):** Preserve last-page return via validated `SafeLocalRedirectPath` and login `intended` handling; away-timeout HTML uses `redirect()->guest()`; dashboard polling routes 401/419 through shared `handleHttpAuthStatus`; visible-tab `pageshow` resume probes; Option B sidebar emerald live-connection dot inline with version footer. **No** heartbeat, presence timeout, attendance, or `SESSION_LIFETIME` changes.
