@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.0 — 2026-11-29 — Dashboard UI polish (P-29-31 / P-29-32 / PR #454)
+
+- **PR #454 (P-29-31 / P-29-32):** Operations dashboard presentation polish — sidebar live connection indicator, removal of Recent Customers header strip, compact search, serial/timeline column balance, KPI grid layout and tabular numerals; KPI card subtitle cleanup (freshness on refresh tooltips); `AppDateFormatter::gridTimelineRange()` used only for dashboard timeline cells.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.1.136.
+- Rollback target: v4.1.136 / `2460ec685583e8824a968b58dd0f48d085fff15d`.
+- Merge commit (PR #454): `79c0c935996d3c2ecb96d9152e1b29190a32cf9a`.
+
 ## 4.1.136 — 2026-11-29 — Desk sole payment authority sender foundation (P-29-10 / P14-38 / PR #453)
 
 - **PR #453 (P-29-10 / P14-38):** Desk-authoritative payment event factory, signer, outbox writer/processor, gateway resolver (`legacy_cashfree_via_box` vs `desk_authoritative_v1`), and `ConfirmRadiumBoxPaymentOnOrderPaid` integration. **Production payment contract remains `legacy_cashfree_via_box`** until separate Owner flag activation; no Cashfree behavior change while contract is legacy.
