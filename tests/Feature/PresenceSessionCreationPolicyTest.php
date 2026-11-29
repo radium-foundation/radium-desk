@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WorkSession;
+use App\Services\Auth\HumanInactivityService;
 use App\Services\IncidentReferenceService;
 use App\Services\Operations\PresenceEngineService;
 use App\Services\Operations\TeamMemberActivityService;
@@ -173,6 +174,8 @@ class PresenceSessionCreationPolicyTest extends TestCase
             'last_tick_at' => now()->subMinutes(10),
         ]);
 
+        session([HumanInactivityService::SESSION_KEY => now()->getTimestamp()]);
+
         $this->actingAs($agent)
             ->postJson(route('presence.heartbeat'))
             ->assertOk()
@@ -193,6 +196,8 @@ class PresenceSessionCreationPolicyTest extends TestCase
         );
 
         $this->assertNull(WorkSession::query()->where('user_id', $agent->id)->first());
+
+        session([HumanInactivityService::SESSION_KEY => now()->getTimestamp()]);
 
         $this->actingAs($agent)
             ->postJson(route('presence.heartbeat'))

@@ -38,6 +38,8 @@
     @auth
         data-session-lifecycle="true"
         data-session-status-url="{{ route('session.status') }}"
+        data-human-activity-url="{{ route('session.human-activity') }}"
+        data-human-inactivity-minutes="{{ app(\App\Services\Auth\HumanInactivityService::class)->timeoutMinutes(auth()->user()) }}"
         @php($operationsRoleService = app(\App\Services\Operations\OperationsRoleService::class))
         @if($operationsRoleService->isAttendanceTracked(auth()->user()))
             data-presence-heartbeat="true"
