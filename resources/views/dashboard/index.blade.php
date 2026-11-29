@@ -75,15 +75,6 @@
                     <p class="text-muted small mb-0">Welcome back, {{ auth()->user()->firstName() }}.</p>
                 @endunless
             </div>
-            <div class="dashboard-recent-customers d-none"
-                 data-agent-recent-customers
-                 data-operations-widget="recent-customers"
-                 aria-label="Recent Customers"
-                 hidden>
-                <span class="dashboard-recent-customers__label">Recent Customers</span>
-                <div class="dashboard-recent-customers__chips"
-                     data-agent-recent-customers-list></div>
-            </div>
         </div>
 
         <div id="dashboard-kpi-strip" class="dashboard-kpi-strip-host mb-1">

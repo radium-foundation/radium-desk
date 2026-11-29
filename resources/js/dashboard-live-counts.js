@@ -79,13 +79,27 @@ const setMetricUiState = (pageRoot, metric, { loading = false, error = null } = 
     }
 
     const updatedEl = item.querySelector(`[data-dashboard-metric-updated="${metric}"]`);
+    const label = item.querySelector('.dashboard-kpi-label')?.textContent?.trim() ?? 'count';
+    const state = metricState.get(metric);
+    const agoLabel = !loading && !error ? formatMetricUpdatedAgo(state?.fetchedAt ?? null) : '';
+
+    if (refreshBtn) {
+        if (error) {
+            refreshBtn.title = error;
+        } else if (loading) {
+            refreshBtn.title = `Refreshing ${label}`;
+        } else if (agoLabel) {
+            refreshBtn.title = agoLabel;
+        } else {
+            refreshBtn.title = `Refresh ${label}`;
+        }
+    }
 
     if (updatedEl && error) {
         updatedEl.textContent = 'Update failed';
         updatedEl.title = error;
     } else if (updatedEl && !loading) {
-        const state = metricState.get(metric);
-        updatedEl.textContent = formatMetricUpdatedAgo(state?.fetchedAt ?? null);
+        updatedEl.textContent = agoLabel;
         updatedEl.removeAttribute('title');
     }
 };

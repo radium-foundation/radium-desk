@@ -424,6 +424,8 @@ const formatTooltip = (pageRoot, metadata) => {
     return `Provider: ${provider}\nLast connected: ${lastConnected}\nLast disconnect: ${lastDisconnect}`;
 };
 
+const CONNECTED_STATUS_TOOLTIP = 'Live · Connected';
+
 const ensureConnectionIndicator = (pageRoot) => {
     if (pageRoot?.dataset.realtimeConnectionIndicator !== '1') {
         return null;
@@ -435,12 +437,18 @@ const ensureConnectionIndicator = (pageRoot) => {
         return indicator;
     }
 
+    const footer = document.querySelector('.app-version-footer');
+
+    if (!footer) {
+        return null;
+    }
+
     indicator = document.createElement('div');
     indicator.id = 'dashboard-realtime-connection-indicator';
-    indicator.className = 'dashboard-realtime-connection-indicator badge text-bg-secondary position-fixed';
-    indicator.style.cssText = 'bottom: 1rem; right: 1rem; z-index: 1040; opacity: 0.9; cursor: default;';
+    indicator.className = 'dashboard-realtime-connection-indicator';
     indicator.setAttribute('aria-live', 'polite');
-    document.body.appendChild(indicator);
+    indicator.setAttribute('role', 'status');
+    footer.appendChild(indicator);
 
     return indicator;
 };
@@ -452,28 +460,33 @@ const updateConnectionIndicator = (pageRoot, status, metadata = {}) => {
         return;
     }
 
-    const labels = {
-        connected: '● Connected',
-        connecting: '● Connecting',
-        polling: '● Polling',
-        offline: '● Offline',
-    };
+    const metadataTooltip = formatTooltip(pageRoot, metadata);
+    const statusClassPrefix = 'dashboard-realtime-connection-indicator--';
 
-    indicator.textContent = labels[status] ?? '● Disconnected';
-    indicator.title = formatTooltip(pageRoot, metadata);
-    indicator.classList.remove('text-bg-success', 'text-bg-secondary', 'text-bg-danger', 'text-bg-warning', 'text-bg-info');
+    indicator.className = 'dashboard-realtime-connection-indicator';
+    indicator.classList.add(`${statusClassPrefix}${status}`);
 
     if (status === 'connected') {
-        indicator.classList.add('text-bg-success');
-    } else if (status === 'connecting') {
-        indicator.classList.add('text-bg-info');
-    } else if (status === 'polling') {
-        indicator.classList.add('text-bg-warning');
-    } else if (status === 'offline') {
-        indicator.classList.add('text-bg-secondary');
-    } else {
-        indicator.classList.add('text-bg-danger');
+        indicator.innerHTML = '<span class="dashboard-realtime-connection-indicator__dot" aria-hidden="true"></span>';
+        indicator.setAttribute('aria-label', CONNECTED_STATUS_TOOLTIP);
+        indicator.title = CONNECTED_STATUS_TOOLTIP;
+
+        return;
     }
+
+    indicator.removeAttribute('aria-label');
+
+    if (status === 'connecting' || status === 'polling') {
+        indicator.textContent = 'Reconnecting...';
+        indicator.title = metadataTooltip;
+        indicator.classList.add(`${statusClassPrefix}reconnecting`);
+
+        return;
+    }
+
+    indicator.textContent = 'Disconnected';
+    indicator.title = metadataTooltip;
+    indicator.classList.add(`${statusClassPrefix}disconnected`);
 };
 
 const createEchoInstance = (pageRoot) => {
@@ -1067,6 +1080,7 @@ export const initLiveDashboardReverb = ({
 
 export {
     createEchoInstance,
+    ensureConnectionIndicator,
     fetchLiveRowsForIncidents,
     handleHybridIncidentsUpdated,
     handleKpisUpdated,
@@ -1075,4 +1089,5 @@ export {
     handleServiceCaseEvent,
     normalizeIncidentIds,
     resolveListAction,
+    updateConnectionIndicator,
 };
