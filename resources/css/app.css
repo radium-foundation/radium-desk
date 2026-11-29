@@ -202,6 +202,49 @@ body.bg-light .app-version-footer__button:focus {
     color: var(--bs-body-color);
 }
 
+.app-version-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.dashboard-realtime-connection-indicator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 1rem;
+    padding: 0.125rem 0.25rem;
+    font-size: 0.625rem;
+    font-weight: 500;
+    line-height: 1.2;
+    color: rgba(255, 255, 255, 0.7);
+    cursor: default;
+}
+
+body.bg-light .dashboard-realtime-connection-indicator {
+    color: var(--bs-secondary-color);
+}
+
+.dashboard-realtime-connection-indicator__dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #198754;
+    flex-shrink: 0;
+}
+
+.dashboard-realtime-connection-indicator--reconnecting {
+    color: #fd7e14;
+}
+
+.dashboard-realtime-connection-indicator--disconnected,
+.dashboard-realtime-connection-indicator--offline {
+    color: #dc3545;
+}
+
 .notification-bell-btn .bi-bell {
     font-size: 1rem;
     line-height: 1;
@@ -445,6 +488,22 @@ body.unified-intake-primary .app-topbar [data-universal-search-form] .btn-outlin
 
 .app-content-compact .dashboard-header {
     margin-bottom: 0.5rem;
+}
+
+main.app-content:has(#dashboard-page) {
+    padding-top: 0.75rem;
+}
+
+main.app-content:has(#dashboard-page) .app-navigation-breadcrumb {
+    margin-bottom: 0.375rem !important;
+}
+
+#dashboard-page .dashboard-header {
+    margin-bottom: 0.25rem;
+}
+
+#dashboard-page .dashboard-kpi-strip-host {
+    margin-bottom: 0.375rem;
 }
 
 .dashboard-module-nav {
@@ -1033,6 +1092,40 @@ a.dashboard-u-hover-lift:focus-visible {
 
 .dashboard-kpi-item.is-metric-error .dashboard-kpi-updated {
     color: var(--bs-danger, #dc3545);
+}
+
+@media (min-width: 992px) {
+    #dashboard-page .dashboard-kpi-strip--compact {
+        display: grid;
+        grid-template-columns: repeat(8, minmax(0, 1fr));
+        gap: var(--dashboard-space-1);
+        width: 100%;
+        overflow-x: visible;
+    }
+
+    #dashboard-page .dashboard-kpi-strip--compact > .dashboard-kpi-item,
+    #dashboard-page .dashboard-kpi-strip--compact > .dashboard-email-intake-kpi,
+    #dashboard-page .dashboard-kpi-strip--compact > .dashboard-todo-kpi,
+    #dashboard-page .dashboard-kpi-strip--compact > .admin-hardware-stuck-kpi {
+        flex: none;
+        min-width: 0;
+        width: 100%;
+        min-height: 3.5rem;
+        padding: 0.375rem 0.5rem;
+        border: 1px solid var(--dashboard-border-subtle);
+        border-radius: var(--dashboard-radius-md);
+    }
+}
+
+#dashboard-page .dashboard-kpi-value,
+#dashboard-page .dashboard-kpi-value-number,
+#dashboard-page .dashboard-cases-table .case-reference-link,
+#dashboard-page .dashboard-cases-table .case-order-cell a,
+#dashboard-page .dashboard-cases-table .case-serial-cell,
+#dashboard-page .dashboard-cases-table .status-sla-cell,
+#dashboard-page .dashboard-cases-table .appointment-status-cell,
+#dashboard-page .dashboard-cases-table .dashboard-timeline-cell {
+    font-variant-numeric: tabular-nums;
 }
 
 @keyframes dashboard-kpi-refresh-spin {
@@ -2047,11 +2140,12 @@ a:focus-visible .stat-card {
 }
 
 .dashboard-cases-table .case-reference-cell {
-    min-width: 6.5rem;
+    min-width: 5.5rem;
+    max-width: 6.25rem;
 }
 
 .dashboard-cases-table .dashboard-timeline-cell-wrap {
-    max-width: 5.5rem;
+    max-width: 8.5rem;
     white-space: nowrap;
 }
 
@@ -2076,18 +2170,28 @@ a:focus-visible .stat-card {
 }
 
 .dashboard-cases-table thead th.case-serial-cell {
-    width: 7rem;
-    max-width: 7rem;
+    width: 6.75rem;
+    min-width: 6.75rem;
+    max-width: 7.25rem;
 }
 
 .dashboard-cases-table td.case-serial-cell {
     color: #868e96;
-    width: 7rem;
-    max-width: 7rem;
+    width: 6.75rem;
+    min-width: 6.75rem;
+    max-width: 7.25rem;
     white-space: nowrap;
     vertical-align: middle;
     position: relative;
-    overflow: hidden;
+    overflow: visible;
+}
+
+.dashboard-cases-table td.case-serial-cell .dashboard-u-serial-value {
+    display: inline-block;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
 }
 
 .dashboard-u-serial-value {
@@ -2533,8 +2637,9 @@ a:focus-visible .stat-card {
 }
 
 .dashboard-quick-filter {
-    flex: 0 1 12rem;
+    flex: 0 1 13.125rem;
     min-width: 8.5rem;
+    max-width: 13.75rem;
     margin-left: auto;
 }
 
@@ -2638,7 +2743,8 @@ a:focus-visible .stat-card {
     }
 
     .dashboard-quick-filter {
-        flex: 0 0 12rem;
+        flex: 0 0 13.125rem;
+        max-width: 13.75rem;
     }
 }
 
@@ -16614,9 +16720,9 @@ button.agent-kpi-tile {
 }
 
 .dashboard-quick-filter--always-open {
-    flex: 1 1 14rem;
+    flex: 1 1 13.125rem;
     min-width: 10rem;
-    max-width: 18rem;
+    max-width: 13.75rem;
 }
 
 .dashboard-quick-filter--always-open .dashboard-quick-filter__control {

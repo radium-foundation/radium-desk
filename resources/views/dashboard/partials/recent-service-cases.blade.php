@@ -26,7 +26,7 @@
             ? $agentSearchPlaceholder
             : ($activeQueue === DashboardPersonalizationService::QUEUE_MY_WORK
                 ? $myWorkSearchPlaceholder
-                : 'Search service cases…'));
+                : 'Search...'));
 
     $queueUrl = function (string $queueKey) use ($workspaceResolver): string {
         return route('dashboard', $workspaceResolver->deepLinkQueryParams($queueKey, $queueKey));

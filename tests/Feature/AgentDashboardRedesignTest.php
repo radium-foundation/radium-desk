@@ -50,7 +50,7 @@ class AgentDashboardRedesignTest extends TestCase
             ->assertDontSee('View Calendar')
             ->assertDontSee('Open →')
             ->assertDontSee('Review →')
-            ->assertSee('Recent Customers', false)
+            ->assertDontSee('Recent Customers', false)
             ->assertDontSee('My Active Work')
             ->assertDontSee('My Scheduled Today')
             ->assertDontSee('My Waiting Follow-ups')

@@ -194,8 +194,16 @@ class AppDateFormatter
             return null;
         }
 
+        if ($createdLocal->equalTo($updatedLocal)) {
+            return "{$createdDate}, {$createdTime}";
+        }
+
         if ($createdLocal->isSameDay($updatedLocal)) {
-            return "{$createdDate} {$createdTime} → {$updatedTime}";
+            if ($createdTime === $updatedTime) {
+                return "{$createdDate}, {$createdTime}";
+            }
+
+            return "{$createdDate}, {$createdTime} → {$updatedTime}";
         }
 
         $updatedDate = self::format($updatedLocal, 'j M');
@@ -204,7 +212,7 @@ class AppDateFormatter
             return null;
         }
 
-        return "{$createdDate} {$createdTime} → {$updatedDate} {$updatedTime}";
+        return "{$createdDate}, {$createdTime} → {$updatedDate}, {$updatedTime}";
     }
 
     public static function waitingDuration(?CarbonInterface $startedAt): ?string

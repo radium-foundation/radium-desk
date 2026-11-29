@@ -5,12 +5,14 @@ vi.mock('../../resources/js/dashboard-live-counts', () => ({
 }));
 
 import {
+    ensureConnectionIndicator,
     handleHybridIncidentsUpdated,
     handleKpisUpdated,
     handleReferenceNumbersUpdated,
     handleServiceCaseEvent,
     normalizeIncidentIds,
     resolveListAction,
+    updateConnectionIndicator,
 } from '../../resources/js/live-dashboard-reverb';
 import { resetHybridKpiReconcileForTests } from '../../resources/js/hybrid-kpi-reconcile';
 import { resetReadyQueueCountDeltaForTests } from '../../resources/js/ready-queue-count-delta';
@@ -1005,5 +1007,38 @@ describe('live dashboard reverb lifecycle diagnostics', () => {
         expect(lifecycleEvents()).toContain('offline_event_fired');
         expect(mockConnection.disconnect).not.toHaveBeenCalled();
         expect(startFastPolling).not.toHaveBeenCalled();
+    });
+});
+
+describe('dashboard realtime connection indicator', () => {
+    beforeEach(() => {
+        document.body.innerHTML = `
+            <div class="app-version-footer"></div>
+            <div id="dashboard-page" data-realtime-connection-indicator="1" data-realtime-provider="reverb"></div>
+        `;
+    });
+
+    it('mounts in the sidebar footer and shows only a dot when connected', () => {
+        const pageRoot = document.getElementById('dashboard-page');
+        updateConnectionIndicator(pageRoot, 'connected', {});
+
+        const indicator = document.getElementById('dashboard-realtime-connection-indicator');
+
+        expect(document.querySelector('.app-version-footer')?.contains(indicator)).toBe(true);
+        expect(indicator?.querySelector('.dashboard-realtime-connection-indicator__dot')).not.toBeNull();
+        expect(indicator?.textContent?.trim()).toBe('');
+        expect(indicator?.title).toBe('Live · Connected');
+        expect(indicator?.getAttribute('aria-label')).toBe('Live · Connected');
+    });
+
+    it('shows compact reconnecting and disconnected labels when degraded', () => {
+        const pageRoot = document.getElementById('dashboard-page');
+
+        updateConnectionIndicator(pageRoot, 'connecting', {});
+        expect(document.getElementById('dashboard-realtime-connection-indicator')?.textContent).toBe('Reconnecting...');
+
+        updateConnectionIndicator(pageRoot, 'offline', {});
+        expect(document.getElementById('dashboard-realtime-connection-indicator')?.textContent).toBe('Disconnected');
+        expect(ensureConnectionIndicator(pageRoot)).not.toBeNull();
     });
 });
