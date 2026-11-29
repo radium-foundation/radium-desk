@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.1 — 2026-11-30 — Stale-session redirect and connection indicator (P-30-02 / PR #455)
+
+- **PR #455 (P-30-02):** Preserve last-page return via validated `SafeLocalRedirectPath` and login `intended` handling; away-timeout HTML uses `redirect()->guest()`; dashboard polling routes 401/419 through shared `handleHttpAuthStatus`; visible-tab `pageshow` resume probes; Option B sidebar emerald live-connection dot inline with version footer. **No** heartbeat, presence timeout, attendance, or `SESSION_LIFETIME` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.0.
+- Rollback target: v4.2.0 / `39be0db37ea89a244111c7a950a238f560cbca22`.
+- Merge commit (PR #455): `ef2d7101bde296b7900c644eebb0bc6f309a1594`.
+
 ## 4.2.0 — 2026-11-29 — Dashboard UI polish (P-29-31 / P-29-32 / PR #454)
 
 - **PR #454 (P-29-31 / P-29-32):** Operations dashboard presentation polish — sidebar live connection indicator, removal of Recent Customers header strip, compact search, serial/timeline column balance, KPI grid layout and tabular numerals; KPI card subtitle cleanup (freshness on refresh tooltips); `AppDateFormatter::gridTimelineRange()` used only for dashboard timeline cells.
