@@ -1,3 +1,4 @@
+import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { getWorkspaceSession } from './workspace/session';
 import { maybeShowIncomingCallCardFromNotification } from './incoming-call-bridge';
 import { maybeHandleIncomingCallInteraction } from './incoming-call-interaction';
@@ -148,6 +149,12 @@ const pollNotifications = async (state) => {
                 'X-Requested-With': 'XMLHttpRequest',
             },
         });
+
+        const authResult = await handleHttpAuthStatus(response);
+
+        if (authResult.action === 'redirect' || authResult.action === 'reload') {
+            return;
+        }
 
         if (!response.ok) {
             logRefreshLifecycle(document.getElementById('dashboard-page'), 'notifications_poll_response_ignored', {

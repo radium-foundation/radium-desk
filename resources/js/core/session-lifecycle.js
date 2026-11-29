@@ -73,6 +73,33 @@ export const broadcastSessionLogout = () => {
     }
 };
 
+const normalizePathForAuthLoopCheck = (pathname) => {
+    const trimmed = (pathname ?? '/').replace(/\/+$/, '');
+
+    return trimmed === '' ? '/' : trimmed;
+};
+
+export const buildLoginRedirectUrl = ({ includeExpiredNotice = true } = {}) => {
+    const pathname = window.location.pathname ?? '/';
+    const search = window.location.search ?? '';
+    const normalized = normalizePathForAuthLoopCheck(pathname);
+
+    if (normalized === '/login' || normalized === '/logout') {
+        return '/login';
+    }
+
+    const relativeTarget = `${pathname}${search}`;
+    const params = new URLSearchParams();
+
+    params.set('intended', relativeTarget);
+
+    if (includeExpiredNotice) {
+        params.set('expired', '1');
+    }
+
+    return `/login?${params.toString()}`;
+};
+
 export const redirectToLogin = ({ broadcast = true } = {}) => {
     if (logoutRedirectPending) {
         return;
@@ -84,7 +111,7 @@ export const redirectToLogin = ({ broadcast = true } = {}) => {
         broadcastSessionLogout();
     }
 
-    window.location.replace('/login');
+    window.location.replace(buildLoginRedirectUrl());
 };
 
 export const isAuthHttpStatus = (status) => status === 401 || status === 419;
@@ -219,9 +246,17 @@ export const initSessionLifecycle = () => {
     document.addEventListener('visibilitychange', onResume);
     window.addEventListener('focus', onResume);
     window.addEventListener('pageshow', (event) => {
-        if (event.persisted) {
-            onResume();
+        if (document.visibilityState === 'hidden') {
+            return;
         }
+
+        if (event.persisted || event.wasDiscarded === true) {
+            onResume();
+
+            return;
+        }
+
+        onResume();
     });
 };
 

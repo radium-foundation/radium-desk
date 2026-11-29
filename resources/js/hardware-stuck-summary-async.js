@@ -1,4 +1,5 @@
 import { formatMetricUpdatedAgo } from './dashboard-live-counts';
+import { handleHttpAuthStatus } from './core/session-lifecycle';
 
 let stuckSummaryInFlight = null;
 let stuckSummaryRefreshHandle = null;
@@ -129,6 +130,13 @@ const fetchStuckSummary = async (host, { background = false } = {}) => {
                 credentials: 'same-origin',
                 signal: controller.signal,
             });
+
+            const authResult = await handleHttpAuthStatus(response);
+
+            if (authResult.action === 'redirect' || authResult.action === 'reload') {
+                return null;
+            }
+
             if (!response.ok) {
                 if (background && host.dataset.hardwareStuckLoaded === '1') {
                     return null;

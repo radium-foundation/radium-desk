@@ -1012,20 +1012,44 @@ describe('live dashboard reverb lifecycle diagnostics', () => {
 
 describe('dashboard realtime connection indicator', () => {
     beforeEach(() => {
+        const style = document.createElement('style');
+        style.textContent = `
+            .dashboard-realtime-connection-indicator__dot {
+                width: 10px;
+                height: 10px;
+                background-color: #22c55e;
+                box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28);
+            }
+        `;
+        document.head.appendChild(style);
+
         document.body.innerHTML = `
-            <div class="app-version-footer"></div>
+            <div class="app-version-footer">
+                <button type="button" class="app-version-footer__button">
+                    <span class="app-version-footer__label">
+                        <span class="app-version-footer__name">Radium Desk</span>
+                        <span class="app-version-footer__build">4.2.0</span>
+                    </span>
+                </button>
+            </div>
             <div id="dashboard-page" data-realtime-connection-indicator="1" data-realtime-provider="reverb"></div>
         `;
     });
 
-    it('mounts in the sidebar footer and shows only a dot when connected', () => {
+    it('mounts inline beside the version label and shows only a dot when connected', () => {
         const pageRoot = document.getElementById('dashboard-page');
         updateConnectionIndicator(pageRoot, 'connected', {});
 
         const indicator = document.getElementById('dashboard-realtime-connection-indicator');
+        const dot = indicator?.querySelector('.dashboard-realtime-connection-indicator__dot');
 
-        expect(document.querySelector('.app-version-footer')?.contains(indicator)).toBe(true);
-        expect(indicator?.querySelector('.dashboard-realtime-connection-indicator__dot')).not.toBeNull();
+        expect(document.querySelector('.app-version-footer__label')?.contains(indicator)).toBe(true);
+        expect(dot).not.toBeNull();
+        expect(dot?.style?.width).toBeFalsy();
+        expect(getComputedStyle(dot).width).toBe('10px');
+        expect(getComputedStyle(dot).height).toBe('10px');
+        expect(['rgb(34, 197, 94)', '#22c55e']).toContain(getComputedStyle(dot).backgroundColor);
+        expect(getComputedStyle(dot).boxShadow).toContain('rgba(34, 197, 94, 0.28)');
         expect(indicator?.textContent?.trim()).toBe('');
         expect(indicator?.title).toBe('Live · Connected');
         expect(indicator?.getAttribute('aria-label')).toBe('Live · Connected');

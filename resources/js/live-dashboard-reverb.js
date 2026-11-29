@@ -1,5 +1,6 @@
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
+import { handleHttpAuthStatus } from './core/session-lifecycle';
 import {
     animateNotificationBell,
     bindNotificationDropdownSession,
@@ -91,6 +92,15 @@ const fetchLiveRowsForIncidents = async (pageRoot, incidentIds) => {
         },
         credentials: 'same-origin',
     });
+
+    const authResult = await handleHttpAuthStatus(response);
+
+    if (authResult.action === 'redirect' || authResult.action === 'reload') {
+        return {
+            rows: [],
+            remove_incident_ids: [],
+        };
+    }
 
     if (!response.ok) {
         return {
@@ -437,18 +447,18 @@ const ensureConnectionIndicator = (pageRoot) => {
         return indicator;
     }
 
-    const footer = document.querySelector('.app-version-footer');
+    const label = document.querySelector('.app-version-footer__label');
 
-    if (!footer) {
+    if (!label) {
         return null;
     }
 
-    indicator = document.createElement('div');
+    indicator = document.createElement('span');
     indicator.id = 'dashboard-realtime-connection-indicator';
     indicator.className = 'dashboard-realtime-connection-indicator';
     indicator.setAttribute('aria-live', 'polite');
     indicator.setAttribute('role', 'status');
-    footer.appendChild(indicator);
+    label.appendChild(indicator);
 
     return indicator;
 };

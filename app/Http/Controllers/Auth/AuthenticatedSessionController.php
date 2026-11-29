@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\WorkSessionEndReason;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
-use App\Enums\WorkSessionEndReason;
 use App\Services\Operations\IraAssignmentTelegramBatchService;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\PresenceEngineService;
+use App\Support\Auth\SafeLocalRedirectPath;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,9 +25,22 @@ class AuthenticatedSessionController extends Controller
     /**
      * Display the login view.
      */
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('auth.login');
+        if (! $request->session()->has('url.intended')) {
+            $validated = SafeLocalRedirectPath::validate($request->query('intended'));
+
+            if ($validated !== null) {
+                $request->session()->put('url.intended', $validated);
+            }
+        }
+
+        $sessionExpired = $request->query('expired') === '1'
+            || $request->boolean('expired');
+
+        return view('auth.login', [
+            'sessionExpired' => $sessionExpired,
+        ]);
     }
 
     /**
