@@ -61,6 +61,24 @@ class HumanInactivityService
         $request->session()->put(self::SESSION_KEY, $at->getTimestamp());
     }
 
+    public function initializeLegacyHumanInteractionIfMissing(Request $request, ?Carbon $at = null): bool
+    {
+        if (! $request->hasSession() || ! $request->session()->missing(self::SESSION_KEY)) {
+            return false;
+        }
+
+        $this->recordHumanInteraction($request, $at);
+
+        return true;
+    }
+
+    public function presenceHumanFreshnessMinutes(): int
+    {
+        $configured = (int) config('presence.active_threshold_minutes', self::PRESENCE_HUMAN_FRESHNESS_MINUTES);
+
+        return max(1, $configured);
+    }
+
     public function lastHumanInteractionAt(Request $request): ?Carbon
     {
         $value = $request->session()->get(self::SESSION_KEY);
@@ -87,7 +105,7 @@ class HumanInactivityService
     public function hasFreshHumanInteraction(Request $request, ?Carbon $at = null, ?int $withinMinutes = null): bool
     {
         $at ??= now();
-        $withinMinutes ??= self::PRESENCE_HUMAN_FRESHNESS_MINUTES;
+        $withinMinutes ??= $this->presenceHumanFreshnessMinutes();
         $last = $this->lastHumanInteractionAt($request);
 
         if ($last === null) {

@@ -12,6 +12,16 @@ class SessionHumanActivityController extends Controller
     {
         abort_unless($request->user() !== null, 401);
 
+        $request->validate([
+            'source' => 'sometimes|string|max:50',
+        ]);
+
+        if ($request->hasAny(['at', 'timestamp', 'client_at', 'interaction_at', 'client_timestamp'])) {
+            return response()->json([
+                'message' => 'Client timestamps cannot be used for human activity.',
+            ], 422);
+        }
+
         $humanInactivity->recordHumanInteraction($request);
 
         return response()->json(['recorded' => true]);

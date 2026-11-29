@@ -25,6 +25,8 @@ class EnforceHumanInactivityTimeout
         $user = $request->user();
 
         if ($user !== null && ! $request->routeIs('logout')) {
+            $this->humanInactivity->initializeLegacyHumanInteractionIfMissing($request);
+
             if ($this->humanInactivity->isExpired($user, $request)) {
                 $this->humanInactivity->terminateExpiredSession($user, $request);
 
