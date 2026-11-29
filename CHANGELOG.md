@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.1.136 — 2026-11-29 — Desk sole payment authority sender foundation (P-29-10 / P14-38 / PR #453)
+
+- **PR #453 (P-29-10 / P14-38):** Desk-authoritative payment event factory, signer, outbox writer/processor, gateway resolver (`legacy_cashfree_via_box` vs `desk_authoritative_v1`), and `ConfirmRadiumBoxPaymentOnOrderPaid` integration. **Production payment contract remains `legacy_cashfree_via_box`** until separate Owner flag activation; no Cashfree behavior change while contract is legacy.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve `RADIUMBOX_PAYMENT_CONFIRM_CONTRACT=legacy_cashfree_via_box` and all existing production flags as on v4.1.135.
+- Rollback target: v4.1.135 / `09a8ad2acaed129ec601f2b56ac5f5085eb742a6`.
+- Merge commit (PR #453 squash): `41910c6fe6c07511f8baf0851e6d35caac4d01ae`.
+
 ## 4.1.135 — 2026-11-28 — Watchdog parity enrichment and wallet auto-approval spoke gates (P-28-27 / P-28-33 / PR #451 / PR #452)
 
 - **PR #451 (P-28-27):** Watchdog alert hygiene design documentation, enriched read-only `watchdog:alert-parity` output (flags and buckets), and parity/DLQ classifier test coverage. No production hygiene flag changes in this release.
