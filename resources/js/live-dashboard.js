@@ -1,3 +1,4 @@
+import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { mergeServiceCaseRows, patchServiceCaseRows } from './live-dashboard-merge';
 import { initTooltips } from './tooltips';
 import { isDashboardSearchActive } from './dashboard-search-mode';
@@ -762,6 +763,12 @@ const refreshDashboard = async (pageRoot, source = 'unknown', options = {}) => {
                 'X-Requested-With': 'XMLHttpRequest',
             },
         });
+
+        const authResult = await handleHttpAuthStatus(response);
+
+        if (authResult.action === 'redirect' || authResult.action === 'reload') {
+            return null;
+        }
 
         requestFinishedAt = Date.now();
 

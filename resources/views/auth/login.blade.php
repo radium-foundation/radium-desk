@@ -5,6 +5,10 @@
         <div class="card-body p-4">
             <h2 class="h5 mb-4">Sign in to your account</h2>
 
+            @if(!empty($sessionExpired))
+                <p class="text-muted small mb-3">Your session expired. Please sign in again.</p>
+            @endif
+
             @if($errors->any())
                 <div class="alert alert-danger">
                     <ul class="mb-0 ps-3">

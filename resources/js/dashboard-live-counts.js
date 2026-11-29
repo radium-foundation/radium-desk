@@ -4,6 +4,8 @@
  * Never calls GET /dashboard/live — only GET /dashboard/live/counts?metric=…
  */
 
+import { handleHttpAuthStatus } from './core/session-lifecycle';
+
 const formatCount = (count) => new Intl.NumberFormat().format(count);
 
 /** Metrics backed by indexed SQL aggregates (see docs/dashboard-architecture.md). */
@@ -163,6 +165,12 @@ export const fetchDashboardLiveCount = async (pageRoot, metric) => {
         },
         credentials: 'same-origin',
     });
+
+    const authResult = await handleHttpAuthStatus(response);
+
+    if (authResult.action === 'redirect' || authResult.action === 'reload') {
+        return null;
+    }
 
     if (!response.ok) {
         throw new Error(`Count request failed (${response.status})`);

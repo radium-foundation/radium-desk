@@ -17,7 +17,15 @@ describe('session-lifecycle', () => {
         document.body.dataset.sessionLifecycle = 'true';
         document.body.dataset.sessionStatusUrl = '/session/status';
         vi.stubGlobal('fetch', vi.fn());
-        window.location.replace = vi.fn();
+        Object.defineProperty(window, 'location', {
+            configurable: true,
+            value: {
+                pathname: '/dashboard',
+                search: '?filter=a',
+                replace: vi.fn(),
+                reload: vi.fn(),
+            },
+        });
     });
 
     afterEach(() => {
@@ -31,7 +39,9 @@ describe('session-lifecycle', () => {
 
         await handleHttpAuthStatus(response);
 
-        expect(window.location.replace).toHaveBeenCalledWith('/login');
+        expect(window.location.replace).toHaveBeenCalledWith(
+            '/login?intended=%2Fdashboard%3Ffilter%3Da&expired=1',
+        );
     });
 
     it('does not redirect on 403', async () => {
@@ -64,7 +74,9 @@ describe('session-lifecycle', () => {
         const response = new Response(null, { status: 419 });
         await handleHttpAuthStatus(response);
 
-        expect(window.location.replace).toHaveBeenCalledWith('/login');
+        expect(window.location.replace).toHaveBeenCalledWith(
+            '/login?intended=%2Fdashboard%3Ffilter%3Da&expired=1',
+        );
     });
 
     it('visibilitychange resume triggers a session probe', async () => {

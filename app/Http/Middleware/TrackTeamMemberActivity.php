@@ -40,7 +40,7 @@ class TrackTeamMemberActivity
                 }
 
                 return redirect()
-                    ->route('login')
+                    ->guest(route('login'))
                     ->withErrors(['email' => 'Your session ended due to inactivity. Please sign in again.']);
             }
         }

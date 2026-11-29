@@ -189,4 +189,40 @@ class SessionLifecycleTest extends TestCase
 
         $this->assertStringNotContainsString('no-store, no-cache, must-revalidate, private', $cacheControl);
     }
+
+    public function test_away_timeout_html_redirect_guest_stores_intended_url(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-06 09:00:00', 'Asia/Kolkata'));
+
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $presence = app(PresenceEngineService::class);
+        $session = $presence->startSession($agent);
+        $this->assertNotNull($session);
+        $session->update(['last_activity_at' => now()->subMinutes(20)]);
+
+        $this->actingAs($agent)
+            ->get(route('dashboard'))
+            ->assertRedirect(route('login'));
+
+        $this->assertSame(route('dashboard'), session('url.intended'));
+    }
+
+    public function test_away_timeout_json_still_returns_401_without_redirect(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-06 09:00:00', 'Asia/Kolkata'));
+
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $presence = app(PresenceEngineService::class);
+        $session = $presence->startSession($agent);
+        $this->assertNotNull($session);
+        $session->update(['last_activity_at' => now()->subMinutes(20)]);
+
+        $this->actingAs($agent)
+            ->getJson(route('dashboard.live'))
+            ->assertUnauthorized();
+    }
 }
