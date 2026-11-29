@@ -8,6 +8,7 @@ use App\Enums\WorkSessionEndReason;
 use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WorkSession;
+use App\Services\Auth\HumanInactivityService;
 use App\Services\Operations\PresenceEngineService;
 use App\Services\Operations\TeamMemberActivityService;
 use Database\Seeders\RolePermissionSeeder;
@@ -448,6 +449,8 @@ class PresenceEngineTest extends TestCase
 
         $agent = $this->createAgentWithSchedule('Heartbeat Agent');
         app(PresenceEngineService::class)->startSession($agent);
+
+        session([HumanInactivityService::SESSION_KEY => now()->getTimestamp()]);
 
         $this->actingAs($agent)
             ->postJson(route('presence.heartbeat'))

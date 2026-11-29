@@ -21,7 +21,6 @@ export const initPresenceHeartbeat = () => {
     }
 
     const intervalMs = parseInterval(root.dataset.presenceHeartbeatInterval, 120) * 1000;
-    let lastInteractionPingAt = 0;
     let timerId = null;
     let currentIntervalMs = intervalMs;
 
@@ -88,25 +87,6 @@ export const initPresenceHeartbeat = () => {
             // Ignore transient network failures.
         }
     };
-
-    const maybePingFromInteraction = () => {
-        if (document.visibilityState !== 'visible') {
-            return;
-        }
-
-        const now = Date.now();
-
-        if (now - lastInteractionPingAt < 60000) {
-            return;
-        }
-
-        lastInteractionPingAt = now;
-        sendHeartbeat();
-    };
-
-    ['mousemove', 'keydown', 'click', 'scroll'].forEach((eventName) => {
-        document.addEventListener(eventName, maybePingFromInteraction, { passive: true });
-    });
 
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {

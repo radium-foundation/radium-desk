@@ -7,6 +7,7 @@ use App\CentralWallet\Infrastructure\Jobs\ExpireActiveReservationsJob;
 use App\CentralWallet\Infrastructure\Jobs\PurgeExpiredIdempotencyRecordsJob;
 use App\CentralWallet\Infrastructure\Jobs\ReconciliationDailyJob;
 use App\Enums\QueueWorkerMode;
+use App\Http\Middleware\EnforceHumanInactivityTimeout;
 use App\Http\Middleware\EnsurePreShipmentCancellationEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\MarkSessionStatusProbe;
@@ -46,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'preship_cancellation.enabled' => EnsurePreShipmentCancellationEnabled::class,
         ]);
 
+        $middleware->appendToGroup('web', EnforceHumanInactivityTimeout::class);
         $middleware->appendToGroup('web', TrackTeamMemberActivity::class);
         $middleware->appendToGroup('web', SetAuthenticatedHtmlCacheControl::class);
     })

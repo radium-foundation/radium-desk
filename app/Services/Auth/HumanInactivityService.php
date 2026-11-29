@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Services\Auth;
+
+use App\Models\User;
+use App\Services\Operations\OperationsRoleService;
+use App\Services\Operations\PresenceEngineService;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+class HumanInactivityService
+{
+    public const SESSION_KEY = 'human_last_interaction_at';
+
+    public const STAFF_TIMEOUT_MINUTES = 15;
+
+    public const SUPER_ADMIN_TIMEOUT_MINUTES = 60;
+
+    /** Server freshness window for attendance side-effects tied to human signals. */
+    public const PRESENCE_HUMAN_FRESHNESS_MINUTES = 5;
+
+    /**
+     * @var list<string>
+     */
+    private const BACKGROUND_ROUTE_NAMES = [
+        'session.status',
+        'session.human-activity',
+        'presence.heartbeat',
+        'dashboard.live',
+        'dashboard.live.counts',
+        'dashboard.live.rows',
+        'dashboard.live.hardware',
+        'dashboard.hardware.rows',
+        'dashboard.hardware.counts',
+        'dashboard.hardware.shiprocket-balance',
+        'dashboard.hardware.stuck-summary',
+        'notifications.poll',
+        'dashboard.realtime.connection-status',
+    ];
+
+    public function __construct(
+        private readonly OperationsRoleService $roleService,
+        private readonly PresenceEngineService $presenceEngine,
+    ) {}
+
+    public function timeoutMinutes(User $user): int
+    {
+        if ($user->hasRole(RolePermissionSeeder::ROLE_SUPERADMIN)) {
+            return self::SUPER_ADMIN_TIMEOUT_MINUTES;
+        }
+
+        return self::STAFF_TIMEOUT_MINUTES;
+    }
+
+    public function recordHumanInteraction(Request $request, ?Carbon $at = null): void
+    {
+        $at ??= now();
+        $request->session()->put(self::SESSION_KEY, $at->getTimestamp());
+    }
+
+    public function lastHumanInteractionAt(Request $request): ?Carbon
+    {
+        $value = $request->session()->get(self::SESSION_KEY);
+
+        if (! is_int($value) && ! is_numeric($value)) {
+            return null;
+        }
+
+        return Carbon::createFromTimestamp((int) $value);
+    }
+
+    public function isExpired(User $user, Request $request, ?Carbon $at = null): bool
+    {
+        $at ??= now();
+        $last = $this->lastHumanInteractionAt($request);
+
+        if ($last === null) {
+            return false;
+        }
+
+        return $last->diffInMinutes($at) >= $this->timeoutMinutes($user);
+    }
+
+    public function hasFreshHumanInteraction(Request $request, ?Carbon $at = null, ?int $withinMinutes = null): bool
+    {
+        $at ??= now();
+        $withinMinutes ??= self::PRESENCE_HUMAN_FRESHNESS_MINUTES;
+        $last = $this->lastHumanInteractionAt($request);
+
+        if ($last === null) {
+            return false;
+        }
+
+        return $last->diffInMinutes($at) < max(1, $withinMinutes);
+    }
+
+    public function isBackgroundInteractionRoute(Request $request): bool
+    {
+        if ($request->routeIs(self::BACKGROUND_ROUTE_NAMES)) {
+            return true;
+        }
+
+        if ($request->isMethodSafe()) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public function shouldAdvanceHumanClockFromRequest(Request $request): bool
+    {
+        if ($request->user() === null) {
+            return false;
+        }
+
+        if ($this->isBackgroundInteractionRoute($request)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    public function terminateExpiredSession(User $user, Request $request): void
+    {
+        if (
+            $this->roleService->isTeamMember($user)
+            && $this->roleService->isAttendanceTracked($user)
+            && $this->presenceEngine->openSessionFor($user) !== null
+        ) {
+            $this->presenceEngine->forceLogoutUser($user, $request);
+
+            return;
+        }
+
+        Auth::guard('web')->logout();
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        DB::table('sessions')->where('user_id', $user->id)->delete();
+    }
+}

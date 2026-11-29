@@ -1014,11 +1014,16 @@ describe('dashboard realtime connection indicator', () => {
     beforeEach(() => {
         const style = document.createElement('style');
         style.textContent = `
+            @keyframes dashboard-connection-glow-breathe {
+                0%, 100% { box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28); }
+                50% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0.42); }
+            }
             .dashboard-realtime-connection-indicator__dot {
                 width: 10px;
                 height: 10px;
                 background-color: #22c55e;
                 box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28);
+                animation: dashboard-connection-glow-breathe 2.6s ease-in-out infinite;
             }
         `;
         document.head.appendChild(style);

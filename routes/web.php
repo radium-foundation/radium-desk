@@ -123,6 +123,7 @@ use App\Http\Controllers\ServicePos\CounterController as ServicePosCounterContro
 use App\Http\Controllers\ServicePos\QuoteController as ServicePosQuoteController;
 use App\Http\Controllers\ServicePos\SaleController as ServicePosSaleController;
 use App\Http\Controllers\ServicePos\ServiceOrderController as ServicePosOrderController;
+use App\Http\Controllers\SessionHumanActivityController;
 use App\Http\Controllers\SessionStatusController;
 use App\Http\Controllers\SettingProductController;
 use App\Http\Controllers\SettingsController;
@@ -166,6 +167,10 @@ Route::middleware('signed')->group(function () {
 Route::get('/session/status', SessionStatusController::class)
     ->middleware(['session.probe', 'active'])
     ->name('session.status');
+
+Route::post('/session/human-activity', SessionHumanActivityController::class)
+    ->middleware(['auth', 'active'])
+    ->name('session.human-activity');
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::prefix('driver-management/radiumbox')

@@ -9,6 +9,116 @@ let lastProbeAt = 0;
 let probeInFlight = null;
 let lifecycleInitialized = false;
 
+const HUMAN_ACTIVITY_DEBOUNCE_MS = 30_000;
+const HUMAN_INTERACTION_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'wheel'];
+
+let lastHumanInteractionAt = Date.now();
+let lastHumanServerReportAt = 0;
+let humanIdleTimerId = null;
+let humanTrackingInitialized = false;
+
+const parseHumanInactivityMinutes = () => {
+    const parsed = Number.parseInt(document.body?.dataset?.humanInactivityMinutes ?? '', 10);
+
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 15;
+};
+
+const reportHumanActivityToServer = async () => {
+    const url = document.body?.dataset?.humanActivityUrl?.trim() ?? '';
+
+    if (url === '') {
+        return;
+    }
+
+    try {
+        await fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({ source: 'interaction' }),
+        });
+    } catch {
+        // Ignore transient reporting failures.
+    }
+};
+
+export const scheduleHumanIdleCheck = (now = Date.now()) => {
+    if (humanIdleTimerId !== null) {
+        window.clearTimeout(humanIdleTimerId);
+        humanIdleTimerId = null;
+    }
+
+    if (document.visibilityState !== 'visible') {
+        return;
+    }
+
+    const timeoutMs = parseHumanInactivityMinutes() * 60_000;
+    const elapsed = now - lastHumanInteractionAt;
+    const remaining = Math.max(0, timeoutMs - elapsed);
+
+    humanIdleTimerId = window.setTimeout(() => {
+        if (document.visibilityState !== 'visible') {
+            return;
+        }
+
+        void probeSessionStatus().then((response) => {
+            if (response?.status === 401) {
+                redirectToLogin();
+            }
+        });
+    }, remaining);
+};
+
+const onGenuineHumanInteraction = () => {
+    const now = Date.now();
+    lastHumanInteractionAt = now;
+    scheduleHumanIdleCheck(now);
+
+    if (now - lastHumanServerReportAt >= HUMAN_ACTIVITY_DEBOUNCE_MS) {
+        lastHumanServerReportAt = now;
+        void reportHumanActivityToServer();
+    }
+};
+
+export const initHumanInactivityTracking = () => {
+    if (humanTrackingInitialized || document.body?.dataset?.sessionLifecycle !== 'true') {
+        return;
+    }
+
+    humanTrackingInitialized = true;
+    lastHumanInteractionAt = Date.now();
+    scheduleHumanIdleCheck();
+
+    HUMAN_INTERACTION_EVENTS.forEach((eventName) => {
+        document.addEventListener(eventName, onGenuineHumanInteraction, { passive: true });
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            scheduleHumanIdleCheck();
+        } else if (humanIdleTimerId !== null) {
+            window.clearTimeout(humanIdleTimerId);
+            humanIdleTimerId = null;
+        }
+    });
+};
+
+export const resetHumanInactivityForTests = () => {
+    humanTrackingInitialized = false;
+    lastHumanInteractionAt = Date.now();
+    lastHumanServerReportAt = 0;
+
+    if (humanIdleTimerId !== null) {
+        window.clearTimeout(humanIdleTimerId);
+        humanIdleTimerId = null;
+    }
+};
+
 const canUseSessionStorage = () => {
     try {
         return typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined';
@@ -184,14 +294,22 @@ export const probeSessionStatus = async () => {
 
     lastProbeAt = now;
 
-    probeInFlight = fetch(url, {
+    const request = fetch(url, {
         method: 'GET',
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
         },
-    }).catch(() => null).finally(() => {
+    });
+
+    if (request === undefined || typeof request?.catch !== 'function') {
+        probeInFlight = null;
+
+        return null;
+    }
+
+    probeInFlight = request.catch(() => null).finally(() => {
         probeInFlight = null;
     });
 
@@ -240,6 +358,7 @@ export const initSessionLifecycle = () => {
     initBroadcastChannel();
     initStorageFallback();
     bindLogoutForms();
+    initHumanInactivityTracking();
 
     const onResume = () => runResumeProbe();
 
@@ -265,6 +384,7 @@ export const resetSessionLifecycleForTests = () => {
     lastProbeAt = 0;
     probeInFlight = null;
     lifecycleInitialized = false;
+    resetHumanInactivityForTests();
     broadcastChannel?.close?.();
     broadcastChannel = null;
 };
