@@ -16,7 +16,7 @@ final class HardwareFulfilmentProductLines
 {
     /**
      * @return array{
-     *     lines: list<array{label: string, qty: ?int}>,
+     *     lines: list<array{label: string, short_label: string, sku: string, qty: ?int}>,
      *     missing: bool,
      *     compact: string,
      *     product: string,
@@ -29,7 +29,12 @@ final class HardwareFulfilmentProductLines
         if ($lines === [] && $support !== null) {
             $name = trim((string) ($support->product_name ?? ''));
             if ($name !== '') {
-                $lines[] = ['label' => $name, 'qty' => null];
+                $lines[] = [
+                    'label' => $name,
+                    'short_label' => $name,
+                    'sku' => '',
+                    'qty' => null,
+                ];
             }
         }
 
@@ -62,7 +67,7 @@ final class HardwareFulfilmentProductLines
     }
 
     /**
-     * @return list<array{label: string, qty: ?int}>
+     * @return list<array{label: string, short_label: string, sku: string, qty: ?int}>
      */
     private static function fromCommerce(?CommerceOrder $commerce): array
     {
@@ -84,8 +89,17 @@ final class HardwareFulfilmentProductLines
                 continue;
             }
 
+            $shortLabel = HardwareConfigurableVariantDisplay::label($item);
+            if ($shortLabel === '' || $shortLabel === 'Exact variant unavailable') {
+                $shortLabel = $label;
+            }
+
+            $sku = trim((string) ($item->sku ?: $item->catalog_sku ?: ''));
+
             $lines[] = [
                 'label' => $label,
+                'short_label' => $shortLabel,
+                'sku' => $sku,
                 'qty' => $item->qty !== null ? (int) $item->qty : null,
             ];
         }

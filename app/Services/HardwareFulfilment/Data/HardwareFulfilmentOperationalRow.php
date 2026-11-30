@@ -10,6 +10,7 @@ use App\Enums\HardwareWorkspaceFilter;
 use App\Services\HardwareFulfilment\HardwareFulfilmentEligibility;
 use App\Support\AppDateFormatter;
 use App\Support\HardwareFulfilment\HardwareAllocatedSerialDisplay;
+use App\Support\HardwareFulfilment\HardwareWorkspaceSerialDisplay;
 use Illuminate\Support\Carbon;
 
 final class HardwareFulfilmentOperationalRow
@@ -41,7 +42,7 @@ final class HardwareFulfilmentOperationalRow
         public readonly bool $mutatingAction = false,
         public readonly bool $packagePhotoRecorded = false,
         public readonly ?string $statusLabel = null,
-        /** @var list<array{label: string, qty: ?int}> */
+        /** @var list<array{label: string, short_label?: string, sku?: string, qty: ?int}> */
         public readonly array $productLines = [],
         public readonly bool $productMissing = false,
         /** @var list<string> */
@@ -207,6 +208,29 @@ final class HardwareFulfilmentOperationalRow
     public function serialDisplay(): string
     {
         return HardwareAllocatedSerialDisplay::compact($this->allocatedSerials(), $this->expectedSerialQuantity);
+    }
+
+    public function workspaceSerialGridDisplay(): string
+    {
+        $serials = $this->allocatedSerials();
+        $count = count($serials);
+
+        if ($count === 0) {
+            return '—';
+        }
+
+        $expected = $this->expectedSerialQuantity;
+        if ($expected !== null && $expected > 0 && $count !== $expected) {
+            return $this->serialDisplay();
+        }
+
+        $first = HardwareWorkspaceSerialDisplay::gridCompact($serials[0]);
+
+        if ($count === 1) {
+            return $first;
+        }
+
+        return $first.' +'.($count - 1);
     }
 
     public function serialsComplete(): bool

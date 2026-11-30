@@ -26,7 +26,12 @@ class HardwareFulfilmentProductLinesTest extends TestCase
         $this->assertFalse($catalog['missing']);
         $this->assertSame('Mantra L1', $catalog['compact']);
         $this->assertSame('', $catalog['quantity']);
-        $this->assertSame([['label' => 'Mantra L1', 'qty' => null]], $catalog['lines']);
+        $this->assertSame([[
+            'label' => 'Mantra L1',
+            'short_label' => 'Mantra L1',
+            'sku' => '',
+            'qty' => null,
+        ]], $catalog['lines']);
     }
 
     public function test_missing_product_is_an_exception_not_a_dash(): void

@@ -7,6 +7,7 @@
     $expandable = $count > 1 || $mismatch;
     $id = $id ?? 'hardware-serial-summary-'.str_replace('.', '', uniqid('', true));
     $wrapperClass = $wrapperClass ?? '';
+    $singleDisplay = $singleDisplay ?? null;
 @endphp
 
 @if($count === 0)
@@ -14,6 +15,7 @@
 @elseif(! $expandable)
     <x-copyable-identifier
         :value="$serials[0]"
+        :display="$singleDisplay"
         class="hardware-serial-summary__single font-monospace {{ $wrapperClass }}" />
 @else
     <div class="hardware-serial-summary {{ $wrapperClass }}"
