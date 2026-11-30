@@ -167,11 +167,30 @@ html.sidebar-expanded .app-sidebar .brand-mark-icon {
     color: rgba(255, 255, 255, 0.85);
 }
 
-.app-version-footer__label {
-    display: flex;
-    flex-direction: column;
+.app-version-footer__content {
+    display: inline-flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 0.1rem;
+    justify-content: center;
+    gap: 0.3rem;
+    overflow: visible;
+    max-width: 100%;
+}
+
+.app-version-footer__short {
+    display: none;
+    font-size: 0.65rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.app-version-footer__label {
+    display: inline-flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    gap: 0.25rem;
 }
 
 .app-version-footer__build {
@@ -183,10 +202,20 @@ html:not(.sidebar-expanded) .app-version-footer__label {
     display: none;
 }
 
-html:not(.sidebar-expanded) .app-version-footer__button::before {
-    content: attr(data-short-version);
-    font-size: 0.65rem;
-    font-weight: 600;
+html:not(.sidebar-expanded) .app-version-footer__short {
+    display: inline;
+}
+
+html:not(.sidebar-expanded) .dashboard-realtime-connection-indicator--reconnecting,
+html:not(.sidebar-expanded) .dashboard-realtime-connection-indicator--disconnected,
+html:not(.sidebar-expanded) .dashboard-realtime-connection-indicator--offline {
+    font-size: 0.55rem;
+    line-height: 1.1;
+    max-width: 4.75rem;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 body.bg-light .app-version-footer {
@@ -205,16 +234,9 @@ body.bg-light .app-version-footer__button:focus {
 .app-version-footer {
     display: flex;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: center;
-    gap: 0.375rem;
-    overflow: visible;
-}
-
-.app-version-footer__label {
-    display: inline-flex;
-    align-items: center;
     gap: 0.375rem;
     overflow: visible;
 }
@@ -239,11 +261,11 @@ body.bg-light .dashboard-realtime-connection-indicator {
 
 .dashboard-realtime-connection-indicator__dot {
     display: inline-block;
-    width: 10px;
-    height: 10px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background-color: #22c55e;
-    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28);
+    box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35);
     flex-shrink: 0;
     animation: dashboard-connection-glow-breathe 2.6s ease-in-out infinite;
 }
@@ -251,18 +273,18 @@ body.bg-light .dashboard-realtime-connection-indicator {
 @keyframes dashboard-connection-glow-breathe {
     0%,
     100% {
-        box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28);
+        box-shadow: 0 0 2px 1px rgba(34, 197, 94, 0.28);
     }
 
     50% {
-        box-shadow: 0 0 0 7px rgba(34, 197, 94, 0.42);
+        box-shadow: 0 0 5px 2px rgba(34, 197, 94, 0.38);
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .dashboard-realtime-connection-indicator__dot {
         animation: none;
-        box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28);
+        box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35);
     }
 }
 

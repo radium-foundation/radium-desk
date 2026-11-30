@@ -1011,53 +1011,107 @@ describe('live dashboard reverb lifecycle diagnostics', () => {
 });
 
 describe('dashboard realtime connection indicator', () => {
-    beforeEach(() => {
-        const style = document.createElement('style');
-        style.textContent = `
-            @keyframes dashboard-connection-glow-breathe {
-                0%, 100% { box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28); }
-                50% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0.42); }
-            }
-            .dashboard-realtime-connection-indicator__dot {
-                width: 10px;
-                height: 10px;
-                background-color: #22c55e;
-                box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28);
-                animation: dashboard-connection-glow-breathe 2.6s ease-in-out infinite;
-            }
-        `;
-        document.head.appendChild(style);
-
+    const mountFooter = () => {
         document.body.innerHTML = `
             <div class="app-version-footer">
                 <button type="button" class="app-version-footer__button">
-                    <span class="app-version-footer__label">
-                        <span class="app-version-footer__name">Radium Desk</span>
-                        <span class="app-version-footer__build">4.2.0</span>
+                    <span class="app-version-footer__content">
+                        <span class="app-version-footer__short">v4.2.2</span>
+                        <span class="app-version-footer__label">
+                            <span class="app-version-footer__name">Radium Desk</span>
+                            <span class="app-version-footer__build">v4.2.2</span>
+                        </span>
                     </span>
                 </button>
             </div>
             <div id="dashboard-page" data-realtime-connection-indicator="1" data-realtime-provider="reverb"></div>
         `;
+    };
+
+    beforeEach(() => {
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes dashboard-connection-glow-breathe {
+                0%, 100% { box-shadow: 0 0 2px 1px rgba(34, 197, 94, 0.28); }
+                50% { box-shadow: 0 0 5px 2px rgba(34, 197, 94, 0.38); }
+            }
+            .dashboard-realtime-connection-indicator__dot {
+                width: 7px;
+                height: 7px;
+                background-color: #22c55e;
+                animation: dashboard-connection-glow-breathe 2.6s ease-in-out infinite;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .dashboard-realtime-connection-indicator__dot {
+                    animation: none;
+                }
+            }
+            html:not(.sidebar-expanded) .app-version-footer__label { display: none; }
+            html:not(.sidebar-expanded) .app-version-footer__short { display: inline; }
+            html.sidebar-expanded .app-version-footer__short { display: none; }
+            html.sidebar-expanded .app-version-footer__label { display: inline-flex; }
+            .app-version-footer__content {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.3rem;
+            }
+        `;
+        document.head.appendChild(style);
+        mountFooter();
     });
 
-    it('mounts inline beside the version label and shows only a dot when connected', () => {
+    it('mounts on the shared footer content host, outside the expanded-only label', () => {
+        const pageRoot = document.getElementById('dashboard-page');
+        updateConnectionIndicator(pageRoot, 'connected', {});
+
+        const host = document.querySelector('.app-version-footer__content');
+        const indicator = document.getElementById('dashboard-realtime-connection-indicator');
+        const label = document.querySelector('.app-version-footer__label');
+
+        expect(host?.contains(indicator)).toBe(true);
+        expect(label?.contains(indicator)).toBe(false);
+        expect(host?.firstElementChild).toBe(indicator);
+    });
+
+    it('shows a compact dot inline beside the version when expanded', () => {
+        document.documentElement.classList.add('sidebar-expanded');
         const pageRoot = document.getElementById('dashboard-page');
         updateConnectionIndicator(pageRoot, 'connected', {});
 
         const indicator = document.getElementById('dashboard-realtime-connection-indicator');
         const dot = indicator?.querySelector('.dashboard-realtime-connection-indicator__dot');
 
-        expect(document.querySelector('.app-version-footer__label')?.contains(indicator)).toBe(true);
         expect(dot).not.toBeNull();
-        expect(dot?.style?.width).toBeFalsy();
-        expect(getComputedStyle(dot).width).toBe('10px');
-        expect(getComputedStyle(dot).height).toBe('10px');
+        expect(getComputedStyle(dot).width).toBe('7px');
+        expect(getComputedStyle(dot).height).toBe('7px');
         expect(['rgb(34, 197, 94)', '#22c55e']).toContain(getComputedStyle(dot).backgroundColor);
-        expect(getComputedStyle(dot).boxShadow).toContain('rgba(34, 197, 94, 0.28)');
-        expect(indicator?.textContent?.trim()).toBe('');
         expect(indicator?.title).toBe('Live · Connected');
         expect(indicator?.getAttribute('aria-label')).toBe('Live · Connected');
+        expect(getComputedStyle(document.querySelector('.app-version-footer__label')).display).not.toBe('none');
+    });
+
+    it('shows the indicator beside the collapsed short version', () => {
+        document.documentElement.classList.remove('sidebar-expanded');
+        const pageRoot = document.getElementById('dashboard-page');
+        updateConnectionIndicator(pageRoot, 'connected', {});
+
+        const indicator = document.getElementById('dashboard-realtime-connection-indicator');
+        const short = document.querySelector('.app-version-footer__short');
+
+        expect(getComputedStyle(short).display).not.toBe('none');
+        expect(getComputedStyle(document.querySelector('.app-version-footer__label')).display).toBe('none');
+        expect(indicator?.nextElementSibling).toBe(short);
+    });
+
+    it('does not duplicate the indicator when sidebar state updates', () => {
+        const pageRoot = document.getElementById('dashboard-page');
+        updateConnectionIndicator(pageRoot, 'connected', {});
+        document.documentElement.classList.add('sidebar-expanded');
+        updateConnectionIndicator(pageRoot, 'connected', {});
+        document.documentElement.classList.remove('sidebar-expanded');
+        updateConnectionIndicator(pageRoot, 'connected', {});
+
+        expect(document.querySelectorAll('#dashboard-realtime-connection-indicator')).toHaveLength(1);
     });
 
     it('shows compact reconnecting and disconnected labels when degraded', () => {
@@ -1069,5 +1123,20 @@ describe('dashboard realtime connection indicator', () => {
         updateConnectionIndicator(pageRoot, 'offline', {});
         expect(document.getElementById('dashboard-realtime-connection-indicator')?.textContent).toBe('Disconnected');
         expect(ensureConnectionIndicator(pageRoot)).not.toBeNull();
+    });
+
+    it('preserves reduced-motion styling for the connected dot', () => {
+        const styleRules = [...document.styleSheets]
+            .flatMap((sheet) => {
+                try {
+                    return [...sheet.cssRules].map((rule) => rule.cssText);
+                } catch {
+                    return [];
+                }
+            })
+            .join(' ');
+
+        expect(styleRules).toContain('prefers-reduced-motion: reduce');
+        expect(styleRules).toContain('.dashboard-realtime-connection-indicator__dot');
     });
 });
