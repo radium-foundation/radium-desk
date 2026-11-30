@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.3 — 2026-11-30 — Live indicator in both sidebar modes (P-30-07 / PR #457)
+
+- **PR #457 (P-30-07):** Shared `.app-version-footer__content` host for the dashboard live connection indicator so it remains visible in collapsed and expanded sidebar modes; compact **7px** connected-state dot with subtle breathing glow; `prefers-reduced-motion` support; compact reconnecting/disconnected presentation on the narrow rail; preserved **Live · Connected** tooltip. **UI/CSS/JS only** — no backend, session, authentication, heartbeat, or inactivity policy changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.2.
+- Rollback target: v4.2.2 / `53d6ad432efa398e756733ef9869149e0c2ff5b2`.
+- Merge commit (PR #457): `9ce5d3e7e72cad82170d54fdc0bf97df39481288`.
+
 ## 4.2.2 — 2026-11-30 — Strict human inactivity and live status glow (P-30-03 / P-30-05 / PR #456)
 
 - **PR #456 (P-30-03 / P-30-05):** Strict wall-clock human inactivity logout — **15 minutes** for authenticated non–Super Admin users, **60 minutes** for Super Admin; background polling and timer-only heartbeats do not advance `human_last_interaction_at`; genuine interaction via `POST /session/human-activity` and non-background app requests; one-time legacy session initialization when the key is missing; presence heartbeat records attendance only when human interaction is fresh per `presence.active_threshold_minutes`; animated connected-state sidebar emerald dot with reduced-motion support. **No** change to Laravel `SESSION_LIFETIME`, staff attendance away-timeout policy, or payment/wallet behavior.
