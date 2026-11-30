@@ -10,6 +10,7 @@
 @if($timeline)
     <span class="dashboard-timeline-cell dashboard-u-datetime-compact"
           @if($tooltip)
+              title="{{ $tooltip }}"
               data-bs-toggle="tooltip"
               data-bs-placement="top"
               data-bs-title="{{ $tooltip }}"

@@ -8,6 +8,7 @@ use App\Enums\HardwareFulfilmentOperationalStage;
 use App\Enums\HardwareOperationsSection;
 use App\Enums\HardwareWorkspaceFilter;
 use App\Services\HardwareFulfilment\HardwareFulfilmentEligibility;
+use App\Support\AppDateFormatter;
 use App\Support\HardwareFulfilment\HardwareAllocatedSerialDisplay;
 use Illuminate\Support\Carbon;
 
@@ -150,17 +151,9 @@ final class HardwareFulfilmentOperationalRow
             return '—';
         }
 
-        if ($last === null) {
-            return $order->format('d M h:i A');
-        }
+        $range = AppDateFormatter::gridTimelineRange($order, $last ?? $order);
 
-        $orderPart = $order->format('d M h:i A');
-
-        if ($order->isSameDay($last)) {
-            return $orderPart.' L '.$last->format('h:i A');
-        }
-
-        return $orderPart.' L '.$last->format('d M h:i A');
+        return $range ?? '—';
     }
 
     public function compactTimelineTitle(): string

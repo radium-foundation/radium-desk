@@ -52,10 +52,10 @@ class HardwareDashboardShiprocketBalanceTest extends TestCase
         $this->actingAs($admin)
             ->get(route('dashboard', $this->dashboardQuery(['queue' => 'hardware'])))
             ->assertOk()
-            ->assertSee('Shiprocket Balance')
+            ->assertSee('Shiprocket', false)
             ->assertSee('Loading…')
             ->assertSee('data-shiprocket-balance', false)
-            ->assertSee('w-fit', false)
+            ->assertSee('dashboard-shiprocket-balance--compact', false)
             ->assertDontSee('₹9,084.26');
 
         $this->assertSame(0, $this->gateway->walletBalanceCalls);
@@ -65,7 +65,9 @@ class HardwareDashboardShiprocketBalanceTest extends TestCase
             ->json('html');
         $this->assertStringContainsString('₹9,084.26', $fragment);
         $this->assertStringContainsString('data-shiprocket-balance', $fragment);
-        $this->assertStringContainsString('Checked', $fragment);
+        $this->assertStringContainsString('aria-label="Shiprocket balance ₹9,084.26', $fragment);
+        $this->assertStringContainsString('title="Checked', $fragment);
+        $this->assertStringNotContainsString('dashboard-shiprocket-balance__meta', $fragment);
         $this->assertSame(1, $this->gateway->walletBalanceCalls);
     }
 
@@ -80,14 +82,15 @@ class HardwareDashboardShiprocketBalanceTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('Shiprocket Balance', $html);
+        $this->assertStringContainsString('Shiprocket', $html);
         $this->assertStringContainsString('Loading…', $html);
         $this->assertSame(0, $this->gateway->walletBalanceCalls);
 
         $fragment = (string) $this->getJson(route('dashboard.hardware.shiprocket-balance'))
             ->assertOk()
             ->json('html');
-        $this->assertStringContainsString('Balance unavailable', $fragment);
+        $this->assertStringContainsString('Unavailable', $fragment);
+        $this->assertStringContainsString('Provider unavailable', $fragment);
         $this->assertStringNotContainsString('₹0.00', $fragment);
     }
 

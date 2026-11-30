@@ -61,10 +61,11 @@
         ];
     }
 
-    if ($usesAdminQueues && isset($stats['total_active_cases'])) {
+    if ($usesAdminQueues && ($kpiPending || isset($stats['total_active_cases']))) {
         $items[] = [
             'label' => 'Total Active Cases',
-            'value' => $stats['total_active_cases'],
+            'value' => $kpiPending ? null : ($stats['total_active_cases'] ?? 0),
+            'pending' => $kpiPending,
             'icon' => 'bi-clipboard-data',
             'color' => 'info',
             'href' => config('dashboard.operations_workspace_phase2_embed', true)
@@ -76,10 +77,11 @@
         ];
     }
 
-    if ($currentUser?->can('refunds.view') && isset($stats['pending_refunds']) && ! $usesSupportQueues) {
+    if ($currentUser?->can('refunds.view') && ! $usesSupportQueues && ($kpiPending || isset($stats['pending_refunds']))) {
         $items[] = [
             'label' => 'Refunds',
-            'value' => $stats['pending_refunds'],
+            'value' => $kpiPending ? null : ($stats['pending_refunds'] ?? 0),
+            'pending' => $kpiPending,
             'icon' => 'bi-cash-stack',
             'color' => 'warning',
             'href' => config('dashboard.operations_workspace_phase2_embed', true)
@@ -130,15 +132,37 @@
                 'summary' => $stats['hardware_stuck_orders'],
                 'stuckMeta' => $stats['hardware_stuck_orders_meta'] ?? null,
             ])
-        @elseif(($deferHardwareStuckSummary ?? false) && ! ($omitDeferredHardwareStuckKpi ?? false))
+        @elseif((($deferHardwareStuckSummary ?? false) || $kpiPending) && ! ($omitDeferredHardwareStuckKpi ?? false))
             @include('dashboard.partials.admin-hardware-stuck-card-deferred')
         @endif
     @endif
 
-    @include('dashboard.partials.email-intake-kpi-card', [
-        'widget' => $stats['email_intake_widget'] ?? null,
-    ])
+    @if(is_array($stats['email_intake_widget'] ?? null))
+        @include('dashboard.partials.email-intake-kpi-card', [
+            'widget' => $stats['email_intake_widget'],
+        ])
+    @elseif($kpiPending)
+        @include('dashboard.partials.kpi-strip-item', [
+            'label' => 'Email Intake',
+            'value' => null,
+            'pending' => true,
+            'icon' => 'bi-envelope',
+            'color' => 'info',
+            'itemClass' => 'dashboard-email-intake-kpi',
+        ])
+    @endif
 
-    @include('dashboard.partials.todo-kpi-card', ['stats' => $stats, 'variant' => 'strip'])
+    @if($kpiPending && ! isset($stats['todo_widget']))
+        @include('dashboard.partials.kpi-strip-item', [
+            'label' => 'To-Do',
+            'value' => null,
+            'pending' => true,
+            'icon' => 'bi-check2-square',
+            'color' => 'secondary',
+            'itemClass' => 'dashboard-todo-kpi',
+        ])
+    @else
+        @include('dashboard.partials.todo-kpi-card', ['stats' => $stats, 'variant' => 'strip'])
+    @endif
 @endif
 </div>

@@ -64,7 +64,7 @@ class HardwareFulfilmentOperationalRowSerialDisplayTest extends TestCase
     {
         $sameDay = $this->row(['10532347'], 1, lastActionDateIst: '2026-09-08 14:30');
 
-        $this->assertSame('08 Sep 10:00 AM L 02:30 PM', $sameDay->compactTimelineDisplay());
+        $this->assertSame('8 Sep, 10:00 → 14:30', $sameDay->compactTimelineDisplay());
         $this->assertStringContainsString('Order:', $sameDay->compactTimelineTitle());
         $this->assertStringContainsString('Last action:', $sameDay->compactTimelineTitle());
 
@@ -76,7 +76,7 @@ class HardwareFulfilmentOperationalRowSerialDisplayTest extends TestCase
             lastActionDateIst: '2026-09-09 09:15',
         );
 
-        $this->assertSame('08 Sep 10:00 AM L 09 Sep 09:15 AM', $crossDay->compactTimelineDisplay());
+        $this->assertSame('8 Sep, 10:00 → 9 Sep, 09:15', $crossDay->compactTimelineDisplay());
     }
 
     /**

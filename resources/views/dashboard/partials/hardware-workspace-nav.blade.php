@@ -31,6 +31,11 @@
 @endphp
 
 <div class="dashboard-hardware-nav">
+    <a href="{{ route('dashboard') }}"
+       class="dashboard-case-filter-chip dashboard-case-filter-chip--secondary dashboard-case-filter-chip--subtle dashboard-hardware-desk-link"
+       title="Return to Desk dashboard">
+        <span class="dashboard-case-filter-chip__label">← Desk</span>
+    </a>
     @include('dashboard.partials.hardware-shiprocket-balance', ['hardwareWorkspace' => $hardwareWorkspace])
 
     <div class="dashboard-case-filters dashboard-operation-queues dashboard-hardware-nav__groups"
