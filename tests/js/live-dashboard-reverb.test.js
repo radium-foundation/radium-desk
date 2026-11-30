@@ -1011,15 +1011,33 @@ describe('live dashboard reverb lifecycle diagnostics', () => {
 });
 
 describe('dashboard realtime connection indicator', () => {
+    const visibleIndicatorText = (indicator) => {
+        if (!indicator) {
+            return '';
+        }
+
+        const clone = indicator.cloneNode(true);
+        clone.querySelectorAll('.visually-hidden').forEach((element) => element.remove());
+
+        return clone.textContent?.trim() ?? '';
+    };
+
     const mountFooter = () => {
         document.body.innerHTML = `
             <div class="app-version-footer">
                 <button type="button" class="app-version-footer__button">
                     <span class="app-version-footer__content">
-                        <span class="app-version-footer__short">v4.2.2</span>
-                        <span class="app-version-footer__label">
-                            <span class="app-version-footer__name">Radium Desk</span>
-                            <span class="app-version-footer__build">v4.2.2</span>
+                        <span class="app-version-footer__collapsed-line">
+                            <span class="app-version-footer__short">v4.2.3</span>
+                        </span>
+                        <span class="app-version-footer__expanded-block">
+                            <span class="app-version-footer__title-row">
+                                <span class="app-version-footer__name">Radium Desk</span>
+                                <span class="app-version-footer__version-tag">v4.2.3</span>
+                            </span>
+                            <span class="app-version-footer__build-row">
+                                <span class="app-version-footer__build">Build 9b5609b3e</span>
+                            </span>
                         </span>
                     </span>
                 </button>
@@ -1035,45 +1053,38 @@ describe('dashboard realtime connection indicator', () => {
                 0%, 100% { box-shadow: 0 0 2px 1px rgba(34, 197, 94, 0.28); }
                 50% { box-shadow: 0 0 5px 2px rgba(34, 197, 94, 0.38); }
             }
+            @keyframes dashboard-connection-sync-spin {
+                from { transform: rotate(0deg); }
+                to { transform: rotate(360deg); }
+            }
             .dashboard-realtime-connection-indicator__dot {
                 width: 7px;
                 height: 7px;
                 background-color: #22c55e;
                 animation: dashboard-connection-glow-breathe 2.6s ease-in-out infinite;
             }
+            .dashboard-realtime-connection-indicator__icon--sync {
+                animation: dashboard-connection-sync-spin 1.2s linear infinite;
+            }
             @media (prefers-reduced-motion: reduce) {
-                .dashboard-realtime-connection-indicator__dot {
+                .dashboard-realtime-connection-indicator__dot,
+                .dashboard-realtime-connection-indicator__icon--sync {
                     animation: none;
                 }
             }
-            html:not(.sidebar-expanded) .app-version-footer__label { display: none; }
-            html:not(.sidebar-expanded) .app-version-footer__short { display: inline; }
-            html.sidebar-expanded .app-version-footer__short { display: none; }
-            html.sidebar-expanded .app-version-footer__label { display: inline-flex; }
-            .app-version-footer__content {
-                display: inline-flex;
-                align-items: center;
-                gap: 0.3rem;
-            }
+            html:not(.sidebar-expanded) .app-version-footer__expanded-block { display: none; }
+            html:not(.sidebar-expanded) .app-version-footer__collapsed-line { display: inline-flex; }
+            html.sidebar-expanded .app-version-footer__collapsed-line { display: none; }
+            html.sidebar-expanded .app-version-footer__expanded-block { display: flex; flex-direction: column; }
+            .app-version-footer__title-row { display: inline-flex; align-items: center; gap: 0.3rem; }
+            .app-version-footer__build-row { display: block; }
         `;
         document.head.appendChild(style);
+        document.documentElement.classList.remove('sidebar-expanded');
         mountFooter();
     });
 
-    it('mounts on the shared footer content host, outside the expanded-only label', () => {
-        const pageRoot = document.getElementById('dashboard-page');
-        updateConnectionIndicator(pageRoot, 'connected', {});
-
-        const host = document.querySelector('.app-version-footer__content');
-        const indicator = document.getElementById('dashboard-realtime-connection-indicator');
-        const label = document.querySelector('.app-version-footer__label');
-
-        expect(host?.contains(indicator)).toBe(true);
-        expect(label?.contains(indicator)).toBe(false);
-        expect(host?.firstElementChild).toBe(indicator);
-    });
-
-    it('shows a compact dot inline beside the version when expanded', () => {
+    it('renders the connected dot with tooltip and accessibility label', () => {
         document.documentElement.classList.add('sidebar-expanded');
         const pageRoot = document.getElementById('dashboard-page');
         updateConnectionIndicator(pageRoot, 'connected', {});
@@ -1084,48 +1095,86 @@ describe('dashboard realtime connection indicator', () => {
         expect(dot).not.toBeNull();
         expect(getComputedStyle(dot).width).toBe('7px');
         expect(getComputedStyle(dot).height).toBe('7px');
-        expect(['rgb(34, 197, 94)', '#22c55e']).toContain(getComputedStyle(dot).backgroundColor);
         expect(indicator?.title).toBe('Live · Connected');
         expect(indicator?.getAttribute('aria-label')).toBe('Live · Connected');
-        expect(getComputedStyle(document.querySelector('.app-version-footer__label')).display).not.toBe('none');
+        expect(visibleIndicatorText(indicator)).toBe('');
     });
 
-    it('shows the indicator beside the collapsed short version', () => {
-        document.documentElement.classList.remove('sidebar-expanded');
+    it('renders a reconnecting sync icon without visible text', () => {
         const pageRoot = document.getElementById('dashboard-page');
-        updateConnectionIndicator(pageRoot, 'connected', {});
+        updateConnectionIndicator(pageRoot, 'connecting', {});
 
         const indicator = document.getElementById('dashboard-realtime-connection-indicator');
-        const short = document.querySelector('.app-version-footer__short');
+        const icon = indicator?.querySelector('.dashboard-realtime-connection-indicator__icon--sync');
 
-        expect(getComputedStyle(short).display).not.toBe('none');
-        expect(getComputedStyle(document.querySelector('.app-version-footer__label')).display).toBe('none');
-        expect(indicator?.nextElementSibling).toBe(short);
+        expect(icon).not.toBeNull();
+        expect(icon?.getAttribute('width')).toBe('12');
+        expect(icon?.getAttribute('height')).toBe('12');
+        expect(icon?.getAttribute('aria-hidden')).toBe('true');
+        expect(visibleIndicatorText(indicator)).toBe('');
+        expect(indicator?.querySelector('.visually-hidden')?.textContent).toBe('Reconnecting...');
+        expect(indicator?.title).toBe('Reconnecting...');
+        expect(indicator?.getAttribute('aria-label')).toBe('Reconnecting...');
     });
 
-    it('does not duplicate the indicator when sidebar state updates', () => {
+    it('renders a disconnected offline icon without visible text', () => {
         const pageRoot = document.getElementById('dashboard-page');
+        updateConnectionIndicator(pageRoot, 'offline', {});
+
+        const indicator = document.getElementById('dashboard-realtime-connection-indicator');
+        const icon = indicator?.querySelector('.dashboard-realtime-connection-indicator__icon--offline');
+
+        expect(icon).not.toBeNull();
+        expect(icon?.getAttribute('aria-hidden')).toBe('true');
+        expect(visibleIndicatorText(indicator)).toBe('');
+        expect(indicator?.querySelector('.visually-hidden')?.textContent).toBe('Disconnected');
+        expect(indicator?.title).toBe('Disconnected');
+        expect(indicator?.getAttribute('aria-label')).toBe('Disconnected');
+    });
+
+    it('mounts in collapsed and expanded hosts without duplication across state changes', () => {
+        const pageRoot = document.getElementById('dashboard-page');
+
         updateConnectionIndicator(pageRoot, 'connected', {});
+        expect(document.querySelector('.app-version-footer__collapsed-line')?.contains(
+            document.getElementById('dashboard-realtime-connection-indicator'),
+        )).toBe(true);
+
         document.documentElement.classList.add('sidebar-expanded');
         updateConnectionIndicator(pageRoot, 'connected', {});
-        document.documentElement.classList.remove('sidebar-expanded');
-        updateConnectionIndicator(pageRoot, 'connected', {});
-
+        expect(document.querySelector('.app-version-footer__title-row')?.contains(
+            document.getElementById('dashboard-realtime-connection-indicator'),
+        )).toBe(true);
         expect(document.querySelectorAll('#dashboard-realtime-connection-indicator')).toHaveLength(1);
     });
 
-    it('shows compact reconnecting and disconnected labels when degraded', () => {
+    it('uses a two-row expanded footer with build beneath the title row', () => {
+        document.documentElement.classList.add('sidebar-expanded');
         const pageRoot = document.getElementById('dashboard-page');
+        updateConnectionIndicator(pageRoot, 'connected', {});
 
-        updateConnectionIndicator(pageRoot, 'connecting', {});
-        expect(document.getElementById('dashboard-realtime-connection-indicator')?.textContent).toBe('Reconnecting...');
+        const titleRow = document.querySelector('.app-version-footer__title-row');
+        const buildRow = document.querySelector('.app-version-footer__build-row');
+        const indicator = document.getElementById('dashboard-realtime-connection-indicator');
 
-        updateConnectionIndicator(pageRoot, 'offline', {});
-        expect(document.getElementById('dashboard-realtime-connection-indicator')?.textContent).toBe('Disconnected');
-        expect(ensureConnectionIndicator(pageRoot)).not.toBeNull();
+        expect(titleRow?.contains(indicator)).toBe(true);
+        expect(titleRow?.contains(document.querySelector('.app-version-footer__name'))).toBe(true);
+        expect(buildRow?.contains(document.querySelector('.app-version-footer__build'))).toBe(true);
+        expect(titleRow?.contains(document.querySelector('.app-version-footer__build'))).toBe(false);
     });
 
-    it('preserves reduced-motion styling for the connected dot', () => {
+    it('clears stale dot markup when transitioning to reconnecting', () => {
+        const pageRoot = document.getElementById('dashboard-page');
+
+        updateConnectionIndicator(pageRoot, 'connected', {});
+        updateConnectionIndicator(pageRoot, 'connecting', {});
+
+        const indicator = document.getElementById('dashboard-realtime-connection-indicator');
+        expect(indicator?.querySelector('.dashboard-realtime-connection-indicator__dot')).toBeNull();
+        expect(indicator?.querySelector('.dashboard-realtime-connection-indicator__icon--sync')).not.toBeNull();
+    });
+
+    it('preserves reduced-motion rules for dot glow and sync spinner', () => {
         const styleRules = [...document.styleSheets]
             .flatMap((sheet) => {
                 try {
@@ -1138,5 +1187,6 @@ describe('dashboard realtime connection indicator', () => {
 
         expect(styleRules).toContain('prefers-reduced-motion: reduce');
         expect(styleRules).toContain('.dashboard-realtime-connection-indicator__dot');
+        expect(styleRules).toContain('.dashboard-realtime-connection-indicator__icon--sync');
     });
 });

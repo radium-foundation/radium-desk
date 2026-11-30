@@ -169,28 +169,65 @@ html.sidebar-expanded .app-sidebar .brand-mark-icon {
 
 .app-version-footer__content {
     display: inline-flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    overflow: visible;
+    max-width: 100%;
+}
+
+.app-version-footer__collapsed-line {
+    display: inline-flex;
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: center;
     justify-content: center;
     gap: 0.3rem;
     overflow: visible;
-    max-width: 100%;
+}
+
+.app-version-footer__expanded-block {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    overflow: visible;
+}
+
+.app-version-footer__title-row {
+    display: inline-flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    overflow: visible;
+}
+
+.app-version-footer__build-row {
+    display: block;
+    text-align: center;
+    line-height: 1.1;
 }
 
 .app-version-footer__short {
-    display: none;
     font-size: 0.65rem;
     font-weight: 600;
     line-height: 1.2;
 }
 
-.app-version-footer__label {
-    display: inline-flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: baseline;
-    gap: 0.25rem;
+.app-version-footer__version-tag {
+    font-size: 0.65rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.app-version-footer__name {
+    font-size: 0.7rem;
+    line-height: 1.2;
 }
 
 .app-version-footer__build {
@@ -198,24 +235,16 @@ html.sidebar-expanded .app-sidebar .brand-mark-icon {
     opacity: 0.85;
 }
 
-html:not(.sidebar-expanded) .app-version-footer__label {
+html.sidebar-expanded .app-version-footer__collapsed-line {
     display: none;
 }
 
-html:not(.sidebar-expanded) .app-version-footer__short {
-    display: inline;
+html.sidebar-expanded .app-version-footer__expanded-block {
+    display: flex;
 }
 
-html:not(.sidebar-expanded) .dashboard-realtime-connection-indicator--reconnecting,
-html:not(.sidebar-expanded) .dashboard-realtime-connection-indicator--disconnected,
-html:not(.sidebar-expanded) .dashboard-realtime-connection-indicator--offline {
-    font-size: 0.55rem;
-    line-height: 1.1;
-    max-width: 4.75rem;
-    text-align: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+html:not(.sidebar-expanded) .app-version-footer__expanded-block {
+    display: none;
 }
 
 body.bg-light .app-version-footer {
@@ -246,13 +275,16 @@ body.bg-light .app-version-footer__button:focus {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    min-height: 1rem;
+    width: 12px;
+    height: 12px;
+    min-width: 12px;
+    min-height: 12px;
     padding: 0;
-    font-size: 0.625rem;
-    font-weight: 500;
-    line-height: 1.2;
+    font-size: 0;
+    line-height: 0;
     color: rgba(255, 255, 255, 0.7);
     cursor: default;
+    overflow: visible;
 }
 
 body.bg-light .dashboard-realtime-connection-indicator {
@@ -281,20 +313,63 @@ body.bg-light .dashboard-realtime-connection-indicator {
     }
 }
 
+.dashboard-realtime-connection-indicator--connected {
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+.dashboard-realtime-connection-indicator__icon-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+.dashboard-realtime-connection-indicator__icon {
+    display: block;
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+}
+
+.dashboard-realtime-connection-indicator__icon--sync {
+    animation: dashboard-connection-sync-spin 1.2s linear infinite;
+    transform-origin: center center;
+}
+
+@keyframes dashboard-connection-sync-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .dashboard-realtime-connection-indicator__dot {
         animation: none;
         box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35);
     }
+
+    .dashboard-realtime-connection-indicator__icon--sync {
+        animation: none;
+    }
 }
 
 .dashboard-realtime-connection-indicator--reconnecting {
-    color: #fd7e14;
+    color: #f59e0b;
 }
 
 .dashboard-realtime-connection-indicator--disconnected,
 .dashboard-realtime-connection-indicator--offline {
-    color: #dc3545;
+    color: #ef4444;
 }
 
 .notification-bell-btn .bi-bell {
