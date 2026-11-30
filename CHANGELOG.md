@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.5 — 2026-11-30 — Hardware workspace UI polish (P-30-11 / PR #459)
+
+- **PR #459 (P-30-11):** Hardware workspace UI/UX polish — eight-card KPI skeleton parity on `?workspace=hardware`; SERIAL ↔ STATUS column spacing and tabular numerals; Desk TIMELINE ellipsis vs MODEL; Hardware timelines aligned to Desk `gridTimelineRange` style; compact product `×N` badge and one-line titles; single-line status pills and Next Action buttons; compact **Shiprocket ₹…** toolbar pill with freshness in tooltip/`aria-label`; **← Desk** navigation to `/dashboard`. **UI/CSS/Blade/JS only** — `compactTimelineDisplay()` delegates to `AppDateFormatter::gridTimelineRange()` for presentation only; no API, fulfilment logic, migrations, or config changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.4.
+- Rollback target: v4.2.4 / `01f3334f673f1d0ccb15ac56be57842e39ef816e`.
+- Merge commit (PR #459): `fa7aee4ad4a2efc7f3ed442c2518d72db54c7de4`.
+
 ## 4.2.4 — 2026-11-30 — Icon-only sidebar connection states (P-30-09 / PR #458)
 
 - **PR #458 (P-30-09):** Icon-only dashboard connection indicator in collapsed and expanded sidebar footers — **7px** connected green dot with breathing glow; **12px** amber reconnecting sync SVG; **12px** red disconnected/offline SVG; tooltips **Live · Connected**, **Reconnecting...**, **Disconnected**; `aria-label` and visually-hidden screen-reader text; two-row expanded footer (title + build); `prefers-reduced-motion` support. **UI/CSS/JS only** — no backend, session, authentication, presence, heartbeat, or inactivity policy changes.
