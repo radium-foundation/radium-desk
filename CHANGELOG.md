@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.4 — 2026-11-30 — Icon-only sidebar connection states (P-30-09 / PR #458)
+
+- **PR #458 (P-30-09):** Icon-only dashboard connection indicator in collapsed and expanded sidebar footers — **7px** connected green dot with breathing glow; **12px** amber reconnecting sync SVG; **12px** red disconnected/offline SVG; tooltips **Live · Connected**, **Reconnecting...**, **Disconnected**; `aria-label` and visually-hidden screen-reader text; two-row expanded footer (title + build); `prefers-reduced-motion` support. **UI/CSS/JS only** — no backend, session, authentication, presence, heartbeat, or inactivity policy changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.3.
+- Rollback target: v4.2.3 / `9b5609b3ece467ebbf6824a875648cc25fd655ea`.
+- Merge commit (PR #458): `964224ab5f8ddba92e9b8c5e367708e039420b4f`.
+
 ## 4.2.3 — 2026-11-30 — Live indicator in both sidebar modes (P-30-07 / PR #457)
 
 - **PR #457 (P-30-07):** Shared `.app-version-footer__content` host for the dashboard live connection indicator so it remains visible in collapsed and expanded sidebar modes; compact **7px** connected-state dot with subtle breathing glow; `prefers-reduced-motion` support; compact reconnecting/disconnected presentation on the narrow rail; preserved **Live · Connected** tooltip. **UI/CSS/JS only** — no backend, session, authentication, heartbeat, or inactivity policy changes.
