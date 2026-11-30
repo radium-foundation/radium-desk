@@ -106,7 +106,14 @@ describe('connected dot glow styles', () => {
         document.head.appendChild(style);
         document.body.innerHTML = `
             <div class="app-version-footer">
-                <span class="app-version-footer__label"></span>
+                <span class="app-version-footer__content">
+                    <span class="app-version-footer__collapsed-line">
+                        <span class="app-version-footer__short">v4.2.3</span>
+                    </span>
+                    <span class="app-version-footer__expanded-block">
+                        <span class="app-version-footer__title-row"></span>
+                    </span>
+                </span>
             </div>
             <div id="dashboard-page" data-realtime-connection-indicator="1"></div>
         `;
@@ -122,8 +129,8 @@ describe('connected dot glow styles', () => {
     it('keeps warning labels for degraded states', () => {
         const pageRoot = document.getElementById('dashboard-page');
         updateConnectionIndicator(pageRoot, 'connecting', {});
-        expect(document.getElementById('dashboard-realtime-connection-indicator')?.textContent).toBe('Reconnecting...');
+        expect(document.getElementById('dashboard-realtime-connection-indicator')?.title).toBe('Reconnecting...');
         updateConnectionIndicator(pageRoot, 'offline', {});
-        expect(document.getElementById('dashboard-realtime-connection-indicator')?.textContent).toBe('Disconnected');
+        expect(document.getElementById('dashboard-realtime-connection-indicator')?.title).toBe('Disconnected');
     });
 });

@@ -435,30 +435,61 @@ const formatTooltip = (pageRoot, metadata) => {
 };
 
 const CONNECTED_STATUS_TOOLTIP = 'Live · Connected';
+const RECONNECTING_STATUS_TOOLTIP = 'Reconnecting...';
+const DISCONNECTED_STATUS_TOOLTIP = 'Disconnected';
+
+const RECONNECTING_ICON_MARKUP = `
+<span class="dashboard-realtime-connection-indicator__icon-wrap" aria-hidden="true">
+<svg class="dashboard-realtime-connection-indicator__icon dashboard-realtime-connection-indicator__icon--sync" width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<path d="M21 12a9 9 0 1 1-2.64-6.36" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+<path d="M21 3v6h-6" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+</span>
+<span class="visually-hidden">${RECONNECTING_STATUS_TOOLTIP}</span>`;
+
+const DISCONNECTED_ICON_MARKUP = `
+<span class="dashboard-realtime-connection-indicator__icon-wrap" aria-hidden="true">
+<svg class="dashboard-realtime-connection-indicator__icon dashboard-realtime-connection-indicator__icon--offline" width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<path d="M12 20h.01" stroke="#ef4444" stroke-width="2" stroke-linecap="round"/>
+<path d="M8.5 16.429a5 5 0 0 1 7 0" stroke="#ef4444" stroke-width="2" stroke-linecap="round"/>
+<path d="M5 12.859a10 10 0 0 1 3.89-2.618" stroke="#ef4444" stroke-width="2" stroke-linecap="round"/>
+<path d="M2 8.82a15 15 0 0 1 4.12-2.12" stroke="#ef4444" stroke-width="2" stroke-linecap="round"/>
+<path d="m2 2 20 20" stroke="#ef4444" stroke-width="2" stroke-linecap="round"/>
+</svg>
+</span>
+<span class="visually-hidden">${DISCONNECTED_STATUS_TOOLTIP}</span>`;
+
+const resolveConnectionIndicatorHost = () => {
+    if (document.documentElement.classList.contains('sidebar-expanded')) {
+        return document.querySelector('.app-version-footer__title-row');
+    }
+
+    return document.querySelector('.app-version-footer__collapsed-line');
+};
 
 const ensureConnectionIndicator = (pageRoot) => {
     if (pageRoot?.dataset.realtimeConnectionIndicator !== '1') {
         return null;
     }
 
-    let indicator = document.getElementById('dashboard-realtime-connection-indicator');
+    const host = resolveConnectionIndicatorHost();
 
-    if (indicator) {
-        return indicator;
-    }
-
-    const footerContent = document.querySelector('.app-version-footer__content');
-
-    if (!footerContent) {
+    if (!host) {
         return null;
     }
 
-    indicator = document.createElement('span');
-    indicator.id = 'dashboard-realtime-connection-indicator';
-    indicator.className = 'dashboard-realtime-connection-indicator';
-    indicator.setAttribute('aria-live', 'polite');
-    indicator.setAttribute('role', 'status');
-    footerContent.insertBefore(indicator, footerContent.firstChild);
+    let indicator = document.getElementById('dashboard-realtime-connection-indicator');
+
+    if (!indicator) {
+        indicator = document.createElement('span');
+        indicator.id = 'dashboard-realtime-connection-indicator';
+        indicator.className = 'dashboard-realtime-connection-indicator';
+        indicator.setAttribute('aria-live', 'polite');
+        indicator.setAttribute('role', 'status');
+        host.insertBefore(indicator, host.firstChild);
+    } else if (indicator.parentElement !== host) {
+        host.insertBefore(indicator, host.firstChild);
+    }
 
     return indicator;
 };
@@ -470,7 +501,6 @@ const updateConnectionIndicator = (pageRoot, status, metadata = {}) => {
         return;
     }
 
-    const metadataTooltip = formatTooltip(pageRoot, metadata);
     const statusClassPrefix = 'dashboard-realtime-connection-indicator--';
 
     indicator.className = 'dashboard-realtime-connection-indicator';
@@ -484,18 +514,18 @@ const updateConnectionIndicator = (pageRoot, status, metadata = {}) => {
         return;
     }
 
-    indicator.removeAttribute('aria-label');
-
     if (status === 'connecting' || status === 'polling') {
-        indicator.textContent = 'Reconnecting...';
-        indicator.title = metadataTooltip;
+        indicator.innerHTML = RECONNECTING_ICON_MARKUP;
+        indicator.setAttribute('aria-label', RECONNECTING_STATUS_TOOLTIP);
+        indicator.title = RECONNECTING_STATUS_TOOLTIP;
         indicator.classList.add(`${statusClassPrefix}reconnecting`);
 
         return;
     }
 
-    indicator.textContent = 'Disconnected';
-    indicator.title = metadataTooltip;
+    indicator.innerHTML = DISCONNECTED_ICON_MARKUP;
+    indicator.setAttribute('aria-label', DISCONNECTED_STATUS_TOOLTIP);
+    indicator.title = DISCONNECTED_STATUS_TOOLTIP;
     indicator.classList.add(`${statusClassPrefix}disconnected`);
 };
 
