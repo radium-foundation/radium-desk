@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.2.7 — 2026-11-30 — Client 401 handling and expired-session indicator (P-30-17 / PR #461)
+
+- **PR #461 (P-30-17):** Consistent client-side HTTP **401** handling across Hardware dashboard async fetches (rows, counts, Shiprocket balance) and dashboard background pollers (ready-queue membership reconcile, activity refresh, team activity) via shared `handleHttpAuthStatus` before JSON parsing; human-activity `POST /session/human-activity` uses the same path; `radium:http-auth-expired` event and Reverb integration so an expired HTTP session cannot show a green **Connected** sidebar indicator while the WebSocket remains up (offline indicator, Echo disconnect, stale `connected` callbacks ignored until authenticated lifecycle reset). **JavaScript and Vitest only** — no PHP, middleware, routes, session-timeout policy, migrations, or backend behavior changes.
+- **Tests:** Focused Vitest in `p30-17-client-401-hardening.test.js`; extended session-lifecycle and live-dashboard-reverb coverage.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.6.
+- Rollback target: v4.2.6 / `a36d1d23ca528d0262a9e07be7e95ae30c369fb2`.
+- Merge commit (PR #461): `544f4a8efbaeaf74a75c063d7ea22dc2b1230b92`.
+
 ## 4.2.6 — 2026-11-30 — Hardware compact single-line rows (P-30-13 / PR #460)
 
 - **PR #460 (P-30-13):** Hardware workspace compact single-line rows — customer first name (Title Case) with full name in tooltip/`aria-label`; reused **`HardwareConfigurableVariantDisplay::label()`** short product labels per line (`short_label`) with monospace SKU pill, preserved `×N` qty badge, and `+N more` multi-item badge with full product/SKU tooltip; serial grid compaction (`…` + last 8) with full-value copy; visible **Ship & Label** action label (handlers unchanged); rebalanced DATE/action column widths and row-density CSS so every Hardware row stays single-line. **UI/CSS/Blade/presentation catalog only** — no API contract, fulfilment, serial allocation, shipment, migration, or config changes.
