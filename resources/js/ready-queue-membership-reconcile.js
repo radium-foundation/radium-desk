@@ -1,3 +1,4 @@
+import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { buildDashboardLiveQuery } from './dashboard-live-query';
 import { isDashboardSearchActive } from './dashboard-search-mode';
 import { isDashboardQuickFilterActive, setServiceCasePagination } from './dashboard-service-case-state';
@@ -228,6 +229,18 @@ export const reconcileReadyQueueMembership = async (pageRoot, source = 'membersh
                 'X-Requested-With': 'XMLHttpRequest',
             },
         });
+
+        const authResult = await handleHttpAuthStatus(response);
+
+        if (authResult.action === 'redirect' || authResult.action === 'reload') {
+            logRefreshLifecycle(pageRoot, 'membership_reconcile_failed', {
+                source,
+                status: response.status,
+                reason: 'auth',
+            });
+
+            return null;
+        }
 
         if (!response.ok) {
             logRefreshLifecycle(pageRoot, 'membership_reconcile_failed', {

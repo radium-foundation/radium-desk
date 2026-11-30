@@ -1,3 +1,4 @@
+import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { initDashboardActivityStreams } from './dashboard-activity-streams';
 import { createVisibilityAwarePoller } from './polling/visibility-aware-poller';
 
@@ -43,6 +44,12 @@ const refreshActivityFeed = async (pageRoot, feed) => {
             },
             credentials: 'same-origin',
         });
+
+        const authResult = await handleHttpAuthStatus(response);
+
+        if (authResult.action === 'redirect' || authResult.action === 'reload') {
+            return;
+        }
 
         if (!response.ok) {
             return;

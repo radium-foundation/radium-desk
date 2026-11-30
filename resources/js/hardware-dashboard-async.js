@@ -1,3 +1,4 @@
+import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { initTooltips } from './tooltips';
 import { buildHardwareRowsUrl, parsePositiveInt } from './hardware-dashboard-progressive';
 import {
@@ -25,6 +26,13 @@ const fetchRowsPayload = async (workspace, options, signal) => {
         credentials: 'same-origin',
         signal,
     });
+
+    const authResult = await handleHttpAuthStatus(response);
+
+    if (authResult.action === 'redirect' || authResult.action === 'reload') {
+        throw new Error('HTTP 401');
+    }
+
     if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
     }
@@ -60,6 +68,13 @@ const refreshHardwareNavCounts = async (workspace) => {
             headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             credentials: 'same-origin',
         });
+
+        const authResult = await handleHttpAuthStatus(response);
+
+        if (authResult.action === 'redirect' || authResult.action === 'reload') {
+            return;
+        }
+
         if (!response.ok) {
             return;
         }
@@ -196,6 +211,13 @@ const loadShiprocketBalance = async (workspace) => {
             headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             credentials: 'same-origin',
         });
+
+        const authResult = await handleHttpAuthStatus(response);
+
+        if (authResult.action === 'redirect' || authResult.action === 'reload') {
+            return;
+        }
+
         if (!response.ok) {
             return;
         }

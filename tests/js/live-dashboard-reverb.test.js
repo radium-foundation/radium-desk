@@ -10,10 +10,13 @@ import {
     handleKpisUpdated,
     handleReferenceNumbersUpdated,
     handleServiceCaseEvent,
+    isHttpAuthSessionExpired,
     normalizeIncidentIds,
+    resetHttpAuthSessionExpiredForTests,
     resolveListAction,
     updateConnectionIndicator,
 } from '../../resources/js/live-dashboard-reverb';
+import { HTTP_AUTH_EXPIRED_EVENT } from '../../resources/js/core/session-lifecycle';
 import { resetHybridKpiReconcileForTests } from '../../resources/js/hybrid-kpi-reconcile';
 import { resetReadyQueueCountDeltaForTests } from '../../resources/js/ready-queue-count-delta';
 import { resetReadyQueueRowReconcileForTests } from '../../resources/js/ready-queue-row-reconcile';
@@ -752,6 +755,7 @@ describe('dashboard refresh architecture phase 1', () => {
 
     beforeEach(() => {
         vi.resetModules();
+        resetHttpAuthSessionExpiredForTests();
         Object.keys(connectionListeners).forEach((key) => {
             delete connectionListeners[key];
         });
@@ -767,13 +771,21 @@ describe('dashboard refresh architecture phase 1', () => {
 
         document.body.innerHTML = `
             <meta name="csrf-token" content="test-token">
+            <div class="app-version-footer">
+                <span class="app-version-footer__content">
+                    <span class="app-version-footer__collapsed-line">
+                        <span class="app-version-footer__short">v4.2.6</span>
+                    </span>
+                </span>
+            </div>
             <div id="dashboard-page"
                  data-echo-key="test-key"
                  data-echo-broadcaster="reverb"
                  data-user-id="42"
                  data-live-url="/dashboard/live"
                  data-live-updates-enabled="1"
-                 data-live-interval-active="20000"></div>
+                 data-live-interval-active="20000"
+                 data-realtime-connection-indicator="1"></div>
             <div id="notification-bell-root"></div>
         `;
 
@@ -809,10 +821,34 @@ describe('dashboard refresh architecture phase 1', () => {
     afterEach(() => {
         destroyHandle?.destroy?.();
         destroyHandle = null;
+        resetHttpAuthSessionExpiredForTests();
         vi.doUnmock('laravel-echo');
         vi.doUnmock('../../resources/js/live-dashboard');
         vi.doUnmock('../../resources/js/live-dashboard-polling');
         vi.restoreAllMocks();
+    });
+
+    it('ignores websocket connected callback after HTTP auth session expiry', async () => {
+        const { initLiveDashboardReverb, isHttpAuthSessionExpired: isAuthExpired } = await import('../../resources/js/live-dashboard-reverb');
+        const pageRoot = document.getElementById('dashboard-page');
+
+        destroyHandle = initLiveDashboardReverb({
+            pageRoot,
+            dashboardLiveUpdates: true,
+        });
+
+        connectionListeners.connected?.();
+        expect(document.querySelector('.dashboard-realtime-connection-indicator--connected')).toBeTruthy();
+
+        document.dispatchEvent(new CustomEvent(HTTP_AUTH_EXPIRED_EVENT));
+
+        expect(isAuthExpired()).toBe(true);
+        expect(mockConnection.disconnect).toHaveBeenCalled();
+        expect(document.querySelector('.dashboard-realtime-connection-indicator--connected')).toBeFalsy();
+
+        connectionListeners.connected?.();
+        expect(document.querySelector('.dashboard-realtime-connection-indicator--connected')).toBeFalsy();
+        expect(startFastPolling).not.toHaveBeenCalled();
     });
 
     it('does not full-refresh but starts membership heartbeat when Ably connects', async () => {
