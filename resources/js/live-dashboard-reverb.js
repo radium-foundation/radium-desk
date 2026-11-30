@@ -447,9 +447,9 @@ const ensureConnectionIndicator = (pageRoot) => {
         return indicator;
     }
 
-    const label = document.querySelector('.app-version-footer__label');
+    const footerContent = document.querySelector('.app-version-footer__content');
 
-    if (!label) {
+    if (!footerContent) {
         return null;
     }
 
@@ -458,7 +458,7 @@ const ensureConnectionIndicator = (pageRoot) => {
     indicator.className = 'dashboard-realtime-connection-indicator';
     indicator.setAttribute('aria-live', 'polite');
     indicator.setAttribute('role', 'status');
-    label.appendChild(indicator);
+    footerContent.insertBefore(indicator, footerContent.firstChild);
 
     return indicator;
 };
