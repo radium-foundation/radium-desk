@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.6 — 2026-11-30 — Hardware compact single-line rows (P-30-13 / PR #460)
+
+- **PR #460 (P-30-13):** Hardware workspace compact single-line rows — customer first name (Title Case) with full name in tooltip/`aria-label`; reused **`HardwareConfigurableVariantDisplay::label()`** short product labels per line (`short_label`) with monospace SKU pill, preserved `×N` qty badge, and `+N more` multi-item badge with full product/SKU tooltip; serial grid compaction (`…` + last 8) with full-value copy; visible **Ship & Label** action label (handlers unchanged); rebalanced DATE/action column widths and row-density CSS so every Hardware row stays single-line. **UI/CSS/Blade/presentation catalog only** — no API contract, fulfilment, serial allocation, shipment, migration, or config changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.5.
+- Rollback target: v4.2.5 / `c4add45a51155a78d81cc988dfb7ac522d85d8f1`.
+- Merge commit (PR #460): `4cb1b314045d4f7c5f6bfa269b3a9eec8730a1d5`.
+
 ## 4.2.5 — 2026-11-30 — Hardware workspace UI polish (P-30-11 / PR #459)
 
 - **PR #459 (P-30-11):** Hardware workspace UI/UX polish — eight-card KPI skeleton parity on `?workspace=hardware`; SERIAL ↔ STATUS column spacing and tabular numerals; Desk TIMELINE ellipsis vs MODEL; Hardware timelines aligned to Desk `gridTimelineRange` style; compact product `×N` badge and one-line titles; single-line status pills and Next Action buttons; compact **Shiprocket ₹…** toolbar pill with freshness in tooltip/`aria-label`; **← Desk** navigation to `/dashboard`. **UI/CSS/Blade/JS only** — `compactTimelineDisplay()` delegates to `AppDateFormatter::gridTimelineRange()` for presentation only; no API, fulfilment logic, migrations, or config changes.
