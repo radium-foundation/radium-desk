@@ -1,0 +1,141 @@
+<?php
+
+namespace Tests\Feature\Dashboard;
+
+use App\Enums\HardwareFulfilmentOperationalStage;
+use App\Enums\HardwareOperationsSection;
+use App\Models\User;
+use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalRow;
+use Database\Seeders\RolePermissionSeeder;
+use Database\Seeders\SettingsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Feature\Dashboard\Concerns\CreatesHardwareDashboardFulfilments;
+use Tests\TestCase;
+
+class HardwareWorkspaceUiPolishTest extends TestCase
+{
+    use CreatesHardwareDashboardFulfilments;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RolePermissionSeeder::class);
+        $this->seed(SettingsSeeder::class);
+        $this->withoutVite();
+    }
+
+    public function test_hardware_shell_renders_eight_kpi_slots_while_strip_is_pending(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $this->actingAs($admin)
+            ->get(route('dashboard', ['workspace' => 'hardware']))
+            ->assertOk()
+            ->assertSee('data-kpi-live-workspace="action_required"', false)
+            ->assertSee('dashboard-kpi-label">Open<', false)
+            ->assertSee('dashboard-kpi-label">Overdue<', false)
+            ->assertSee('dashboard-kpi-label">Customer Waiting<', false)
+            ->assertSee('dashboard-kpi-label">Total Active Cases<', false)
+            ->assertSee('dashboard-kpi-label">Refunds<', false)
+            ->assertSee('Hardware Stuck Orders', false)
+            ->assertSee('dashboard-kpi-label">Email Intake<', false)
+            ->assertSee('dashboard-kpi-label">To-Do<', false)
+            ->assertSee('dashboard-kpi-value--pending', false);
+    }
+
+    public function test_hardware_workspace_includes_back_to_desk_link(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $this->actingAs($admin)
+            ->get(route('dashboard', ['workspace' => 'hardware']))
+            ->assertOk()
+            ->assertSee('← Desk', false)
+            ->assertSee(route('dashboard'), false);
+    }
+
+    public function test_hardware_row_partial_renders_desk_timeline_product_qty_and_status_pill(): void
+    {
+        $row = new HardwareFulfilmentOperationalRow(
+            sourceId: 'RBP1804',
+            orderDateIst: '2026-11-06 10:02',
+            lastActionDateIst: '2026-11-28 16:54',
+            customer: 'Buyer',
+            product: 'Mantra L1',
+            sku: 'SKU',
+            quantity: '1',
+            payment: 'Paid',
+            fulfilmentStatus: 'READY',
+            serialStatus: 'RBP1804ABCDEFGH01',
+            invoiceStatus: 'INV',
+            shipmentStatus: 'None',
+            awbStatus: 'None',
+            stage: HardwareFulfilmentOperationalStage::AwaitingSerial,
+            nextAction: 'Allocate Serial',
+            nextUrl: null,
+            blocker: null,
+            fulfilmentId: 42,
+            supportOrderId: 7,
+            hasFulfilment: true,
+            productLines: [
+                ['label' => 'Mantra L1 Fingerprint Scanner with very long marketing title', 'qty' => 1],
+            ],
+            allocatedSerialNumbers: ['RBP1804ABCDEFGH01'],
+            expectedSerialQuantity: 1,
+        );
+
+        $html = view('dashboard.partials.hardware-workspace-row', [
+            'row' => $row,
+            'canOperateHardware' => true,
+            'operableFulfilmentIds' => [42 => true],
+        ])->render();
+
+        $this->assertStringContainsString('6 Nov, 10:02 → 28 Nov, 16:54', $html);
+        $this->assertStringContainsString('dashboard-hardware-status-pill', $html);
+        $this->assertStringContainsString('Awaiting Serial', $html);
+        $this->assertStringContainsString('dashboard-hardware-product-qty', $html);
+        $this->assertStringContainsString('×1', $html);
+        $this->assertStringContainsString('dashboard-hardware-action-btn', $html);
+        $this->assertStringContainsString('title="', $html);
+    }
+
+    public function test_hardware_row_renders_same_day_timeline_once(): void
+    {
+        $row = new HardwareFulfilmentOperationalRow(
+            sourceId: 'RDE318516',
+            orderDateIst: '2026-09-08 10:00',
+            lastActionDateIst: '2026-09-08 14:30',
+            customer: 'Buyer',
+            product: 'MFS',
+            sku: 'SKU',
+            quantity: '1',
+            payment: 'Paid',
+            fulfilmentStatus: 'READY',
+            serialStatus: 'Not allocated',
+            invoiceStatus: 'INV',
+            shipmentStatus: 'None',
+            awbStatus: 'None',
+            stage: HardwareFulfilmentOperationalStage::AwaitingSerial,
+            nextAction: 'Allocate Serial',
+            nextUrl: null,
+            blocker: null,
+            fulfilmentId: 15,
+            supportOrderId: 1,
+            hasFulfilment: true,
+            section: HardwareOperationsSection::InProgress,
+            productLines: [['label' => 'MFS', 'qty' => 1]],
+        );
+
+        $html = view('dashboard.partials.hardware-workspace-row', [
+            'row' => $row,
+            'canOperateHardware' => false,
+            'operableFulfilmentIds' => [],
+        ])->render();
+
+        $this->assertStringContainsString('8 Sep, 10:00 → 14:30', $html);
+    }
+}
