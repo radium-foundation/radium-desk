@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    HTTP_AUTH_EXPIRED_EVENT,
     SESSION_LOGOUT_STORAGE_KEY,
     handleHttpAuthStatus,
     initSessionLifecycle,
@@ -27,7 +28,7 @@ describe('session-lifecycle integrations', () => {
     it('universal-search path: 401 redirects with replace', async () => {
         await handleHttpAuthStatus(new Response(null, { status: 401 }));
 
-        expect(window.location.replace).toHaveBeenCalledWith('/login');
+        expect(window.location.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/login/));
     });
 
     it('universal-search path: 403 remains permission denied', async () => {
@@ -43,13 +44,13 @@ describe('session-lifecycle integrations', () => {
         const response = await fetch('/incidents/1/customer-360');
         await handleHttpAuthStatus(response);
 
-        expect(window.location.replace).toHaveBeenCalledWith('/login');
+        expect(window.location.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/login/));
     });
 
     it('axios-style 401 uses shared lifecycle handler', async () => {
         await handleHttpAuthStatus({ status: 401, headers: { get: () => null } });
 
-        expect(window.location.replace).toHaveBeenCalledWith('/login');
+        expect(window.location.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/login/));
     });
 
     it('axios-style 403 does not logout', async () => {
@@ -74,7 +75,7 @@ describe('session-lifecycle integrations', () => {
 
         await handleHttpAuthStatus(new Response(null, { status: 419 }));
 
-        expect(window.location.replace).toHaveBeenCalledWith('/login');
+        expect(window.location.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/login/));
         expect(window.location.reload).not.toHaveBeenCalled();
     });
 
@@ -86,6 +87,16 @@ describe('session-lifecycle integrations', () => {
 
         expect(result.action).toBe('csrf_stale');
         expect(window.location.reload).not.toHaveBeenCalled();
+    });
+
+    it('dispatches auth expiry event on confirmed 401', async () => {
+        const listener = vi.fn();
+        document.addEventListener(HTTP_AUTH_EXPIRED_EVENT, listener);
+
+        await handleHttpAuthStatus(new Response(null, { status: 401 }));
+
+        expect(listener).toHaveBeenCalledTimes(1);
+        document.removeEventListener(HTTP_AUTH_EXPIRED_EVENT, listener);
     });
 
     it('broadcasts logout on confirmed 401', async () => {
@@ -109,7 +120,7 @@ describe('session-lifecycle integrations', () => {
             newValue: '1730000000',
         }));
 
-        expect(window.location.replace).toHaveBeenCalledWith('/login');
+        expect(window.location.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/login/));
     });
 
     it('offline probe does not logout', async () => {

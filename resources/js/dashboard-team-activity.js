@@ -1,3 +1,4 @@
+import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { initTooltips } from './tooltips';
 
 const PANEL_CONTROLLER = Symbol('dashboardTeamActivityController');
@@ -339,6 +340,12 @@ const refreshTeamActivity = async (pageRoot, panel, { force = false } = {}) => {
             },
             credentials: 'same-origin',
         });
+
+        const authResult = await handleHttpAuthStatus(response);
+
+        if (authResult.action === 'redirect' || authResult.action === 'reload') {
+            return;
+        }
 
         const currentPanel = pageRoot.querySelector('[data-team-activity-panel]');
 

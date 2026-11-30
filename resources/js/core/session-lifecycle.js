@@ -1,5 +1,6 @@
 export const SESSION_BROADCAST_CHANNEL = 'radium-session';
 export const SESSION_LOGOUT_STORAGE_KEY = 'radium.session.logout.signal';
+export const HTTP_AUTH_EXPIRED_EVENT = 'radium:http-auth-expired';
 const SESSION_STATUS_PROBE_MIN_INTERVAL_MS = 5000;
 const CSRF_RELOAD_GUARD_KEY = 'radium.session.csrf_reload_once';
 
@@ -31,7 +32,7 @@ const reportHumanActivityToServer = async () => {
     }
 
     try {
-        await fetch(url, {
+        const response = await fetch(url, {
             method: 'POST',
             credentials: 'same-origin',
             headers: {
@@ -42,6 +43,12 @@ const reportHumanActivityToServer = async () => {
             },
             body: JSON.stringify({ source: 'interaction' }),
         });
+
+        const authResult = await handleHttpAuthStatus(response);
+
+        if (authResult.action === 'redirect' || authResult.action === 'reload') {
+            return;
+        }
     } catch {
         // Ignore transient reporting failures.
     }
@@ -189,6 +196,10 @@ const normalizePathForAuthLoopCheck = (pathname) => {
     return trimmed === '' ? '/' : trimmed;
 };
 
+const emitHttpAuthSessionExpired = () => {
+    document.dispatchEvent(new CustomEvent(HTTP_AUTH_EXPIRED_EVENT, { bubbles: true }));
+};
+
 export const buildLoginRedirectUrl = ({ includeExpiredNotice = true } = {}) => {
     const pathname = window.location.pathname ?? '/';
     const search = window.location.search ?? '';
@@ -216,6 +227,7 @@ export const redirectToLogin = ({ broadcast = true } = {}) => {
     }
 
     logoutRedirectPending = true;
+    emitHttpAuthSessionExpired();
 
     if (broadcast) {
         broadcastSessionLogout();

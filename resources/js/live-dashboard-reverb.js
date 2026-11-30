@@ -1,6 +1,6 @@
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
-import { handleHttpAuthStatus } from './core/session-lifecycle';
+import { HTTP_AUTH_EXPIRED_EVENT, handleHttpAuthStatus } from './core/session-lifecycle';
 import {
     animateNotificationBell,
     bindNotificationDropdownSession,
@@ -338,6 +338,13 @@ const DEFAULT_STALE_WEBSOCKET_MS = 3 * 60_000;
 const STALE_WEBSOCKET_CHECK_MS = 30_000;
 
 let activeRealtimeSession = null;
+let httpAuthSessionExpired = false;
+
+export const isHttpAuthSessionExpired = () => httpAuthSessionExpired;
+
+export const resetHttpAuthSessionExpiredForTests = () => {
+    httpAuthSessionExpired = false;
+};
 
 const reportRealtimeConnectionStatus = async (pageRoot, status, message = null, { force = false } = {}) => {
     const statusUrl = pageRoot?.dataset.realtimeStatusUrl;
@@ -593,6 +600,10 @@ const bindConnectionHandlers = ({
 
     /** Fast fallback mode: aggressive HTTP polling when the socket is down or stale. */
     const activateFastPollingFallback = (reason) => {
+        if (httpAuthSessionExpired) {
+            return;
+        }
+
         if (! dashboardLiveUpdates || ! startFastPollingFn) {
             return;
         }
@@ -612,6 +623,18 @@ const bindConnectionHandlers = ({
 
     bind('connected', () => {
         logHandlerInvoked('connected');
+
+        if (httpAuthSessionExpired) {
+            logRealtimeLifecycle(pageRoot, 'connected_ignored_auth_expired', connectionLifecycleSnapshot(connection));
+            setConnected(false);
+            connection.disconnect?.();
+            metadata.lastDisconnectReason = 'Session expired';
+            updateConnectionIndicator(pageRoot, 'offline', metadata);
+            stopPollingFn?.();
+
+            return;
+        }
+
         logRealtimeLifecycle(pageRoot, 'connected', connectionLifecycleSnapshot(connection));
         const wasConnected = getConnected();
         setConnected(true);
@@ -632,6 +655,14 @@ const bindConnectionHandlers = ({
         logHandlerInvoked('disconnected');
         logRealtimeLifecycle(pageRoot, 'disconnected', connectionLifecycleSnapshot(connection));
         setConnected(false);
+
+        if (httpAuthSessionExpired) {
+            metadata.lastDisconnectReason = 'Session expired';
+            updateConnectionIndicator(pageRoot, 'offline', metadata);
+            stopPollingFn?.();
+
+            return;
+        }
         const reason = 'WebSocket disconnected';
         metadata.lastDisconnectReason = reason;
         updateConnectionIndicator(pageRoot, 'polling', metadata);
@@ -775,6 +806,7 @@ export const initLiveDashboardReverb = ({
     let onlineHandler = null;
     let offlineHandler = null;
     let beforeUnloadHandler = null;
+    let authExpiredHandler = null;
     let destroyed = false;
 
     const staleWebSocketMs = Number(pageRoot.dataset.liveStaleWebsocketMs ?? DEFAULT_STALE_WEBSOCKET_MS);
@@ -786,7 +818,7 @@ export const initLiveDashboardReverb = ({
     const touchWebSocketActivity = () => {
         lastWebSocketMessageAt = Date.now();
 
-        if (staleRecoveryFastPoll) {
+        if (staleRecoveryFastPoll && !httpAuthSessionExpired) {
             staleRecoveryFastPoll = false;
             staleReconnectAttempted = false;
             stopPolling();
@@ -926,6 +958,11 @@ export const initLiveDashboardReverb = ({
             window.removeEventListener('offline', offlineHandler);
         }
 
+        if (authExpiredHandler) {
+            document.removeEventListener(HTTP_AUTH_EXPIRED_EVENT, authExpiredHandler);
+            authExpiredHandler = null;
+        }
+
         if (beforeUnloadHandler) {
             window.removeEventListener('beforeunload', beforeUnloadHandler);
         }
@@ -948,7 +985,7 @@ export const initLiveDashboardReverb = ({
             ...connectionLifecycleSnapshot(echo?.connector?.pusher?.connection),
         });
 
-        if (destroyed || ! echo) {
+        if (httpAuthSessionExpired || destroyed || ! echo) {
             return;
         }
 
@@ -1043,9 +1080,11 @@ export const initLiveDashboardReverb = ({
                 ...connectionLifecycleSnapshot(liveConnection),
             });
 
-            if (destroyed || ! navigator.onLine) {
+            if (httpAuthSessionExpired || destroyed || ! navigator.onLine) {
                 logRealtimeLifecycle(pageRoot, 'online_event_ignored', {
-                    reason: destroyed ? 'destroyed' : 'navigator_offline',
+                    reason: httpAuthSessionExpired
+                        ? 'auth_expired'
+                        : (destroyed ? 'destroyed' : 'navigator_offline'),
                     ...connectionLifecycleSnapshot(liveConnection),
                 });
 
@@ -1086,6 +1125,24 @@ export const initLiveDashboardReverb = ({
         window.addEventListener('online', onlineHandler);
         window.addEventListener('offline', offlineHandler);
     }
+
+    authExpiredHandler = () => {
+        httpAuthSessionExpired = true;
+        reverbConnected = false;
+        setRealtimeTransportConnected(false);
+        stopStaleWatchdog();
+        stopPolling();
+
+        const liveConnection = echo?.connector?.pusher?.connection;
+
+        metadata.lastDisconnectReason = 'Session expired';
+        updateConnectionIndicator(pageRoot, 'offline', metadata);
+        reportRealtimeConnectionStatus(pageRoot, 'offline', 'Session expired', { force: true });
+        logRealtime(pageRoot, 'disconnect', { reason: 'Session expired' });
+        liveConnection?.disconnect?.();
+    };
+
+    document.addEventListener(HTTP_AUTH_EXPIRED_EVENT, authExpiredHandler);
 
     beforeUnloadHandler = () => {
         teardown();
