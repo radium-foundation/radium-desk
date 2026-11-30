@@ -3,47 +3,70 @@
     $details = $row->productDetails();
     $firstLine = $details[0] ?? null;
     $productTitle = is_array($firstLine)
-        ? trim((string) ($firstLine['label'] ?? ''))
+        ? trim((string) ($firstLine['short_label'] ?? $firstLine['label'] ?? ''))
         : '';
     if ($productTitle === '') {
         $productTitle = preg_replace('/\s*·\s*\d+\s*Q.*$/', '', $row->productDisplay()) ?? $row->productDisplay();
     }
+    $primarySku = is_array($firstLine)
+        ? trim((string) ($firstLine['sku'] ?? ''))
+        : '';
+    if ($primarySku === '') {
+        $primarySku = trim((string) $row->sku);
+    }
     $fullProductTitle = collect($details)
         ->map(static function (array $line): string {
             $label = trim((string) ($line['label'] ?? ''));
+            $short = trim((string) ($line['short_label'] ?? $label));
+            $sku = trim((string) ($line['sku'] ?? ''));
             $qty = $line['qty'] ?? null;
+            $segments = [$label !== '' ? $label : $short];
+            if ($sku !== '') {
+                $segments[] = 'SKU '.$sku;
+            }
 
-            return $qty !== null ? "{$label} (×{$qty})" : $label;
+            $head = implode(' — ', array_filter($segments));
+            if ($qty !== null) {
+                return "{$head} (×{$qty})";
+            }
+
+            return $head;
         })
         ->filter()
         ->implode(' · ');
     if ($fullProductTitle === '') {
         $fullProductTitle = $row->productDisplay();
+        if ($primarySku !== '') {
+            $fullProductTitle .= ' — SKU '.$primarySku;
+        }
     }
     $primaryQty = is_array($firstLine) ? ($firstLine['qty'] ?? null) : null;
     $extraLines = max(0, count($details) - 1);
 @endphp
 
 @if($missing)
-    <div class="dashboard-hardware-product dashboard-hardware-product--missing">
-        <span class="dashboard-hardware-product__line" title="{{ $fullProductTitle }}">
+    <span class="dashboard-hardware-product dashboard-hardware-product--missing"
+          title="{{ $fullProductTitle }}">
+        <span class="dashboard-hardware-product__line">
             <span class="dashboard-hardware-product__name">{{ $row->productDisplay() }}</span>
         </span>
-        <div class="text-muted small">{{ $row->productExceptionAction() ?? 'View' }}</div>
-    </div>
+    </span>
 @elseif($row->productHasMore())
     <button type="button"
             class="dashboard-hardware-product dashboard-hardware-product--more"
             data-hardware-product-detail
             aria-expanded="false"
-            aria-label="Show all products for {{ $row->sourceId }}">
+            aria-label="Products for {{ $row->sourceId }}: {{ $fullProductTitle }}">
         <span class="dashboard-hardware-product__line" title="{{ $fullProductTitle }}">
             <span class="dashboard-hardware-product__name">{{ $productTitle }}</span>
+            @if($primarySku !== '')
+                <span class="dashboard-hardware-product-sku" title="SKU {{ $primarySku }}">{{ $primarySku }}</span>
+            @endif
             @if($primaryQty !== null)
                 <span class="dashboard-hardware-product-qty" aria-hidden="true">×{{ $primaryQty }}</span>
             @endif
             @if($extraLines > 0)
-                <span class="dashboard-hardware-product-more">+{{ $extraLines }}</span>
+                <span class="dashboard-hardware-product-more">+{{ $extraLines }} more</span>
             @endif
         </span>
     </button>
@@ -53,6 +76,9 @@
             @foreach($details as $line)
                 <li>
                     {{ $line['label'] }}
+                    @if(filled($line['sku'] ?? null))
+                        — {{ $line['sku'] }}
+                    @endif
                     @if($line['qty'] !== null)
                         — Qty {{ $line['qty'] }}
                     @endif
@@ -64,6 +90,9 @@
     <span class="dashboard-hardware-product" title="{{ $fullProductTitle }}">
         <span class="dashboard-hardware-product__line">
             <span class="dashboard-hardware-product__name">{{ $productTitle }}</span>
+            @if($primarySku !== '')
+                <span class="dashboard-hardware-product-sku" title="SKU {{ $primarySku }}">{{ $primarySku }}</span>
+            @endif
             @if($primaryQty !== null)
                 <span class="dashboard-hardware-product-qty" aria-hidden="true">×{{ $primaryQty }}</span>
             @endif

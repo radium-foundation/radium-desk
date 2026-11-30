@@ -2476,29 +2476,74 @@ a:focus-visible .stat-card {
 
 .dashboard-hardware-table td.case-serial-cell,
 .dashboard-hardware-table thead th.case-serial-cell {
-    min-width: 9.25rem;
-    max-width: 10.5rem;
+    min-width: 7.5rem;
+    max-width: 8.75rem;
     width: auto;
-    padding-right: 0.65rem;
+    padding-right: 0.5rem;
     font-variant-numeric: tabular-nums;
+}
+
+.dashboard-hardware-table td.dashboard-hardware-customer-cell,
+.dashboard-hardware-table thead th.dashboard-hardware-customer-cell {
+    max-width: 6.5rem;
+    width: 6.5rem;
+    overflow: hidden;
+}
+
+.dashboard-hardware-customer {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dashboard-hardware-table td.dashboard-hardware-product-cell,
+.dashboard-hardware-table thead th.dashboard-hardware-product-cell {
+    max-width: 12.5rem;
+    overflow: hidden;
 }
 
 .dashboard-hardware-table td.dashboard-hardware-status-cell,
 .dashboard-hardware-table thead th.dashboard-hardware-status-cell {
     min-width: 6.75rem;
+    max-width: 9rem;
     padding-left: 0.35rem;
     vertical-align: middle;
+    overflow: hidden;
+}
+
+.dashboard-hardware-table td.dashboard-hardware-action-cell,
+.dashboard-hardware-table thead th.dashboard-hardware-action-cell {
+    min-width: 6.75rem;
+    width: 6.75rem;
+    padding-right: 0.35rem;
+    text-align: right;
+    white-space: nowrap;
 }
 
 .dashboard-hardware-datetime-cell {
-    max-width: 11.5rem;
+    min-width: 14.5rem;
+    max-width: 16.5rem;
 }
 
 .dashboard-hardware-datetime-cell .dashboard-timeline-cell {
     display: block;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.dashboard-hardware-table tbody tr.dashboard-hardware-row td {
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.dashboard-hardware-serial-compact {
+    display: inline-block;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 .dashboard-hardware-product__line {
@@ -2537,6 +2582,22 @@ a:focus-visible .stat-card {
     font-size: 0.625rem;
     font-weight: 600;
     color: var(--dashboard-color-muted, #6c757d);
+    white-space: nowrap;
+}
+
+.dashboard-hardware-product-sku {
+    flex: 0 0 auto;
+    max-width: 5.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0.05rem 0.35rem;
+    border-radius: var(--dashboard-radius-pill);
+    background: rgba(13, 110, 253, 0.08);
+    color: #495057;
+    font-family: var(--bs-font-monospace, ui-monospace, monospace);
+    font-size: 0.5625rem;
+    font-weight: 600;
+    line-height: 1.35;
     white-space: nowrap;
 }
 

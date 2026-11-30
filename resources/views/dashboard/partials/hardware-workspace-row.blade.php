@@ -1,5 +1,7 @@
 @php
     use App\Enums\HardwareWorkspaceScope;
+    use App\Support\HardwareFulfilment\HardwareWorkspaceActionDisplay;
+    use App\Support\HardwareFulfilment\HardwareWorkspaceCustomerDisplay;
 
     $incidentId = $incidentId ?? null;
     $operableFulfilmentIds = $operableFulfilmentIds ?? [];
@@ -21,6 +23,17 @@
     $actionDialogUrl = $row->fulfilmentId && isset($operableFulfilmentIds[$row->fulfilmentId])
         ? route('inventory.hardware-fulfilments.action-dialog', $row->fulfilmentId)
         : $row->awaitingActionDialogUrl();
+    $customerFull = HardwareWorkspaceCustomerDisplay::normalizeFullName($row->customer);
+    $customerFirst = HardwareWorkspaceCustomerDisplay::firstNameTitleCase($row->customer);
+    $actionLabel = HardwareWorkspaceActionDisplay::compactLabel($row->nextAction);
+    $actionAccessible = $row->nextAction !== $actionLabel
+        ? $row->nextAction
+        : $actionLabel;
+    $workspaceSerials = $row->allocatedSerials();
+    $workspaceSerialGrid = $row->workspaceSerialGridDisplay();
+    $workspaceSerialSingleDisplay = count($workspaceSerials) === 1
+        ? $workspaceSerialGrid
+        : null;
 @endphp
 <tr @class([
         'dashboard-case-row--clickable',
@@ -46,7 +59,9 @@
         <div class="fw-semibold">{{ $row->sourceId }}</div>
     </td>
     <td class="dashboard-hardware-customer-cell">
-        <span class="dashboard-hardware-customer">{{ $row->customer }}</span>
+        <span class="dashboard-hardware-customer"
+              title="{{ $customerFull !== '' ? $customerFull : $row->customer }}"
+              aria-label="Customer {{ $customerFull !== '' ? $customerFull : $row->customer }}">{{ $customerFirst }}</span>
         @if($row->isB2bCustomer)
             <sup class="dashboard-hardware-b2b"
                  title="B2B customer"
@@ -63,10 +78,12 @@
     </td>
     <td class="case-serial-cell">
         @include('inventory.hardware-fulfilments.fragments.serial-summary', [
-            'serials' => $row->allocatedSerials(),
+            'serials' => $workspaceSerials,
             'expected' => $row->expectedSerialQuantity,
-            'compact' => $row->serialDisplay(),
+            'compact' => $workspaceSerialGrid,
+            'singleDisplay' => $workspaceSerialSingleDisplay,
             'id' => 'hardware-workspace-serial-'.$row->sourceId,
+            'wrapperClass' => 'dashboard-hardware-serial-compact',
         ])
     </td>
     <td class="dashboard-hardware-status-cell">
@@ -78,28 +95,35 @@
                 in_array($operatorStatus, ['Completed', 'Delivered', 'Ready for Shipment', 'Ready for Pickup'], true) => 'success',
                 default => 'neutral',
             };
+            $statusTitle = $operatorStatus;
+            if ($isShippedScope && $row->awbStatus !== 'Not assigned' && $row->awbStatus !== 'None') {
+                $statusTitle .= ' · AWB '.$row->awbStatus;
+            }
+            if ($row->source === 'RIN' && $operatorStatus === 'Blocked') {
+                $statusTitle .= ' · RIN mapping required';
+            }
         @endphp
         <span @class([
             'dashboard-hardware-status-pill',
             'dashboard-hardware-status-pill--'.$statusTone,
-        ])>{{ $operatorStatus }}</span>
-        @if($isShippedScope && $row->awbStatus !== 'Not assigned' && $row->awbStatus !== 'None')
-            <div class="dashboard-hardware-shipment-meta text-muted small">AWB {{ $row->awbStatus }}</div>
-        @endif
-        @if($row->source === 'RIN' && $row->operatorStatus() === 'Blocked')
-            <div class="text-muted small">RIN mapping required</div>
-        @endif
+        ])
+              title="{{ $statusTitle }}"
+              aria-label="{{ $statusTitle }}">{{ $operatorStatus }}</span>
     </td>
     <td class="dashboard-hardware-action-cell">
         @if($canMutate && $actionDialogUrl)
             <button type="button"
                     class="btn btn-sm btn-primary dashboard-btn-compact dashboard-hardware-action-btn"
                     data-hardware-action-dialog="{{ $actionDialogUrl }}"
-                    data-hardware-fulfilment-link>
-                {{ $row->nextAction }}
+                    data-hardware-fulfilment-link
+                    title="{{ $actionAccessible }}"
+                    aria-label="{{ $actionAccessible }}">
+                {{ $actionLabel }}
             </button>
         @else
-            <span class="btn btn-sm btn-outline-primary dashboard-btn-compact dashboard-hardware-action-btn">{{ $row->nextAction }}</span>
+            <span class="btn btn-sm btn-outline-primary dashboard-btn-compact dashboard-hardware-action-btn"
+                  title="{{ $actionAccessible }}"
+                  aria-label="{{ $actionAccessible }}">{{ $actionLabel }}</span>
         @endif
     </td>
 </tr>

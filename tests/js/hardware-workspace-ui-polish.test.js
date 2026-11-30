@@ -5,10 +5,11 @@ import path from 'node:path';
 const css = fs.readFileSync(path.resolve(process.cwd(), 'resources/css/app.css'), 'utf8');
 
 describe('hardware workspace UI polish css', () => {
-    it('keeps hardware serial column wide enough with tabular numerals', () => {
+    it('keeps hardware serial column compact with tabular numerals', () => {
         expect(css).toContain('.dashboard-hardware-table td.case-serial-cell');
-        expect(css).toContain('min-width: 9.25rem');
+        expect(css).toContain('min-width: 7.5rem');
         expect(css).toContain('font-variant-numeric: tabular-nums');
+        expect(css).toContain('.dashboard-hardware-serial-compact');
     });
 
     it('renders compact shiprocket balance pill with tabular amount', () => {
@@ -26,5 +27,15 @@ describe('hardware workspace UI polish css', () => {
         expect(css).toContain('white-space: nowrap');
         expect(css).toContain('.dashboard-hardware-action-btn');
         expect(css).toContain('.dashboard-hardware-product-qty');
+    });
+
+    it('keeps compact hardware row cells on one line with wider datetime column', () => {
+        expect(css).toContain('.dashboard-hardware-table tbody tr.dashboard-hardware-row td');
+        expect(css).toContain('.dashboard-hardware-customer');
+        expect(css).toContain('.dashboard-hardware-product-sku');
+        expect(css).toContain('.dashboard-hardware-datetime-cell');
+        expect(css).toMatch(/dashboard-hardware-datetime-cell[\s\S]*min-width:\s*14\.5rem/);
+        expect(css).toContain('.dashboard-hardware-action-cell');
+        expect(css).toContain('.dashboard-hardware-serial-compact');
     });
 });
