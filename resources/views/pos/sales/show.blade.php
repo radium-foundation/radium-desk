@@ -23,6 +23,48 @@
 
     @include('pos.sales.partials.statutory-invoice', ['statutoryPresentation' => $statutoryPresentation ?? null])
 
+    @if(($canCorrectPlaceOfSupply ?? false) && ! $sale->statutoryInvoice)
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body">
+                <h2 class="h6 text-muted">Place of supply correction (Finance)</h2>
+                <p class="small text-muted mb-3">Correct the sale snapshot before statutory GST invoice issuance. This does not change tax amounts or Finance journals.</p>
+                @if($pendingPlaceOfSupplyTaxReview ?? false)
+                    <div class="alert alert-warning small">A prior correction changed interstate vs intrastate tax treatment. Complete Finance tax review before issuing.</div>
+                    <form method="POST" action="{{ route('pos.sales.acknowledge-place-of-supply-tax-review', $sale) }}" class="mb-3" data-once-submit>
+                        @csrf
+                        <div class="mb-2">
+                            <label class="form-label" for="tax_review_reason">Tax review acknowledgement reason</label>
+                            <textarea name="reason" id="tax_review_reason" class="form-control" rows="2" required maxlength="500">{{ old('reason') }}</textarea>
+                            @error('reason')<div class="text-danger small">{{ $message }}</div>@enderror
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-warning">Acknowledge Finance tax review</button>
+                    </form>
+                @endif
+                <form method="POST" action="{{ route('pos.sales.correct-place-of-supply', $sale) }}" data-once-submit>
+                    @csrf
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <label class="form-label" for="correction_place_of_supply_state">New place of supply</label>
+                            <select name="place_of_supply_state" id="correction_place_of_supply_state" class="form-select" required>
+                                <option value="">Select state</option>
+                                @foreach($placeOfSupplyStates as $state)
+                                    <option value="{{ $state }}" @selected(old('place_of_supply_state') === $state)>{{ $state }}</option>
+                                @endforeach
+                            </select>
+                            @error('place_of_supply_state')<div class="text-danger small">{{ $message }}</div>@enderror
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label" for="correction_reason">Reason (required)</label>
+                            <input type="text" name="reason" id="correction_reason" class="form-control" value="{{ old('reason') }}" required maxlength="500">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-outline-primary mt-3">Save place of supply correction</button>
+                </form>
+                @error('sale')<div class="text-danger small mt-2">{{ $message }}</div>@enderror
+            </div>
+        </div>
+    @endif
+
     <div class="row g-3 mb-3">
         <div class="col-md-6">
             <div class="card border-0 shadow-sm h-100">

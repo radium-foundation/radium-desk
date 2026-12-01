@@ -7,6 +7,7 @@ use App\Enums\InventorySaleStatus;
 use App\Enums\StatutorySupplyKind;
 use App\Models\CommerceOrder;
 use App\Models\InventorySale;
+use App\Models\InventorySalePlaceOfSupplyCorrection;
 use App\Services\HardwareFulfilment\HardwareCommerceStatutoryInvoiceGuard;
 use App\Services\StatutoryInvoice\Data\StatutoryMintEligibilityResult;
 use App\Support\Finance\GstStateCodes;
@@ -65,6 +66,14 @@ class StatutoryMintEligibility
         $place = is_string($sale->place_of_supply_state) ? trim($sale->place_of_supply_state) : '';
         if ($place === '') {
             $errors[] = self::PLACE_OF_SUPPLY_MISSING;
+        }
+
+        if (InventorySalePlaceOfSupplyCorrection::query()
+            ->where('inventory_sale_id', $sale->id)
+            ->where('tax_classification_changed', true)
+            ->whereNull('tax_review_acknowledged_at')
+            ->exists()) {
+            $errors[] = 'Place of supply correction requires Finance tax review before statutory invoice issuance.';
         }
 
         $buyerGstin = BuyerGstin::normalize($sale->buyer_gstin);

@@ -802,6 +802,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('sales/{sale}/statutory/email', [PosSaleStatutoryInvoiceController::class, 'email'])->name('sales.statutory.email');
         Route::post('sales/{sale}/cancel', [PosSaleController::class, 'cancel'])->name('sales.cancel');
         Route::post('sales/{sale}/return', [PosSaleController::class, 'returnSale'])->name('sales.return');
+        Route::post('sales/{sale}/place-of-supply', [PosSaleController::class, 'correctPlaceOfSupply'])->name('sales.correct-place-of-supply');
+        Route::post('sales/{sale}/place-of-supply/tax-review', [PosSaleController::class, 'acknowledgePlaceOfSupplyTaxReview'])->name('sales.acknowledge-place-of-supply-tax-review');
         Route::get('upi/intents', [PosUpiIntentController::class, 'index'])->name('upi.intents.index');
         Route::get('upi/intents/{intent}', [PosUpiIntentController::class, 'show'])->name('upi.intents.show');
         Route::post('upi/intents/{intent}/abandon', [PosUpiIntentController::class, 'abandon'])->name('upi.intents.abandon');
