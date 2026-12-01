@@ -224,6 +224,86 @@ class RdServiceInPublishSellingGstToleranceTest extends TestCase
         ));
     }
 
+    public function test_rds790_one_paisa_publish_selling_difference_passes_mint_eligibility(): void
+    {
+        $commercialAt = Carbon::parse('2026-11-27 16:55:08');
+
+        $this->assertTrue(PublishSellingExclusiveGstTolerance::allowsOnePaisa(
+            StatutoryInvoiceChannel::RdServiceIn,
+            'RDS790',
+            $commercialAt,
+        ));
+
+        $order = $this->commerceOrder(
+            'RDS790',
+            taxTotal: 134.08,
+            orderValue: 879.0,
+            orderedAt: $commercialAt,
+        );
+
+        $this->assertTrue($this->eligibility->evaluateOrder($order)->eligible);
+    }
+
+    public function test_rds790_two_paisa_tax_mismatch_fails_mint_eligibility(): void
+    {
+        $commercialAt = Carbon::parse('2026-11-27 16:55:08');
+        $order = $this->commerceOrder(
+            'RDS790',
+            taxTotal: 134.07,
+            orderValue: 878.99,
+            orderedAt: $commercialAt,
+        );
+
+        $result = $this->eligibility->evaluateOrder($order);
+
+        $this->assertFalse($result->eligible);
+        $this->assertContains('GST amount does not match taxable value × rate.', $result->errors);
+    }
+
+    public function test_legacy_rds_namespace_below_369_does_not_receive_tolerance(): void
+    {
+        $commercialAt = Carbon::parse('2026-11-27 16:55:08');
+
+        $this->assertFalse(PublishSellingExclusiveGstTolerance::allowsOnePaisa(
+            StatutoryInvoiceChannel::RdServiceIn,
+            'RDS1',
+            $commercialAt,
+        ));
+        $this->assertFalse(PublishSellingExclusiveGstTolerance::allowsOnePaisa(
+            StatutoryInvoiceChannel::RdServiceIn,
+            'RDS368',
+            $commercialAt,
+        ));
+
+        $order = $this->commerceOrder('RDS368', taxTotal: 134.08, orderValue: 879.0, orderedAt: $commercialAt);
+        $result = $this->eligibility->evaluateOrder($order);
+
+        $this->assertFalse($result->eligible);
+        $this->assertContains('GST amount does not match taxable value × rate.', $result->errors);
+    }
+
+    public function test_rds369_cutover_receives_tolerance(): void
+    {
+        $commercialAt = Carbon::parse('2026-11-27 10:40:16');
+
+        $this->assertTrue(PublishSellingExclusiveGstTolerance::allowsOnePaisa(
+            StatutoryInvoiceChannel::RdServiceIn,
+            'RDS369',
+            $commercialAt,
+        ));
+    }
+
+    public function test_rds790_on_non_rdservice_in_channel_does_not_receive_tolerance(): void
+    {
+        $commercialAt = Carbon::parse('2026-11-27 16:55:08');
+
+        $this->assertFalse(PublishSellingExclusiveGstTolerance::allowsOnePaisa(
+            StatutoryInvoiceChannel::RadiumBoxCom,
+            'RDS790',
+            $commercialAt,
+        ));
+    }
+
     private function commerceOrder(
         string $sourceId,
         float $taxableValue = 744.92,
