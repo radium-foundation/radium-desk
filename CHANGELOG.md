@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.9 — 2026-12-01 — POS place-of-supply correction migration FK reconciliation (P-30-41 / PR #463)
+
+- **PR #463 (P-30-41):** Short explicit foreign key names for `inventory_sale_place_of_supply_corrections` (`pos_pos_corr_sale_fk`, `pos_pos_corr_actor_fk`, `pos_pos_corr_tax_ack_fk`) to avoid MariaDB/MySQL identifier length **1059**; safe partial-table reconciliation adds missing FKs without drop/truncate. **Migration and unit test only** — no payment, Central Wallet, or statutory invoice behavior changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` — reconcile `2026_12_01_120000_create_inventory_sale_place_of_supply_corrections_table` only (completes P-30-40 partial deploy).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.8.
+- Rollback target: v4.2.8 / `f12daa35e669700e409bc904029c8f963d268044`.
+- Merge commit (PR #463): `51c3564e7c61581f657f21ffa8175bdc06d24d1a`.
+
 ## 4.2.7 — 2026-11-30 — Client 401 handling and expired-session indicator (P-30-17 / PR #461)
 
 - **PR #461 (P-30-17):** Consistent client-side HTTP **401** handling across Hardware dashboard async fetches (rows, counts, Shiprocket balance) and dashboard background pollers (ready-queue membership reconcile, activity refresh, team activity) via shared `handleHttpAuthStatus` before JSON parsing; human-activity `POST /session/human-activity` uses the same path; `radium:http-auth-expired` event and Reverb integration so an expired HTTP session cannot show a green **Connected** sidebar indicator while the WebSocket remains up (offline indicator, Echo disconnect, stale `connected` callbacks ignored until authenticated lifecycle reset). **JavaScript and Vitest only** — no PHP, middleware, routes, session-timeout policy, migrations, or backend behavior changes.
