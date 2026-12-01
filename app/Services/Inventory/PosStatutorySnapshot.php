@@ -64,6 +64,11 @@ final class PosStatutorySnapshot
         $structured = StatutoryBillingStructured::fromParts($line1, $city, $state, $pincodeRaw);
 
         if ($buyerGstin !== null) {
+            if ($place === null) {
+                throw ValidationException::withMessages([
+                    'place_of_supply_state' => 'Place of supply is required for B2B sales.',
+                ]);
+            }
             $this->assertB2bAddress($buyerGstin, $structured, $place, $city, $state, $pincodeRaw);
         }
 

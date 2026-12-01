@@ -134,7 +134,17 @@ class CounterController extends Controller
             'billing_city' => ['nullable', 'string', 'max:120'],
             'billing_state' => ['nullable', 'string', 'max:64', Rule::in(IndianStates::names())],
             'billing_pincode' => ['nullable', 'string', 'max:6'],
-            'place_of_supply_state' => ['nullable', 'string', 'max:64', Rule::in(IndianStates::names())],
+            'place_of_supply_state' => [
+                Rule::requiredIf(function () use ($request): bool {
+                    $normalized = BuyerGstin::normalize(is_string($request->input('buyer_gstin')) ? $request->input('buyer_gstin') : null);
+
+                    return $normalized !== null && BuyerGstin::isValid($normalized);
+                }),
+                'nullable',
+                'string',
+                'max:64',
+                Rule::in(IndianStates::names()),
+            ],
             'customer_identity_resolution' => ['nullable', 'string', Rule::in([
                 PosCustomerIdentityResolver::RESOLUTION_SALE_ONLY,
                 PosCustomerIdentityResolver::RESOLUTION_UPDATE_MASTER,

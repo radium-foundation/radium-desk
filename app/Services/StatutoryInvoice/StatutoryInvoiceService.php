@@ -223,6 +223,15 @@ class StatutoryInvoiceService
 
     public function issueFromPosSale(InventorySale $sale, ?User $actor = null): StatutoryInvoice
     {
+        return DB::transaction(function () use ($sale, $actor): StatutoryInvoice {
+            $sale = InventorySale::query()->lockForUpdate()->findOrFail($sale->id);
+
+            return $this->issueFromPosSaleWhileSaleLocked($sale, $actor);
+        });
+    }
+
+    private function issueFromPosSaleWhileSaleLocked(InventorySale $sale, ?User $actor = null): StatutoryInvoice
+    {
         if ($sale->statutory_invoice_id !== null) {
             $existing = StatutoryInvoice::query()->find($sale->statutory_invoice_id);
             if ($existing === null) {

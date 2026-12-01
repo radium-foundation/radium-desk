@@ -157,13 +157,17 @@
                                 </div>
                                 <div>
                                     <label class="form-label" for="place_of_supply_state">Place of supply</label>
-                                    <select name="place_of_supply_state" id="place_of_supply_state" class="form-select">
-                                        <option value="">Select state (required later for GST invoice)</option>
+                                    <select name="place_of_supply_state" id="place_of_supply_state" class="form-select" aria-describedby="pos-gstin-pos-warning pos-place-of-supply-hint">
+                                        <option value="">Select state (required for B2B GST invoice)</option>
                                         @foreach($placeOfSupplyStates as $state)
                                             <option value="{{ $state }}" @selected(old('place_of_supply_state', $defaultPlaceOfSupplyState) === $state)>{{ $state }}</option>
                                         @endforeach
                                     </select>
                                     @error('place_of_supply_state')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    <p id="pos-place-of-supply-hint" class="small text-muted mb-1 mt-1">
+                                        <button type="button" class="btn btn-link btn-sm p-0 align-baseline d-none" id="pos-use-billing-state-for-pos">Use billing state as place of supply</button>
+                                    </p>
+                                    <div id="pos-gstin-pos-warning" class="small text-warning d-none" role="status"></div>
                                 </div>
                                 <p class="small text-muted mb-0 mt-2">Search by name, phone, or email. These values are stored on the sale for Finance Hub. Completing the sale does not issue a GST invoice.</p>
                                 <div id="pos-customer-results" class="list-group mt-2 d-none pos-customer-lookup-results"></div>
@@ -323,6 +327,18 @@
                 const buyerGstin = document.getElementById('buyer_gstin');
                 const billingState = document.getElementById('billing_state');
                 const placeOfSupply = document.getElementById('place_of_supply_state');
+                const useBillingForPosButton = document.getElementById('pos-use-billing-state-for-pos');
+                const gstinPosWarning = document.getElementById('pos-gstin-pos-warning');
+
+                const gstinStateNames = @json(collect(\App\Support\Finance\GstStateCodes::namesByCode())->mapWithKeys(fn ($name, $code) => [$code => $name])->all());
+
+                function gstinStateCode(value) {
+                    const normalized = (value || '').trim().toUpperCase();
+                    if (normalized.length < 2) {
+                        return null;
+                    }
+                    return normalized.slice(0, 2);
+                }
 
                 function syncBillingStateFromPlaceOfSupply() {
                     if (!buyerGstin || !billingState || !placeOfSupply) {
@@ -339,12 +355,65 @@
                     }
                 }
 
+                function updateBillingStateSuggestion() {
+                    if (!useBillingForPosButton || !billingState || !placeOfSupply) {
+                        return;
+                    }
+                    const billing = (billingState.value || '').trim();
+                    const pos = (placeOfSupply.value || '').trim();
+                    const show = billing !== '' && pos === '';
+                    useBillingForPosButton.classList.toggle('d-none', !show);
+                }
+
+                function updateGstinPlaceOfSupplyWarning() {
+                    if (!gstinPosWarning || !buyerGstin || !placeOfSupply) {
+                        return;
+                    }
+                    const code = gstinStateCode(buyerGstin.value);
+                    const pos = (placeOfSupply.value || '').trim();
+                    if (!code || pos === '') {
+                        gstinPosWarning.classList.add('d-none');
+                        gstinPosWarning.textContent = '';
+                        return;
+                    }
+                    const gstinStateName = gstinStateNames[code] || null;
+                    if (gstinStateName !== null && gstinStateName !== pos) {
+                        gstinPosWarning.textContent = 'GSTIN registered state (' + gstinStateName + ') differs from the selected place of supply. Confirm the legal place of supply before completing.';
+                        gstinPosWarning.classList.remove('d-none');
+                    } else {
+                        gstinPosWarning.classList.add('d-none');
+                        gstinPosWarning.textContent = '';
+                    }
+                }
+
                 if (placeOfSupply) {
-                    placeOfSupply.addEventListener('change', syncBillingStateFromPlaceOfSupply);
+                    placeOfSupply.addEventListener('change', function () {
+                        syncBillingStateFromPlaceOfSupply();
+                        updateBillingStateSuggestion();
+                        updateGstinPlaceOfSupplyWarning();
+                    });
+                }
+                if (billingState) {
+                    billingState.addEventListener('change', updateBillingStateSuggestion);
                 }
                 if (buyerGstin) {
-                    buyerGstin.addEventListener('input', syncBillingStateFromPlaceOfSupply);
+                    buyerGstin.addEventListener('input', function () {
+                        syncBillingStateFromPlaceOfSupply();
+                        updateGstinPlaceOfSupplyWarning();
+                    });
                 }
+                if (useBillingForPosButton && billingState && placeOfSupply) {
+                    useBillingForPosButton.addEventListener('click', function () {
+                        const billing = (billingState.value || '').trim();
+                        if (billing === '' || (placeOfSupply.value || '').trim() !== '') {
+                            return;
+                        }
+                        placeOfSupply.value = billing;
+                        placeOfSupply.dispatchEvent(new Event('change', { bubbles: true }));
+                    });
+                }
+                updateBillingStateSuggestion();
+                updateGstinPlaceOfSupplyWarning();
 
                 let cart = [];
                 let pendingProduct = null;

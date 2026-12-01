@@ -326,6 +326,39 @@ class PosStatutorySnapshotTest extends TestCase
         $this->assertSame(1, PosPaymentIntent::query()->count());
     }
 
+    public function test_b2b_sale_rejects_missing_place_of_supply(): void
+    {
+        $this->actingAs($this->seller)
+            ->from(route('pos.counter.create', ['branch_id' => $this->branch->id]))
+            ->post(route('pos.counter.store'), $this->payload([
+                'buyer_gstin' => '07AAAAA0000A1Z5',
+                'billing_address' => '12 Connaught Place, New Delhi',
+                'billing_city' => 'New Delhi',
+                'billing_state' => 'Delhi',
+                'billing_pincode' => '110001',
+            ]))
+            ->assertRedirect(route('pos.counter.create', ['branch_id' => $this->branch->id]))
+            ->assertSessionHasErrors('place_of_supply_state');
+
+        $this->assertSame(0, InventorySale::query()->count());
+    }
+
+    public function test_b2b_sale_rejects_invalid_place_of_supply(): void
+    {
+        $this->actingAs($this->seller)
+            ->from(route('pos.counter.create', ['branch_id' => $this->branch->id]))
+            ->post(route('pos.counter.store'), $this->payload([
+                'buyer_gstin' => '07AAAAA0000A1Z5',
+                'billing_city' => 'New Delhi',
+                'billing_state' => 'Delhi',
+                'billing_pincode' => '110001',
+                'place_of_supply_state' => 'Narnia',
+            ]))
+            ->assertSessionHasErrors('place_of_supply_state');
+
+        $this->assertSame(0, InventorySale::query()->count());
+    }
+
     public function test_b2b_sale_requires_city_state_and_pin(): void
     {
         $this->actingAs($this->seller)
@@ -369,17 +402,22 @@ class PosStatutorySnapshotTest extends TestCase
         $this->assertSame(0, InventorySale::query()->count());
     }
 
-    public function test_b2b_sale_rejects_missing_state(): void
+    public function test_b2b_sale_without_billing_state_infers_state_from_place_of_supply(): void
     {
         $this->actingAs($this->seller)
             ->post(route('pos.counter.store'), $this->payload([
                 'buyer_gstin' => '07AAAAA0000A1Z5',
+                'billing_address' => '12 Connaught Place',
                 'billing_city' => 'New Delhi',
                 'billing_pincode' => '110001',
+                'place_of_supply_state' => 'Delhi',
+                'idempotency_key' => 'snap-b2b-infer-billing-'.uniqid(),
             ]))
-            ->assertSessionHasErrors('billing_state');
+            ->assertRedirect();
 
-        $this->assertSame(0, InventorySale::query()->count());
+        $sale = InventorySale::query()->where('idempotency_key', 'like', 'snap-b2b-infer-billing-%')->firstOrFail();
+        $this->assertSame('Delhi', $sale->billing_address_structured['state'] ?? null);
+        $this->assertSame('Delhi', $sale->place_of_supply_state);
     }
 
     public function test_b2c_sale_does_not_require_irn_address_fields(): void

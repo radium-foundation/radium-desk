@@ -2,17 +2,23 @@
 
 namespace App\Http\Controllers\Pos;
 
+use App\Enums\InventorySaleStatus;
 use App\Enums\StatutoryInvoiceStatus;
 use App\Http\Controllers\Controller;
 use App\Models\InventorySale;
+use App\Services\Inventory\PosSalePlaceOfSupplyCorrectionService;
 use App\Services\Inventory\PosSaleService;
 use App\Services\Pos\PosSaleStatutoryInvoicePresenter;
 use App\Services\StatutoryInvoice\StatutoryInvoiceCancellationOrchestrator;
+use App\Support\Finance\FinanceAccess;
+use App\Support\Finance\IndianStates;
 use App\Support\Inventory\InventoryBranchScope;
 use App\Support\Inventory\PosAccess;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class SaleController extends Controller
@@ -20,6 +26,7 @@ class SaleController extends Controller
     public function __construct(
         private readonly PosSaleService $sales,
         private readonly PosSaleStatutoryInvoicePresenter $statutoryPresentation,
+        private readonly PosSalePlaceOfSupplyCorrectionService $placeOfSupplyCorrections,
     ) {
         $this->middleware(function ($request, $next) {
             abort_unless(PosAccess::allows($request->user()), 403);
@@ -73,9 +80,17 @@ class SaleController extends Controller
         $sale->load(['branch', 'customer', 'createdBy', 'lines.product', 'lines.variant', 'lines.serials.serial', 'serials.serial', 'upiIntent.receivingBankAccount']);
         InventoryBranchScope::assertCanOperate($request->user(), $sale->branch);
 
+        $canCorrectPlaceOfSupply = FinanceAccess::allowsInvoiceIssue($request->user())
+            && $sale->status === InventorySaleStatus::Completed
+            && $sale->statutory_invoice_id === null;
+
         return view('pos.sales.show', [
             'sale' => $sale->loadMissing('statutoryInvoice'),
             'canCancel' => PosAccess::allowsPermission($request->user(), RolePermissionSeeder::PERMISSION_POS_CANCEL),
+            'canCorrectPlaceOfSupply' => $canCorrectPlaceOfSupply,
+            'placeOfSupplyStates' => IndianStates::names(),
+            'pendingPlaceOfSupplyTaxReview' => $canCorrectPlaceOfSupply
+                && $this->placeOfSupplyCorrections->pendingTaxReviewBlocksIssuance($sale),
             'statutoryPresentation' => $this->statutoryPresentation->forSale($sale, $request->user()),
         ]);
     }
@@ -86,6 +101,69 @@ class SaleController extends Controller
         InventoryBranchScope::assertCanOperate($request->user(), $sale->branch);
 
         return view('pos.sales.invoice', ['sale' => $sale->loadMissing('statutoryInvoice')]);
+    }
+
+    public function correctPlaceOfSupply(Request $request, InventorySale $sale): RedirectResponse
+    {
+        abort_unless(
+            FinanceAccess::allowsInvoiceIssue($request->user())
+                && $request->user()?->can(RolePermissionSeeder::PERMISSION_FINANCE_INVOICES_ISSUE),
+            403,
+        );
+        InventoryBranchScope::assertCanOperate($request->user(), $sale->branch);
+
+        $data = $request->validate([
+            'place_of_supply_state' => ['required', 'string', 'max:64', Rule::in(IndianStates::names())],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        try {
+            $result = $this->placeOfSupplyCorrections->correct(
+                $sale,
+                $request->user(),
+                $data['place_of_supply_state'],
+                $data['reason'],
+            );
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors())->withInput();
+        }
+
+        $status = 'Place of supply updated to '.$result->newPlace.'.';
+        if ($result->taxClassificationChanged) {
+            $status .= ' Tax treatment (IGST vs CGST/SGST) changed — Finance tax review is required before statutory invoice issuance.';
+        } elseif ($result->eligibility->eligible) {
+            $status .= ' Statutory invoice issuance is now eligible via Finance Hub (subject to remaining checks).';
+        } elseif ($result->eligibility->errors !== []) {
+            $status .= ' Remaining blockers: '.implode(' ', $result->eligibility->errors);
+        }
+
+        return redirect()
+            ->route('pos.sales.show', $sale)
+            ->with('status', $status);
+    }
+
+    public function acknowledgePlaceOfSupplyTaxReview(Request $request, InventorySale $sale): RedirectResponse
+    {
+        abort_unless(
+            FinanceAccess::allowsInvoiceIssue($request->user())
+                && $request->user()?->can(RolePermissionSeeder::PERMISSION_FINANCE_INVOICES_ISSUE),
+            403,
+        );
+        InventoryBranchScope::assertCanOperate($request->user(), $sale->branch);
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        try {
+            $this->placeOfSupplyCorrections->acknowledgeTaxReview($sale, $request->user(), $data['reason']);
+        } catch (ValidationException $exception) {
+            return back()->withErrors($exception->errors())->withInput();
+        }
+
+        return redirect()
+            ->route('pos.sales.show', $sale)
+            ->with('status', 'Finance tax review recorded. Statutory invoice issuance may proceed if all other checks pass.');
     }
 
     public function cancel(Request $request, InventorySale $sale): RedirectResponse
