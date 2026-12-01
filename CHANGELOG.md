@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.8 — 2026-12-01 — POS B2B place of supply validation and pre-invoice correction (P-30-39 / PR #462)
+
+- **PR #462 (P-30-39):** Require B2B place of supply at POS checkout; audited pre-invoice place-of-supply correction workflow with immutable issued-invoice safeguards; tax-review acknowledgement enforced server-side; additive audit table `inventory_sale_place_of_supply_corrections`; concurrency hardening on statutory invoice issuance from POS sales. **No** Central Wallet, payment authority, desk_authoritative_v1, or `.env` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` — single additive migration `2026_12_01_120000_create_inventory_sale_place_of_supply_corrections_table.php` only.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.7.
+- Rollback target: v4.2.7 / `0dcc992ac395777ddc1b0b4392ab4807b55f0c52`.
+- Merge commit (PR #462): `e6799f3702a9bd595e62c80e3a2e9b4c6f432c6b`.
+
 ## 4.2.7 — 2026-11-30 — Client 401 handling and expired-session indicator (P-30-17 / PR #461)
 
 - **PR #461 (P-30-17):** Consistent client-side HTTP **401** handling across Hardware dashboard async fetches (rows, counts, Shiprocket balance) and dashboard background pollers (ready-queue membership reconcile, activity refresh, team activity) via shared `handleHttpAuthStatus` before JSON parsing; human-activity `POST /session/human-activity` uses the same path; `radium:http-auth-expired` event and Reverb integration so an expired HTTP session cannot show a green **Connected** sidebar indicator while the WebSocket remains up (offline indicator, Echo disconnect, stale `connected` callbacks ignored until authenticated lifecycle reset). **JavaScript and Vitest only** — no PHP, middleware, routes, session-timeout policy, migrations, or backend behavior changes.
