@@ -207,7 +207,7 @@ class HardwareFulfilmentOperationalWorkflowTest extends TestCase
         $supportAgent = $this->userWithRole(RolePermissionSeeder::ROLE_AGENT, []);
         $this->actingAs($supportAgent)
             ->get(route('inventory.hardware-fulfilments.label.download', $fulfilment->fresh()))
-            ->assertRedirect($shipment->label_url);
+            ->assertForbidden();
         $this->actingAs($supportAgent)
             ->post(route('inventory.hardware-fulfilments.label.store', $fulfilment->fresh()))
             ->assertForbidden();
@@ -273,8 +273,7 @@ class HardwareFulfilmentOperationalWorkflowTest extends TestCase
             ->assertHeader('content-type', 'application/pdf');
         $this->actingAs($supportAgent)
             ->get(route('inventory.hardware-fulfilments.manifest.download', $fulfilment->fresh()))
-            ->assertOk()
-            ->assertHeader('content-type', 'application/pdf');
+            ->assertForbidden();
         $this->actingAs($supportAgent)
             ->post(route('inventory.hardware-fulfilments.manifest.store', $fulfilment->fresh()))
             ->assertForbidden();
