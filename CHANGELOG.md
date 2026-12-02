@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.16 — 2026-12-02 — Customer 360 Actions dropdown and compact header layout (P-30-81 / PR #471)
+
+- **PR #471 (P-30-81):** Keep the Customer 360 Actions menu inside the visible drawer; replace the tall Actions tile with a compact inline control; tighten header metadata into a responsive grid; add an initials avatar slot with a neutral unassigned fallback. Preserve grouped Actions, C/W/E shortcuts, and Admin-only Open Fulfilment.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.15.
+- Rollback target: v4.2.15 / `1c4f86a243aa7c094b0ad83202108cdb2958e2a0`.
+- Merge commit (PR #471 squash): `f213ad9a7a9e8984f1d56edfb8a7109bfa1caec6`.
+
 ## 4.2.15 — 2026-12-02 — Customer 360 compact header actions and hardware-aware chips (P-30-79 / PR #470)
 
 - **PR #470 (P-30-79):** Replace bulky Call/WhatsApp/Email toolbar with compact Actions dropdown; regroup overflow (Contact, Customer, Case, Order & Appointments); hardware orders suppress misleading service-case status chips (Awaiting Product Details, Verification overdue, open-case-only Needs Attention); preserve C/W/E shortcuts and P-30-76 admin fulfilment gates.
