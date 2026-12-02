@@ -69,7 +69,7 @@ class BusinessTimelineComposerTest extends TestCase
 
         $item = $viewModel->items()->first();
         $this->assertNotNull($item);
-        $this->assertSame('Case closed.', $item->title);
+        $this->assertSame('Avinash · Case closed', $item->title);
         $this->assertNotSame('Customer created service request.', $item->title);
     }
 

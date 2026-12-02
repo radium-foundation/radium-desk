@@ -24,6 +24,7 @@ class StatutoryInvoiceShareService
         private readonly NotificationCustomerContactResolver $contacts,
         private readonly NotificationChannelAvailabilityService $channels,
         private readonly WhatsAppTemplateDispatcher $whatsApp,
+        private readonly StatutoryInvoiceShareAuditTrail $auditTrail,
     ) {}
 
     public function pdfBinary(StatutoryInvoice $invoice): string
@@ -89,6 +90,8 @@ class StatutoryInvoiceShareService
             'invoice_id' => $invoice->id,
             'actor_id' => $actor->id,
         ]);
+
+        $this->auditTrail->recordEmailSent($incident, $invoice, $actor, $recipient);
 
         return [
             'success' => true,

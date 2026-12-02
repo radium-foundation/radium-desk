@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Data\TimelineViewModel;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use App\Models\AuditLog;
@@ -103,7 +104,9 @@ class Customer360BusinessTimelineTest extends TestCase
 
         $titles = $viewModel->items()->pluck('title')->all();
 
-        $this->assertContains('Case closed.', $titles);
+        $this->assertTrue(collect($titles)->contains(
+            fn (string $title): bool => str_contains($title, 'Case closed') && str_contains($title, '·'),
+        ));
     }
 
     public function test_for_order_still_returns_flat_timeline_view_model(): void
@@ -114,7 +117,7 @@ class Customer360BusinessTimelineTest extends TestCase
 
         $viewModel = app(Customer360TimelineService::class)->forOrder($order);
 
-        $this->assertInstanceOf(\App\Data\TimelineViewModel::class, $viewModel);
+        $this->assertInstanceOf(TimelineViewModel::class, $viewModel);
     }
 
     /**
