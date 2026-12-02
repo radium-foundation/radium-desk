@@ -12,14 +12,14 @@
 @endphp
 
 @if($hasOverflowMenu)
-<nav {{ $attributes->merge(['class' => 'c360-quick-toolbar c360-quick-toolbar--compact']) }}
+<nav {{ $attributes->merge(['class' => 'c360-quick-toolbar c360-quick-toolbar--compact c360-quick-toolbar--inline']) }}
      data-customer-360-section="quick-actions"
      data-c360-quick-toolbar
      aria-label="Customer 360 actions">
     <div class="c360-quick-toolbar-actions">
         <div class="c360-quick-toolbar-more-wrap" data-c360-quick-more-wrap>
             <button type="button"
-                    class="c360-quick-toolbar-btn c360-quick-toolbar-btn--actions"
+                    class="c360-quick-toolbar-btn c360-quick-toolbar-btn--actions c360-quick-toolbar-btn--inline"
                     data-c360-quick-more-toggle
                     aria-expanded="false"
                     aria-haspopup="true"

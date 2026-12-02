@@ -8,6 +8,7 @@ use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\IncidentReferenceService;
+use App\Services\IncomingEmail\IncomingEmailWorkspaceReadState;
 use App\Support\Customer360\Customer360AgentLanguagePresenter;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -34,10 +35,90 @@ class Customer360CompactHeaderActionsTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('c360-quick-toolbar-btn--actions', $html);
+        $this->assertStringContainsString('c360-quick-toolbar-btn--inline', $html);
+        $this->assertStringContainsString('c360-quick-toolbar--inline', $html);
         $this->assertStringContainsString('>Actions<', $html);
         $this->assertStringContainsString('>Contact<', $html);
+        $this->assertStringContainsString('>Customer<', $html);
+        $this->assertStringContainsString('>Case<', $html);
+        $this->assertStringContainsString('>Order &amp; Appointments<', $html);
         $this->assertStringContainsString('data-c360-shortcut-action="email"', $html);
+        $this->assertStringContainsString('data-c360-shortcut-action="whatsapp"', $html);
+        $this->assertStringContainsString('data-c360-shortcut-action="call"', $html);
         $this->assertStringNotContainsString('title="Call customer (C)"', $html);
+        $this->assertMatchesRegularExpression(
+            '/data-customer-360-section="operations-header"[\\s\\S]*c360-quick-toolbar-btn--inline[\\s\\S]*<\\/header>/',
+            $html,
+        );
+        $this->assertSame(0, preg_match('/<\\/header>\\s*<nav[^>]*data-c360-quick-toolbar/', $html));
+        $this->assertStringNotContainsString('Open Fulfilment', $html);
+    }
+
+    public function test_actions_unread_badge_renders_only_for_a_positive_count(): void
+    {
+        [$agent, $incident] = $this->hardwareIncident(IncidentStatus::Open);
+
+        $this->mock(IncomingEmailWorkspaceReadState::class, function ($mock): void {
+            $mock->shouldReceive('unreadInboundCount')->andReturn(2);
+        });
+
+        $withUnread = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('c360-quick-toolbar-actions-badge', $withUnread);
+        $this->assertStringContainsString('aria-label="2 unread emails"', $withUnread);
+
+        $this->mock(IncomingEmailWorkspaceReadState::class, function ($mock): void {
+            $mock->shouldReceive('unreadInboundCount')->andReturn(0);
+        });
+
+        $withoutUnread = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('c360-quick-toolbar-actions-badge', $withoutUnread);
+    }
+
+    public function test_agent_avatar_shows_initials_and_neutral_fallback(): void
+    {
+        $agent = User::factory()->create([
+            'first_name' => 'Gaurav',
+            'last_name' => 'Kumar',
+            'name' => 'Gaurav Kumar',
+        ]);
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $incident = $this->hardwareIncident(IncidentStatus::Open)[1];
+        $incident->forceFill(['assigned_to_user_id' => $agent->id])->save();
+
+        $assigned = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('c360-ops-header-meta-item--agent', $assigned);
+        $this->assertStringContainsString('c360-ops-agent-avatar-initials', $assigned);
+        $this->assertStringContainsString('c360-ops-agent-avatar-image', $assigned);
+        $this->assertMatchesRegularExpression(
+            '/c360-ops-agent-avatar-initials[^>]*>\\s*G\\s*</',
+            $assigned,
+        );
+        $this->assertStringContainsString('>Gaurav<', $assigned);
+
+        $incident->forceFill(['assigned_to_user_id' => null])->save();
+
+        $unassigned = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('c360-ops-agent-avatar--fallback', $unassigned);
+        $this->assertStringContainsString('c360-ops-agent-avatar-fallback-icon', $unassigned);
+        $this->assertStringContainsString('>Unassigned<', $unassigned);
+        $this->assertStringNotContainsString('c360-ops-agent-avatar-initials', $unassigned);
     }
 
     public function test_hardware_order_suppresses_generic_service_status_chips(): void
