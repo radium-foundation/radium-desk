@@ -23,7 +23,7 @@
              class="c360-section-card mb-3"
              data-customer-360-section="hardware-fulfilment"
              data-hardware-next-action="{{ $row->nextAction }}">
-        <h2 class="h6 mb-2">Hardware</h2>
+        <h2 class="h6 mb-2">Hardware &amp; Tracking</h2>
         <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
             <div>
                 <div class="fw-semibold">{{ $row->sourceId }}</div>
@@ -76,6 +76,14 @@
                     <dd class="col-8 mb-1">{{ $ready->awb }}</dd>
                 @endif
             </dl>
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary mb-2"
+                    data-c360-copy-tracking-update
+                    data-c360-tracking-courier="{{ $ready->courier ?? '' }}"
+                    data-c360-tracking-awb="{{ $ready->awb ?? '' }}"
+                    data-c360-tracking-status="{{ $row->operatorStatus() }}">
+                Copy tracking update
+            </button>
         @endif
         @if($isRin)
             <p class="small mb-1 mt-3">Hardware cannot start yet.</p>

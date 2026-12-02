@@ -129,15 +129,15 @@ final class Customer360AgentLanguagePresenter
         ?array $waitingStateCard = null,
     ): ?array {
         if (self::isAppointmentOverdue($supportAppointment)) {
-            return ['label' => 'Appointment Overdue', 'variant' => 'danger'];
+            return ['label' => 'Appointment overdue', 'variant' => 'warning'];
         }
 
         if (self::isVerificationOverdue($incident)) {
-            return ['label' => 'Verification Overdue', 'variant' => 'danger'];
+            return ['label' => 'Verification overdue', 'variant' => 'warning'];
         }
 
         if (self::isPaymentOverdue($incident, $waitingStateCard)) {
-            return ['label' => 'Payment Overdue', 'variant' => 'danger'];
+            return ['label' => 'Payment overdue', 'variant' => 'warning'];
         }
 
         return null;

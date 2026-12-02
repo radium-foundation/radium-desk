@@ -82,14 +82,12 @@ class Customer360StatutoryInvoiceActionsTest extends TestCase
             ->assertOk()
             ->assertSee($invoice->invoice_number, false)
             ->assertSee('data-customer-360-section="statutory-invoice"', false)
-            ->assertSee('View Invoice', false)
-            ->assertSee('Download PDF', false)
-            ->assertSee('Share Invoice', false)
+            ->assertSee('data-c360-invoice-view', false)
+            ->assertSee('data-c360-invoice-download', false)
+            ->assertDontSee('Share Invoice', false)
             ->assertSee('Email', false)
             ->assertSee('WhatsApp', false)
-            ->assertSee('E-INVOICE', false)
-            ->assertSee('Not Applicable', false)
-            ->assertSee('B2C / not eligible', false);
+            ->assertDontSee('E-INVOICE', false);
     }
 
     public function test_customer_360_shows_empty_invoice_state_when_none_exists(): void
@@ -100,10 +98,10 @@ class Customer360StatutoryInvoiceActionsTest extends TestCase
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
             ->assertSee('data-customer-360-section="statutory-invoice"', false)
-            ->assertSee('data-c360-statutory-mint-outbox', false)
+            ->assertSee('data-c360-invoice-empty', false)
             ->assertSee('no statutory mint outbox record exists', false)
-            ->assertDontSee('View Invoice', false)
-            ->assertDontSee('Download PDF', false);
+            ->assertDontSee('data-c360-invoice-view', false)
+            ->assertDontSee('data-c360-invoice-download', false);
     }
 
     public function test_customer_360_shows_irn_when_issued(): void
@@ -114,11 +112,9 @@ class Customer360StatutoryInvoiceActionsTest extends TestCase
         $this->actingAs($this->agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('E-INVOICE', false)
-            ->assertSee('IRN Generated', false)
-            ->assertSee('a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2', false)
-            ->assertSee('Ack No: ACK-3601', false)
-            ->assertSee('Ack Date:', false)
+            ->assertDontSee('E-INVOICE', false)
+            ->assertSee('IRN a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2', false)
+            ->assertDontSee('Ack No:', false)
             ->assertDontSee('B2C / not eligible', false);
     }
 
@@ -129,9 +125,8 @@ class Customer360StatutoryInvoiceActionsTest extends TestCase
         $this->actingAs($this->agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('E-INVOICE', false)
-            ->assertSee('Status: Pending', false)
-            ->assertDontSee('IRN Generated', false);
+            ->assertDontSee('E-INVOICE', false)
+            ->assertDontSee('IRN ', false);
     }
 
     public function test_customer_360_shows_failed_when_b2b_statutory_data_is_incomplete(): void
@@ -145,10 +140,8 @@ class Customer360StatutoryInvoiceActionsTest extends TestCase
         $this->actingAs($this->agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('E-INVOICE', false)
-            ->assertSee('Pending — Statutory data incomplete', false)
-            ->assertSee('Billing address exceeds the statutory e-Invoice address limit.', false)
-            ->assertDontSee('IRN Generated', false);
+            ->assertDontSee('E-INVOICE', false)
+            ->assertDontSee('IRN ', false);
     }
 
     public function test_authorized_agent_can_view_and_download_the_desk_pdf(): void

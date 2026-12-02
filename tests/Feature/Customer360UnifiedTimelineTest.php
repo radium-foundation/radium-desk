@@ -9,6 +9,8 @@ use App\Enums\SupportAppointmentTimeSlot;
 use App\Enums\TimelineEventType;
 use App\Jobs\RadiumBoxOrderEnrichmentJob;
 use App\Models\AuditLog;
+use App\Models\CustomerDataCorrection;
+use App\Models\CustomerDataCorrectionItem;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\SupportAppointment;
@@ -20,8 +22,6 @@ use App\Services\Notifications\NotificationAuditTrailService;
 use App\Services\RadiumBox\RadiumBoxSyncAuditService;
 use App\Services\RadiumBox\RadiumBoxSyncRecoveryService;
 use App\Services\ServiceCaseAutomationMonitorService;
-use App\Models\CustomerDataCorrection;
-use App\Models\CustomerDataCorrectionItem;
 use App\Services\Timeline\Customer360TimelineService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -170,8 +170,8 @@ class Customer360UnifiedTimelineTest extends TestCase
         $syncEvent = $events->first(fn ($event) => $event->title === 'Manual retry succeeded');
 
         $this->assertNotNull($syncEvent);
-        $this->assertTrue($syncEvent->matchesFilter('synchronization'));
-        $this->assertTrue($syncEvent->matchesFilter('support'));
+        $this->assertTrue($syncEvent->matchesFilter('system'));
+        $this->assertFalse($syncEvent->matchesFilter('messages_calls'));
         $this->assertFalse($syncEvent->matchesFilter('payments'));
     }
 

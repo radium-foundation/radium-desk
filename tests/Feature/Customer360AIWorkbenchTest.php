@@ -32,7 +32,7 @@ class Customer360AIWorkbenchTest extends TestCase
         $this->actingAs($agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('data-customer-360-ai-tab', false)
+            ->assertDontSee('data-customer-360-ai-tab', false)
             ->assertDontSee('IRA Workspace', false);
 
         $aiHtml = (string) $this->actingAs($agent)

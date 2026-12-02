@@ -2,12 +2,13 @@
 
 namespace Tests\Unit;
 
+use App\Data\Timeline\BusinessTimelineViewModel;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
-use App\Models\Incident;
-use App\Models\Order;
 use App\Enums\SupportAppointmentStatus;
 use App\Enums\SupportAppointmentTimeSlot;
+use App\Models\Incident;
+use App\Models\Order;
 use App\Models\SupportAppointment;
 use App\Models\User;
 use App\Services\Customer360\Customer360DrawerProfiler;
@@ -123,8 +124,9 @@ class Customer360ServiceTest extends TestCase
         $this->assertNull($data['serialRequestState']['requested_at']);
 
         $this->assertArrayHasKey('timelineTabUrl', $data);
-        $this->assertArrayHasKey('aiTabUrl', $data);
-        $this->assertArrayHasKey('executiveSummaryUrl', $data);
+        $this->assertArrayHasKey('isProductOrder', $data);
+        $this->assertFalse($data['isProductOrder']);
+        $this->assertArrayHasKey('missingInvoiceReason', $data);
         $this->assertArrayNotHasKey('timeline', $data);
         $this->assertArrayNotHasKey('aiAssistant', $data);
         $this->assertArrayNotHasKey('executiveSummary', $data);
@@ -167,7 +169,8 @@ class Customer360ServiceTest extends TestCase
         $this->assertLessThan(500, $profiler->totalMs(), 'Initial Customer 360 payload should open under 500ms.');
         $this->assertStringContainsString('data-customer-360-section="health-card"', $html);
         $this->assertStringContainsString('data-customer-360-timeline-tab', $html);
-        $this->assertStringContainsString('data-customer-360-ai-tab', $html);
+        $this->assertStringNotContainsString('data-customer-360-ai-tab', $html);
+        $this->assertStringContainsString('data-customer-360-tab="wallet-ledger"', $html);
     }
 
     public function test_timeline_tab_payload_includes_timeline_operations_health_and_sla_metrics(): void
@@ -199,7 +202,7 @@ class Customer360ServiceTest extends TestCase
 
         $payload = app(Customer360Service::class)->timelineTabPayload($incident);
 
-        $this->assertInstanceOf(\App\Data\Timeline\BusinessTimelineViewModel::class, $payload['timeline']);
+        $this->assertInstanceOf(BusinessTimelineViewModel::class, $payload['timeline']);
         $this->assertTrue($payload['business']);
         $this->assertStringContainsString('Timeline', $payload['html']);
         $this->assertStringContainsString('data-business-timeline', $payload['html']);

@@ -1,7 +1,7 @@
 import { getWorkspaceSession } from './workspace/session';
 import { rememberLastCustomer } from './agent-dashboard';
 import { initUnifiedTimeline } from './unified-timeline';
-import { initCustomer360Cockpit, bindIraDisclosures } from './customer-360-cockpit';
+import { initCustomer360Cockpit } from './customer-360-cockpit';
 import { initServiceCaseEmailWorkspace } from './service-case-email-workspace';
 import { initServiceCaseWhatsAppPanel } from './service-case-whatsapp-panel';
 import { initMoreMenu, closeMenu as closeMoreMenu, isMoreMenuOpen, openMoreMenuForHost } from './customer-360-more-menu';
@@ -58,24 +58,6 @@ const incidentIdFromCustomer360Url = (url) => {
     const match = String(url).match(/\/(\d+)\/customer-360(?:\/|$|\?)/);
 
     return match ? match[1] : null;
-};
-
-const verifyAiDomIntegrity = (contentHost) => {
-    if (!import.meta.env?.DEV) {
-        return;
-    }
-
-    const workbench = contentHost.querySelector('#customer-360-ai-workbench');
-
-    if (!workbench) {
-        return;
-    }
-
-    const aiTab = contentHost.querySelector('#customer-360-tab-ai-assistant');
-
-    if (!aiTab || !aiTab.contains(workbench)) {
-        console.error('Customer360: IRA AI DOM structure invalid');
-    }
 };
 
 const hashContent = async (content) => {
@@ -238,9 +220,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     let cockpitApi = null;
     let conversationWorkspaceApi = null;
     const lazyTabState = {
-        executiveSummary: false,
         timeline: false,
-        ai: false,
         wallet: false,
     };
 
@@ -742,68 +722,8 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     const ACTIVE_TAB_ATTR = 'data-customer-360-active-tab';
 
     const resetLazyTabState = () => {
-        lazyTabState.executiveSummary = false;
         lazyTabState.timeline = false;
-        lazyTabState.ai = false;
         lazyTabState.wallet = false;
-    };
-
-    const loadExecutiveSummary = async () => {
-        if (lazyTabState.executiveSummary) {
-            return;
-        }
-
-        const placeholder = contentHost.querySelector('[data-customer-360-executive-summary-lazy]');
-        const loadUrl = placeholder?.dataset.executiveSummaryUrl?.trim() ?? '';
-
-        if (!placeholder || loadUrl === '') {
-            return;
-        }
-
-        lazyTabState.executiveSummary = true;
-        const generation = contentGeneration;
-
-        try {
-            const response = await c360Fetch(loadUrl, {
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                signal: subFetchController?.signal,
-            });
-
-            if (isStaleCustomer360Content(loadUrl, generation)) {
-                return;
-            }
-
-            if (response === null || !response.ok) {
-                logCustomer360Failure(loadUrl, response.status, 'executive-summary-load');
-                placeholder.innerHTML = '<p class="text-muted small mb-0">Unable to load executive summary.</p>';
-
-                return;
-            }
-
-            const payload = await response.json();
-
-            if (isStaleCustomer360Content(loadUrl, generation)) {
-                return;
-            }
-
-            if (payload.html) {
-                placeholder.outerHTML = payload.html;
-                bindExecutiveSummaryTranslation();
-                bindIraDisclosures(contentHost);
-                bindWorkbenchActions();
-                initTooltips?.(contentHost);
-            }
-        } catch (error) {
-            if (error.name === 'AbortError') {
-                return;
-            }
-
-            logCustomer360Failure(loadUrl, null, 'executive-summary-load', error);
-            placeholder.innerHTML = '<p class="text-muted small mb-0">Unable to load executive summary.</p>';
-        }
     };
 
     const loadTimelineTab = async () => {
@@ -850,7 +770,6 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             if (payload.html) {
                 placeholder.outerHTML = payload.html;
                 initUnifiedTimeline(contentHost);
-                bindIraDisclosures(contentHost);
                 configureTimelinePolling();
             }
         } catch (error) {
@@ -860,62 +779,6 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
 
             logCustomer360Failure(loadUrl, null, 'timeline-tab-load', error);
             placeholder.innerHTML = '<p class="text-muted small mb-0">Unable to load timeline.</p>';
-        }
-    };
-
-    const loadAiTab = async () => {
-        if (lazyTabState.ai) {
-            return;
-        }
-
-        const placeholder = contentHost.querySelector('[data-customer-360-ai-tab]');
-        const loadUrl = placeholder?.dataset.aiTabUrl?.trim() ?? '';
-
-        if (!placeholder || loadUrl === '') {
-            return;
-        }
-
-        lazyTabState.ai = true;
-        const generation = contentGeneration;
-
-        try {
-            const response = await c360Fetch(loadUrl, {
-                headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                signal: subFetchController?.signal,
-            });
-
-            if (isStaleCustomer360Content(loadUrl, generation)) {
-                return;
-            }
-
-            if (response === null || !response.ok) {
-                logCustomer360Failure(loadUrl, response.status, 'ai-tab-load');
-                placeholder.innerHTML = '<p class="text-muted small mb-0">Unable to load IRA AI.</p>';
-
-                return;
-            }
-
-            const payload = await response.json();
-
-            if (isStaleCustomer360Content(loadUrl, generation)) {
-                return;
-            }
-
-            if (payload.html) {
-                placeholder.outerHTML = payload.html;
-                verifyAiDomIntegrity(contentHost);
-                bindWorkbenchActions();
-            }
-        } catch (error) {
-            if (error.name === 'AbortError') {
-                return;
-            }
-
-            logCustomer360Failure(loadUrl, null, 'ai-tab-load', error);
-            placeholder.innerHTML = '<p class="text-muted small mb-0">Unable to load IRA AI.</p>';
         }
     };
 
@@ -1102,16 +965,8 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     };
 
     const hydrateLazySectionsForTab = (tabKey) => {
-        if (tabKey === 'overview') {
-            loadExecutiveSummary();
-        }
-
         if (tabKey === 'timeline') {
             loadTimelineTab();
-        }
-
-        if (tabKey === 'ai-assistant') {
-            loadAiTab();
         }
 
         if (tabKey === 'wallet-ledger') {
@@ -1198,7 +1053,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             event.preventDefault();
             const tabKey = tab.getAttribute('data-customer-360-tab');
 
-            if (!tabKey) {
+            if (!tabKey || tab.disabled || tab.getAttribute('aria-disabled') === 'true') {
                 return;
             }
 
@@ -1529,7 +1384,105 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         });
     };
 
+    const postStatutoryInvoiceShare = async (shareUrl) => {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+        const response = await c360Fetch(shareUrl, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+            },
+        });
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok || !payload.success) {
+            showToast?.(payload.message ?? 'Unable to send the invoice.', 'danger');
+
+            return false;
+        }
+
+        showToast?.(payload.message ?? 'Invoice sent.');
+
+        return true;
+    };
+
     const bindStatutoryInvoiceShareActions = () => {
+        const confirmDialog = contentHost.querySelector('[data-c360-invoice-email-confirm]');
+        const confirmSend = confirmDialog?.querySelector('[data-c360-invoice-email-confirm-send]');
+        let pendingEmailShareUrl = null;
+        let pendingEmailShareButton = null;
+        let emailShareInFlight = false;
+
+        const releaseEmailShareControls = (originButton, confirmButton) => {
+            emailShareInFlight = false;
+
+            if (confirmButton instanceof HTMLButtonElement) {
+                confirmButton.disabled = false;
+            }
+
+            if (originButton instanceof HTMLButtonElement) {
+                originButton.disabled = false;
+            }
+        };
+
+        const beginConfirmedEmailShare = async (shareUrl, originButton) => {
+            if (emailShareInFlight || shareUrl === '') {
+                return;
+            }
+
+            emailShareInFlight = true;
+
+            const confirmButton = confirmSend instanceof HTMLButtonElement ? confirmSend : null;
+
+            if (confirmButton) {
+                confirmButton.disabled = true;
+            }
+
+            if (originButton instanceof HTMLButtonElement) {
+                originButton.disabled = true;
+            }
+
+            if (confirmDialog instanceof HTMLDialogElement) {
+                confirmDialog.close();
+            }
+
+            try {
+                await postStatutoryInvoiceShare(shareUrl);
+            } finally {
+                releaseEmailShareControls(originButton, confirmButton);
+            }
+        };
+
+        confirmDialog?.addEventListener('close', () => {
+            if (emailShareInFlight) {
+                return;
+            }
+
+            pendingEmailShareUrl = null;
+            pendingEmailShareButton = null;
+        });
+
+        confirmSend?.addEventListener('click', () => {
+            if (emailShareInFlight) {
+                return;
+            }
+
+            const shareUrl = pendingEmailShareUrl?.trim() ?? '';
+            const originButton = pendingEmailShareButton;
+
+            if (shareUrl === '') {
+                return;
+            }
+
+            pendingEmailShareUrl = null;
+            pendingEmailShareButton = null;
+
+            void beginConfirmedEmailShare(shareUrl, originButton);
+        });
+
         contentHost.querySelectorAll('[data-c360-invoice-share]').forEach((button) => {
             if (!(button instanceof HTMLButtonElement) || button.dataset.bound === '1') {
                 return;
@@ -1538,35 +1491,36 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             button.dataset.bound = '1';
             button.addEventListener('click', async () => {
                 const shareUrl = button.dataset.c360InvoiceShare?.trim() ?? '';
+                const channel = button.dataset.c360InvoiceChannel?.trim() ?? '';
 
-                if (shareUrl === '' || button.disabled) {
+                if (shareUrl === '' || button.disabled || emailShareInFlight) {
                     return;
                 }
 
-                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+                if (channel === 'email') {
+                    pendingEmailShareUrl = shareUrl;
+                    pendingEmailShareButton = button;
+
+                    if (confirmDialog instanceof HTMLDialogElement) {
+                        confirmDialog.showModal();
+                    } else if (!window.confirm('Send this statutory invoice to the customer by email?')) {
+                        pendingEmailShareUrl = null;
+                        pendingEmailShareButton = null;
+
+                        return;
+                    } else {
+                        pendingEmailShareUrl = null;
+                        pendingEmailShareButton = null;
+                        await beginConfirmedEmailShare(shareUrl, button);
+                    }
+
+                    return;
+                }
+
                 button.disabled = true;
 
                 try {
-                    const response = await c360Fetch(shareUrl, {
-                        method: 'POST',
-                        headers: {
-                            Accept: 'application/json',
-                            'Content-Type': 'application/json',
-                            'X-Requested-With': 'XMLHttpRequest',
-                            ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
-                        },
-                    });
-                    const payload = await response.json().catch(() => ({}));
-
-                    if (!response.ok || !payload.success) {
-                        showToast?.(payload.message ?? 'Unable to send the invoice.', 'danger');
-
-                        return;
-                    }
-
-                    showToast?.(payload.message ?? 'Invoice sent.');
-                } catch {
-                    showToast?.('Unable to send the invoice.', 'danger');
+                    await postStatutoryInvoiceShare(shareUrl);
                 } finally {
                     button.disabled = false;
                 }
@@ -1574,43 +1528,35 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         });
     };
 
-    const bindStatutoryInvoiceNativeShare = () => {
-        contentHost.querySelectorAll('[data-c360-invoice-native-share]').forEach((button) => {
+    const bindHardwareTrackingCopyActions = () => {
+        contentHost.querySelectorAll('[data-c360-copy-tracking-update]').forEach((button) => {
             if (!(button instanceof HTMLButtonElement) || button.dataset.bound === '1') {
                 return;
             }
 
             button.dataset.bound = '1';
             button.addEventListener('click', async () => {
-                const shareUrl = button.dataset.c360InvoiceShareUrl?.trim() ?? '';
-                const title = button.dataset.c360InvoiceShareTitle?.trim() || 'Tax invoice';
+                const courier = button.dataset.c360TrackingCourier?.trim() ?? '';
+                const awb = button.dataset.c360TrackingAwb?.trim() ?? '';
+                const status = button.dataset.c360TrackingStatus?.trim() ?? '';
+                const lines = [
+                    courier !== '' ? `Courier: ${courier}` : null,
+                    awb !== '' ? `AWB: ${awb}` : null,
+                    status !== '' ? `Status: ${status}` : null,
+                ].filter(Boolean);
 
-                if (shareUrl === '' || button.disabled) {
+                if (lines.length === 0) {
+                    showToast?.('No tracking details to copy.', 'warning');
+
                     return;
                 }
 
-                button.disabled = true;
-
                 try {
-                    if (typeof navigator.share === 'function') {
-                        try {
-                            await navigator.share({ title, text: title, url: shareUrl });
-                            showToast?.('Invoice share sheet opened.');
-
-                            return;
-                        } catch (error) {
-                            if (error instanceof DOMException && error.name === 'AbortError') {
-                                return;
-                            }
-                        }
-                    }
-
-                    await copyTextToClipboard(shareUrl);
-                    showToast?.('Invoice link copied.');
+                    await copyTextToClipboard(lines.join('\n'));
+                    showInlineCopySuccess(button);
+                    showToast?.('Tracking update copied.');
                 } catch {
-                    showToast?.('Unable to share the invoice.', 'danger');
-                } finally {
-                    button.disabled = false;
+                    showToast?.('Unable to copy tracking update.', 'danger');
                 }
             });
         });
@@ -1622,9 +1568,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             bindDeviceSectionInteractions();
             bindCommercialServiceRestorationActions();
             bindStatutoryInvoiceShareActions();
-            bindStatutoryInvoiceNativeShare();
-            bindWorkbenchActions();
-            verifyAiDomIntegrity(contentHost);
+            bindHardwareTrackingCopyActions();
             syncTabState();
             configureDeviceSyncPolling();
             hydrateLazySectionsForTab(getPersistedTab() ?? 'overview');

@@ -57,10 +57,10 @@ class Customer360AIAssistantTabTest extends TestCase
         $response = $this->actingAs($agent)->get(route('dashboard.service-cases.customer-360', $incident));
 
         $response->assertOk();
-        $response->assertSee('data-customer-360-tab="ai-assistant"', false);
+        $response->assertDontSee('data-customer-360-tab="ai-assistant"', false);
         $response->assertSee('data-customer-360-tab="timeline"', false);
-        $response->assertSee('data-customer-360-ai-tab', false);
-        $response->assertSee('IRA AI', false);
+        $response->assertDontSee('data-customer-360-ai-tab', false);
+        $response->assertDontSee('IRA AI', false);
 
         $aiTabHtml = (string) $this->actingAs($agent)
             ->getJson(route('dashboard.service-cases.customer-360.ai-workbench', $incident))

@@ -37,7 +37,7 @@
          @else
              data-timeline-event
              @if($event->storyKey) data-timeline-story-key="{{ $event->storyKey }}" @endif
-             data-timeline-filter="{{ implode(',', $event->allFilterTags()) }}"
+             data-timeline-filter="{{ implode(',', $event->clientFilterTags()) }}"
          @endif>
     <div class="c360-activity-item-indicator" aria-hidden="true"></div>
 
