@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.14 — 2026-12-02 — Customer 360 hardware tracking icons, share, and admin gate (P-30-76 / PR #469)
+
+- **PR #469 (P-30-76):** Icon-only Live Package Status refresh/copy actions; email tracking share with confirm modal, synchronous in-flight lock, masked audit (`hardware_tracking.email.sent`), and timeline event; WhatsApp share via `wa.me` prefilled composer (no provider auto-send); Admin-only Generate Manifest, label/manifest download, and Open Fulfilment (server-side + UI).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.13.
+- Rollback target: v4.2.13 / `777d6bbaa4e160529c6034c7bedef6d040d7a84a`.
+- Merge commit (PR #469 squash): `79c4c912d12ee838115a9ba0c5e7fa078d432cb7`.
+
 ## 4.2.13 — 2026-12-02 — Customer 360 hardware drawer date formatting hotfix (P-30-74 / PR #468)
 
 - **PR #468 (P-30-74):** Fix HTTP 500 on Customer 360 hardware drawer Live Package Status by replacing invalid `AppDateFormatter::grid()` calls with `AppDateFormatter::format()` in `HardwareFulfilmentCustomer360Presenter`.
