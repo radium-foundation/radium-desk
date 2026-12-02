@@ -85,12 +85,29 @@
             </span>
         </div>
 
-        @if(filled($servicePlan))
-            <div class="c360-device-card-row">
-                <span class="c360-device-card-row-label">Service Plan</span>
-                <span class="c360-device-card-row-value" title="{{ is_scalar($servicePlanRaw) ? (string) $servicePlanRaw : '' }}">{{ $servicePlan }}</span>
+        @php
+            $rdService = collect($activeServices)->firstWhere('label', 'RD Service');
+            $warrantyStatus = collect($activeServices)->firstWhere('label', 'Warranty')['status'] ?? 'Not Available';
+            $amcStatus = collect($activeServices)->firstWhere('label', 'AMC')['status'] ?? 'Not Available';
+        @endphp
+        <div class="c360-v2-kv-grid" data-customer-360-section="active-services">
+            <div class="c360-v2-kv">
+                <span class="c360-snapshot-field-label">RD Service</span>
+                <span>{{ $rdService['status'] ?? 'Not Available' }}</span>
             </div>
-        @endif
+            <div class="c360-v2-kv">
+                <span class="c360-device-card-row-label">Service Plan</span>
+                <span title="{{ is_scalar($servicePlanRaw) ? (string) $servicePlanRaw : '' }}">{{ $servicePlan ?: '—' }}</span>
+            </div>
+            <div class="c360-v2-kv">
+                <span class="c360-snapshot-field-label">Warranty</span>
+                <span>{{ $warrantyStatus === 'Not Available' ? 'No Warranty Found' : $warrantyStatus }}</span>
+            </div>
+            <div class="c360-v2-kv">
+                <span class="c360-snapshot-field-label">AMC</span>
+                <span>{{ $amcStatus === 'Not Available' ? 'No AMC' : $amcStatus }}</span>
+            </div>
+        </div>
 
         @if($device['is_inquiry'] ?? false)
             <div class="c360-device-card-row">

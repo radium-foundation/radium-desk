@@ -53,6 +53,7 @@ use App\Support\Customer360\CaseIntelligenceAssembler;
 use App\Support\Customer360\CaseIntelligenceV2OverviewPresenter;
 use App\Support\Customer360\Customer360CommunicationActionStatusPresenter;
 use App\Support\Customer360\Customer360CommunicationSectionPresenter;
+use App\Support\Customer360\Customer360ConversationFeedPresenter;
 use App\Support\Customer360\Customer360HealthCardPresenter;
 use App\Support\Customer360\Customer360InsightsPresenter;
 use App\Support\Customer360\Customer360IraAdvisorPresenter;
@@ -126,6 +127,8 @@ class Customer360Service
         $data['emailThreadUrl'] = route('dashboard.service-cases.email-thread', $incident);
         $data['emailThreadReadUrl'] = route('dashboard.service-cases.email-thread.read', $incident);
         $data['communicationSection'] = app(Customer360CommunicationSectionPresenter::class)
+            ->forIncident($incident, $user instanceof User ? $user : null);
+        $data['conversationFeed'] = app(Customer360ConversationFeedPresenter::class)
             ->forIncident($incident, $user instanceof User ? $user : null);
         $data['historicalInvoice'] = $this->historicalInvoiceCard(
             $incident,

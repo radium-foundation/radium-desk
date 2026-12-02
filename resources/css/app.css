@@ -23166,3 +23166,79 @@ body.customer-360-drawer-open .app-sidebar {
         padding-bottom: 0;
     }
 }
+
+.c360-ops-header--v2 {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--bs-body-bg, #fff);
+}
+
+.c360-ops-header-row,
+.c360-v2-header-comms,
+.c360-ops-header-contact {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.c360-ops-header-name {
+    font-weight: 650;
+}
+
+.c360-v2-status-pill,
+.c360-v2-tabs .nav-link {
+    border-radius: 999px;
+}
+
+.c360-v2-tabs .nav-link {
+    padding: 0.15rem 0.65rem;
+}
+
+.c360-v2-icon-btn,
+.c360-v2-card-toggle,
+.c360-v2-close {
+    border: 0;
+    background: transparent;
+    line-height: 1;
+}
+
+.c360-v2-card {
+    border: 1px solid var(--dashboard-border-subtle, #e5e7eb);
+    border-radius: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.c360-v2-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.35rem 0.6rem;
+}
+
+.c360-v2-card-title {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 650;
+}
+
+.c360-v2-card-panel {
+    padding: 0 0.6rem 0.55rem;
+}
+
+.c360-v2-kv-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem 0.75rem;
+    margin-top: 0.5rem;
+}
+
+.c360-v2-feed-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.5rem;
+    align-items: baseline;
+    margin-bottom: 0.35rem;
+}

@@ -2,6 +2,7 @@ import { getWorkspaceSession } from './workspace/session';
 import { rememberLastCustomer } from './agent-dashboard';
 import { initUnifiedTimeline } from './unified-timeline';
 import { initCustomer360Cockpit } from './customer-360-cockpit';
+import { bindC360V2Cards } from './customer-360-v2-cards';
 import { initServiceCaseEmailWorkspace, relocateServiceCaseEmailModalFromContent } from './service-case-email-workspace';
 import { initServiceCaseWhatsAppPanel } from './service-case-whatsapp-panel';
 import { initMoreMenu, closeMenu as closeMoreMenu, isMoreMenuOpen, openMoreMenuForHost } from './customer-360-more-menu';
@@ -2306,6 +2307,9 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     root.addEventListener('keydown', handleCustomer360Keydown);
 
     closeButton?.addEventListener('click', close);
+    if (contentHost) {
+        bindC360V2Cards(contentHost, { onClose: close });
+    }
     backdrop?.addEventListener('click', close);
 
     document.addEventListener('keydown', (event) => {

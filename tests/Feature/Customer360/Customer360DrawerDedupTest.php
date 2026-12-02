@@ -104,9 +104,9 @@ class Customer360DrawerDedupTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('c360-ops-header-meta-label">Customer', $html);
+        $this->assertStringContainsString('c360-ops-header-name', $html);
         $this->assertStringContainsString('Hardware Dedup', $html);
-        $this->assertStringContainsString('c360-ops-header-meta-label">Order', $html);
+        $this->assertStringContainsString('data-c360-v2-card="shipment"', $html);
         $this->assertStringNotContainsString('data-customer-360-section="device"', $html);
     }
 }
