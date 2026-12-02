@@ -67,20 +67,6 @@ class Customer360HardwareTrackingShareTest extends TestCase
         $this->assertTrue($hasOutgoing);
     }
 
-    public function test_support_agent_cannot_email_tracking_update(): void
-    {
-        [, $incident] = $this->fixture(customerEmail: 'buyer@example.com');
-        $agent = User::factory()->create(['is_active' => true]);
-        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
-
-        $this->actingAs($agent)
-            ->postJson(route('dashboard.service-cases.customer-360.hardware-tracking.email', $incident))
-            ->assertForbidden();
-
-        Mail::assertNothingSent();
-        $this->assertSame(0, AuditLog::query()->where('event', HardwareTrackingShareAuditTrail::EVENT_EMAIL_SENT)->count());
-    }
-
     public function test_cancelled_email_flow_does_not_send(): void
     {
         [$operator, $incident] = $this->fixture(customerEmail: 'buyer@example.com');
@@ -91,6 +77,20 @@ class Customer360HardwareTrackingShareTest extends TestCase
             ->assertOk();
 
         Mail::assertNothingSent();
+    }
+
+    public function test_support_agent_can_email_tracking_update(): void
+    {
+        $agent = User::factory()->create(['is_active' => true]);
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+        [$_, $incident] = $this->fixture(customerEmail: 'agent-share@example.com', actor: $agent);
+
+        $this->actingAs($agent)
+            ->postJson(route('dashboard.service-cases.customer-360.hardware-tracking.email', $incident))
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        Mail::assertSent(HardwareTrackingUpdateMail::class, 1);
     }
 
     public function test_failed_email_when_delivery_disabled_writes_no_audit(): void
@@ -109,10 +109,12 @@ class Customer360HardwareTrackingShareTest extends TestCase
     /**
      * @return array{0: User, 1: Incident}
      */
-    private function fixture(?string $customerEmail = null): array
+    private function fixture(?string $customerEmail = null, ?User $actor = null): array
     {
-        $operator = User::factory()->create(['is_active' => true, 'name' => 'Hardware Ops']);
-        $operator->assignRole(RolePermissionSeeder::ROLE_HARDWARE_TEAM);
+        $operator = $actor ?? User::factory()->create(['is_active' => true, 'name' => 'Hardware Ops']);
+        if (! $actor instanceof User) {
+            $operator->assignRole(RolePermissionSeeder::ROLE_HARDWARE_TEAM);
+        }
 
         $order = Order::query()->create([
             'order_id' => 'RBP-P30-76-EMAIL',

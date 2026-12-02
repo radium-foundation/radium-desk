@@ -85,8 +85,8 @@ final class HardwareFulfilmentCustomer360Presenter
         return [
             'row' => $row,
             'ready' => $ready,
-            'package' => $this->packageTracking($order, $ready, $shipment, $incident, $user, $canAdminFulfilmentControls),
-            'trackingRefreshUrl' => $incident !== null && $canAdminFulfilmentControls && filled($ready?->awb)
+            'package' => $this->packageTracking($order, $ready, $shipment, $incident),
+            'trackingRefreshUrl' => $incident !== null && $canOperate && filled($ready?->awb)
                 ? route('dashboard.service-cases.customer-360.hardware-tracking-refresh', $incident)
                 : null,
             'milestones' => HardwareFulfilmentStepper::milestones(),
@@ -146,8 +146,6 @@ final class HardwareFulfilmentCustomer360Presenter
         ?HardwareShipmentReadiness $ready,
         ?Shipment $shipment,
         ?Incident $incident,
-        ?User $user,
-        bool $canAdminFulfilmentControls,
     ): array {
         if ($ready === null || ! filled($ready->awb)) {
             return [
@@ -184,14 +182,12 @@ final class HardwareFulfilmentCustomer360Presenter
         $maskedEmail = $email !== null
             ? StatutoryInvoiceShareAuditTrail::maskRecipient($email)
             : null;
-        $canEmail = $canAdminFulfilmentControls
-            && $incident !== null
+        $canEmail = $incident !== null
             && $email !== null
             && $this->mailSender->isEnabled();
         $whatsappBaseHref = $this->supportContactResolver->whatsappHref(trim((string) ($order->customer_phone ?? '')));
         $whatsappMessage = $this->whatsappTrackingMessage($copySummary, $trackingUrl);
-        $canWhatsapp = $canAdminFulfilmentControls
-            && $whatsappBaseHref !== ''
+        $canWhatsapp = $whatsappBaseHref !== ''
             && $whatsappMessage !== '';
         $whatsappUrl = $canWhatsapp
             ? $whatsappBaseHref.'?text='.rawurlencode($whatsappMessage)

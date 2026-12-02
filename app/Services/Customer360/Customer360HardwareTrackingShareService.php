@@ -8,7 +8,6 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\Notifications\NotificationCustomerContactResolver;
 use App\Services\Notifications\NotificationMailSender;
-use App\Support\HardwareFulfilment\HardwareFulfilmentAccess;
 use App\Support\HardwareFulfilment\HardwareFulfilmentCustomer360Presenter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -27,12 +26,6 @@ final class Customer360HardwareTrackingShareService
      */
     public function email(Incident $incident, User $actor): array
     {
-        if (! HardwareFulfilmentAccess::allowsCustomer360AdminFulfilmentControls($actor)) {
-            throw ValidationException::withMessages([
-                'hardware' => 'You are not authorized to email hardware tracking updates.',
-            ]);
-        }
-
         $incident->loadMissing('order');
         $order = $incident->order;
         if ($order === null) {
