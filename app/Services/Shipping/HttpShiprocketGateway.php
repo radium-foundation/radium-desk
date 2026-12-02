@@ -445,6 +445,30 @@ final class HttpShiprocketGateway implements ShiprocketGateway
         });
     }
 
+    /**
+     * @param  list<int|string>  $externalOrderIds
+     * @return array{manifest_url: string}
+     */
+    public function printManifestBatch(array $externalOrderIds): array
+    {
+        return $this->withAuditOperation('print_manifest', function () use ($externalOrderIds): array {
+            $orderIds = $this->normalizePrintOrderIds($externalOrderIds);
+
+            $response = $this->send('post', '/manifests/print', [
+                'order_ids' => $orderIds,
+            ]);
+
+            $json = $response['json'];
+            $nested = is_array($json['payload'] ?? null) ? $json['payload'] : [];
+            $url = $this->scalar($json['manifest_url'] ?? $nested['manifest_url'] ?? null);
+            if ($url === null || filter_var($url, FILTER_VALIDATE_URL) === false || ! str_starts_with(strtolower($url), 'https://')) {
+                throw new ShiprocketNonRetryableException('Shiprocket did not return a manifest URL.');
+            }
+
+            return ['manifest_url' => $url];
+        });
+    }
+
     public function printInvoice(string $externalShipmentId): ShiprocketDocumentResult
     {
         $response = $this->send('get', '/orders/print/invoice', [
@@ -1334,6 +1358,59 @@ final class HttpShiprocketGateway implements ShiprocketGateway
         }
 
         return bcadd($text, '0', 2);
+    }
+
+    /**
+     * @param  list<int|string>  $externalOrderIds
+     * @return list<int>
+     */
+    private function normalizePrintOrderIds(array $externalOrderIds): array
+    {
+        if ($externalOrderIds === []) {
+            throw new ShiprocketNonRetryableException('Shiprocket manifest print requires at least one order id.');
+        }
+
+        $normalized = [];
+        $seen = [];
+
+        foreach ($externalOrderIds as $externalOrderId) {
+            $numeric = $this->strictPositiveOrderId($externalOrderId);
+            if (isset($seen[$numeric])) {
+                throw new ShiprocketNonRetryableException('Shiprocket manifest print received duplicate order ids.');
+            }
+
+            $seen[$numeric] = true;
+            $normalized[] = $numeric;
+        }
+
+        return $normalized;
+    }
+
+    private function strictPositiveOrderId(mixed $externalOrderId): int
+    {
+        if (is_int($externalOrderId)) {
+            if ($externalOrderId <= 0) {
+                throw new ShiprocketNonRetryableException('Shiprocket manifest print received an invalid order id.');
+            }
+
+            return $externalOrderId;
+        }
+
+        if (! is_string($externalOrderId)) {
+            throw new ShiprocketNonRetryableException('Shiprocket manifest print received an invalid order id.');
+        }
+
+        $trimmed = trim($externalOrderId);
+        if ($trimmed === '' || ! ctype_digit($trimmed)) {
+            throw new ShiprocketNonRetryableException('Shiprocket manifest print received an invalid order id.');
+        }
+
+        $canonical = ltrim($trimmed, '0');
+        if ($canonical === '' || strlen($canonical) > 15) {
+            throw new ShiprocketNonRetryableException('Shiprocket manifest print received an invalid order id.');
+        }
+
+        return (int) $canonical;
     }
 
     private function providerNumericId(string $id): int|string

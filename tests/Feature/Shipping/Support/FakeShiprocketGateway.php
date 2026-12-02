@@ -51,6 +51,11 @@ final class FakeShiprocketGateway implements ShiprocketGateway
 
     public int $manifestBatchCalls = 0;
 
+    public int $printManifestBatchCalls = 0;
+
+    /** @var list<int> */
+    public array $lastPrintOrderIds = [];
+
     public int $invoices = 0;
 
     public int $tracks = 0;
@@ -509,6 +514,40 @@ final class FakeShiprocketGateway implements ShiprocketGateway
         $id = (string) ($externalShipmentIds[0] ?? '0');
 
         return $this->generateManifest($id);
+    }
+
+    /**
+     * @param  list<int|string>  $externalOrderIds
+     * @return array{manifest_url: string}
+     */
+    public function printManifestBatch(array $externalOrderIds): array
+    {
+        $this->printManifestBatchCalls++;
+
+        if ($externalOrderIds === []) {
+            throw new ShiprocketNonRetryableException('Shiprocket manifest print requires at least one order id.');
+        }
+
+        $normalized = [];
+        $seen = [];
+        foreach ($externalOrderIds as $externalOrderId) {
+            $trimmed = trim((string) $externalOrderId);
+            if ($trimmed === '' || ! ctype_digit($trimmed) || (int) $trimmed <= 0) {
+                throw new ShiprocketNonRetryableException('Shiprocket manifest print received an invalid order id.');
+            }
+            $numeric = (int) $trimmed;
+            if (isset($seen[$numeric])) {
+                throw new ShiprocketNonRetryableException('Shiprocket manifest print received duplicate order ids.');
+            }
+            $seen[$numeric] = true;
+            $normalized[] = $numeric;
+        }
+
+        $this->lastPrintOrderIds = $normalized;
+
+        return [
+            'manifest_url' => 'https://sr-cdn.shiprocket.in/fake-manifest.pdf',
+        ];
     }
 
     public function printInvoice(string $externalShipmentId): ShiprocketDocumentResult

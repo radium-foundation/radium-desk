@@ -96,7 +96,7 @@ final class ShiprocketApiResponseSanitizer
             'search_orders' => self::summarizeSearch($json),
             'generate_label' => self::summarizeLabel($json),
             'request_pickup' => self::summarizePickup($json),
-            'generate_manifest' => self::summarizeManifest($json),
+            'generate_manifest', 'print_manifest' => self::summarizeManifest($json),
             'track_awb', 'track_shipment' => self::summarizeTrack($json),
             'list_courier_options' => self::summarizeCourierOptions($json),
             default => self::summarizeGeneric($json, $httpStatus),
