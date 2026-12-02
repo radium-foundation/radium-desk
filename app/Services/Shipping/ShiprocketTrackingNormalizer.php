@@ -127,6 +127,9 @@ final class ShiprocketTrackingNormalizer
         $haystack = strtolower(trim($label.' '.$rawStatus));
 
         return match (true) {
+            str_contains($haystack, 'rto') => ShiprocketTrackNormalized::Rto,
+            str_contains($haystack, 'ndr'), str_contains($haystack, 'non delivery'), str_contains($haystack, 'non-delivery') => ShiprocketTrackNormalized::Ndr,
+            str_contains($haystack, 'out for delivery'), str_contains($haystack, 'out_for_delivery') => ShiprocketTrackNormalized::OutForDelivery,
             str_contains($haystack, 'delivered') => ShiprocketTrackNormalized::Delivered,
             str_contains($haystack, 'in transit'), str_contains($haystack, 'in_transit') => ShiprocketTrackNormalized::InTransit,
             str_contains($haystack, 'picked up'), str_contains($haystack, 'picked_up') => ShiprocketTrackNormalized::PickedUp,

@@ -6,6 +6,7 @@
     @php
         $row = $hardwareFulfilment['row'];
         $ready = $hardwareFulfilment['ready'] ?? null;
+        $package = is_array($hardwareFulfilment['package'] ?? null) ? $hardwareFulfilment['package'] : [];
         $isRin = $row->source === 'RIN' && ! $row->hasFulfilment;
         $canOperate = (bool) ($hardwareFulfilment['canOperate'] ?? false);
         $showPrimary = $row->mutatingAction
@@ -18,6 +19,7 @@
             ? route('inventory.hardware-fulfilments.action-dialog', $row->fulfilmentId)
             : $row->awaitingActionDialogUrl();
         $details = $row->productDetails();
+        $trackingRefreshUrl = $hardwareFulfilment['trackingRefreshUrl'] ?? null;
     @endphp
     <section id="hardware-fulfilment"
              class="c360-section-card mb-3"
@@ -61,30 +63,84 @@
             </div>
             <span class="dashboard-hardware-status">{{ $row->operatorStatus() }}</span>
         </div>
-        <x-c360.customer-journey-tracker
-            :milestones="$hardwareFulfilment['milestones']"
-            :current-index="$hardwareFulfilment['currentIndex']"
-        />
-        @if($ready && (filled($ready->courier) || filled($ready->awb)))
-            <dl class="row small mb-2 mt-3">
-                @if(filled($ready->courier))
-                    <dt class="col-4">Courier</dt>
-                    <dd class="col-8 mb-1">{{ $ready->courier }}</dd>
-                @endif
-                @if(filled($ready->awb))
-                    <dt class="col-4">AWB</dt>
-                    <dd class="col-8 mb-1">{{ $ready->awb }}</dd>
-                @endif
-            </dl>
-            <button type="button"
-                    class="btn btn-sm btn-outline-secondary mb-2"
-                    data-c360-copy-tracking-update
-                    data-c360-tracking-courier="{{ $ready->courier ?? '' }}"
-                    data-c360-tracking-awb="{{ $ready->awb ?? '' }}"
-                    data-c360-tracking-status="{{ $row->operatorStatus() }}">
-                Copy tracking update
-            </button>
+
+        @if(($package['visible'] ?? false) === true)
+            <div class="border rounded p-3 mb-3 bg-light-subtle">
+                <div class="h6 mb-2">Live Package Status</div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge text-bg-secondary">{{ $package['status_label'] ?? 'Not tracked yet' }}</span>
+                    @if($package['stale'] ?? false)
+                        <span class="badge text-bg-warning-subtle border text-dark">Stale</span>
+                    @elseif($package['never_synced'] ?? false)
+                        <span class="badge text-bg-light border text-muted">Never synced</span>
+                    @endif
+                </div>
+                <dl class="row small mb-2">
+                    @if(filled($package['courier'] ?? null))
+                        <dt class="col-4">Courier</dt>
+                        <dd class="col-8 mb-1 d-flex align-items-center gap-2">
+                            <span>{{ $package['courier'] }}</span>
+                        </dd>
+                    @endif
+                    @if(filled($package['awb'] ?? null))
+                        <dt class="col-4">AWB</dt>
+                        <dd class="col-8 mb-1">
+                            <button type="button"
+                                    class="btn btn-link btn-sm p-0 align-baseline"
+                                    data-c360-copy-text="{{ $package['awb'] }}">
+                                {{ $package['awb'] }}
+                            </button>
+                        </dd>
+                    @endif
+                    @if(filled($package['last_scan_activity'] ?? null))
+                        <dt class="col-4">Last scan</dt>
+                        <dd class="col-8 mb-1">
+                            {{ $package['last_scan_activity'] }}
+                            @if(filled($package['last_scan_location'] ?? null))
+                                · {{ $package['last_scan_location'] }}
+                            @endif
+                            @if(filled($package['last_scan_at_display'] ?? null))
+                                <span class="text-muted">— {{ $package['last_scan_at_display'] }}</span>
+                            @endif
+                        </dd>
+                    @endif
+                    @if(filled($package['edd_display'] ?? null))
+                        <dt class="col-4">EDD</dt>
+                        <dd class="col-8 mb-1">{{ $package['edd_display'] }}</dd>
+                    @endif
+                    @if(filled($package['last_synced_display'] ?? null))
+                        <dt class="col-4">Last synced</dt>
+                        <dd class="col-8 mb-1">{{ $package['last_synced_display'] }}</dd>
+                    @endif
+                </dl>
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    @if(filled($package['tracking_url'] ?? null))
+                        <a class="btn btn-sm btn-outline-primary"
+                           href="{{ $package['tracking_url'] }}"
+                           target="_blank"
+                           rel="noopener noreferrer">
+                            Track package
+                        </a>
+                    @endif
+                    @if($trackingRefreshUrl)
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary"
+                                data-c360-hardware-tracking-refresh="{{ $trackingRefreshUrl }}">
+                            Refresh tracking
+                        </button>
+                    @endif
+                    @if(filled($package['copy_summary'] ?? null))
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary"
+                                data-c360-copy-tracking-update
+                                data-c360-tracking-copy="{{ $package['copy_summary'] }}">
+                            Copy tracking update
+                        </button>
+                    @endif
+                </div>
+            </div>
         @endif
+
         @if($isRin)
             <p class="small mb-1 mt-3">Hardware cannot start yet.</p>
             <p class="small text-muted mb-2">Verified RIN → Desk hardware mapping is required.</p>
@@ -115,11 +171,14 @@
             @endif
         </div>
         @if($activity = ($hardwareFulfilment['activity'] ?? []))
-            <ul class="list-unstyled small text-muted mb-0 mt-3">
-                @foreach($activity as $item)
-                    <li>{{ $item['done'] ? '✓' : '○' }} {{ $item['label'] }}</li>
-                @endforeach
-            </ul>
+            <details class="mt-3">
+                <summary class="small fw-semibold">Warehouse Steps</summary>
+                <ul class="list-unstyled small text-muted mb-0 mt-2">
+                    @foreach($activity as $item)
+                        <li>{{ $item['done'] ? '✓' : '○' }} {{ $item['label'] }}</li>
+                    @endforeach
+                </ul>
+            </details>
         @endif
     </section>
 @endif

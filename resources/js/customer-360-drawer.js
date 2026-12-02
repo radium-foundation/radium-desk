@@ -1529,6 +1529,28 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     };
 
     const bindHardwareTrackingCopyActions = () => {
+        contentHost.querySelectorAll('[data-c360-copy-text]').forEach((button) => {
+            if (!(button instanceof HTMLButtonElement) || button.dataset.bound === '1') {
+                return;
+            }
+
+            button.dataset.bound = '1';
+            button.addEventListener('click', async () => {
+                const text = button.dataset.c360CopyText?.trim() ?? '';
+                if (text === '') {
+                    return;
+                }
+
+                try {
+                    await copyTextToClipboard(text);
+                    showInlineCopySuccess(button);
+                    showToast?.('Copied.');
+                } catch {
+                    showToast?.('Unable to copy.', 'danger');
+                }
+            });
+        });
+
         contentHost.querySelectorAll('[data-c360-copy-tracking-update]').forEach((button) => {
             if (!(button instanceof HTMLButtonElement) || button.dataset.bound === '1') {
                 return;
@@ -1536,27 +1558,76 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
 
             button.dataset.bound = '1';
             button.addEventListener('click', async () => {
+                const summary = button.dataset.c360TrackingCopy?.trim() ?? '';
                 const courier = button.dataset.c360TrackingCourier?.trim() ?? '';
                 const awb = button.dataset.c360TrackingAwb?.trim() ?? '';
                 const status = button.dataset.c360TrackingStatus?.trim() ?? '';
-                const lines = [
-                    courier !== '' ? `Courier: ${courier}` : null,
-                    awb !== '' ? `AWB: ${awb}` : null,
-                    status !== '' ? `Status: ${status}` : null,
-                ].filter(Boolean);
+                const text = summary !== ''
+                    ? summary
+                    : [
+                        courier !== '' ? `Courier: ${courier}` : null,
+                        awb !== '' ? `AWB: ${awb}` : null,
+                        status !== '' ? `Status: ${status}` : null,
+                    ].filter(Boolean).join('\n');
 
-                if (lines.length === 0) {
+                if (text === '') {
                     showToast?.('No tracking details to copy.', 'warning');
 
                     return;
                 }
 
                 try {
-                    await copyTextToClipboard(lines.join('\n'));
+                    await copyTextToClipboard(text);
                     showInlineCopySuccess(button);
                     showToast?.('Tracking update copied.');
                 } catch {
                     showToast?.('Unable to copy tracking update.', 'danger');
+                }
+            });
+        });
+    };
+
+    const bindHardwareTrackingRefreshActions = () => {
+        contentHost.querySelectorAll('[data-c360-hardware-tracking-refresh]').forEach((button) => {
+            if (!(button instanceof HTMLButtonElement) || button.dataset.bound === '1') {
+                return;
+            }
+
+            button.dataset.bound = '1';
+            button.addEventListener('click', async () => {
+                const refreshUrl = button.dataset.c360HardwareTrackingRefresh?.trim() ?? '';
+                if (refreshUrl === '' || button.disabled) {
+                    return;
+                }
+
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+                button.disabled = true;
+
+                try {
+                    const response = await fetch(refreshUrl, {
+                        method: 'POST',
+                        headers: {
+                            Accept: 'application/json',
+                            'Content-Type': 'application/json',
+                            ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                        },
+                        credentials: 'same-origin',
+                    });
+                    const payload = await response.json().catch(() => ({}));
+                    const message = typeof payload.message === 'string' ? payload.message : 'Tracking refresh failed.';
+
+                    if (response.ok) {
+                        showToast?.(message, 'success');
+                    } else if (response.status === 429) {
+                        showToast?.(message, 'warning');
+                    } else {
+                        showToast?.(message, 'danger');
+                    }
+                } catch (error) {
+                    showToast?.('Unable to queue tracking refresh.', 'danger');
+                    logCustomer360Failure(refreshUrl, null, 'hardware-tracking-refresh', error);
+                } finally {
+                    button.disabled = false;
                 }
             });
         });
@@ -1569,6 +1640,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             bindCommercialServiceRestorationActions();
             bindStatutoryInvoiceShareActions();
             bindHardwareTrackingCopyActions();
+            bindHardwareTrackingRefreshActions();
             syncTabState();
             configureDeviceSyncPolling();
             hydrateLazySectionsForTab(getPersistedTab() ?? 'overview');

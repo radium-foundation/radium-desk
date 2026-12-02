@@ -367,6 +367,15 @@ return Application::configure(basePath: dirname(__DIR__))
             ->when(fn (): bool => (bool) config('dashboard_oem_handoff.prune_enabled', false))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/dashboard-oem-handoff-prune-sessions.log'));
+
+        $schedule->command('desk:sync-shipment-tracking')
+            ->cron(sprintf(
+                '0 */%d * * *',
+                max(1, (int) config('hardware_shipment_tracking.schedule_interval_hours', 6)),
+            ))
+            ->when(fn (): bool => (bool) config('hardware_shipment_tracking.enabled', true))
+            ->withoutOverlapping(max(1, (int) config('scheduler.overlap_minutes.hourly', 55)))
+            ->appendOutputTo(storage_path('logs/shipment-tracking-sync.log'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

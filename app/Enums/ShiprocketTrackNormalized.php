@@ -13,9 +13,16 @@ enum ShiprocketTrackNormalized: string
     case OutForPickup = 'out_for_pickup';
     case PickedUp = 'picked_up';
     case InTransit = 'in_transit';
+    case OutForDelivery = 'out_for_delivery';
     case Delivered = 'delivered';
+    case Ndr = 'ndr';
+    case Rto = 'rto';
     case Unknown = 'unknown';
 
+    /**
+     * RTO delivered is represented as {@see self::Rto} with provider text such as "RTO Delivered".
+     * It is intentionally not mapped to {@see self::Delivered} (customer delivery).
+     */
     public function dashboardStatusLabel(): string
     {
         return match ($this) {
@@ -23,9 +30,17 @@ enum ShiprocketTrackNormalized: string
             self::OutForPickup => 'Out for Pickup',
             self::PickedUp => 'Picked Up',
             self::InTransit => 'In Transit',
+            self::OutForDelivery => 'Out for Delivery',
             self::Delivered => 'Delivered',
+            self::Ndr => 'NDR',
+            self::Rto => 'RTO',
             self::Unknown => 'Unknown',
         };
+    }
+
+    public function customerVisibleLabel(): string
+    {
+        return $this->dashboardStatusLabel();
     }
 
     /**
@@ -37,6 +52,7 @@ enum ShiprocketTrackNormalized: string
             self::OutForPickup,
             self::PickedUp,
             self::InTransit,
+            self::OutForDelivery,
             self::Delivered,
         ], true);
     }
@@ -47,7 +63,8 @@ enum ShiprocketTrackNormalized: string
             self::OutForPickup => HardwareFulfilmentOperationalStage::OutForPickup,
             self::PickedUp => HardwareFulfilmentOperationalStage::PickedUp,
             self::Delivered => HardwareFulfilmentOperationalStage::Delivered,
-            self::InTransit => HardwareFulfilmentOperationalStage::InTransit,
+            self::InTransit, self::OutForDelivery => HardwareFulfilmentOperationalStage::InTransit,
+            self::Ndr, self::Rto => HardwareFulfilmentOperationalStage::InTransit,
             default => HardwareFulfilmentOperationalStage::InTransit,
         };
     }

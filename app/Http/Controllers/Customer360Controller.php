@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AI\AIWorkbenchAuditService;
 use App\Services\AI\IRAExecutiveSummaryTranslationService;
 use App\Services\Customer360\Customer360DrawerProfiler;
+use App\Services\Customer360\Customer360HardwareTrackingRefreshService;
 use App\Services\Customer360Service;
 use App\Services\IncomingEmail\IncomingEmailConversationService;
 use App\Services\IncomingEmail\IncomingEmailWorkspaceReadState;
@@ -33,6 +34,7 @@ class Customer360Controller extends Controller
         private readonly RadiumBoxAutoSyncTriggerService $radiumBoxAutoSyncTriggerService,
         private readonly IncomingEmailConversationService $incomingEmailConversationService,
         private readonly WalletLedgerReadService $walletLedgerReadService,
+        private readonly Customer360HardwareTrackingRefreshService $hardwareTrackingRefreshService,
     ) {}
 
     public function show(Incident $incident, ?Request $request = null): Response
@@ -80,6 +82,25 @@ class Customer360Controller extends Controller
         }
 
         return $this->show($incident);
+    }
+
+    public function hardwareTrackingRefresh(Incident $incident): JsonResponse
+    {
+        $this->authorize('view', $incident);
+
+        $result = $this->hardwareTrackingRefreshService->requestRefresh(
+            $incident,
+            $this->authenticatedUser(),
+        );
+
+        $statusCode = match ($result['status']) {
+            Customer360HardwareTrackingRefreshService::STATUS_ACCEPTED => 202,
+            Customer360HardwareTrackingRefreshService::STATUS_COOLDOWN => 429,
+            Customer360HardwareTrackingRefreshService::STATUS_FORBIDDEN => 403,
+            default => 422,
+        };
+
+        return response()->json($result, $statusCode);
     }
 
     public function radiumBoxSync(Incident $incident): JsonResponse

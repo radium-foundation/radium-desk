@@ -1159,11 +1159,7 @@ class HardwareShipmentService
         try {
             $track = $this->providerTrackForAwb($awb, $shipment);
             $normalized = ShiprocketTrackingNormalizer::normalize($track);
-            $shipment->forceFill([
-                'provider_track_status' => $normalized['provider_track_status'],
-                'provider_track_normalized' => $normalized['normalized']->value,
-                'provider_tracked_at' => now(),
-            ])->save();
+            app(ShipmentProviderTrackPersister::class)->persist($shipment, $track, $normalized);
 
             $shipment->refresh();
             if ($shipment->pickup_requested_at === null

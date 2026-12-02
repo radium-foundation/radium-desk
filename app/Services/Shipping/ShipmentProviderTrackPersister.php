@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Services\Shipping;
+
+use App\Enums\ShiprocketTrackNormalized;
+use App\Models\Shipment;
+use App\Services\Shipping\Data\ShiprocketTrackResult;
+
+final class ShipmentProviderTrackPersister
+{
+    /**
+     * @param  array{provider_track_status: string, normalized: ShiprocketTrackNormalized}  $normalized
+     */
+    public function persist(Shipment $shipment, ShiprocketTrackResult $track, array $normalized): Shipment
+    {
+        $fields = $track->parsedFields;
+        $updates = [
+            'provider_track_status' => $normalized['provider_track_status'],
+            'provider_track_normalized' => $normalized['normalized']->value,
+            'provider_tracked_at' => now(),
+        ];
+
+        if ($fields !== null) {
+            if ($fields->lastScanActivity !== null) {
+                $updates['last_scan_activity'] = $fields->lastScanActivity;
+            }
+            if ($fields->lastScanLocation !== null) {
+                $updates['last_scan_location'] = $fields->lastScanLocation;
+            }
+            if ($fields->lastScanAt !== null) {
+                $updates['last_scan_at'] = $fields->lastScanAt;
+            }
+            if ($fields->providerEddAt !== null) {
+                $updates['provider_edd_at'] = $fields->providerEddAt;
+            }
+            if ($normalized['normalized'] === ShiprocketTrackNormalized::Delivered) {
+                if ($fields->providerDeliveredAt !== null) {
+                    $updates['provider_delivered_at'] = $fields->providerDeliveredAt;
+                } elseif ($fields->lastScanAt !== null) {
+                    $updates['provider_delivered_at'] = $fields->lastScanAt;
+                }
+            }
+            if ($fields->trackingUrl !== null && blank($shipment->tracking_url)) {
+                $updates['tracking_url'] = $fields->trackingUrl;
+            }
+        }
+
+        $shipment->forceFill($updates)->save();
+
+        return $shipment->fresh() ?? $shipment;
+    }
+}

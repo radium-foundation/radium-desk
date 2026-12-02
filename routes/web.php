@@ -236,6 +236,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('dashboard.orders.customer-360');
     Route::post('dashboard/service-cases/{incident}/customer-360/radiumbox-sync', [Customer360Controller::class, 'radiumBoxSync'])
         ->name('dashboard.service-cases.customer-360.radiumbox-sync');
+    Route::post('dashboard/service-cases/{incident}/customer-360/hardware-tracking-refresh', [Customer360Controller::class, 'hardwareTrackingRefresh'])
+        ->middleware('throttle:'.config('hardware_shipment_tracking.on_demand_rate_limit_per_minute', 12).',1')
+        ->name('dashboard.service-cases.customer-360.hardware-tracking-refresh');
     Route::post('dashboard/service-cases/{incident}/customer-360/commercial-service-restore/{refund}', [CommercialServiceRestorationController::class, 'store'])
         ->middleware('permission:'.RolePermissionSeeder::PERMISSION_COMMERCIAL_SERVICE_RESTORE)
         ->name('dashboard.service-cases.customer-360.commercial-service-restore');

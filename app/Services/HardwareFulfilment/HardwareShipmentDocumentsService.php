@@ -14,6 +14,7 @@ use App\Services\HardwareFulfilment\Data\HardwarePickupRequestOutcome;
 use App\Services\Shipping\Data\ShiprocketDocumentResult;
 use App\Services\Shipping\Data\ShiprocketTrackResult;
 use App\Services\Shipping\NullShiprocketGateway;
+use App\Services\Shipping\ShipmentProviderTrackPersister;
 use App\Services\Shipping\ShiprocketAlreadyQueuedPickup;
 use App\Services\Shipping\ShiprocketApiAuditContext;
 use App\Services\Shipping\ShiprocketApiAuditScope;
@@ -418,7 +419,7 @@ class HardwareShipmentDocumentsService
         }
 
         $normalized = ShiprocketTrackingNormalizer::normalize($track);
-        $this->persistProviderTrack($shipment, $normalized);
+        $this->persistProviderTrack($shipment, $track, $normalized);
 
         return $this->markPickupRequested(
             $locked,
@@ -476,13 +477,9 @@ class HardwareShipmentDocumentsService
     /**
      * @param  array{provider_track_status: string, normalized: ShiprocketTrackNormalized}  $normalized
      */
-    private function persistProviderTrack(Shipment $shipment, array $normalized): void
+    private function persistProviderTrack(Shipment $shipment, ShiprocketTrackResult $track, array $normalized): void
     {
-        $shipment->forceFill([
-            'provider_track_status' => $normalized['provider_track_status'],
-            'provider_track_normalized' => $normalized['normalized']->value,
-            'provider_tracked_at' => now(),
-        ])->save();
+        app(ShipmentProviderTrackPersister::class)->persist($shipment, $track, $normalized);
     }
 
     /**
@@ -498,7 +495,7 @@ class HardwareShipmentDocumentsService
         try {
             $track = $this->providerTrackForShipment($shipment);
             $normalized = ShiprocketTrackingNormalizer::normalize($track);
-            $this->persistProviderTrack($shipment, $normalized);
+            $this->persistProviderTrack($shipment, $track, $normalized);
         } catch (Throwable) {
             // Best-effort enrichment only.
         }

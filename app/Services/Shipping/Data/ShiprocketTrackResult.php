@@ -18,5 +18,6 @@ final class ShiprocketTrackResult
         public readonly ?string $error = null,
         public readonly bool $retryable = false,
         public readonly ?string $pickupScheduledAt = null,
+        public readonly ?ParsedShipmentTrackFields $parsedFields = null,
     ) {}
 }

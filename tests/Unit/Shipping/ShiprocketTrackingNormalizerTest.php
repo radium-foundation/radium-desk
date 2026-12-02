@@ -60,6 +60,49 @@ class ShiprocketTrackingNormalizerTest extends TestCase
         );
     }
 
+    public function test_out_for_delivery_ndr_and_rto_normalize_distinctly(): void
+    {
+        $outForDelivery = new ShiprocketTrackResult(
+            provider: 'shiprocket',
+            status: '17',
+            activities: [[
+                'current_status' => 'Out for Delivery',
+            ]],
+            awb: '123',
+        );
+        $this->assertSame(ShiprocketTrackNormalized::OutForDelivery, ShiprocketTrackingNormalizer::normalize($outForDelivery)['normalized']);
+
+        $ndr = new ShiprocketTrackResult(
+            provider: 'shiprocket',
+            status: 'ndr',
+            activities: [[
+                'current_status' => 'NDR Pending',
+            ]],
+            awb: '123',
+        );
+        $this->assertSame(ShiprocketTrackNormalized::Ndr, ShiprocketTrackingNormalizer::normalize($ndr)['normalized']);
+
+        $rto = new ShiprocketTrackResult(
+            provider: 'shiprocket',
+            status: 'rto',
+            activities: [[
+                'current_status' => 'RTO In Transit',
+            ]],
+            awb: '123',
+        );
+        $this->assertSame(ShiprocketTrackNormalized::Rto, ShiprocketTrackingNormalizer::normalize($rto)['normalized']);
+
+        $rtoDelivered = new ShiprocketTrackResult(
+            provider: 'shiprocket',
+            status: 'rto',
+            activities: [[
+                'current_status' => 'RTO Delivered',
+            ]],
+            awb: '123',
+        );
+        $this->assertSame(ShiprocketTrackNormalized::Rto, ShiprocketTrackingNormalizer::normalize($rtoDelivered)['normalized']);
+    }
+
     public function test_status_id_13_and_pickup_error_label_are_detected(): void
     {
         $result = new ShiprocketTrackResult(

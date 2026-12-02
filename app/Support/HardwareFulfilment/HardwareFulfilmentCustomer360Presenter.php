@@ -3,8 +3,11 @@
 namespace App\Support\HardwareFulfilment;
 
 use App\Enums\HardwareAwaitingFulfilmentReason;
+use App\Enums\ShiprocketTrackNormalized;
 use App\Models\CommerceOrder;
+use App\Models\Incident;
 use App\Models\Order;
+use App\Models\Shipment;
 use App\Models\User;
 use App\Services\HardwareFulfilment\Data\HardwareAwaitingFulfilmentClassifier;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalClassifier;
@@ -12,6 +15,7 @@ use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalRow;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentStepper;
 use App\Services\HardwareFulfilment\Data\HardwareShipmentReadiness;
 use App\Services\HardwareFulfilment\HardwareShipmentEligibility;
+use App\Support\AppDateFormatter;
 
 /**
  * Read-only Hardware Fulfilment card for Customer 360.
@@ -27,7 +31,7 @@ final class HardwareFulfilmentCustomer360Presenter
     /**
      * @return array<string, mixed>|null
      */
-    public function present(?Order $order, ?User $user): ?array
+    public function present(?Order $order, ?User $user, ?Incident $incident = null): ?array
     {
         if ($order === null) {
             return null;
@@ -66,9 +70,17 @@ final class HardwareFulfilmentCustomer360Presenter
         $canDownloadDocuments = $fulfilment !== null
             && HardwareFulfilmentAccess::allowsDocumentDownload($user);
 
+        $shipment = $fulfilment !== null
+            ? Shipment::query()->where('hardware_fulfilment_id', $fulfilment->id)->orderByDesc('id')->first()
+            : null;
+
         return [
             'row' => $row,
             'ready' => $ready,
+            'package' => $this->packageTracking($ready, $shipment),
+            'trackingRefreshUrl' => $incident !== null && $canOperate && filled($ready?->awb)
+                ? route('dashboard.service-cases.customer-360.hardware-tracking-refresh', $incident)
+                : null,
             'milestones' => HardwareFulfilmentStepper::milestones(),
             'currentIndex' => HardwareFulfilmentStepper::currentIndex($row, $ready),
             'currentCaption' => HardwareFulfilmentStepper::currentCaption($row),
@@ -112,6 +124,95 @@ final class HardwareFulfilmentCustomer360Presenter
             ->values();
 
         return $matches->count() === 1 ? $matches->first() : null;
+    }
+
+    /**
+     * @return list<array{label: string, done: bool}>
+     */
+    /**
+     * @return array<string, mixed>
+     */
+    private function packageTracking(?HardwareShipmentReadiness $ready, ?Shipment $shipment): array
+    {
+        if ($ready === null || ! filled($ready->awb)) {
+            return [
+                'visible' => false,
+            ];
+        }
+
+        $normalized = ShiprocketTrackNormalized::tryFrom(trim((string) ($shipment?->provider_track_normalized ?? $ready->providerTrackNormalized ?? '')));
+        $hasScan = filled($shipment?->last_scan_activity);
+        $staleHours = (int) config('hardware_shipment_tracking.stale_hours', 48);
+
+        $statusLabel = match (true) {
+            $normalized !== null && $normalized !== ShiprocketTrackNormalized::Unknown => $normalized->customerVisibleLabel(),
+            filled($shipment?->provider_track_status) => (string) $shipment->provider_track_status,
+            $hasScan => 'Tracking update available',
+            filled($ready->providerTrackStatus) => (string) $ready->providerTrackStatus,
+            filled($shipment?->provider_tracked_at) => 'Awaiting first courier scan',
+            default => 'Not tracked yet',
+        };
+
+        $trackedAt = $shipment?->provider_tracked_at;
+        $stale = $trackedAt !== null
+            && $normalized !== ShiprocketTrackNormalized::Delivered
+            && $trackedAt->diffInHours(now()) >= $staleHours;
+        $neverSynced = $trackedAt === null;
+
+        $trackingUrl = filled($shipment?->tracking_url) ? (string) $shipment->tracking_url : null;
+        if ($trackingUrl !== null && ! str_starts_with(strtolower($trackingUrl), 'https://')) {
+            $trackingUrl = null;
+        }
+
+        return [
+            'visible' => true,
+            'status_label' => $statusLabel,
+            'normalized' => $normalized?->value,
+            'courier' => filled($ready->courier) ? (string) $ready->courier : null,
+            'awb' => (string) $ready->awb,
+            'last_scan_activity' => $shipment?->last_scan_activity,
+            'last_scan_location' => $shipment?->last_scan_location,
+            'last_scan_at_display' => $shipment?->last_scan_at
+                ? AppDateFormatter::grid($shipment->last_scan_at, 'd M · H:i')
+                : null,
+            'edd_display' => $shipment?->provider_edd_at
+                ? AppDateFormatter::grid($shipment->provider_edd_at, 'd M')
+                : null,
+            'last_synced_display' => $trackedAt
+                ? AppDateFormatter::grid($trackedAt, 'd M · H:i')
+                : null,
+            'stale' => $stale,
+            'never_synced' => $neverSynced,
+            'tracking_url' => $trackingUrl,
+            'copy_summary' => $this->copyTrackingSummary($ready, $shipment, $statusLabel, $trackingUrl),
+        ];
+    }
+
+    private function copyTrackingSummary(
+        HardwareShipmentReadiness $ready,
+        ?Shipment $shipment,
+        string $statusLabel,
+        ?string $trackingUrl,
+    ): string {
+        $parts = array_filter([
+            filled($ready->courier) ? (string) $ready->courier : null,
+            $statusLabel !== 'Not tracked yet' ? $statusLabel : null,
+            $shipment?->last_scan_activity && $shipment?->last_scan_at
+                ? sprintf(
+                    'Last scan: %s%s — %s',
+                    $shipment->last_scan_activity,
+                    filled($shipment->last_scan_location) ? ' · '.$shipment->last_scan_location : '',
+                    AppDateFormatter::grid($shipment->last_scan_at, 'd M · H:i'),
+                )
+                : null,
+            $shipment?->provider_edd_at
+                ? 'EDD: '.AppDateFormatter::grid($shipment->provider_edd_at, 'd M')
+                : null,
+            filled($ready->awb) ? 'AWB: '.$ready->awb : null,
+            $trackingUrl !== null ? 'Track: '.$trackingUrl : null,
+        ]);
+
+        return implode(' | ', $parts);
     }
 
     /**
