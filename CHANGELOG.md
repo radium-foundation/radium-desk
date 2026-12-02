@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.11 — 2026-12-02 — Customer 360 timeline actor attribution and invoice email audit (P-30-68 / PR #466)
+
+- **PR #466 (P-30-68):** Persist masked `statutory_invoice.email.sent` audit events after successful Customer 360 invoice email; timeline source and business-milestone actor attribution; closure deduplication and protected system-update clustering.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.10.
+- Rollback target: v4.2.10 / `7e0fb5c8e6ff840df057a5ef101416bacf166cfe`.
+- Merge commit (PR #466 squash): `0c8be46d91c50272c43c0a3da3c07d5c22dced89`.
+
 ## 4.2.10 — 2026-12-02 — Customer 360 drawer revamp and RDS GST tolerance (P-30-64 / P-30-66 / PR #465 / PR #464)
 
 - **PR #465 (P-30-64 / P-30-66):** Customer 360 minimal drawer revamp — Overview / Timeline / Wallet tabs (IRA tab removed from drawer UI); wallet tab disabled without ledger permission; hardware orders use canonical product-order classification; missing-invoice reasons; four timeline filters; statutory invoice email confirmation with in-flight send lock; compact invoice card presentation.
