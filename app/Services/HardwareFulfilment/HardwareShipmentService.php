@@ -18,6 +18,7 @@ use App\Services\Shipping\Data\ShiprocketCreateOrderResult;
 use App\Services\Shipping\Data\ShiprocketSearchResult;
 use App\Services\Shipping\Data\ShiprocketTrackResult;
 use App\Services\Shipping\NullShiprocketGateway;
+use App\Services\Shipping\ShipmentProviderTrackPersister;
 use App\Services\Shipping\ShiprocketApiAuditContext;
 use App\Services\Shipping\ShiprocketApiAuditScope;
 use App\Services\Shipping\ShiprocketAwbAssignmentRejection;
