@@ -17,6 +17,24 @@ const isTypingTarget = (target) => {
     return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
 };
 
+const shortcutTargetIsActionable = (target) => {
+    if (!(target instanceof HTMLElement)) {
+        return false;
+    }
+
+    if (target.hidden || target.getAttribute('aria-disabled') === 'true' || target.disabled) {
+        return false;
+    }
+
+    if (target.classList.contains('c360-quick-toolbar-more-item--disabled') || target.classList.contains('disabled')) {
+        return false;
+    }
+
+    const hiddenAncestor = target.closest('[hidden]');
+
+    return hiddenAncestor === null || hiddenAncestor.hasAttribute('data-c360-quick-more-menu');
+};
+
 const normalizeQuery = (value) => value.trim().toLowerCase();
 
 const parseSearchIndex = (contentHost) => {
@@ -242,7 +260,7 @@ export const initCustomer360Cockpit = ({
     const runShortcutAction = (actionKey) => {
         const target = contentHost.querySelector(`[data-c360-shortcut-action="${actionKey}"]`);
 
-        if (!(target instanceof HTMLElement)) {
+        if (!(target instanceof HTMLElement) || !shortcutTargetIsActionable(target)) {
             if (actionKey === 'email') {
                 showToast?.('Email conversation is unavailable for this case.');
             }
@@ -562,7 +580,7 @@ export const initCustomer360Cockpit = ({
             if (actionKey === 'call') {
                 const callLink = contentHost.querySelector('a[data-c360-shortcut-action="call"][href^="tel:"]');
 
-                if (callLink instanceof HTMLAnchorElement) {
+                if (callLink instanceof HTMLAnchorElement && shortcutTargetIsActionable(callLink)) {
                     callLink.click();
                 }
 

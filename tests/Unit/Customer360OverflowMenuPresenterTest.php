@@ -215,6 +215,17 @@ class Customer360OverflowMenuPresenterTest extends TestCase
             route('inventory.hardware-fulfilments.show', $fulfilment),
             $fulfilmentItem['href'],
         );
+
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+        $agentMenu = app(Customer360OverflowMenuPresenter::class)->build(
+            $incident->fresh('order'),
+            $agent,
+            $order->fresh(),
+        );
+        $agentRelated = collect(collect($agentMenu['groups'])->firstWhere('label', 'Order & Appointments')['items']);
+
+        $this->assertNull($agentRelated->firstWhere('id', 'open-hardware-fulfilment'));
     }
 
     /**

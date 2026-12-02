@@ -59,17 +59,13 @@
             :isWaitingForCustomer="$isWaitingForCustomer ?? false"
             :waitingStateCard="$waitingStateCard ?? null"
             :isHardwareOrder="$isHardwareOrder"
+            :overflowMenuGroups="$overflowMenuGroups ?? []"
+            :emailUnreadCount="$emailUnreadCount ?? 0"
         />
 
         <x-c360.commercial-state
             :commercial-state="$commercialState ?? null"
             :incident="$incident"
-        />
-
-        <x-c360.quick-action-toolbar
-            :incident="$incident"
-            :overflowMenuGroups="$overflowMenuGroups ?? []"
-            :emailUnreadCount="$emailUnreadCount ?? 0"
         />
     @endif
 

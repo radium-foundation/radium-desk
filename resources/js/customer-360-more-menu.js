@@ -11,7 +11,116 @@ let listenersAbort = null;
 
 let closeTimer = null;
 
+/** @type {WeakMap<HTMLElement, { parent: Node, next: ChildNode | null }>} */
+const menuHomes = new WeakMap();
+
+/** @type {WeakMap<HTMLElement, HTMLElement>} */
+const menuHosts = new WeakMap();
+
 export const isMoreMenuOpen = () => activeMenu !== null && !activeMenu.hidden;
+
+const boundaryFor = (toggle) => toggle.closest('.customer-360-drawer-panel')
+    || toggle.closest('[data-customer-360-drawer]')
+    || document.body;
+
+const rememberMenuHome = (menu) => {
+    if (menuHomes.has(menu) || !(menu.parentElement instanceof HTMLElement)) {
+        return;
+    }
+
+    menuHomes.set(menu, {
+        parent: menu.parentElement,
+        next: menu.nextSibling,
+    });
+};
+
+const restoreMenuHome = (menu) => {
+    const home = menuHomes.get(menu);
+
+    menu.style.position = '';
+    menu.style.top = '';
+    menu.style.left = '';
+    menu.style.right = '';
+    menu.style.bottom = '';
+    menu.style.maxWidth = '';
+    menu.style.maxHeight = '';
+    menu.style.overflowX = '';
+    menu.style.overflowY = '';
+    menu.style.width = '';
+    menu.style.minWidth = '';
+    menu.style.zIndex = '';
+
+    if (!home || menu.parentElement === home.parent) {
+        return;
+    }
+
+    if (home.next && home.next.parentNode === home.parent) {
+        home.parent.insertBefore(menu, home.next);
+    } else {
+        home.parent.appendChild(menu);
+    }
+};
+
+/**
+ * The drawer body uses overflow-y:auto, which also clips overflow-x.
+ * An absolute menu inside that scroller is clipped at the drawer edges.
+ * While open, park the menu on the transformed drawer panel and pin it
+ * to the visible panel bounds. position:fixed inside that panel is
+ * positioned against the panel, not the viewport.
+ */
+export const placeMenu = (toggle, menu) => {
+    const boundary = boundaryFor(toggle);
+
+    rememberMenuHome(menu);
+
+    if (menu.parentElement !== boundary) {
+        boundary.appendChild(menu);
+    }
+
+    const margin = 8;
+    const toggleRect = toggle.getBoundingClientRect();
+    const boundRect = boundary.getBoundingClientRect();
+    const availableWidth = Math.max(0, boundRect.width - (margin * 2));
+    const menuWidth = Math.min(
+        menu.scrollWidth || menu.getBoundingClientRect().width || 208,
+        availableWidth > 0 ? availableWidth : (menu.scrollWidth || 208),
+    );
+    const menuHeight = menu.scrollHeight || menu.getBoundingClientRect().height || 0;
+
+    let left = toggleRect.right - menuWidth;
+    const minLeft = boundRect.left + margin;
+    const maxLeft = boundRect.right - margin - menuWidth;
+    left = maxLeft < minLeft ? minLeft : Math.min(Math.max(left, minLeft), maxLeft);
+
+    const spaceBelow = boundRect.bottom - toggleRect.bottom - margin - 8;
+    const spaceAbove = toggleRect.top - boundRect.top - margin - 8;
+    const openAbove = spaceBelow < 160 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(96, openAbove ? spaceAbove : spaceBelow);
+    const visibleHeight = Math.min(menuHeight || maxHeight, maxHeight);
+
+    let top = openAbove
+        ? toggleRect.top - 8 - visibleHeight
+        : toggleRect.bottom + 8;
+    const minTop = boundRect.top + margin;
+    const maxTop = boundRect.bottom - margin - visibleHeight;
+    top = maxTop < minTop ? minTop : Math.min(Math.max(top, minTop), maxTop);
+
+    const transformed = boundary !== document.body
+        && window.getComputedStyle(boundary).transform !== 'none';
+
+    menu.style.position = 'fixed';
+    menu.style.right = 'auto';
+    menu.style.bottom = 'auto';
+    menu.style.width = `${menuWidth}px`;
+    menu.style.minWidth = '0';
+    menu.style.maxWidth = `${Math.max(menuWidth, 0)}px`;
+    menu.style.maxHeight = `${maxHeight}px`;
+    menu.style.overflowX = 'hidden';
+    menu.style.overflowY = 'auto';
+    menu.style.zIndex = '40';
+    menu.style.left = `${transformed ? left - boundRect.left : left}px`;
+    menu.style.top = `${transformed ? top - boundRect.top : top}px`;
+};
 
 const clearCloseTimer = () => {
     if (closeTimer !== null) {
@@ -33,6 +142,7 @@ export const closeMenu = () => {
 
     menu.classList.remove('is-open');
     toggle.setAttribute('aria-expanded', 'false');
+    restoreMenuHome(menu);
 
     listenersAbort?.abort();
     listenersAbort = null;
@@ -60,9 +170,16 @@ export const openMenu = (toggle, menu) => {
     activeToggle = toggle;
     activeMenu = menu;
 
+    const host = toggle.closest('[data-customer-360-content-host]');
+
+    if (host instanceof HTMLElement) {
+        menuHosts.set(menu, host);
+    }
+
     toggle.setAttribute('aria-expanded', 'true');
     menu.hidden = false;
     menu.classList.add('is-open');
+    placeMenu(toggle, menu);
 
     listenersAbort?.abort();
     listenersAbort = new AbortController();
@@ -89,8 +206,46 @@ export const openMenu = (toggle, menu) => {
         closeMenu();
     };
 
+    const handleMenuClick = (event) => {
+        const hostForMenu = menuHosts.get(menu);
+
+        if (!(hostForMenu instanceof HTMLElement) || !(event.target instanceof Element)) {
+            return;
+        }
+
+        const tabItem = event.target.closest('[data-c360-overflow-tab]');
+
+        if (tabItem instanceof HTMLElement && menu.contains(tabItem)) {
+            event.preventDefault();
+            event.stopPropagation();
+
+            const tabKey = tabItem.dataset.c360OverflowTab ?? 'overview';
+            const anchor = tabItem.dataset.c360OverflowAnchor ?? null;
+            const tabButton = hostForMenu.querySelector(`[data-customer-360-tab="${tabKey}"]`);
+
+            tabButton?.click();
+
+            if (anchor) {
+                window.setTimeout(() => {
+                    hostForMenu.querySelector(`#${CSS.escape(anchor)}`)
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 120);
+            }
+
+            closeMenu();
+
+            return;
+        }
+
+        if (event.target.closest('[role="menuitem"]')) {
+            closeMenu();
+        }
+    };
+
     document.addEventListener('pointerdown', handleOutsidePointer, { capture: true, signal });
     document.addEventListener('keydown', handleEscape, { signal });
+    menu.addEventListener('click', handleMenuClick, { signal });
+    window.addEventListener('resize', () => placeMenu(toggle, menu), { signal });
 
     const drawerBody = document.querySelector('[data-customer-360-body]');
 
@@ -122,36 +277,10 @@ export const initMoreMenu = (contentHost) => {
     contentHost.dataset.c360MoreMenuInit = 'true';
 
     contentHost.addEventListener('click', (event) => {
-        const tabItem = event.target.closest('[data-c360-overflow-tab]');
+        const sectionTab = event.target.closest('[data-customer-360-tab]');
 
-        if (tabItem instanceof HTMLElement && contentHost.contains(tabItem)) {
-            event.preventDefault();
-            event.stopPropagation();
-
-            const tabKey = tabItem.dataset.c360OverflowTab ?? 'overview';
-            const anchor = tabItem.dataset.c360OverflowAnchor ?? null;
-            const tabButton = contentHost.querySelector(`[data-customer-360-tab="${tabKey}"]`);
-
-            tabButton?.click();
-
-            if (anchor) {
-                window.setTimeout(() => {
-                    contentHost.querySelector(`#${CSS.escape(anchor)}`)
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }, 120);
-            }
-
+        if (sectionTab instanceof HTMLElement && contentHost.contains(sectionTab) && isMoreMenuOpen()) {
             closeMenu();
-
-            return;
-        }
-
-        const menuItem = event.target.closest('[data-c360-quick-more-menu] [role="menuitem"]');
-
-        if (menuItem && contentHost.contains(menuItem) && isMoreMenuOpen()) {
-            closeMenu();
-
-            return;
         }
 
         const toggle = event.target.closest('[data-c360-quick-more-toggle]');
