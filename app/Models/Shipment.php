@@ -41,6 +41,11 @@ class Shipment extends Model
         'provider_track_status',
         'provider_track_normalized',
         'provider_tracked_at',
+        'last_scan_activity',
+        'last_scan_location',
+        'last_scan_at',
+        'provider_edd_at',
+        'provider_delivered_at',
         'tracking_url',
         'label_disk',
         'label_path',
@@ -64,6 +69,9 @@ class Shipment extends Model
             'manifest_generated_at' => 'datetime',
             'last_reconciled_at' => 'datetime',
             'provider_tracked_at' => 'datetime',
+            'last_scan_at' => 'datetime',
+            'provider_edd_at' => 'datetime',
+            'provider_delivered_at' => 'datetime',
             'dispatched_at' => 'datetime',
         ];
     }

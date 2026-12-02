@@ -265,7 +265,7 @@ class Customer360Service
             'waitingStateCard' => $waitingStateCard,
             'supportAppointments' => $supportAppointments,
             'hardwareFulfilment' => app(HardwareFulfilmentCustomer360Presenter::class)
-                ->present($order, auth()->user()),
+                ->present($order, auth()->user(), $incident),
             'isProductOrder' => $order->isProductOrder(),
             'isHardwareOrder' => $order->isProductOrder(),
             'timelineTabUrl' => route('dashboard.service-cases.customer-360.timeline', $incident).'?tab=1',

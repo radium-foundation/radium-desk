@@ -463,12 +463,14 @@ final class HttpShiprocketGateway implements ShiprocketGateway
         return $this->withAuditOperation('track_awb', function () use ($awb): ShiprocketTrackResult {
             $response = $this->send('get', '/courier/track/awb/'.$awb);
             $tracking = $this->firstArray($response['json']['tracking_data'] ?? $response['json']);
+            $parsed = ShiprocketTrackPayloadParser::parse($tracking);
 
             return new ShiprocketTrackResult(
                 provider: $this->provider(),
                 status: $this->scalar($tracking['shipment_status'] ?? $tracking['status'] ?? 'unknown') ?? 'unknown',
                 activities: is_array($tracking['shipment_track'] ?? null) ? $tracking['shipment_track'] : [],
                 awb: $awb,
+                parsedFields: $parsed,
             );
         });
     }
@@ -959,6 +961,8 @@ final class HttpShiprocketGateway implements ShiprocketGateway
             $status = (string) (int) $first['current_status_id'];
         }
 
+        $parsed = ShiprocketTrackPayloadParser::parse($tracking);
+
         return new ShiprocketTrackResult(
             provider: $this->provider(),
             status: $status,
@@ -966,6 +970,7 @@ final class HttpShiprocketGateway implements ShiprocketGateway
             externalShipmentId: $externalShipmentId,
             awb: $this->scalar($first['awb_code'] ?? $first['awb'] ?? $tracking['awb'] ?? $tracking['awb_code'] ?? null),
             error: $error !== '' ? $this->sanitizeProviderText($error) : null,
+            parsedFields: $parsed,
         );
     }
 

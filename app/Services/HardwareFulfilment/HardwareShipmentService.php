@@ -18,6 +18,7 @@ use App\Services\Shipping\Data\ShiprocketCreateOrderResult;
 use App\Services\Shipping\Data\ShiprocketSearchResult;
 use App\Services\Shipping\Data\ShiprocketTrackResult;
 use App\Services\Shipping\NullShiprocketGateway;
+use App\Services\Shipping\ShipmentProviderTrackPersister;
 use App\Services\Shipping\ShiprocketApiAuditContext;
 use App\Services\Shipping\ShiprocketApiAuditScope;
 use App\Services\Shipping\ShiprocketAwbAssignmentRejection;
@@ -1159,11 +1160,7 @@ class HardwareShipmentService
         try {
             $track = $this->providerTrackForAwb($awb, $shipment);
             $normalized = ShiprocketTrackingNormalizer::normalize($track);
-            $shipment->forceFill([
-                'provider_track_status' => $normalized['provider_track_status'],
-                'provider_track_normalized' => $normalized['normalized']->value,
-                'provider_tracked_at' => now(),
-            ])->save();
+            app(ShipmentProviderTrackPersister::class)->persist($shipment, $track, $normalized);
 
             $shipment->refresh();
             if ($shipment->pickup_requested_at === null
