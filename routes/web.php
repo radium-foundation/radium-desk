@@ -239,6 +239,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('dashboard/service-cases/{incident}/customer-360/hardware-tracking-refresh', [Customer360Controller::class, 'hardwareTrackingRefresh'])
         ->middleware('throttle:'.config('hardware_shipment_tracking.on_demand_rate_limit_per_minute', 12).',1')
         ->name('dashboard.service-cases.customer-360.hardware-tracking-refresh');
+    Route::post('dashboard/service-cases/{incident}/customer-360/hardware-tracking/email', [Customer360Controller::class, 'hardwareTrackingEmail'])
+        ->name('dashboard.service-cases.customer-360.hardware-tracking.email');
     Route::post('dashboard/service-cases/{incident}/customer-360/commercial-service-restore/{refund}', [CommercialServiceRestorationController::class, 'store'])
         ->middleware('permission:'.RolePermissionSeeder::PERMISSION_COMMERCIAL_SERVICE_RESTORE)
         ->name('dashboard.service-cases.customer-360.commercial-service-restore');

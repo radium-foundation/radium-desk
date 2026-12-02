@@ -30,15 +30,24 @@ class HardwareFulfilmentAccessTest extends TestCase
         $this->assertTrue(HardwareFulfilmentAccess::allowsDocumentDownload($operator));
     }
 
-    public function test_support_agent_can_download_without_operate(): void
+    public function test_support_agent_cannot_use_customer_360_admin_fulfilment_controls(): void
     {
         $agent = $this->userWithRole(RolePermissionSeeder::ROLE_AGENT);
 
         $this->assertFalse(HardwareFulfilmentAccess::allows($agent));
         $this->assertTrue(HardwareFulfilmentAccess::allowsSupportAgentDocumentDownload($agent));
-        $this->assertTrue(HardwareFulfilmentAccess::allowsDocumentDownload($agent));
+        $this->assertFalse(HardwareFulfilmentAccess::allowsCustomer360AdminFulfilmentControls($agent));
+        $this->assertFalse(HardwareFulfilmentAccess::allowsDocumentDownload($agent));
         $this->assertTrue($agent->can('orders.view'));
         $this->assertFalse($agent->can(RolePermissionSeeder::PERMISSION_HARDWARE_FULFILMENT_OPERATE));
+    }
+
+    public function test_admin_team_without_hardware_operate_still_has_admin_fulfilment_controls(): void
+    {
+        $operationsAdmin = $this->userWithRole(RolePermissionSeeder::ROLE_OPERATIONS_ADMIN);
+
+        $this->assertTrue(HardwareFulfilmentAccess::allowsCustomer360AdminFulfilmentControls($operationsAdmin));
+        $this->assertTrue(HardwareFulfilmentAccess::allowsDocumentDownload($operationsAdmin));
     }
 
     public function test_unprivileged_roles_cannot_download(): void

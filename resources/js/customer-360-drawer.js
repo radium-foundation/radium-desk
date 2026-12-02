@@ -1528,6 +1528,165 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         });
     };
 
+    const postHardwareTrackingShare = async (shareUrl) => {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+        const response = await c360Fetch(shareUrl, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+            },
+        });
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok || !payload.success) {
+            showToast?.(payload.message ?? 'Unable to email the tracking update.', 'danger');
+
+            return false;
+        }
+
+        showToast?.(payload.message ?? 'Tracking update sent.');
+
+        return true;
+    };
+
+    const bindHardwareTrackingEmailShareActions = () => {
+        const confirmDialog = contentHost.querySelector('[data-c360-hardware-tracking-email-confirm]');
+        const confirmDetail = confirmDialog?.querySelector('[data-c360-hardware-tracking-email-confirm-detail]');
+        const confirmSend = confirmDialog?.querySelector('[data-c360-hardware-tracking-email-confirm-send]');
+        let pendingEmailShareUrl = null;
+        let pendingEmailShareButton = null;
+        let emailShareInFlight = false;
+
+        const releaseEmailShareControls = (originButton, confirmButton) => {
+            emailShareInFlight = false;
+
+            if (confirmButton instanceof HTMLButtonElement) {
+                confirmButton.disabled = false;
+            }
+
+            if (originButton instanceof HTMLButtonElement) {
+                originButton.disabled = false;
+            }
+        };
+
+        const beginConfirmedEmailShare = async (shareUrl, originButton) => {
+            if (emailShareInFlight || shareUrl === '') {
+                return;
+            }
+
+            emailShareInFlight = true;
+
+            const confirmButton = confirmSend instanceof HTMLButtonElement ? confirmSend : null;
+
+            if (confirmButton) {
+                confirmButton.disabled = true;
+            }
+
+            if (originButton instanceof HTMLButtonElement) {
+                originButton.disabled = true;
+            }
+
+            if (confirmDialog instanceof HTMLDialogElement) {
+                confirmDialog.close();
+            }
+
+            try {
+                await postHardwareTrackingShare(shareUrl);
+            } finally {
+                releaseEmailShareControls(originButton, confirmButton);
+            }
+        };
+
+        confirmDialog?.addEventListener('close', () => {
+            if (emailShareInFlight) {
+                return;
+            }
+
+            pendingEmailShareUrl = null;
+            pendingEmailShareButton = null;
+        });
+
+        confirmSend?.addEventListener('click', () => {
+            if (emailShareInFlight) {
+                return;
+            }
+
+            const shareUrl = pendingEmailShareUrl?.trim() ?? '';
+            const originButton = pendingEmailShareButton;
+
+            if (shareUrl === '') {
+                return;
+            }
+
+            pendingEmailShareUrl = null;
+            pendingEmailShareButton = null;
+
+            void beginConfirmedEmailShare(shareUrl, originButton);
+        });
+
+        contentHost.querySelectorAll('[data-c360-hardware-tracking-share]').forEach((button) => {
+            if (!(button instanceof HTMLButtonElement) || button.dataset.bound === '1') {
+                return;
+            }
+
+            button.dataset.bound = '1';
+            button.addEventListener('click', async () => {
+                const shareUrl = button.dataset.c360HardwareTrackingShare?.trim() ?? '';
+                const channel = button.dataset.c360HardwareTrackingChannel?.trim() ?? '';
+                const maskedRecipient = button.dataset.c360HardwareTrackingEmailMasked?.trim() ?? '';
+
+                if (shareUrl === '' || button.disabled || emailShareInFlight || channel !== 'email') {
+                    return;
+                }
+
+                pendingEmailShareUrl = shareUrl;
+                pendingEmailShareButton = button;
+
+                if (confirmDetail instanceof HTMLElement) {
+                    confirmDetail.textContent = maskedRecipient !== ''
+                        ? `This will send the live package tracking update to ${maskedRecipient}.`
+                        : 'This will send the live package tracking update to the customer email on file.';
+                }
+
+                if (confirmDialog instanceof HTMLDialogElement) {
+                    confirmDialog.showModal();
+                } else if (!window.confirm('Send this tracking update to the customer by email?')) {
+                    pendingEmailShareUrl = null;
+                    pendingEmailShareButton = null;
+
+                    return;
+                } else {
+                    pendingEmailShareUrl = null;
+                    pendingEmailShareButton = null;
+                    await beginConfirmedEmailShare(shareUrl, button);
+                }
+            });
+        });
+    };
+
+    const bindHardwareTrackingWhatsAppActions = () => {
+        contentHost.querySelectorAll('[data-c360-hardware-tracking-whatsapp]').forEach((button) => {
+            if (!(button instanceof HTMLButtonElement) || button.dataset.bound === '1') {
+                return;
+            }
+
+            button.dataset.bound = '1';
+            button.addEventListener('click', () => {
+                const whatsappUrl = button.dataset.c360HardwareTrackingWhatsapp?.trim() ?? '';
+
+                if (whatsappUrl === '' || button.disabled) {
+                    return;
+                }
+
+                window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+            });
+        });
+    };
+
     const bindHardwareTrackingCopyActions = () => {
         contentHost.querySelectorAll('[data-c360-copy-text]').forEach((button) => {
             if (!(button instanceof HTMLButtonElement) || button.dataset.bound === '1') {
@@ -1639,6 +1798,8 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             bindDeviceSectionInteractions();
             bindCommercialServiceRestorationActions();
             bindStatutoryInvoiceShareActions();
+            bindHardwareTrackingEmailShareActions();
+            bindHardwareTrackingWhatsAppActions();
             bindHardwareTrackingCopyActions();
             bindHardwareTrackingRefreshActions();
             syncTabState();
