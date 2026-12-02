@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.17 — 2026-12-02 — Confirmed WhatsApp invoice PDF and tracking updates (P-30-84 / PR #472)
+
+- **PR #472 (P-30-84):** Confirm before sending a statutory invoice on WhatsApp, with a short-lived signed PDF, in-flight lock, masked audit, and Customer 360 timeline event. Hardware tracking WhatsApp uses the same confirmation when its template is configured, and keeps the existing manual WhatsApp composer when it is not. New template names stay empty until configured.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.16. Do not activate the new WhatsApp templates.
+- Rollback target: v4.2.16 / `ccc5e4a94cd1b7a75e1d52d438d0d6a4d91a4e02`.
+- Merge commit (PR #472 squash): `d0638bb7c816dc5a60116c59e6d58aef8541ff1b`.
+
 ## 4.2.16 — 2026-12-02 — Customer 360 Actions dropdown and compact header layout (P-30-81 / PR #471)
 
 - **PR #471 (P-30-81):** Keep the Customer 360 Actions menu inside the visible drawer; replace the tall Actions tile with a compact inline control; tighten header metadata into a responsive grid; add an initials avatar slot with a neutral unassigned fallback. Preserve grouped Actions, C/W/E shortcuts, and Admin-only Open Fulfilment.
