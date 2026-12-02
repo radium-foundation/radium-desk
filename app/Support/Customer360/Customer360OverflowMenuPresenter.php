@@ -16,6 +16,7 @@ use App\Services\CommunicationActions\CommunicationActionTargetProviderRegistry;
 use App\Services\Customer360\Customer360ActionVisibilityService;
 use App\Services\WorkspaceActionDialogService;
 use App\Support\Context\DeclaresContextScope;
+use App\Support\HardwareFulfilment\HardwareFulfilmentAccess;
 use App\Support\HardwareFulfilment\HardwareFulfilmentNavigation;
 use Illuminate\Support\Collection;
 
@@ -53,6 +54,9 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
         array $correctSerialRequestState = [],
         ?Collection $supportAppointments = null,
         ?array $visibility = null,
+        int $emailUnreadCount = 0,
+        ?string $emailThreadUrl = null,
+        ?string $emailThreadReadUrl = null,
     ): array {
         $visibility ??= $this->visibilityService->forIncident($incident, $user);
         $capabilities = $this->workspaceActionDialogService->capabilities($incident, $user);
@@ -60,13 +64,13 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
             (bool) $visibility['canRequestCorrectSerial'],
             $correctSerialRequestState,
         );
+        $isProductOrder = $order?->isProductOrder() ?? false;
 
         $groups = [
-            $this->communicationGroup($incident, $user, $visibility, $requestCorrectSerialMenu, $serialRequestState),
-            $this->customerGroup($visibility),
+            $this->contactGroup($incident, $order, $emailUnreadCount, $emailThreadUrl, $emailThreadReadUrl),
+            $this->customerGroup($incident, $user, $visibility, $requestCorrectSerialMenu, $serialRequestState, $isProductOrder),
             $this->caseGroup($capabilities, $incident, $user),
-            $this->appointmentsGroup($incident, $supportAppointments),
-            $this->relatedGroup($incident, $order, $user, $visibility),
+            $this->orderAppointmentsGroup($incident, $order, $user, $visibility, $supportAppointments),
         ];
 
         $groups = array_values(array_filter(
@@ -77,6 +81,83 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
         return [
             'groups' => $groups,
             'paletteActions' => $this->paletteActions($groups),
+        ];
+    }
+
+    /**
+     * @return array{label: string, icon: string, items: list<array<string, mixed>>}
+     */
+    private function contactGroup(
+        Incident $incident,
+        ?Order $order,
+        int $emailUnreadCount,
+        ?string $emailThreadUrl,
+        ?string $emailThreadReadUrl,
+    ): array {
+        $phone = trim((string) ($order?->customer_phone ?? ''));
+        $phoneDigits = preg_replace('/\D+/', '', $phone) ?? '';
+        $whatsappUrl = strlen($phoneDigits) >= 10
+            ? 'https://wa.me/'.(str_starts_with($phoneDigits, '91') ? $phoneDigits : '91'.$phoneDigits)
+            : null;
+        $telUrl = $phone !== '' ? 'tel:'.$phone : null;
+
+        $items = [
+            [
+                'id' => 'contact-email-thread',
+                'type' => 'contact-email',
+                'label' => 'Email thread',
+                'icon' => 'mail',
+                'shortcut' => 'email',
+                'emailUnreadCount' => $emailUnreadCount,
+                'emailThreadUrl' => $emailThreadUrl ?? route('dashboard.service-cases.email-thread', $incident),
+                'emailThreadReadUrl' => $emailThreadReadUrl ?? route('dashboard.service-cases.email-thread.read', $incident),
+                'emailIncidentId' => $incident->id,
+                'keywords' => ['email', 'thread', 'conversation'],
+            ],
+        ];
+
+        if ($whatsappUrl !== null) {
+            $items[] = [
+                'id' => 'contact-whatsapp',
+                'type' => 'contact-whatsapp',
+                'label' => 'WhatsApp',
+                'icon' => 'message-circle',
+                'shortcut' => 'whatsapp',
+                'href' => $whatsappUrl,
+                'keywords' => ['whatsapp', 'chat'],
+            ];
+        } else {
+            $items[] = [
+                'id' => 'contact-whatsapp-unavailable',
+                'type' => 'status',
+                'label' => 'WhatsApp unavailable',
+                'icon' => 'message-circle',
+            ];
+        }
+
+        if ($telUrl !== null) {
+            $items[] = [
+                'id' => 'contact-call',
+                'type' => 'contact-call',
+                'label' => 'Call',
+                'icon' => 'phone',
+                'shortcut' => 'call',
+                'href' => $telUrl,
+                'keywords' => ['call', 'phone', 'dial'],
+            ];
+        } else {
+            $items[] = [
+                'id' => 'contact-call-unavailable',
+                'type' => 'status',
+                'label' => 'Call unavailable',
+                'icon' => 'phone',
+            ];
+        }
+
+        return [
+            'label' => 'Contact',
+            'icon' => '📞',
+            'items' => $items,
         ];
     }
 
@@ -92,34 +173,38 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
      * @param  array{requested?: bool}  $serialRequestState
      * @return array{label: string, icon: string, items: list<array<string, mixed>>}
      */
-    private function communicationGroup(
+    private function customerGroup(
         Incident $incident,
         User $user,
         array $visibility,
         array $requestCorrectSerialMenu,
         array $serialRequestState,
+        bool $isProductOrder,
     ): array {
         $items = [];
 
-        if ($visibility['canRequestSerialNumber'] && ! ($serialRequestState['requested'] ?? false)) {
+        if ($visibility['showIdentityCorrectionActions']
+            && $visibility['correctCustomerDetailsEligibility']['allowed']) {
             $items[] = $this->triggerItem(
-                id: 'request-serial',
-                label: 'Request Serial',
-                icon: 'scan-barcode',
-                trigger: 'request-serial',
-                keywords: ['serial', 'request', 'communication'],
+                id: 'correct-customer',
+                label: 'Correct Customer',
+                icon: 'user-cog',
+                trigger: 'correct-customer-details',
+                keywords: ['customer', 'details', 'identity'],
+                shortcut: 'correct-customer',
             );
         }
 
-        if ($requestCorrectSerialMenu['visible']
-            && $requestCorrectSerialMenu['type'] === 'trigger'
-            && in_array($requestCorrectSerialMenu['status'], ['available', 're-request'], true)) {
+        if (! $isProductOrder
+            && $visibility['showIdentityCorrectionActions']
+            && ($visibility['canCorrectDeviceIdentity'] ?? false)) {
             $items[] = $this->triggerItem(
-                id: 'request-correct-serial',
-                label: $requestCorrectSerialMenu['label'],
-                icon: 'camera',
-                trigger: 'request-correct-serial',
-                keywords: ['serial', 'request', 're-request', 'communication'],
+                id: 'correct-device-identity',
+                label: 'Correct Device Identity',
+                icon: 'barcode',
+                trigger: 'correct-device-identity',
+                keywords: ['device', 'model', 'serial', 'product', 'identity'],
+                shortcut: 'correct-serial',
             );
         }
 
@@ -130,6 +215,29 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
                 icon: 'hourglass',
                 trigger: 'customer-not-responding',
                 keywords: ['customer', 'waiting', 'callback', 'communication'],
+            );
+        }
+
+        if (! $isProductOrder && $visibility['canRequestSerialNumber'] && ! ($serialRequestState['requested'] ?? false)) {
+            $items[] = $this->triggerItem(
+                id: 'request-serial',
+                label: 'Request Serial',
+                icon: 'scan-barcode',
+                trigger: 'request-serial',
+                keywords: ['serial', 'request', 'communication'],
+            );
+        }
+
+        if (! $isProductOrder
+            && $requestCorrectSerialMenu['visible']
+            && $requestCorrectSerialMenu['type'] === 'trigger'
+            && in_array($requestCorrectSerialMenu['status'], ['available', 're-request'], true)) {
+            $items[] = $this->triggerItem(
+                id: 'request-correct-serial',
+                label: $requestCorrectSerialMenu['label'],
+                icon: 'camera',
+                trigger: 'request-correct-serial',
+                keywords: ['serial', 'request', 're-request', 'communication'],
             );
         }
 
@@ -160,52 +268,13 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
             ];
         }
 
-        if ($visibility['hideWorkflowActions'] && $requestCorrectSerialMenu['status'] === 'pending') {
+        if (! $isProductOrder && $visibility['hideWorkflowActions'] && $requestCorrectSerialMenu['status'] === 'pending') {
             $items[] = [
                 'id' => 'request-correct-serial-pending',
                 'type' => 'status',
                 'label' => $requestCorrectSerialMenu['label'],
                 'icon' => 'circle-check',
             ];
-        }
-
-        return [
-            'label' => 'Communication',
-            'icon' => '💬',
-            'items' => $items,
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $visibility
-     * @return array{label: string, icon: string, items: list<array<string, mixed>>}
-     */
-    private function customerGroup(array $visibility): array
-    {
-        $items = [];
-
-        if ($visibility['showIdentityCorrectionActions']
-            && $visibility['correctCustomerDetailsEligibility']['allowed']) {
-            $items[] = $this->triggerItem(
-                id: 'correct-customer',
-                label: 'Correct Customer',
-                icon: 'user-cog',
-                trigger: 'correct-customer-details',
-                keywords: ['customer', 'details', 'identity'],
-                shortcut: 'correct-customer',
-            );
-        }
-
-        if ($visibility['showIdentityCorrectionActions']
-            && ($visibility['canCorrectDeviceIdentity'] ?? false)) {
-            $items[] = $this->triggerItem(
-                id: 'correct-device-identity',
-                label: 'Correct Device Identity',
-                icon: 'barcode',
-                trigger: 'correct-device-identity',
-                keywords: ['device', 'model', 'serial', 'product', 'identity'],
-                shortcut: 'correct-serial',
-            );
         }
 
         return [
@@ -298,68 +367,17 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
     }
 
     /**
-     * @return array{label: string, icon: string, items: list<array<string, mixed>>}
-     */
-    private function appointmentsGroup(Incident $incident, ?Collection $supportAppointments): array
-    {
-        $paidAppointmentBlocked = $this->commercialStateResolver->blocks(
-            $incident,
-            CommercialAction::PaidAppointment,
-        );
-
-        $items = [
-            $paidAppointmentBlocked
-                ? [
-                    'id' => 'schedule-appointment',
-                    'type' => 'status',
-                    'label' => 'Schedule Appointment unavailable',
-                    'icon' => 'calendar-plus',
-                    'keywords' => ['appointment', 'schedule'],
-                ]
-                : $this->tabItem(
-                    id: 'schedule-appointment',
-                    label: 'Schedule Appointment',
-                    icon: 'calendar-plus',
-                    tab: 'overview',
-                    anchor: 'support-appointments',
-                    keywords: ['appointment', 'schedule'],
-                ),
-        ];
-
-        if ($supportAppointments !== null && $supportAppointments->isNotEmpty()) {
-            $items[] = $this->linkItem(
-                id: 'view-appointments',
-                label: 'View Appointments',
-                icon: 'calendar',
-                href: route('incidents.show', $incident).'#support-appointments',
-                keywords: ['appointment', 'view'],
-            );
-        }
-
-        return [
-            'label' => 'Appointments',
-            'icon' => '📅',
-            'items' => $items,
-        ];
-    }
-
-    /**
      * @param  array<string, mixed>  $visibility
      * @return array{label: string, icon: string, items: list<array<string, mixed>>}
      */
-    private function relatedGroup(Incident $incident, ?Order $order, User $user, array $visibility): array
-    {
+    private function orderAppointmentsGroup(
+        Incident $incident,
+        ?Order $order,
+        User $user,
+        array $visibility,
+        ?Collection $supportAppointments,
+    ): array {
         $items = [];
-
-        if ($visibility['canLinkOrder']) {
-            $items[] = $this->triggerItem(
-                id: 'link-order',
-                label: 'Link Order',
-                icon: 'link',
-                trigger: 'link-order',
-                keywords: ['order', 'link', 'inquiry'],
-            );
-        }
 
         if ($order !== null) {
             $items[] = $this->linkItem(
@@ -371,7 +389,16 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
             );
         }
 
-        $fulfilmentUrl = HardwareFulfilmentNavigation::urlFor($user, $order);
+        if ($visibility['canLinkOrder']) {
+            $items[] = $this->triggerItem(
+                id: 'link-order',
+                label: 'Link Order',
+                icon: 'link',
+                trigger: 'link-order',
+                keywords: ['order', 'link', 'inquiry'],
+            );
+        }
+
         $sourceId = strtoupper(trim((string) ($order?->order_id ?? '')));
         $hardwareShaped = str_starts_with($sourceId, 'RDE') || str_starts_with($sourceId, 'RIN');
         if ($hardwareShaped) {
@@ -384,6 +411,9 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
                 keywords: ['fulfilment', 'fulfillment', 'hardware', 'progress'],
             );
         }
+
+        $canAdminFulfilment = HardwareFulfilmentAccess::allowsCustomer360AdminFulfilmentControls($user);
+        $fulfilmentUrl = $canAdminFulfilment ? HardwareFulfilmentNavigation::urlFor($user, $order) : null;
         if ($fulfilmentUrl !== null) {
             $items[] = $this->linkItem(
                 id: 'open-hardware-fulfilment',
@@ -393,6 +423,38 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
                 keywords: ['fulfilment', 'fulfillment', 'shipment', 'hardware', 'ship'],
             );
         }
+
+        if ($supportAppointments !== null && $supportAppointments->isNotEmpty()) {
+            $items[] = $this->linkItem(
+                id: 'view-appointments',
+                label: 'View Appointments',
+                icon: 'calendar',
+                href: route('incidents.show', $incident).'#support-appointments',
+                keywords: ['appointment', 'view'],
+            );
+        }
+
+        $paidAppointmentBlocked = $this->commercialStateResolver->blocks(
+            $incident,
+            CommercialAction::PaidAppointment,
+        );
+
+        $items[] = $paidAppointmentBlocked
+            ? [
+                'id' => 'schedule-appointment',
+                'type' => 'status',
+                'label' => 'Schedule Appointment unavailable',
+                'icon' => 'calendar-plus',
+                'keywords' => ['appointment', 'schedule'],
+            ]
+            : $this->tabItem(
+                id: 'schedule-appointment',
+                label: 'Schedule Appointment',
+                icon: 'calendar-plus',
+                tab: 'overview',
+                anchor: 'support-appointments',
+                keywords: ['appointment', 'schedule'],
+            );
 
         if ($incident->status === IncidentStatus::Closed) {
             $items[] = $this->linkItem(
@@ -405,8 +467,8 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
         }
 
         return [
-            'label' => 'Related',
-            'icon' => '📂',
+            'label' => 'Order & Appointments',
+            'icon' => '📦',
             'items' => $items,
         ];
     }

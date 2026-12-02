@@ -13340,6 +13340,26 @@ body.customer-360-drawer-open {
     margin: 0 -0.125rem;
 }
 
+.c360-quick-toolbar--compact {
+    padding: 0.35rem 0;
+}
+
+.c360-quick-toolbar-btn--actions {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    font-weight: 600;
+    gap: 0.35rem;
+}
+
+.c360-quick-toolbar-btn-chevron {
+    font-size: 0.75rem;
+    opacity: 0.75;
+}
+
+.c360-quick-toolbar-actions-badge {
+    margin-left: 0.15rem;
+}
+
 .c360-quick-toolbar-recommended {
     flex: 1 1 100%;
 }

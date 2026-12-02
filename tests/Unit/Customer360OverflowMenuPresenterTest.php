@@ -42,13 +42,12 @@ class Customer360OverflowMenuPresenterTest extends TestCase
         $labels = collect($menu['groups'])->pluck('label')->all();
 
         $this->assertContains('Case', $labels);
-        $this->assertContains('Appointments', $labels);
-        if (in_array('Communication', $labels, true)) {
-            $this->assertLessThan(
-                array_search('Case', $labels, true),
-                array_search('Communication', $labels, true),
-            );
-        }
+        $this->assertContains('Order & Appointments', $labels);
+        $this->assertContains('Contact', $labels);
+        $this->assertLessThan(
+            array_search('Case', $labels, true),
+            array_search('Contact', $labels, true),
+        );
 
         $caseItems = collect($menu['groups'])->firstWhere('label', 'Case')['items'];
         $this->assertSame(
@@ -59,13 +58,12 @@ class Customer360OverflowMenuPresenterTest extends TestCase
         $this->assertTrue((bool) ($caseItems[1]['destructive'] ?? false));
         $this->assertTrue((bool) ($caseItems[2]['dividerBefore'] ?? false));
         $this->assertTrue((bool) ($caseItems[2]['destructive'] ?? false));
-        $this->assertContains('Related', $labels);
-
-        $relatedLabels = collect(
-            collect($menu['groups'])->firstWhere('label', 'Related')['items'],
+        $orderLabels = collect(
+            collect($menu['groups'])->firstWhere('label', 'Order & Appointments')['items'],
         )->pluck('label')->all();
 
-        $this->assertSame(['Open Order'], $relatedLabels);
+        $this->assertContains('Open Order', $orderLabels);
+        $this->assertContains('Schedule Appointment', $orderLabels);
         $this->assertFalse(
             collect($menu['paletteActions'])->contains(fn (array $item): bool => $item['id'] === 'correct-customer'),
         );
@@ -124,12 +122,12 @@ class Customer360OverflowMenuPresenterTest extends TestCase
         $this->assertSame(['Reopen Case', 'Refund'], $caseLabels);
         $this->assertNotContains('Close Case', $caseLabels);
 
-        $relatedLabels = collect(
-            collect($menu['groups'])->firstWhere('label', 'Related')['items'],
+        $orderLabels = collect(
+            collect($menu['groups'])->firstWhere('label', 'Order & Appointments')['items'],
         )->pluck('label')->all();
 
-        $this->assertContains('Open Case', $relatedLabels);
-        $this->assertNotContains('Close Case', $relatedLabels);
+        $this->assertContains('Open Case', $orderLabels);
+        $this->assertNotContains('Close Case', $orderLabels);
     }
 
     public function test_build_includes_refund_workspace_trigger_when_user_can_create_refunds(): void
@@ -164,7 +162,7 @@ class Customer360OverflowMenuPresenterTest extends TestCase
         );
 
         $appointmentLabels = collect(
-            collect($menu['groups'])->firstWhere('label', 'Appointments')['items'],
+            collect($menu['groups'])->firstWhere('label', 'Order & Appointments')['items'],
         )->pluck('label')->all();
 
         $this->assertContains('Schedule Appointment', $appointmentLabels);
@@ -205,7 +203,7 @@ class Customer360OverflowMenuPresenterTest extends TestCase
             $order->fresh(),
         );
 
-        $related = collect(collect($menu['groups'])->firstWhere('label', 'Related')['items']);
+        $related = collect(collect($menu['groups'])->firstWhere('label', 'Order & Appointments')['items']);
         $fulfilmentItem = $related->firstWhere('id', 'open-hardware-fulfilment');
 
         $this->assertContains('Open Order', $related->pluck('label')->all());

@@ -6,13 +6,16 @@
     'summary' => [],
     'isWaitingForCustomer' => false,
     'waitingStateCard' => null,
+    'isHardwareOrder' => false,
 ])
 
 @php
+    use App\Enums\IncidentStatus;
     use App\Support\Customer360\Customer360AgentLanguagePresenter;
     use App\Support\Customer360\Customer360AgentNamePresenter;
     use App\Support\Customer360\ScheduledSupportAppointmentContext;
 
+    $isHardwareOrder = (bool) $isHardwareOrder;
     $openCases = (int) ($summary['open_cases'] ?? 0);
     $repeatContact = is_array($healthCard['repeat_contact'] ?? null) ? $healthCard['repeat_contact'] : [];
     $highUrgency = (bool) ($repeatContact['high_urgency'] ?? false);
@@ -20,7 +23,9 @@
 
     $healthStatus = match (true) {
         $highUrgency => ['status' => 'critical', 'label' => 'Critical'],
-        $openCases > 0 || $contactsToday > 0 => ['status' => 'attention', 'label' => 'Needs Attention'],
+        $contactsToday > 0 => ['status' => 'attention', 'label' => 'Needs Attention'],
+        ! $isHardwareOrder && $openCases > 0 => ['status' => 'attention', 'label' => 'Needs Attention'],
+        $isHardwareOrder => null,
         default => ['status' => 'healthy', 'label' => 'Healthy'],
     };
 
@@ -39,11 +44,18 @@
             default => 'neutral',
         };
 
+    $showStatusChip = ! (
+        $isHardwareOrder
+        && ! ($isWaitingForCustomer || is_array($waitingStateCard))
+        && $incident->status === IncidentStatus::AwaitingProductDetails
+    );
+
     $supportAppointment = app(ScheduledSupportAppointmentContext::class)->forIncident($incident);
     $overdueChip = Customer360AgentLanguagePresenter::overdueAttentionChip(
         $incident,
         $supportAppointment,
         is_array($waitingStateCard) ? $waitingStateCard : null,
+        $isHardwareOrder,
     );
 
     $product = $order !== null && filled($order->product_name ?? null)
@@ -71,14 +83,18 @@
         aria-label="Service case overview">
     <div class="c360-ops-header-primary">
         <span class="c360-ops-header-sc font-monospace">{{ $incident->display_reference }}</span>
-        <x-c360.chip :value="$statusLabel" :variant="$statusVariant" class="c360-chip--status" />
+        @if($showStatusChip)
+            <x-c360.chip :value="$statusLabel" :variant="$statusVariant" class="c360-chip--status" />
+        @endif
         @if($incident->high_priority)
             <x-c360.chip value="High" variant="danger" icon="bi-flag-fill" />
         @endif
         @if(is_array($overdueChip))
             <x-c360.chip :value="$overdueChip['label']" :variant="$overdueChip['variant']" />
         @endif
-        <x-c360.chip :value="$healthStatus['label']" :variant="$healthStatus['status']" class="c360-chip--health" />
+        @if(is_array($healthStatus))
+            <x-c360.chip :value="$healthStatus['label']" :variant="$healthStatus['status']" class="c360-chip--health" />
+        @endif
     </div>
 
     <div class="c360-ops-header-meta" role="list" aria-label="Case identifiers">

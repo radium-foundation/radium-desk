@@ -133,10 +133,11 @@ class Customer360DrawerTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('c360-quick-toolbar-more-group-label', $html);
-        $this->assertStringContainsString('>Communication<', $html);
+        $this->assertStringContainsString('>Contact<', $html);
         $this->assertStringContainsString('>Case<', $html);
-        $this->assertStringContainsString('>Appointments<', $html);
-        $this->assertStringContainsString('>Related<', $html);
+        $this->assertStringContainsString('>Order &amp; Appointments<', $html);
+        $this->assertStringContainsString('Email thread', $html);
+        $this->assertStringContainsString('c360-quick-toolbar-btn--actions', $html);
         $this->assertStringContainsString('Assign Engineer', $html);
         $this->assertStringContainsString('Close Case', $html);
         $this->assertStringContainsString('Schedule Appointment', $html);
