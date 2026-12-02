@@ -127,12 +127,13 @@ final class Customer360AgentLanguagePresenter
         Incident $incident,
         ?array $supportAppointment = null,
         ?array $waitingStateCard = null,
+        bool $isHardwareOrder = false,
     ): ?array {
         if (self::isAppointmentOverdue($supportAppointment)) {
             return ['label' => 'Appointment overdue', 'variant' => 'warning'];
         }
 
-        if (self::isVerificationOverdue($incident)) {
+        if (! $isHardwareOrder && self::isVerificationOverdue($incident)) {
             return ['label' => 'Verification overdue', 'variant' => 'warning'];
         }
 

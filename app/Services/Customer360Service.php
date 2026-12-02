@@ -341,6 +341,10 @@ class Customer360Service
             ];
         }
 
+        $emailUnreadCount = app(IncomingEmailWorkspaceReadState::class)->unreadInboundCount($incident, $user);
+        $emailThreadUrl = route('dashboard.service-cases.email-thread', $incident);
+        $emailThreadReadUrl = route('dashboard.service-cases.email-thread.read', $incident);
+
         $overflowMenu = app(Customer360OverflowMenuPresenter::class)->build(
             $incident,
             $user,
@@ -349,6 +353,9 @@ class Customer360Service
             $correctSerialRequestState,
             $supportAppointments ?? collect(),
             $actionVisibility,
+            $emailUnreadCount,
+            $emailThreadUrl,
+            $emailThreadReadUrl,
         );
 
         return [
