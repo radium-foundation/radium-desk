@@ -173,13 +173,13 @@ final class HardwareFulfilmentCustomer360Presenter
             'last_scan_activity' => $shipment?->last_scan_activity,
             'last_scan_location' => $shipment?->last_scan_location,
             'last_scan_at_display' => $shipment?->last_scan_at
-                ? AppDateFormatter::grid($shipment->last_scan_at, 'd M · H:i')
+                ? AppDateFormatter::format($shipment->last_scan_at, 'd M · H:i')
                 : null,
             'edd_display' => $shipment?->provider_edd_at
-                ? AppDateFormatter::grid($shipment->provider_edd_at, 'd M')
+                ? AppDateFormatter::format($shipment->provider_edd_at, 'd M')
                 : null,
             'last_synced_display' => $trackedAt
-                ? AppDateFormatter::grid($trackedAt, 'd M · H:i')
+                ? AppDateFormatter::format($trackedAt, 'd M · H:i')
                 : null,
             'stale' => $stale,
             'never_synced' => $neverSynced,
@@ -202,11 +202,11 @@ final class HardwareFulfilmentCustomer360Presenter
                     'Last scan: %s%s — %s',
                     $shipment->last_scan_activity,
                     filled($shipment->last_scan_location) ? ' · '.$shipment->last_scan_location : '',
-                    AppDateFormatter::grid($shipment->last_scan_at, 'd M · H:i'),
+                    AppDateFormatter::format($shipment->last_scan_at, 'd M · H:i'),
                 )
                 : null,
             $shipment?->provider_edd_at
-                ? 'EDD: '.AppDateFormatter::grid($shipment->provider_edd_at, 'd M')
+                ? 'EDD: '.AppDateFormatter::format($shipment->provider_edd_at, 'd M')
                 : null,
             filled($ready->awb) ? 'AWB: '.$ready->awb : null,
             $trackingUrl !== null ? 'Track: '.$trackingUrl : null,
