@@ -2,13 +2,9 @@ import { initIncomingEmailModal } from './incoming-email-modal';
 
 export const TIMELINE_FILTER_EMPTY_MESSAGES = {
     all: 'No customer activity recorded yet.',
-    system: 'No system events',
-    customer: 'No customer events',
-    support: 'No support events',
-    notifications: 'No notification events',
-    synchronization: 'No synchronization events',
-    appointments: 'No appointment events',
+    messages_calls: 'No messages or calls yet',
     payments: 'No payment events',
+    system: 'No system events',
 };
 
 const SEARCH_DEBOUNCE_MS = 300;

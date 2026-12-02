@@ -12,7 +12,7 @@ describe('unified timeline filters', () => {
             <div data-unified-timeline>
                 <div data-timeline-filters>
                     <button type="button" data-timeline-filter-chip="all" class="is-active">All</button>
-                    <button type="button" data-timeline-filter-chip="notifications">Notifications</button>
+                    <button type="button" data-timeline-filter-chip="messages_calls">Messages & Calls</button>
                     <button type="button" data-timeline-filter-chip="payments">Payments</button>
                 </div>
                 <div data-timeline-filter-empty hidden class="d-none"></div>
@@ -20,7 +20,7 @@ describe('unified timeline filters', () => {
                 <div data-timeline-list>
                     <section data-timeline-group="today">
                         <div class="unified-timeline-group-items">
-                            <article data-timeline-event data-timeline-milestone data-timeline-filter="notifications,system">
+                            <article data-timeline-event data-timeline-milestone data-timeline-filter="messages_calls,system">
                                 <article data-timeline-raw-event></article>
                             </article>
                             <article data-timeline-event data-timeline-milestone data-timeline-filter="payments,support"></article>
@@ -37,7 +37,7 @@ describe('unified timeline filters', () => {
     it('hides non-matching events for a selected filter', () => {
         const timeline = setupTimeline();
 
-        applyTimelineFilter(timeline, 'notifications', TIMELINE_FILTER_EMPTY_MESSAGES);
+        applyTimelineFilter(timeline, 'messages_calls', TIMELINE_FILTER_EMPTY_MESSAGES);
 
         const events = timeline.querySelectorAll('[data-timeline-event]');
         expect(events[0].hidden).toBe(false);
@@ -47,7 +47,7 @@ describe('unified timeline filters', () => {
     it('does not count nested raw events when filtering', () => {
         const timeline = setupTimeline();
 
-        applyTimelineFilter(timeline, 'notifications', TIMELINE_FILTER_EMPTY_MESSAGES);
+        applyTimelineFilter(timeline, 'messages_calls', TIMELINE_FILTER_EMPTY_MESSAGES);
 
         const raw = timeline.querySelector('[data-timeline-raw-event]');
         expect(raw).not.toBeNull();
@@ -55,13 +55,21 @@ describe('unified timeline filters', () => {
     });
 
     it('shows filter-specific empty state when no events match', () => {
-        const timeline = setupTimeline();
+        document.body.innerHTML = `
+            <div data-unified-timeline>
+                <div data-timeline-filter-empty hidden class="d-none"></div>
+                <div data-timeline-list>
+                    <article data-timeline-event data-timeline-filter="payments"></article>
+                </div>
+            </div>
+        `;
+        const timeline = document.querySelector('[data-unified-timeline]');
         const emptyState = timeline.querySelector('[data-timeline-filter-empty]');
 
-        applyTimelineFilter(timeline, 'customer', TIMELINE_FILTER_EMPTY_MESSAGES);
+        applyTimelineFilter(timeline, 'messages_calls', TIMELINE_FILTER_EMPTY_MESSAGES);
 
         expect(emptyState.hidden).toBe(false);
-        expect(emptyState.textContent).toBe('No customer events');
+        expect(emptyState.textContent).toBe('No messages or calls yet');
         expect(timeline.querySelector('[data-timeline-list]').hidden).toBe(true);
     });
 
@@ -102,7 +110,7 @@ describe('unified timeline filters', () => {
             text: async () => `
                 <section data-timeline-group="earlier">
                     <div class="unified-timeline-group-items">
-                        <article data-timeline-event data-timeline-milestone data-timeline-filter="notifications">
+                        <article data-timeline-event data-timeline-milestone data-timeline-filter="messages_calls">
                             <article data-timeline-raw-event></article>
                         </article>
                     </div>

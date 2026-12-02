@@ -108,7 +108,37 @@ readonly class TimelineEvent
             return true;
         }
 
+        if ($filterKey === 'messages_calls') {
+            $tags = $this->allFilterTags();
+
+            return count(array_intersect($tags, ['notifications', 'customer'])) > 0
+                || $this->type === TimelineEventType::IvrCall;
+        }
+
+        if ($filterKey === 'system') {
+            return count(array_intersect(
+                $this->allFilterTags(),
+                ['system', 'support', 'synchronization', 'appointments'],
+            )) > 0;
+        }
+
         return in_array($filterKey, $this->allFilterTags(), true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function clientFilterTags(): array
+    {
+        $tags = $this->allFilterTags();
+
+        foreach (['messages_calls', 'system', 'payments'] as $filterKey) {
+            if ($this->matchesFilter($filterKey)) {
+                $tags[] = $filterKey;
+            }
+        }
+
+        return array_values(array_unique($tags));
     }
 
     public function iconClass(): string

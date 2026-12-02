@@ -13,13 +13,9 @@
     /** @var \App\Data\TimelineViewModel $viewModel */
     $filterEmptyMessages = [
         'all' => $emptyMessage,
-        'system' => 'No system events',
-        'customer' => 'No customer events',
-        'support' => 'No support events',
-        'notifications' => 'No notification events',
-        'synchronization' => 'No synchronization events',
-        'appointments' => 'No appointment events',
+        'messages_calls' => 'No messages or calls yet',
         'payments' => 'No payment events',
+        'system' => 'No system events',
     ];
 @endphp
 
@@ -40,13 +36,9 @@
         <div class="unified-timeline-filters" role="toolbar" aria-label="Timeline filters" data-timeline-filters>
             @foreach([
                 'all' => 'All',
-                'system' => 'System',
-                'customer' => 'Customer',
-                'support' => 'Support',
-                'notifications' => 'Notifications',
-                'synchronization' => 'Synchronization',
-                'appointments' => 'Appointments',
+                'messages_calls' => 'Messages & Calls',
                 'payments' => 'Payments',
+                'system' => 'System',
             ] as $filterKey => $filterLabel)
                 <button type="button"
                         @class([

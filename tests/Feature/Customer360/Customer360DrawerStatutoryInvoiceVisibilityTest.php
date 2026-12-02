@@ -75,8 +75,8 @@ class Customer360DrawerStatutoryInvoiceVisibilityTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'text/html; charset=UTF-8')
             ->assertSee('data-customer-360-section="statutory-invoice"', false)
-            ->assertSee('data-c360-statutory-mint-outbox', false)
-            ->assertSee('Mint failed', false)
+            ->assertSee('data-c360-invoice-empty', false)
+            ->assertSee('Statutory invoice mint failed', false)
             ->assertSee('RB1040', false)
             ->assertSee('SC67554', false)
             ->assertSee('service commerce data missing', false)
@@ -168,7 +168,7 @@ class Customer360DrawerStatutoryInvoiceVisibilityTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('Mint failed', $html);
+        $this->assertStringContainsString('Statutory invoice mint failed', $html);
         $this->assertStringContainsString((string) ($presenter['failure_reason'] ?? ''), $html);
     }
 
@@ -213,8 +213,7 @@ class Customer360DrawerStatutoryInvoiceVisibilityTest extends TestCase
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
             ->assertSee('data-customer-360-section="statutory-invoice"', false)
-            ->assertSee('data-c360-statutory-mint-outbox', false)
-            ->assertSee('No mint outbox record', false)
+            ->assertSee('data-c360-invoice-empty', false)
             ->assertSee('no statutory mint outbox record exists', false);
     }
 

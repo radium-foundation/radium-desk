@@ -75,7 +75,8 @@ class Customer360DrawerTest extends TestCase
         $response->assertSee('9123456780', false);
         $response->assertSee('data-customer-360-section="health-card"', false);
         $response->assertSee('data-customer-360-timeline-tab', false);
-        $response->assertSee('data-customer-360-ai-tab', false);
+        $response->assertDontSee('data-customer-360-ai-tab', false);
+        $response->assertSee('data-customer-360-tab="wallet-ledger"', false);
         $response->assertSee('data-customer-360-section="quick-actions"', false);
         $response->assertDontSee('Copy Phone', false);
         $response->assertDontSee('Copy Email', false);
@@ -88,7 +89,7 @@ class Customer360DrawerTest extends TestCase
         $response->assertSee('Customer snapshot', false);
         $response->assertSee('Agent', false);
         $response->assertSee('Gaurav', false);
-        $response->assertSee('data-c360-communication-section', false);
+        $response->assertDontSee('data-c360-communication-section', false);
         $response->assertSee('Current device', false);
         $response->assertSee('No Warranty Found', false);
         $response->assertSee('No AMC', false);
@@ -146,10 +147,7 @@ class Customer360DrawerTest extends TestCase
         $this->assertStringContainsString('data-workspace-action-type="assign"', $html);
         $this->assertStringContainsString('data-workspace-action-type="close"', $html);
         $this->assertStringNotContainsString('>Open Case<', $html);
-        $this->assertStringContainsString('data-customer-360-section="communication-actions"', $html);
-        $this->assertStringContainsString('Communication Actions', $html);
-        $this->assertStringContainsString('Send Review Request', $html);
-        $this->assertStringContainsString('bi-chevron-right', $html);
+        $this->assertStringNotContainsString('data-customer-360-section="communication-actions"', $html);
         $this->assertStringNotContainsString('c360-status-banner--compact', $html);
         $this->assertStringNotContainsString('>Available<', $html);
     }

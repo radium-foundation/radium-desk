@@ -3,9 +3,11 @@
 @endphp
 
 @if(count($entries) > 0)
-    <section class="customer-360-sync-history" aria-labelledby="customer-360-sync-history-heading">
-        <h4 class="customer-360-sync-history-title" id="customer-360-sync-history-heading">Synchronization History</h4>
-        <ol class="customer-360-sync-history-list">
+    <details class="customer-360-sync-history mt-2">
+        <summary class="customer-360-sync-history-title small fw-semibold" id="customer-360-sync-history-heading">
+            Synchronization history
+        </summary>
+        <ol class="customer-360-sync-history-list mb-0 mt-2">
             @foreach($entries as $entry)
                 @php
                     $icon = match ($entry['icon'] ?? '') {
@@ -35,5 +37,5 @@
                 </li>
             @endforeach
         </ol>
-    </section>
+    </details>
 @endif

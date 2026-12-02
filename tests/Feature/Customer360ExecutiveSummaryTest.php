@@ -31,14 +31,14 @@ class Customer360ExecutiveSummaryTest extends TestCase
         $this->withHeaders(['Sec-Fetch-Site' => 'same-origin']);
     }
 
-    public function test_customer360_renders_executive_summary_before_health_card(): void
+    public function test_customer360_drawer_omits_executive_summary_lazy_placeholder(): void
     {
         [$agent, $incident] = $this->createIncidentWithoutSerial();
 
         $response = $this->actingAs($agent)->get(route('dashboard.service-cases.customer-360', $incident));
 
         $response->assertOk()
-            ->assertSee('data-customer-360-executive-summary-lazy', false);
+            ->assertDontSee('data-customer-360-executive-summary-lazy', false);
 
         $summaryHtml = (string) $this->actingAs($agent)
             ->getJson(route('dashboard.service-cases.customer-360.executive-summary', $incident))
@@ -67,13 +67,7 @@ class Customer360ExecutiveSummaryTest extends TestCase
         $this->assertStringNotContainsString('Next Action', $summaryHtml);
         $this->assertStringNotContainsString('>Communication</h3>', $summaryHtml);
 
-        $html = $response->getContent();
-        $healthPos = strpos($html, 'data-customer-360-section="health-card"');
-        $lazyPos = strpos($html, 'data-customer-360-executive-summary-lazy');
-
-        $this->assertNotFalse($healthPos);
-        $this->assertNotFalse($lazyPos);
-        $this->assertLessThan($healthPos, $lazyPos);
+        $this->assertStringContainsString('data-customer-360-section="health-card"', (string) $response->getContent());
     }
 
     public function test_executive_summary_translation_endpoint_returns_hindi_without_rebuilding_drawer(): void

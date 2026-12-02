@@ -28,6 +28,7 @@ use App\Services\CommunicationActions\CommunicationActionEligibilityService;
 use App\Services\ConversationWorkspace\ConversationWorkspaceModeResolver;
 use App\Services\ConversationWorkspace\ConversationWorkspaceSessionService;
 use App\Services\Customer360\Customer360ActionVisibilityService;
+use App\Services\Customer360\Customer360MissingInvoiceReasonPresenter;
 use App\Services\Customer360\Customer360RecentCommunicationService;
 use App\Services\Customer360\Customer360StatutoryInvoicePresenter;
 use App\Services\Customer360\Customer360StatutoryMintOutboxPresenter;
@@ -138,6 +139,13 @@ class Customer360Service
         $commerceOrder = $this->commerceOrderForIncident($incident);
         $data['buyerGstVerification'] = $commerceOrder !== null
             ? app(CommerceOrderBuyerGstVerificationService::class)->customer360Summary($commerceOrder)
+            : null;
+        $data['missingInvoiceReason'] = ($data['statutoryInvoices'] ?? []) === []
+            ? app(Customer360MissingInvoiceReasonPresenter::class)->forIncident(
+                $incident,
+                $commerceOrder,
+                is_array($data['statutoryMintOutbox'] ?? null) ? $data['statutoryMintOutbox'] : null,
+            )
             : null;
 
         return $data;
@@ -258,9 +266,9 @@ class Customer360Service
             'supportAppointments' => $supportAppointments,
             'hardwareFulfilment' => app(HardwareFulfilmentCustomer360Presenter::class)
                 ->present($order, auth()->user()),
-            'executiveSummaryUrl' => route('dashboard.service-cases.customer-360.executive-summary', $incident),
+            'isProductOrder' => $order->isProductOrder(),
+            'isHardwareOrder' => $order->isProductOrder(),
             'timelineTabUrl' => route('dashboard.service-cases.customer-360.timeline', $incident).'?tab=1',
-            'aiTabUrl' => route('dashboard.service-cases.customer-360.ai-workbench', $incident),
             'canViewWalletLedger' => WalletLedgerAccess::allows(auth()->user()),
             'walletTabUrl' => WalletLedgerAccess::allows(auth()->user())
                 ? route('dashboard.service-cases.customer-360.wallet-ledger', $incident).'?tab=1'
@@ -813,6 +821,10 @@ class Customer360Service
      */
     private function activeServices(Incident $incident, Order $order, array $enrichmentMetadata): array
     {
+        if ($order->isProductOrder()) {
+            return [];
+        }
+
         if ($order->isInquiryOrder()) {
             return [
                 [
@@ -1249,11 +1261,11 @@ class Customer360Service
             'waitingStateCard' => null,
             'supportAppointments' => collect(),
             'hardwareFulfilment' => null,
+            'isProductOrder' => false,
+            'isHardwareOrder' => false,
             'statutoryInvoices' => [],
             'statutoryMintOutbox' => null,
-            'executiveSummaryUrl' => route('dashboard.service-cases.customer-360.executive-summary', $incident),
             'timelineTabUrl' => route('dashboard.service-cases.customer-360.timeline', $incident).'?tab=1',
-            'aiTabUrl' => route('dashboard.service-cases.customer-360.ai-workbench', $incident),
             'canViewWalletLedger' => WalletLedgerAccess::allows(auth()->user()),
             'walletTabUrl' => WalletLedgerAccess::allows(auth()->user())
                 ? route('dashboard.service-cases.customer-360.wallet-ledger', $incident).'?tab=1'

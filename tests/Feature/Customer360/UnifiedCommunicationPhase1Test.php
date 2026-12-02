@@ -23,7 +23,7 @@ class UnifiedCommunicationPhase1Test extends TestCase
         $this->seed(RolePermissionSeeder::class);
     }
 
-    public function test_customer_360_includes_communication_section_with_whatsapp_and_email(): void
+    public function test_customer_360_quick_toolbar_exposes_whatsapp_and_email_shortcuts(): void
     {
         $agent = User::factory()->create([
             'first_name' => 'Asha',
@@ -61,22 +61,17 @@ class UnifiedCommunicationPhase1Test extends TestCase
         $response = $this->actingAs($agent)->get(route('dashboard.service-cases.customer-360', $incident));
 
         $response->assertOk();
-        $response->assertSee('data-c360-communication-section', false);
-        $response->assertSee('data-c360-channel-card="whatsapp"', false);
-        $response->assertSee('data-c360-channel-card="email"', false);
-        $response->assertSee('data-c360-whatsapp-open', false);
-        $response->assertSee('data-c360-email-open', false);
+        $response->assertDontSee('data-c360-communication-section', false);
+        $response->assertDontSee('data-c360-channel-card="whatsapp"', false);
+        $response->assertDontSee('data-c360-channel-card="email"', false);
+        $response->assertSee('data-c360-shortcut-action="whatsapp"', false);
+        $response->assertSee('data-c360-shortcut-action="email"', false);
         $response->assertSee('https://wa.me/919876543210', false);
         $response->assertSee('data-service-case-whatsapp-panel', false);
         $response->assertSee('data-sc-email-meta-customer', false);
         $response->assertSee('data-sc-email-meta-owner', false);
-        $response->assertSee('Customer', false);
-        $response->assertSee('Owner', false);
-        $response->assertSee('Last inbound', false);
-        $response->assertSee('Last outbound', false);
-        $response->assertSee('Calls', false);
-        $response->assertSee('SMS', false);
-        $response->assertSee('AI Notes', false);
+        $response->assertSee('data-c360-shortcut-action="whatsapp"', false);
+        $response->assertSee('data-c360-shortcut-action="email"', false);
     }
 
     public function test_whatsapp_channel_disabled_without_phone(): void
@@ -113,7 +108,7 @@ class UnifiedCommunicationPhase1Test extends TestCase
         $response = $this->actingAs($agent)->get(route('dashboard.service-cases.customer-360', $incident));
 
         $response->assertOk();
-        $response->assertSee('No phone number on this Service Case.', false);
-        $response->assertSee('data-c360-channel-card="email"', false);
+        $response->assertDontSee('data-c360-channel-card="whatsapp"', false);
+        $response->assertSee('data-c360-email-open', false);
     }
 }

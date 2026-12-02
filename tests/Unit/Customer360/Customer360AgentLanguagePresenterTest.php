@@ -126,7 +126,8 @@ class Customer360AgentLanguagePresenterTest extends TestCase
 
         $chip = Customer360AgentLanguagePresenter::overdueAttentionChip($incident, $appointment);
 
-        $this->assertSame('Appointment Overdue', $chip['label'] ?? null);
+        $this->assertSame('Appointment overdue', $chip['label'] ?? null);
+        $this->assertSame('warning', $chip['variant'] ?? null);
     }
 
     /**

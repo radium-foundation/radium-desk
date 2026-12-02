@@ -10,6 +10,15 @@
         ? null
         : $order?->order_id;
 
+    $isProductOrder = (bool) ($isProductOrder ?? ($order?->isProductOrder() ?? false));
+    $isHardwareOrder = (bool) ($isHardwareOrder ?? $isProductOrder);
+    $activeServicesList = $activeServices ?? [];
+    $showActiveServices = ! $isProductOrder
+        && $activeServicesList !== []
+        && ! collect($activeServicesList)->every(
+            static fn (array $service): bool => ($service['status'] ?? '') === 'Not Available',
+        );
+
     $searchPaletteActions = array_values($paletteActions ?? []);
 
     $searchIndex = [
@@ -28,6 +37,9 @@
         ))),
         'actions' => $searchPaletteActions,
     ];
+
+    $canViewWalletLedger = ! empty($canViewWalletLedger);
+    $walletTabDisabled = ! $canViewWalletLedger;
 @endphp
 
 <div class="customer-360-drawer-content c360-cockpit"
@@ -90,28 +102,23 @@
             </li>
             <li class="nav-item" role="presentation">
                 <button type="button"
-                        class="nav-link"
+                        @class([
+                            'nav-link',
+                            'disabled' => $walletTabDisabled,
+                        ])
                         role="tab"
                         aria-selected="false"
-                        aria-controls="customer-360-tab-ai-assistant"
-                        data-customer-360-tab="ai-assistant">
-                    <i class="bi bi-stars" aria-hidden="true"></i>
-                    <span>IRA AI</span>
+                        aria-controls="customer-360-tab-wallet-ledger"
+                        data-customer-360-tab="wallet-ledger"
+                        @if($walletTabDisabled)
+                            disabled
+                            aria-disabled="true"
+                            title="Wallet ledger is not available for your role."
+                        @endif>
+                    <i class="bi bi-wallet2" aria-hidden="true"></i>
+                    <span>Wallet</span>
                 </button>
             </li>
-            @if(!empty($canViewWalletLedger))
-                <li class="nav-item" role="presentation">
-                    <button type="button"
-                            class="nav-link"
-                            role="tab"
-                            aria-selected="false"
-                            aria-controls="customer-360-tab-wallet-ledger"
-                            data-customer-360-tab="wallet-ledger">
-                        <i class="bi bi-wallet2" aria-hidden="true"></i>
-                        <span>Wallet Ledger</span>
-                    </button>
-                </li>
-            @endif
         </ul>
     </nav>
 
@@ -119,25 +126,22 @@
          class="customer-360-tab-pane"
          role="tabpanel"
          data-customer-360-tab-pane="overview">
-        @include('customer-360.partials.executive-summary-placeholder', [
-            'executiveSummaryUrl' => $executiveSummaryUrl ?? null,
-        ])
-        @include('customer-360.partials.health-card', [
-            'healthCard' => $healthCard,
-            'activeServices' => $activeServices ?? [],
-            'summary' => $summary ?? [],
-        ])
+        @if($isProductOrder)
+            @include('customer-360.partials.hardware-fulfilment', [
+                'hardwareFulfilment' => $hardwareFulfilment ?? null,
+            ])
+        @endif
+        @unless($isHardwareOrder)
+            @include('customer-360.partials.health-card', [
+                'healthCard' => $healthCard,
+                'activeServices' => $activeServicesList,
+                'summary' => $summary ?? [],
+            ])
+        @endunless
         @include('customer-360.partials.historical-invoice', [
             'historicalInvoice' => $historicalInvoice ?? null,
         ])
         @include('customer-360.partials.statutory-invoice')
-        @include('customer-360.partials.communication-section', [
-            'communicationSection' => $communicationSection ?? null,
-        ])
-        @include('customer-360.partials.communication-actions', [
-            'communicationActionStatuses' => $communicationActionStatuses ?? [],
-            'incident' => $incident,
-        ])
         @include('customer-360.partials.waiting-state-card', ['waitingStateCard' => $waitingStateCard ?? null])
         @if(($supportAppointments ?? collect())->isNotEmpty())
             @include('customer-360.partials.support-appointments', [
@@ -146,16 +150,22 @@
                 'profilePhone' => $healthCard['phone'] ?? null,
             ])
         @endif
-        @include('customer-360.partials.device-section', [
-            'device' => $device,
-            'order' => $order,
-            'sync_history' => $sync_history ?? [],
-            'activeServices' => $activeServices ?? [],
-        ])
-        @include('customer-360.partials.hardware-fulfilment', [
-            'hardwareFulfilment' => $hardwareFulfilment ?? null,
-        ])
-        @include('customer-360.partials.active-services', ['activeServices' => $activeServices])
+        @unless($isProductOrder)
+            @include('customer-360.partials.device-section', [
+                'device' => $device,
+                'order' => $order,
+                'sync_history' => $sync_history ?? [],
+                'activeServices' => $activeServicesList,
+            ])
+        @endunless
+        @if(! $isProductOrder)
+            @include('customer-360.partials.hardware-fulfilment', [
+                'hardwareFulfilment' => $hardwareFulfilment ?? null,
+            ])
+        @endif
+        @if($showActiveServices)
+            @include('customer-360.partials.active-services', ['activeServices' => $activeServicesList])
+        @endif
     </div>
 
     <div id="customer-360-tab-timeline"
@@ -167,26 +177,39 @@
         ])
     </div>
 
-    <div id="customer-360-tab-ai-assistant"
+    <div id="customer-360-tab-wallet-ledger"
          class="customer-360-tab-pane d-none"
          role="tabpanel"
-         data-customer-360-tab-pane="ai-assistant">
-        @include('customer-360.partials.ai-tab-placeholder', [
-            'aiTabUrl' => $aiTabUrl ?? null,
-        ])
-    </div>
-
-    @if(!empty($canViewWalletLedger))
-        <div id="customer-360-tab-wallet-ledger"
-             class="customer-360-tab-pane d-none"
-             role="tabpanel"
-             data-customer-360-tab-pane="wallet-ledger">
+         data-customer-360-tab-pane="wallet-ledger">
+        @if($canViewWalletLedger)
             @include('customer-360.partials.wallet-tab-placeholder', [
                 'walletTabUrl' => $walletTabUrl ?? null,
             ])
-        </div>
-    @endif
+        @else
+            <p class="text-muted small mb-0" role="status">Wallet ledger is not available for your role.</p>
+        @endif
+    </div>
 </div>
+
+<dialog class="c360-invoice-email-confirm"
+        data-c360-invoice-email-confirm
+        aria-labelledby="c360-invoice-email-confirm-title">
+    <form method="dialog" class="c360-invoice-email-confirm__form">
+        <h2 class="h6 mb-2" id="c360-invoice-email-confirm-title">Email invoice to customer?</h2>
+        <p class="small text-muted mb-3" data-c360-invoice-email-confirm-detail>
+            This will send the statutory invoice PDF to the customer email on file.
+        </p>
+        <div class="d-flex flex-wrap gap-2 justify-content-end">
+            <button type="submit" class="btn btn-sm btn-outline-secondary" value="cancel">Cancel</button>
+            <button type="button"
+                    class="btn btn-sm btn-primary"
+                    data-c360-invoice-email-confirm-send
+                    value="confirm">
+                Send email
+            </button>
+        </div>
+    </form>
+</dialog>
 
 @include('customer-360.partials.incoming-email-modal')
 @include('customer-360.partials.service-case-email-modal')

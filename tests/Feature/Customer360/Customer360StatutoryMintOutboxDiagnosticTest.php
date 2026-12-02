@@ -71,11 +71,10 @@ class Customer360StatutoryMintOutboxDiagnosticTest extends TestCase
         $this->actingAs($this->agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('data-c360-statutory-mint-outbox', false)
-            ->assertSee('Mint failed', false)
+            ->assertSee('data-c360-invoice-empty', false)
+            ->assertSee('Statutory invoice mint failed', false)
             ->assertSee('RB1040', false)
             ->assertSee('SC67554', false)
-            ->assertSee('26 Oct 2026', false)
             ->assertSee('service commerce data missing', false)
             ->assertSee('Statutory invoice mint failed', false)
             ->assertDontSee('RadiumBox payload', false);
@@ -105,7 +104,7 @@ class Customer360StatutoryMintOutboxDiagnosticTest extends TestCase
             $this->actingAs($this->agent)
                 ->get(route('dashboard.service-cases.customer-360', $incident))
                 ->assertOk()
-                ->assertSee($label, false)
+                ->assertSee('No invoice yet', false)
                 ->assertDontSee('Failure reason', false);
         }
     }
@@ -140,8 +139,8 @@ class Customer360StatutoryMintOutboxDiagnosticTest extends TestCase
         $this->actingAs($this->agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('data-c360-statutory-mint-outbox', false)
-            ->assertSee('No mint outbox record', false)
+            ->assertSee('data-c360-invoice-empty', false)
+            ->assertSee('data-c360-invoice-empty', false)
             ->assertSee('no statutory mint outbox record exists', false);
     }
 
@@ -236,7 +235,7 @@ class Customer360StatutoryMintOutboxDiagnosticTest extends TestCase
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
             ->assertSee('INV-P19-34-001', false)
-            ->assertDontSee('data-c360-statutory-mint-outbox', false);
+            ->assertDontSee('data-c360-invoice-empty', false);
     }
 
     public function test_unauthorized_user_does_not_receive_mint_outbox_payload(): void
