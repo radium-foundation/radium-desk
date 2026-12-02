@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.12 — 2026-12-02 — Live hardware package tracking (P-30-71 / PR #467)
+
+- **PR #467 (P-30-71):** Nullable live-tracking columns on `shipments`; Shiprocket track parsing and persistence (latest scan, EDD, delivered timestamp); stale-first scheduled sync (`desk:sync-shipment-tracking`) with overlap lock, batch cap and per-AWB cooldown; Customer 360 on-demand refresh and Live Package Status UI; AWB-assign pickup reconciliation fix (correct `ShipmentProviderTrackPersister` import).
+- **Migration:** `2026_12_02_120000_add_shipment_live_tracking_columns.php` only (`DEPLOY_RUN_MIGRATIONS=1`).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.11.
+- Rollback target: v4.2.11 / `9b7c64fb0512b1d092471cfc367c16dc7b79a14b`.
+- Merge commit (PR #467 squash): `4d2f56f2f80075f9b31b9f5a6b664dbff052ea61`.
+
 ## 4.2.11 — 2026-12-02 — Customer 360 timeline actor attribution and invoice email audit (P-30-68 / PR #466)
 
 - **PR #466 (P-30-68):** Persist masked `statutory_invoice.email.sent` audit events after successful Customer 360 invoice email; timeline source and business-milestone actor attribution; closure deduplication and protected system-update clustering.
