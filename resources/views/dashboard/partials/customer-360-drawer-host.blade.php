@@ -33,4 +33,7 @@
         <x-c360.command-palette />
         <x-c360.shortcut-help />
     </aside>
+    <div class="c360-email-modal-portal" data-c360-email-modal-portal aria-hidden="true">
+        @include('customer-360.partials.service-case-email-modal')
+    </div>
 </div>

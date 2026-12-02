@@ -7,6 +7,7 @@
     'isWaitingForCustomer' => false,
     'waitingStateCard' => null,
     'isHardwareOrder' => false,
+    'isProductOrder' => false,
     'overflowMenuGroups' => [],
     'emailUnreadCount' => 0,
 ])
@@ -18,6 +19,7 @@
     use App\Support\Customer360\ScheduledSupportAppointmentContext;
 
     $isHardwareOrder = (bool) $isHardwareOrder;
+    $isProductOrder = (bool) $isProductOrder;
     $openCases = (int) ($summary['open_cases'] ?? 0);
     $repeatContact = is_array($healthCard['repeat_contact'] ?? null) ? $healthCard['repeat_contact'] : [];
     $highUrgency = (bool) ($repeatContact['high_urgency'] ?? false);
@@ -60,17 +62,6 @@
         $isHardwareOrder,
     );
 
-    $product = $order !== null && filled($order->product_name ?? null)
-        ? $order->product_name
-        : ($device['product_name'] ?? $device['model_short'] ?? $device['model_canonical'] ?? null);
-
-    $serial = $device['serial_number'] ?? ($order->serial_number ?? null);
-    $servicePlan = $device['service_plan'] ?? null;
-    if ($servicePlan === null && $order !== null && is_array($order->service_history ?? null) && ($order->service_history[0] ?? null) !== null) {
-        $servicePlanCandidate = $order->service_history[0];
-        $servicePlan = is_scalar($servicePlanCandidate) ? trim((string) $servicePlanCandidate) : null;
-        $servicePlan = $servicePlan !== '' ? $servicePlan : null;
-    }
     $customerName = filled($healthCard['name'] ?? null)
         ? $healthCard['name']
         : ($order->customer_name ?? null);
@@ -78,9 +69,7 @@
         $incident->assignee?->name,
         $incident->assignee?->first_name,
     );
-    $agentInitial = filled($assignedAgent)
-        ? mb_strtoupper(mb_substr($assignedAgent, 0, 1))
-        : null;
+    $showHeaderOrderContext = $isHardwareOrder || $isProductOrder;
 @endphp
 
 <header {{ $attributes->merge(['class' => 'c360-ops-header']) }}
@@ -110,13 +99,13 @@
     </div>
 
     <div class="c360-ops-header-meta" role="list" aria-label="Case identifiers">
-        @if(filled($product))
-            <span class="c360-ops-header-meta-item" role="listitem">
-                <span class="c360-ops-header-meta-label">Product</span>
-                <span class="c360-ops-header-meta-value" title="{{ $product }}">{{ $product }}</span>
+        @if($showHeaderOrderContext && filled($customerName))
+            <span class="c360-ops-header-meta-item c360-ops-header-meta-item--name" role="listitem">
+                <span class="c360-ops-header-meta-label">Customer</span>
+                <span class="c360-ops-header-meta-value" title="{{ $customerName }}">{{ $customerName }}</span>
             </span>
         @endif
-        @if($order !== null && filled($order->order_id ?? null))
+        @if($showHeaderOrderContext && $order !== null && filled($order->order_id ?? null))
             <span class="c360-ops-header-meta-item" role="listitem">
                 <span class="c360-ops-header-meta-label">Order</span>
                 <span class="c360-ops-header-meta-value" title="{{ $order->order_id }}">
@@ -129,40 +118,9 @@
                 </span>
             </span>
         @endif
-        @if(filled($serial))
-            <span class="c360-ops-header-meta-item" role="listitem">
-                <span class="c360-ops-header-meta-label">Serial</span>
-                <span class="c360-ops-header-meta-value font-monospace" title="{{ $serial }}">{{ $serial }}</span>
-            </span>
-        @endif
-        @if(filled($servicePlan))
-            <span class="c360-ops-header-meta-item" role="listitem">
-                <span class="c360-ops-header-meta-label">Service Plan</span>
-                <span class="c360-ops-header-meta-value" title="{{ $servicePlan }}">{{ $servicePlan }}</span>
-            </span>
-        @endif
-        @if(filled($customerName))
-            <span class="c360-ops-header-meta-item c360-ops-header-meta-item--name" role="listitem">
-                <span class="c360-ops-header-meta-label">Customer</span>
-                <span class="c360-ops-header-meta-value" title="{{ $customerName }}">{{ $customerName }}</span>
-            </span>
-        @endif
         <span class="c360-ops-header-meta-item c360-ops-header-meta-item--agent" role="listitem">
             <span class="c360-ops-header-meta-label">Agent</span>
-            <span class="c360-ops-header-agent">
-                <span @class([
-                    'c360-ops-agent-avatar',
-                    'c360-ops-agent-avatar--fallback' => $agentInitial === null,
-                ]) data-c360-agent-avatar>
-                    <img class="c360-ops-agent-avatar-image" alt="" hidden>
-                    @if($agentInitial !== null)
-                        <span class="c360-ops-agent-avatar-initials" aria-hidden="true">{{ $agentInitial }}</span>
-                    @else
-                        <i class="bi bi-person c360-ops-agent-avatar-fallback-icon" aria-hidden="true"></i>
-                    @endif
-                </span>
-                <span class="c360-ops-header-meta-value">{{ $assignedAgent ?? 'Unassigned' }}</span>
-            </span>
+            <span class="c360-ops-header-meta-value">{{ $assignedAgent ?? 'Unassigned' }}</span>
         </span>
     </div>
 </header>

@@ -59,6 +59,7 @@
             :isWaitingForCustomer="$isWaitingForCustomer ?? false"
             :waitingStateCard="$waitingStateCard ?? null"
             :isHardwareOrder="$isHardwareOrder"
+            :isProductOrder="$isProductOrder"
             :overflowMenuGroups="$overflowMenuGroups ?? []"
             :emailUnreadCount="$emailUnreadCount ?? 0"
         />
@@ -265,5 +266,4 @@
 </dialog>
 
 @include('customer-360.partials.incoming-email-modal')
-@include('customer-360.partials.service-case-email-modal')
 @include('customer-360.partials.whatsapp-channel-panel')

@@ -557,6 +557,10 @@ export const initCustomer360Cockpit = ({
             return;
         }
 
+        if (event.metaKey || event.ctrlKey || event.altKey) {
+            return;
+        }
+
         if (event.key === '?') {
             event.preventDefault();
             openShortcutHelp();
@@ -565,7 +569,6 @@ export const initCustomer360Cockpit = ({
         }
 
         const shortcutMap = {
-            c: 'call',
             w: 'whatsapp',
             e: 'email',
             s: 'correct-serial',
@@ -576,17 +579,6 @@ export const initCustomer360Cockpit = ({
 
         if (actionKey) {
             event.preventDefault();
-
-            if (actionKey === 'call') {
-                const callLink = contentHost.querySelector('a[data-c360-shortcut-action="call"][href^="tel:"]');
-
-                if (callLink instanceof HTMLAnchorElement && shortcutTargetIsActionable(callLink)) {
-                    callLink.click();
-                }
-
-                return;
-            }
-
             runShortcutAction(actionKey);
 
             return;
