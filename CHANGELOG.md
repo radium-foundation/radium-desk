@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.19 — 2026-12-02 — Consolidated Shiprocket manifest print (P-30-93 / PR #474)
+
+- **PR #474 (P-30-93):** Hardware Fulfilment can download one consolidated Shiprocket manifest PDF for the selected manifested orders. Existing Download manifests ZIP, label download, and package download stay unchanged. Document download authorization and branch scope are unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.18.
+- Rollback target: v4.2.18 / `65b038d3602c968574877bcda7fc083bbf072bfb`.
+- Merge commit (PR #474 squash): `1c4b841dbcdf4f84bf443f8ad290be80062c89b3`.
+
 ## 4.2.18 — 2026-12-02 — Customer 360 UI cleanup and de-duplication (P-30-90 / PR #473)
 
 - **PR #473 (P-30-90):** Fix Customer 360 Email thread modal stacking and visible open failures; remove Call menu item and intercepting **C** shortcut while preserving Cmd/Ctrl+K and native copy; add overflow menu icons for email, WhatsApp, and Communication; plain Agent name header; compact internal service-plan labels; deduplicate drawer fields (plan/device, warranty/AMC snapshot, RD Service only in Active Services). Admin-only Open Fulfilment and hardware-aware status chips preserved.
