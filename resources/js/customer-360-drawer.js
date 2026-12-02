@@ -1413,17 +1413,74 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         const confirmDialog = contentHost.querySelector('[data-c360-invoice-email-confirm]');
         const confirmSend = confirmDialog?.querySelector('[data-c360-invoice-email-confirm-send]');
         let pendingEmailShareUrl = null;
+        let pendingEmailShareButton = null;
+        let emailShareInFlight = false;
 
-        confirmSend?.addEventListener('click', async () => {
-            const shareUrl = pendingEmailShareUrl;
-            pendingEmailShareUrl = null;
-            confirmDialog?.close();
+        const releaseEmailShareControls = (originButton, confirmButton) => {
+            emailShareInFlight = false;
 
-            if (!shareUrl) {
+            if (confirmButton instanceof HTMLButtonElement) {
+                confirmButton.disabled = false;
+            }
+
+            if (originButton instanceof HTMLButtonElement) {
+                originButton.disabled = false;
+            }
+        };
+
+        const beginConfirmedEmailShare = async (shareUrl, originButton) => {
+            if (emailShareInFlight || shareUrl === '') {
                 return;
             }
 
-            await postStatutoryInvoiceShare(shareUrl);
+            emailShareInFlight = true;
+
+            const confirmButton = confirmSend instanceof HTMLButtonElement ? confirmSend : null;
+
+            if (confirmButton) {
+                confirmButton.disabled = true;
+            }
+
+            if (originButton instanceof HTMLButtonElement) {
+                originButton.disabled = true;
+            }
+
+            if (confirmDialog instanceof HTMLDialogElement) {
+                confirmDialog.close();
+            }
+
+            try {
+                await postStatutoryInvoiceShare(shareUrl);
+            } finally {
+                releaseEmailShareControls(originButton, confirmButton);
+            }
+        };
+
+        confirmDialog?.addEventListener('close', () => {
+            if (emailShareInFlight) {
+                return;
+            }
+
+            pendingEmailShareUrl = null;
+            pendingEmailShareButton = null;
+        });
+
+        confirmSend?.addEventListener('click', () => {
+            if (emailShareInFlight) {
+                return;
+            }
+
+            const shareUrl = pendingEmailShareUrl?.trim() ?? '';
+            const originButton = pendingEmailShareButton;
+
+            if (shareUrl === '') {
+                return;
+            }
+
+            pendingEmailShareUrl = null;
+            pendingEmailShareButton = null;
+
+            void beginConfirmedEmailShare(shareUrl, originButton);
         });
 
         contentHost.querySelectorAll('[data-c360-invoice-share]').forEach((button) => {
@@ -1436,18 +1493,25 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                 const shareUrl = button.dataset.c360InvoiceShare?.trim() ?? '';
                 const channel = button.dataset.c360InvoiceChannel?.trim() ?? '';
 
-                if (shareUrl === '' || button.disabled) {
+                if (shareUrl === '' || button.disabled || emailShareInFlight) {
                     return;
                 }
 
                 if (channel === 'email') {
                     pendingEmailShareUrl = shareUrl;
+                    pendingEmailShareButton = button;
+
                     if (confirmDialog instanceof HTMLDialogElement) {
                         confirmDialog.showModal();
                     } else if (!window.confirm('Send this statutory invoice to the customer by email?')) {
+                        pendingEmailShareUrl = null;
+                        pendingEmailShareButton = null;
+
                         return;
                     } else {
-                        await postStatutoryInvoiceShare(shareUrl);
+                        pendingEmailShareUrl = null;
+                        pendingEmailShareButton = null;
+                        await beginConfirmedEmailShare(shareUrl, button);
                     }
 
                     return;
