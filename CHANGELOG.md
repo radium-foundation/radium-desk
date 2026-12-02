@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.18 — 2026-12-02 — Customer 360 UI cleanup and de-duplication (P-30-90 / PR #473)
+
+- **PR #473 (P-30-90):** Fix Customer 360 Email thread modal stacking and visible open failures; remove Call menu item and intercepting **C** shortcut while preserving Cmd/Ctrl+K and native copy; add overflow menu icons for email, WhatsApp, and Communication; plain Agent name header; compact internal service-plan labels; deduplicate drawer fields (plan/device, warranty/AMC snapshot, RD Service only in Active Services). Admin-only Open Fulfilment and hardware-aware status chips preserved.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.17.
+- Rollback target: v4.2.17 / `c8cc65585b388d42259833fde6838c61be6dfaee`.
+- Merge commit (PR #473 squash): `eb63129b8b22df7809786c5efcfe2026779c2ee6`.
+
 ## 4.2.17 — 2026-12-02 — Confirmed WhatsApp invoice PDF and tracking updates (P-30-84 / PR #472)
 
 - **PR #472 (P-30-84):** Confirm before sending a statutory invoice on WhatsApp, with a short-lived signed PDF, in-flight lock, masked audit, and Customer 360 timeline event. Hardware tracking WhatsApp uses the same confirmation when its template is configured, and keeps the existing manual WhatsApp composer when it is not. New template names stay empty until configured.
