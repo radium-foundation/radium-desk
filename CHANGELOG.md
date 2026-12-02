@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.13 — 2026-12-02 — Customer 360 hardware drawer date formatting hotfix (P-30-74 / PR #468)
+
+- **PR #468 (P-30-74):** Fix HTTP 500 on Customer 360 hardware drawer Live Package Status by replacing invalid `AppDateFormatter::grid()` calls with `AppDateFormatter::format()` in `HardwareFulfilmentCustomer360Presenter`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.12.
+- Rollback target: v4.2.12 / `cdf3a6cb57ac35a6b16c50e1dfb9e7e6eeb2364c`.
+- Merge commit (PR #468 squash): `0ab0b37dd06eb49fbfc2d1137c2adcf1c89f3195`.
+
 ## 4.2.12 — 2026-12-02 — Live hardware package tracking (P-30-71 / PR #467)
 
 - **PR #467 (P-30-71):** Nullable live-tracking columns on `shipments`; Shiprocket track parsing and persistence (latest scan, EDD, delivered timestamp); stale-first scheduled sync (`desk:sync-shipment-tracking`) with overlap lock, batch cap and per-AWB cooldown; Customer 360 on-demand refresh and Live Package Status UI; AWB-assign pickup reconciliation fix (correct `ShipmentProviderTrackPersister` import).
