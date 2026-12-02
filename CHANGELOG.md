@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.15 — 2026-12-02 — Customer 360 compact header actions and hardware-aware chips (P-30-79 / PR #470)
+
+- **PR #470 (P-30-79):** Replace bulky Call/WhatsApp/Email toolbar with compact Actions dropdown; regroup overflow (Contact, Customer, Case, Order & Appointments); hardware orders suppress misleading service-case status chips (Awaiting Product Details, Verification overdue, open-case-only Needs Attention); preserve C/W/E shortcuts and P-30-76 admin fulfilment gates.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.14.
+- Rollback target: v4.2.14 / `ba817fd47e89f32118c7f1bc8371a6d1985fb03b`.
+- Merge commit (PR #470 squash): `32768b67492886a462197ea7663319d44d5f586e`.
+
 ## 4.2.14 — 2026-12-02 — Customer 360 hardware tracking icons, share, and admin gate (P-30-76 / PR #469)
 
 - **PR #469 (P-30-76):** Icon-only Live Package Status refresh/copy actions; email tracking share with confirm modal, synchronous in-flight lock, masked audit (`hardware_tracking.email.sent`), and timeline event; WhatsApp share via `wa.me` prefilled composer (no provider auto-send); Admin-only Generate Manifest, label/manifest download, and Open Fulfilment (server-side + UI).
