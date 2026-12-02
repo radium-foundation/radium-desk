@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.2.10 — 2026-12-02 — Customer 360 drawer revamp and RDS GST tolerance (P-30-64 / P-30-66 / PR #465 / PR #464)
+
+- **PR #465 (P-30-64 / P-30-66):** Customer 360 minimal drawer revamp — Overview / Timeline / Wallet tabs (IRA tab removed from drawer UI); wallet tab disabled without ledger permission; hardware orders use canonical product-order classification; missing-invoice reasons; four timeline filters; statutory invoice email confirmation with in-flight send lock; compact invoice card presentation.
+- **PR #464 (P-30-60):** One-paisa GST tolerance for qualifying **rdservice.in** RDS369+ paid service orders at statutory mint (presentation/eligibility helper only; no issuance replay).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.9.
+- Rollback target: v4.2.9 / `9b795c8384802e441fd3973abe467ad962185da4`.
+- Merge commit (PR #465 squash): `75da98cb9ce24e3ddab72dd3e805ab82f8495881`.
+
 ## 4.2.7 — 2026-11-30 — Client 401 handling and expired-session indicator (P-30-17 / PR #461)
 
 - **PR #461 (P-30-17):** Consistent client-side HTTP **401** handling across Hardware dashboard async fetches (rows, counts, Shiprocket balance) and dashboard background pollers (ready-queue membership reconcile, activity refresh, team activity) via shared `handleHttpAuthStatus` before JSON parsing; human-activity `POST /session/human-activity` uses the same path; `radium:http-auth-expired` event and Reverb integration so an expired HTTP session cannot show a green **Connected** sidebar indicator while the WebSocket remains up (offline indicator, Echo disconnect, stale `connected` callbacks ignored until authenticated lifecycle reset). **JavaScript and Vitest only** — no PHP, middleware, routes, session-timeout policy, migrations, or backend behavior changes.
