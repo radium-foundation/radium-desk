@@ -11,6 +11,7 @@ export const initHardwareDashboardSelection = (root = document) => {
     const eligibleLabel = workspace.querySelector('[data-hardware-selection-eligible]');
     const downloadLabels = workspace.querySelector('[data-hardware-download-labels]');
     const downloadManifests = workspace.querySelector('[data-hardware-download-manifests]');
+    const printConsolidatedManifest = workspace.querySelector('[data-hardware-print-consolidated-manifest]');
     const downloadPackage = workspace.querySelector('[data-hardware-download-package]');
     const openSelected = workspace.querySelector('[data-hardware-open-selected]');
     const clearSelected = workspace.querySelector('[data-hardware-clear-selected]');
@@ -79,6 +80,9 @@ export const initHardwareDashboardSelection = (root = document) => {
         }
         if (downloadManifests) {
             downloadManifests.disabled = !downloadReady;
+        }
+        if (printConsolidatedManifest) {
+            printConsolidatedManifest.disabled = !downloadReady;
         }
         if (downloadPackage) {
             downloadPackage.disabled = !downloadReady;

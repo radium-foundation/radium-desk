@@ -35,6 +35,7 @@
      @if($canDownloadDocuments)
          data-hardware-download-labels-url="{{ route('inventory.hardware-fulfilments.bulk.download.labels') }}"
          data-hardware-download-manifests-url="{{ route('inventory.hardware-fulfilments.bulk.download.manifests') }}"
+         data-hardware-print-consolidated-manifest-url="{{ route('inventory.hardware-fulfilments.bulk.download.consolidated-manifest') }}"
          data-hardware-download-package-url="{{ route('inventory.hardware-fulfilments.bulk.download.package') }}"
      @endif
      @if($search !== '') data-hardware-search="{{ $search }}" @endif
@@ -56,6 +57,13 @@
                     disabled
                     title="Download existing manifest PDFs only (does not generate manifests)">
                 Download manifests
+            </button>
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary dashboard-btn-compact"
+                    data-hardware-print-consolidated-manifest
+                    disabled
+                    title="Download single consolidated Shiprocket manifest PDF for selected manifested orders">
+                Print manifest (1-page)
             </button>
             <button type="button"
                     class="btn btn-sm btn-primary dashboard-btn-compact"

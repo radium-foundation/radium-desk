@@ -54,6 +54,15 @@ interface ShiprocketGateway
      */
     public function generateManifestBatch(array $externalShipmentIds): ShiprocketDocumentResult;
 
+    /**
+     * Print an existing Shiprocket manifest for numeric provider order ids.
+     * Must not generate a manifest or schedule a pickup.
+     *
+     * @param  list<int|string>  $externalOrderIds
+     * @return array{manifest_url: string}
+     */
+    public function printManifestBatch(array $externalOrderIds): array;
+
     public function printInvoice(string $externalShipmentId): ShiprocketDocumentResult;
 
     public function trackByAwb(string $awb): ShiprocketTrackResult;
