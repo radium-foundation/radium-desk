@@ -84,6 +84,7 @@ class BusinessTimelineComposer
         $events = $this->collapsePayments($events);
         $events = $this->collapseSerialPairs($events);
         $events = $this->collapseAppointmentNotifications($events);
+        $events = $this->collapseClosureDuplicates($events);
 
         return $events->values();
     }
@@ -175,6 +176,95 @@ class BusinessTimelineComposer
      * @param  Collection<int, TimelineEvent>  $events
      * @return Collection<int, TimelineEvent>
      */
+    /**
+     * @param  Collection<int, TimelineEvent>  $events
+     * @return Collection<int, TimelineEvent>
+     */
+    private function collapseClosureDuplicates(Collection $events): Collection
+    {
+        $lifecycleByAuditId = $events
+            ->filter(fn (TimelineEvent $event): bool => $event->type === TimelineEventType::ServiceCaseClosed
+                && preg_match('/^incident-status:(\d+)$/', $event->dedupeKey) === 1)
+            ->keyBy(fn (TimelineEvent $event): int => (int) substr($event->dedupeKey, strlen('incident-status:')));
+
+        if ($lifecycleByAuditId->isEmpty()) {
+            return $events;
+        }
+
+        $removeKeys = [];
+
+        foreach ($events as $event) {
+            if ($event->type !== TimelineEventType::AuditEvent) {
+                continue;
+            }
+
+            if (preg_match('/^audit:(\d+)$/', $event->dedupeKey, $matches) !== 1) {
+                continue;
+            }
+
+            $auditId = (int) $matches[1];
+            $primary = $lifecycleByAuditId->get($auditId);
+
+            if ($primary === null) {
+                continue;
+            }
+
+            if ($this->classifier->classify($event) !== BusinessMilestoneType::Closure) {
+                continue;
+            }
+
+            $this->attachMergedRaw($primary->dedupeKey, $event);
+            $removeKeys[] = $event->dedupeKey;
+        }
+
+        if ($removeKeys === []) {
+            return $events;
+        }
+
+        return $events
+            ->reject(fn (TimelineEvent $event): bool => in_array($event->dedupeKey, $removeKeys, true))
+            ->values();
+    }
+
+    private function shouldExcludeFromSystemUpdateClustering(BusinessTimelineItem $item): bool
+    {
+        foreach ($item->rawEvents as $event) {
+            if ($this->isProtectedFromSystemUpdateClustering($event)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isProtectedFromSystemUpdateClustering(TimelineEvent $event): bool
+    {
+        if (str_starts_with($event->dedupeKey, 'statutory-invoice-email:')) {
+            return true;
+        }
+
+        if (in_array($event->type, [
+            TimelineEventType::ServiceCaseClosed,
+            TimelineEventType::Assignment,
+            TimelineEventType::InternalNote,
+            TimelineEventType::Email,
+            TimelineEventType::OutgoingEmail,
+            TimelineEventType::WhatsApp,
+            TimelineEventType::WhatsAppTemplateSent,
+            TimelineEventType::Notification,
+        ], true)) {
+            return true;
+        }
+
+        if (str_contains(strtolower($event->title), 'refund')) {
+            return true;
+        }
+
+        $type = $this->classifier->classify($event);
+
+        return ! in_array($type, [BusinessMilestoneType::SystemUpdate], true);
+    }
+
     private function collapseAppointmentNotifications(Collection $events): Collection
     {
         $appointments = $events
@@ -280,7 +370,7 @@ class BusinessTimelineComposer
                     rawCount: count($rawEvents),
                     rawEvents: $rawEvents,
                     searchText: $this->searchTokens($rawEvents, $presented['title'], $presented['summary']),
-                    filterTags: $event->allFilterTags(),
+                    filterTags: $event->clientFilterTags(),
                     isCluster: false,
                     displayFields: $unified ? $event->summaryFields : [],
                     actionBadges: $event->actionBadges,
@@ -370,15 +460,20 @@ class BusinessTimelineComposer
         $replacements = [];
 
         foreach ($byDay as $indices) {
-            if (count($indices) < 2) {
+            $eligible = array_values(array_filter(
+                $indices,
+                fn (int $index): bool => ! $this->shouldExcludeFromSystemUpdateClustering($items[$index]),
+            ));
+
+            if (count($eligible) < 2) {
                 continue;
             }
 
-            $toMerge = array_map(fn (int $index): BusinessTimelineItem => $items[$index], $indices);
-            $newestIndex = min($indices);
+            $toMerge = array_map(fn (int $index): BusinessTimelineItem => $items[$index], $eligible);
+            $newestIndex = min($eligible);
             $replacements[$newestIndex] = $this->mergeBuffer($toMerge);
 
-            foreach ($indices as $index) {
+            foreach ($eligible as $index) {
                 if ($index !== $newestIndex) {
                     $removeIndices[] = $index;
                 }
@@ -440,7 +535,7 @@ class BusinessTimelineComposer
         $presented = $this->titlePresenter->present($type, $rawEvents, true);
         $filterTags = [];
         foreach ($rawEvents as $event) {
-            $filterTags = [...$filterTags, ...$event->allFilterTags()];
+            $filterTags = [...$filterTags, ...$event->clientFilterTags()];
         }
 
         $keys = array_map(fn (TimelineEvent $event): string => $event->dedupeKey, $rawEvents);

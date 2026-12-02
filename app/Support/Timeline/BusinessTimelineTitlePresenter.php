@@ -4,6 +4,7 @@ namespace App\Support\Timeline;
 
 use App\Data\TimelineEvent;
 use App\Enums\BusinessMilestoneType;
+use App\Enums\TimelineActorKind;
 use Illuminate\Support\Str;
 
 final class BusinessTimelineTitlePresenter
@@ -71,30 +72,55 @@ final class BusinessTimelineTitlePresenter
 
     private function singleTitle(BusinessMilestoneType $type, TimelineEvent $event): string
     {
+        if (str_starts_with($event->dedupeKey, 'statutory-invoice-email:')) {
+            $invoiceNumber = $this->invoiceNumberFromEvent($event);
+
+            return $this->actorPrefixedTitle(
+                $event,
+                'Emailed invoice'.($invoiceNumber !== '' ? ' '.$invoiceNumber : ''),
+            );
+        }
+
         $actor = trim($event->actor->displayName);
         $clean = $this->cleanTitle($event->title);
 
         return match ($type) {
             BusinessMilestoneType::CaseCreated => 'Customer created service request.',
             BusinessMilestoneType::Appointment => $this->appointmentTitle($clean),
-            BusinessMilestoneType::OutboundWhatsApp => $this->outboundTitle($actor, 'WhatsApp', $clean),
-            BusinessMilestoneType::OutboundEmail => $this->outboundTitle($actor, 'support email', $clean),
-            BusinessMilestoneType::OutboundCall => $this->callTitle($actor, $clean, outbound: true),
+            BusinessMilestoneType::OutboundWhatsApp => $this->actorPrefixedTitle(
+                $event,
+                $this->outboundActionLabel($actor, 'WhatsApp', $clean),
+            ),
+            BusinessMilestoneType::OutboundEmail => $this->actorPrefixedTitle(
+                $event,
+                $this->outboundActionLabel($actor, 'support email', $clean),
+            ),
+            BusinessMilestoneType::OutboundCall => $this->actorPrefixedTitle(
+                $event,
+                trim($this->callTitle($actor, $clean, outbound: true), '.'),
+            ),
             BusinessMilestoneType::CustomerContact => $this->callTitle($actor, $clean, outbound: false),
             BusinessMilestoneType::CustomerReply => $this->replyTitle($event, $clean),
             BusinessMilestoneType::WaitingStarted => 'Waiting started.',
             BusinessMilestoneType::WaitingCleared => 'Waiting cleared.',
-            BusinessMilestoneType::PaymentReceived => 'Payment received.',
+            BusinessMilestoneType::PaymentReceived => $this->paymentTitle($event),
+            BusinessMilestoneType::Refund => $this->actorPrefixedTitle(
+                $event,
+                $this->refundActionLabel($clean),
+            ),
             BusinessMilestoneType::SerialPending => 'Serial number still pending.',
             BusinessMilestoneType::SerialVerified => 'Serial number verified.',
             BusinessMilestoneType::SlaBreached => 'SLA breached.',
             BusinessMilestoneType::Escalation => 'Case escalated.',
-            BusinessMilestoneType::Closure => 'Case closed.',
+            BusinessMilestoneType::Closure => $this->actorPrefixedTitle($event, 'Case closed'),
             BusinessMilestoneType::RepairStarted => 'Repair started.',
             BusinessMilestoneType::RepairCompleted => 'Repair completed.',
             BusinessMilestoneType::EngineerAssignment,
-            BusinessMilestoneType::OwnershipChange => $this->assignmentTitle($clean),
-            BusinessMilestoneType::InternalNote => 'Internal note added.',
+            BusinessMilestoneType::OwnershipChange => $this->actorPrefixedTitle(
+                $event,
+                rtrim($this->assignmentTitle($clean), '.'),
+            ),
+            BusinessMilestoneType::InternalNote => $this->actorPrefixedTitle($event, 'Internal note added'),
             default => Str::finish($clean !== '' ? $clean : $type->label(), '.'),
         };
     }
@@ -146,15 +172,73 @@ final class BusinessTimelineTitlePresenter
         return $clean !== '' ? Str::finish($clean, '.') : 'Appointment updated.';
     }
 
-    private function outboundTitle(string $actor, string $channel, string $clean): string
+    private function outboundActionLabel(string $actor, string $channel, string $clean): string
     {
-        $who = $actor !== '' ? $actor : 'Support';
-
         if (str_contains(strtolower($clean), 'reminder')) {
-            return $who.' sent '.$channel.' reminder.';
+            return 'Sent '.$channel.' reminder';
         }
 
-        return $who.' sent '.$channel.'.';
+        return 'Sent '.$channel;
+    }
+
+    private function actorPrefixedTitle(TimelineEvent $event, string $action): string
+    {
+        $actor = $this->resolvedActorLabel($event);
+        $action = trim($action);
+        if (str_ends_with($action, '.')) {
+            $action = rtrim($action, '.');
+        }
+
+        return $actor.' · '.$action;
+    }
+
+    private function resolvedActorLabel(TimelineEvent $event): string
+    {
+        $name = trim($event->actor->displayName);
+
+        if ($name === '' || $this->isSystemLikeActor($event)) {
+            return 'System';
+        }
+
+        return $name;
+    }
+
+    private function isSystemLikeActor(TimelineEvent $event): bool
+    {
+        if ($event->actor->isAutomation) {
+            return true;
+        }
+
+        return in_array($event->actor->kind, [TimelineActorKind::System, TimelineActorKind::Automation], true)
+            || strcasecmp($event->actor->displayName, 'System') === 0
+            || strcasecmp($event->actor->displayName, 'IRA') === 0;
+    }
+
+    private function paymentTitle(TimelineEvent $event): string
+    {
+        if ($this->isSystemLikeActor($event)) {
+            return 'Payment received.';
+        }
+
+        return $this->actorPrefixedTitle($event, 'Payment received');
+    }
+
+    private function refundActionLabel(string $clean): string
+    {
+        $label = $clean !== '' ? rtrim($clean, '.') : 'Refund updated';
+
+        return strtolower($label) === 'refund completed' ? 'Refund completed' : $label;
+    }
+
+    private function invoiceNumberFromEvent(TimelineEvent $event): string
+    {
+        foreach ($event->summaryFields as $field) {
+            if (strcasecmp((string) ($field['label'] ?? ''), 'Invoice') === 0) {
+                return trim((string) ($field['value'] ?? ''));
+            }
+        }
+
+        return trim((string) ($event->summary ?? ''));
     }
 
     private function callTitle(string $actor, string $clean, bool $outbound): string

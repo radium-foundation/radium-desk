@@ -12,6 +12,7 @@ enum BusinessMilestoneType: string
     case WaitingStarted = 'waiting_started';
     case WaitingCleared = 'waiting_cleared';
     case PaymentReceived = 'payment_received';
+    case Refund = 'refund';
     case SerialVerified = 'serial_verified';
     case SerialPending = 'serial_pending';
     case RepairStarted = 'repair_started';
@@ -37,6 +38,7 @@ enum BusinessMilestoneType: string
             self::WaitingStarted => 'Waiting Started',
             self::WaitingCleared => 'Waiting Cleared',
             self::PaymentReceived => 'Payment Received',
+            self::Refund => 'Refund',
             self::SerialVerified => 'Serial Verified',
             self::SerialPending => 'Serial Pending',
             self::RepairStarted => 'Repair Started',
@@ -77,6 +79,7 @@ enum BusinessMilestoneType: string
             self::EngineerAssignment, self::OwnershipChange => 'bi-person-check',
             self::WaitingStarted, self::WaitingCleared => 'bi-hourglass-split',
             self::PaymentReceived => 'bi-credit-card',
+            self::Refund => 'bi-arrow-counterclockwise',
             self::SerialVerified, self::SerialPending => 'bi-upc-scan',
             self::RepairStarted, self::RepairCompleted => 'bi-wrench',
             self::Escalation => 'bi-exclamation-triangle',

@@ -55,6 +55,14 @@ final class BusinessMilestoneClassifier
             return BusinessMilestoneType::SerialVerified;
         }
 
+        if (str_starts_with($key, 'statutory-invoice-email:')) {
+            return BusinessMilestoneType::OutboundEmail;
+        }
+
+        if ($event->type === TimelineEventType::AuditEvent && str_contains($haystack, 'refund')) {
+            return BusinessMilestoneType::Refund;
+        }
+
         if ($event->type === TimelineEventType::Payment || str_contains($haystack, 'payment')) {
             return BusinessMilestoneType::PaymentReceived;
         }
@@ -167,8 +175,16 @@ final class BusinessMilestoneClassifier
 
     private function isClosure(string $haystack, TimelineEvent $event): bool
     {
-        return $event->type === TimelineEventType::AuditEvent
-            && (str_contains($haystack, 'closed') || str_contains($haystack, 'resolved') || str_contains($haystack, 'closure'));
+        if ($event->type !== TimelineEventType::AuditEvent) {
+            return false;
+        }
+
+        if (str_contains($haystack, 'refund') || str_contains($haystack, 'approval closed')) {
+            return false;
+        }
+
+        return str_contains($haystack, 'incident closed')
+            || (str_contains($haystack, 'service case') && str_contains($haystack, 'closed'));
     }
 
     private function isRepairCompleted(string $haystack): bool

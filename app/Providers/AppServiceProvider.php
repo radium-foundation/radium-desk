@@ -126,6 +126,7 @@ use App\Services\Timeline\Sources\NotificationTimelineEventSource;
 use App\Services\Timeline\Sources\OutgoingEmailTimelineEventSource;
 use App\Services\Timeline\Sources\RadiumBoxSyncTimelineEventSource;
 use App\Services\Timeline\Sources\ServiceCaseLifecycleTimelineEventSource;
+use App\Services\Timeline\Sources\StatutoryInvoiceShareTimelineEventSource;
 use App\Services\Timeline\Sources\WhatsAppTemplateDispatchTimelineSource;
 use App\Services\Timeline\Sources\WhatsAppTimelineEventSource;
 use App\Services\VersionService;
@@ -192,6 +193,7 @@ class AppServiceProvider extends ServiceProvider
                 new ClassTimelineSourceFactory($app, BonVoiceCallTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, IncomingEmailTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, OutgoingEmailTimelineEventSource::class),
+                new ClassTimelineSourceFactory($app, StatutoryInvoiceShareTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CustomerDataCorrectionTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CustomerIdentityProtectionTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CustomerWaitingLifecycleTimelineEventSource::class),

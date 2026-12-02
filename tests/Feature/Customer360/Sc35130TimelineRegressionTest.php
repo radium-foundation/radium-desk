@@ -15,7 +15,6 @@ use App\Models\Order;
 use App\Models\Remark;
 use App\Models\SupportAppointment;
 use App\Models\User;
-use App\Services\IncidentReferenceService;
 use App\Services\Notifications\NotificationAuditTrailService;
 use App\Services\ServiceCaseAutomationMonitorService;
 use App\Services\Timeline\Customer360TimelineService;
@@ -52,14 +51,14 @@ class Sc35130TimelineRegressionTest extends TestCase
         $titles = $viewModel->items()->pluck('title')->all();
 
         $this->assertMilestoneNewestFirstOrder($titles, [
-            'internal note' => fn (string $title): bool => $title === 'Internal note added.',
+            'internal note' => fn (string $title): bool => str_contains($title, 'Internal note added') && str_contains($title, '·'),
             'whatsapp' => fn (string $title): bool => str_contains($title, 'Avinash') && str_contains($title, 'WhatsApp'),
-            'case closed' => fn (string $title): bool => $title === 'Case closed.',
+            'case closed' => fn (string $title): bool => str_contains($title, 'Case closed') && str_contains($title, '·'),
             'customer created' => fn (string $title): bool => $title === 'Customer created service request.',
             'system updates' => fn (string $title): bool => str_contains(strtolower($title), 'system update'),
             'serial verified' => fn (string $title): bool => $title === 'Serial number verified.',
             'assigned to vanshika' => fn (string $title): bool => str_contains($title, 'Vanshika'),
-            'assigned to avinash' => fn (string $title): bool => $title === 'Assigned to Avinash.',
+            'assigned to avinash' => fn (string $title): bool => str_contains($title, 'Assigned to Avinash'),
             'appointment' => fn (string $title): bool => str_contains(strtolower($title), 'appointment'),
             'waiting cleared' => fn (string $title): bool => $title === 'Waiting cleared.',
             'inbound call' => fn (string $title): bool => str_contains($title, 'Inbound Call'),
