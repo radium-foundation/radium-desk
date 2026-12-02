@@ -13,8 +13,10 @@ use App\Services\Interakt\WhatsAppTemplateDispatcher;
 use App\Services\Notifications\NotificationChannelAvailabilityService;
 use App\Services\Notifications\NotificationCustomerContactResolver;
 use App\Services\Notifications\NotificationMailSender;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class StatutoryInvoiceShareService
 {
@@ -25,6 +27,7 @@ class StatutoryInvoiceShareService
         private readonly NotificationChannelAvailabilityService $channels,
         private readonly WhatsAppTemplateDispatcher $whatsApp,
         private readonly StatutoryInvoiceShareAuditTrail $auditTrail,
+        private readonly StatutoryInvoiceProviderPdfUrl $providerPdfUrl,
     ) {}
 
     public function pdfBinary(StatutoryInvoice $invoice): string
@@ -113,38 +116,89 @@ class StatutoryInvoiceShareService
         }
 
         $customerName = trim((string) ($incident->order?->customer_name ?: $invoice->buyer_name ?: 'Customer'));
-        $result = $this->whatsApp->dispatch(
-            WhatsAppTemplate::StatutoryInvoice,
-            $incident,
-            $actor,
-            WhatsAppTemplateTriggerSource::Manual,
-            [
-                'body_values' => [$customerName, (string) $invoice->invoice_number],
-                'invoice_id' => $invoice->id,
-            ],
-        );
+        $invoiceNumber = trim((string) $invoice->invoice_number);
+        $maskedPhone = StatutoryInvoiceShareAuditTrail::maskPhone((string) ($incident->order?->customer_phone ?? ''));
 
-        if (! $result->success) {
-            Log::warning('statutory_invoice.whatsapp.failed', [
-                'incident_id' => $incident->id,
-                'invoice_id' => $invoice->id,
-                'actor_id' => $actor->id,
-            ]);
-
+        if ($customerName === '' || $invoiceNumber === '') {
             throw ValidationException::withMessages([
-                'whatsapp' => $result->message ?? 'The invoice WhatsApp message could not be sent.',
+                'whatsapp' => 'The invoice WhatsApp message could not be sent.',
             ]);
         }
 
-        Log::info('statutory_invoice.whatsapp.sent', [
-            'incident_id' => $incident->id,
-            'invoice_id' => $invoice->id,
-            'actor_id' => $actor->id,
-        ]);
+        $lock = Cache::lock('statutory-invoice.whatsapp.'.$invoice->id, 30);
 
-        return [
-            'success' => true,
-            'message' => 'Invoice shared on WhatsApp.',
-        ];
+        if (! $lock->get()) {
+            throw ValidationException::withMessages([
+                'whatsapp' => 'A WhatsApp invoice send is already in progress.',
+            ]);
+        }
+
+        try {
+            try {
+                $this->pdfBinary($invoice);
+            } catch (ValidationException $exception) {
+                throw $exception;
+            } catch (Throwable $exception) {
+                Log::warning('statutory_invoice.whatsapp.pdf_unavailable', [
+                    'incident_id' => $incident->id,
+                    'invoice_id' => $invoice->id,
+                    'actor_id' => $actor->id,
+                    'exception' => $exception::class,
+                ]);
+
+                throw ValidationException::withMessages([
+                    'whatsapp' => 'The invoice PDF is not available.',
+                ]);
+            }
+
+            $result = $this->whatsApp->dispatch(
+                WhatsAppTemplate::StatutoryInvoice,
+                $incident,
+                $actor,
+                WhatsAppTemplateTriggerSource::Manual,
+                [
+                    'body_values' => [$customerName, $invoiceNumber],
+                    'invoice_id' => $invoice->id,
+                    'document_header' => [
+                        'url' => $this->providerPdfUrl->temporaryUrl($invoice),
+                        'file_name' => $this->providerPdfUrl->fileName($invoice),
+                    ],
+                ],
+            );
+
+            if (! $result->success) {
+                Log::warning('statutory_invoice.whatsapp.failed', [
+                    'incident_id' => $incident->id,
+                    'invoice_id' => $invoice->id,
+                    'actor_id' => $actor->id,
+                    'recipient' => $maskedPhone,
+                ]);
+
+                throw ValidationException::withMessages([
+                    'whatsapp' => $result->message ?? 'The invoice WhatsApp message could not be sent.',
+                ]);
+            }
+
+            Log::info('statutory_invoice.whatsapp.sent', [
+                'incident_id' => $incident->id,
+                'invoice_id' => $invoice->id,
+                'actor_id' => $actor->id,
+                'recipient' => $maskedPhone,
+            ]);
+
+            $this->auditTrail->recordWhatsAppSent(
+                $incident,
+                $invoice,
+                $actor,
+                (string) ($incident->order?->customer_phone ?? ''),
+            );
+
+            return [
+                'success' => true,
+                'message' => 'Invoice shared on WhatsApp.',
+            ];
+        } finally {
+            $lock->release();
+        }
     }
 }

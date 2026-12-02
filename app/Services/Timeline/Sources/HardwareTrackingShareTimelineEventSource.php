@@ -32,7 +32,10 @@ class HardwareTrackingShareTimelineEventSource implements TimelineEventSource
 
         $query = AuditLog::query()
             ->with('user')
-            ->where('event', HardwareTrackingShareAuditTrail::EVENT_EMAIL_SENT)
+            ->whereIn('event', [
+                HardwareTrackingShareAuditTrail::EVENT_EMAIL_SENT,
+                HardwareTrackingShareAuditTrail::EVENT_WHATSAPP_SENT,
+            ])
             ->where('auditable_type', (new Incident)->getMorphClass())
             ->whereIn('auditable_id', $incidentIds)
             ->orderByDesc('created_at')
@@ -57,13 +60,14 @@ class HardwareTrackingShareTimelineEventSource implements TimelineEventSource
 
         $awb = trim((string) ($auditLog->new_values['awb'] ?? ''));
         $actor = $this->resolveActor($auditLog);
+        $whatsapp = $auditLog->event === HardwareTrackingShareAuditTrail::EVENT_WHATSAPP_SENT;
 
         return new TimelineEvent(
-            type: TimelineEventType::OutgoingEmail,
+            type: $whatsapp ? TimelineEventType::WhatsAppTemplateSent : TimelineEventType::OutgoingEmail,
             occurredAt: $auditLog->created_at,
-            title: 'Hardware tracking update emailed',
+            title: $whatsapp ? 'Hardware tracking update sent on WhatsApp' : 'Hardware tracking update emailed',
             actor: $actor,
-            dedupeKey: 'hardware-tracking-email:'.$auditLog->id,
+            dedupeKey: ($whatsapp ? 'hardware-tracking-whatsapp:' : 'hardware-tracking-email:').$auditLog->id,
             summary: $awb !== '' ? $awb : null,
             summaryFields: $awb !== ''
                 ? [['label' => 'AWB', 'value' => $awb]]

@@ -7,6 +7,7 @@ use App\Enums\InteraktDeliveryStatus;
 use App\Enums\InteraktMessageDirection;
 use App\Models\InteraktMessage;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -16,6 +17,7 @@ class InteraktService
     public function __construct(
         private readonly InteraktAuthentication $authentication,
     ) {}
+
     public function sendTextMessage(
         string $countryCode,
         string $phoneNumber,
@@ -58,9 +60,47 @@ class InteraktService
             $body['callbackData'] = $callbackData;
         }
 
+        $documentHeaderError = $this->documentHeaderError($template);
+
+        if ($documentHeaderError !== null) {
+            return InteraktSendResult::failure($documentHeaderError);
+        }
+
         $templateName = is_string($template['name'] ?? null) ? $template['name'] : null;
 
         return $this->sendMessage($body, $countryCode, $phoneNumber, 'template', null, $templateName);
+    }
+
+    /**
+     * fileName is optional and only valid for a document header.
+     * Body-only templates omit it and are left unchanged.
+     *
+     * @param  array<string, mixed>  $template
+     */
+    private function documentHeaderError(array $template): ?string
+    {
+        if (! array_key_exists('fileName', $template)) {
+            return null;
+        }
+
+        $fileName = trim((string) $template['fileName']);
+        $headerValues = $template['headerValues'] ?? null;
+
+        if (! InteraktDocumentHeader::isSafePdfFileName($fileName)) {
+            return 'Interakt document header filename is invalid.';
+        }
+
+        if (! is_array($headerValues) || count($headerValues) !== 1) {
+            return 'Interakt document header requires exactly one media URL.';
+        }
+
+        $url = trim((string) $headerValues[0]);
+
+        if (! InteraktDocumentHeader::isProviderHttpsUrl($url)) {
+            return 'Interakt document header URL must be a provider-reachable HTTPS URL.';
+        }
+
+        return null;
     }
 
     /**
@@ -192,7 +232,7 @@ class InteraktService
         return $fallback;
     }
 
-    private function httpClient(): \Illuminate\Http\Client\PendingRequest
+    private function httpClient(): PendingRequest
     {
         return Http::baseUrl((string) config('interakt.base_url'))
             ->withHeaders($this->authentication->headers())
@@ -201,7 +241,7 @@ class InteraktService
             ->retry(
                 times: max(0, (int) config('interakt.max_retries')),
                 sleepMilliseconds: (int) config('interakt.retry_delay_ms'),
-                when: fn (\Throwable $exception, \Illuminate\Http\Client\PendingRequest $request): bool => $exception instanceof ConnectionException
+                when: fn (\Throwable $exception, PendingRequest $request): bool => $exception instanceof ConnectionException
                     || ($exception instanceof RequestException && $exception->response?->serverError() === true),
                 throw: false,
             );

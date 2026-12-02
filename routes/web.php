@@ -129,6 +129,7 @@ use App\Http\Controllers\SettingProductController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SettingSourceController;
 use App\Http\Controllers\SettingsSectionController;
+use App\Http\Controllers\StatutoryInvoiceProviderPdfController;
 use App\Http\Controllers\SupportAppointmentController;
 use App\Http\Controllers\SupportScheduleRedirectController;
 use App\Http\Controllers\TeamAvailabilityController;
@@ -171,6 +172,10 @@ Route::get('/session/status', SessionStatusController::class)
 Route::post('/session/human-activity', SessionHumanActivityController::class)
     ->middleware(['auth', 'active'])
     ->name('session.human-activity');
+
+Route::get('provider/statutory-invoice-pdf/{invoice}', StatutoryInvoiceProviderPdfController::class)
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('statutory-invoices.provider-pdf');
 
 Route::middleware(['auth', 'active'])->group(function () {
     Route::prefix('driver-management/radiumbox')
@@ -241,6 +246,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('dashboard.service-cases.customer-360.hardware-tracking-refresh');
     Route::post('dashboard/service-cases/{incident}/customer-360/hardware-tracking/email', [Customer360Controller::class, 'hardwareTrackingEmail'])
         ->name('dashboard.service-cases.customer-360.hardware-tracking.email');
+    Route::post('dashboard/service-cases/{incident}/customer-360/hardware-tracking/whatsapp', [Customer360Controller::class, 'hardwareTrackingWhatsApp'])
+        ->name('dashboard.service-cases.customer-360.hardware-tracking.whatsapp');
     Route::post('dashboard/service-cases/{incident}/customer-360/commercial-service-restore/{refund}', [CommercialServiceRestorationController::class, 'store'])
         ->middleware('permission:'.RolePermissionSeeder::PERMISSION_COMMERCIAL_SERVICE_RESTORE)
         ->name('dashboard.service-cases.customer-360.commercial-service-restore');

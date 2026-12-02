@@ -22,6 +22,20 @@ final class BusinessTimelineTitlePresenter
             return ['title' => $type->label().'.', 'summary' => ''];
         }
 
+        if (str_starts_with($primary->dedupeKey, 'statutory-invoice-whatsapp:')) {
+            return [
+                'title' => $this->actorPrefixedTitle($primary, 'Statutory invoice sent on WhatsApp'),
+                'summary' => $this->singleSummary($type, $primary),
+            ];
+        }
+
+        if (str_starts_with($primary->dedupeKey, 'hardware-tracking-whatsapp:')) {
+            return [
+                'title' => $this->actorPrefixedTitle($primary, 'Hardware tracking update sent on WhatsApp'),
+                'summary' => $this->singleSummary($type, $primary),
+            ];
+        }
+
         if ($isCluster && $count > 1) {
             return [
                 'title' => $this->clusterTitle($type, $count, $events),

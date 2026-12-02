@@ -224,6 +224,46 @@
     </form>
 </dialog>
 
+<dialog class="c360-hardware-tracking-email-confirm"
+        data-c360-hardware-tracking-whatsapp-confirm
+        aria-labelledby="c360-hardware-tracking-whatsapp-confirm-title">
+    <form method="dialog" class="c360-hardware-tracking-email-confirm__form">
+        <h2 class="h6 mb-2" id="c360-hardware-tracking-whatsapp-confirm-title">Send tracking update on WhatsApp?</h2>
+        <p class="small text-muted mb-3" data-c360-hardware-tracking-whatsapp-confirm-detail>
+            This will send the live package tracking update to the customer WhatsApp number on file.
+        </p>
+        <div class="d-flex flex-wrap gap-2 justify-content-end">
+            <button type="submit" class="btn btn-sm btn-outline-secondary" value="cancel">Cancel</button>
+            <button type="button"
+                    class="btn btn-sm btn-primary"
+                    data-c360-hardware-tracking-whatsapp-confirm-send
+                    value="confirm">
+                Send WhatsApp
+            </button>
+        </div>
+    </form>
+</dialog>
+
+<dialog class="c360-invoice-email-confirm"
+        data-c360-invoice-whatsapp-confirm
+        aria-labelledby="c360-invoice-whatsapp-confirm-title">
+    <form method="dialog" class="c360-invoice-email-confirm__form">
+        <h2 class="h6 mb-2" id="c360-invoice-whatsapp-confirm-title">Send invoice on WhatsApp?</h2>
+        <p class="small text-muted mb-3" data-c360-invoice-whatsapp-confirm-detail>
+            This will send the statutory invoice PDF to the customer WhatsApp number on file.
+        </p>
+        <div class="d-flex flex-wrap gap-2 justify-content-end">
+            <button type="submit" class="btn btn-sm btn-outline-secondary" value="cancel">Cancel</button>
+            <button type="button"
+                    class="btn btn-sm btn-primary"
+                    data-c360-invoice-whatsapp-confirm-send
+                    value="confirm">
+                Send WhatsApp
+            </button>
+        </div>
+    </form>
+</dialog>
+
 @include('customer-360.partials.incoming-email-modal')
 @include('customer-360.partials.service-case-email-modal')
 @include('customer-360.partials.whatsapp-channel-panel')

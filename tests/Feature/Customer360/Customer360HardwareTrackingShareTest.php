@@ -15,12 +15,17 @@ use App\Models\HardwareFulfilment;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\Shipment;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\Customer360\HardwareTrackingShareAuditTrail;
 use App\Services\IncidentReferenceService;
+use App\Services\SystemSettingsService;
 use App\Services\Timeline\Customer360TimelineService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -104,6 +109,129 @@ class Customer360HardwareTrackingShareTest extends TestCase
 
         Mail::assertNothingSent();
         $this->assertSame(0, AuditLog::query()->where('event', HardwareTrackingShareAuditTrail::EVENT_EMAIL_SENT)->count());
+    }
+
+    public function test_unconfigured_template_keeps_the_wa_me_fallback(): void
+    {
+        [$operator, $incident] = $this->fixture(customerEmail: 'fallback@example.com');
+
+        $this->actingAs($operator)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->assertSee('data-c360-hardware-tracking-whatsapp="https://wa.me/', false)
+            ->assertDontSee('data-c360-hardware-tracking-channel="whatsapp"', false);
+    }
+
+    public function test_configured_template_sends_six_body_values_without_fabricating_scans(): void
+    {
+        [$operator, $incident] = $this->fixture(customerEmail: 'track-wa@example.com');
+        $this->enableTrackingTemplate();
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.interakt.ai/v1/public/message/*' => Http::response(['id' => 'msg-track-1'], 200),
+        ]);
+
+        $this->actingAs($operator)
+            ->postJson(route('dashboard.service-cases.customer-360.hardware-tracking.whatsapp', $incident))
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        Http::assertSent(function (Request $request): bool {
+            $template = $request->data()['template'] ?? [];
+
+            return ($template['name'] ?? null) === 'order_tracking_update'
+                && ($template['bodyValues'] ?? null) === [
+                    'Hardware Buyer',
+                    'RBP-P30-76-EMAIL',
+                    'In Transit',
+                    'Courier not available',
+                    '77190077601',
+                    'No courier scan yet',
+                ]
+                && ! array_key_exists('headerValues', $template)
+                && ! array_key_exists('fileName', $template);
+        });
+
+        $audit = AuditLog::query()
+            ->where('event', HardwareTrackingShareAuditTrail::EVENT_WHATSAPP_SENT)
+            ->where('auditable_id', $incident->id)
+            ->first();
+        $this->assertNotNull($audit);
+        $this->assertSame('**********00', $audit->new_values['recipient'] ?? null);
+        $this->assertSame($operator->id, $audit->user_id);
+
+        $timeline = app(Customer360TimelineService::class)->businessForIncident($incident->fresh());
+        $this->assertTrue($timeline->items()->contains(
+            fn ($item) => str_contains($item->title, 'Hardware tracking update sent on WhatsApp'),
+        ));
+
+        $this->actingAs($operator)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->assertSee('data-c360-hardware-tracking-channel="whatsapp"', false)
+            ->assertDontSee('data-c360-hardware-tracking-whatsapp=', false);
+    }
+
+    public function test_tracking_whatsapp_failure_does_not_record_success_audit(): void
+    {
+        [$operator, $incident] = $this->fixture(customerEmail: 'track-fail@example.com');
+        $this->enableTrackingTemplate();
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.interakt.ai/v1/public/message/*' => Http::response(['message' => 'rejected'], 422),
+        ]);
+
+        $this->actingAs($operator)
+            ->postJson(route('dashboard.service-cases.customer-360.hardware-tracking.whatsapp', $incident))
+            ->assertStatus(422);
+
+        $this->assertSame(0, AuditLog::query()->where('event', HardwareTrackingShareAuditTrail::EVENT_WHATSAPP_SENT)->count());
+        Mail::assertNothingSent();
+    }
+
+    public function test_tracking_whatsapp_lock_rejects_a_second_submission(): void
+    {
+        [$operator, $incident] = $this->fixture(customerEmail: 'track-lock@example.com');
+        $this->enableTrackingTemplate();
+        Http::fake();
+
+        $lock = Cache::lock('hardware-tracking.whatsapp.'.$incident->id, 30);
+        $this->assertTrue($lock->get());
+
+        try {
+            $this->actingAs($operator)
+                ->postJson(route('dashboard.service-cases.customer-360.hardware-tracking.whatsapp', $incident))
+                ->assertStatus(422)
+                ->assertJsonPath('message', 'A WhatsApp tracking update is already in progress.');
+        } finally {
+            $lock->release();
+        }
+
+        Http::assertNothingSent();
+        $this->assertSame(0, AuditLog::query()->where('event', HardwareTrackingShareAuditTrail::EVENT_WHATSAPP_SENT)->count());
+    }
+
+    private function enableTrackingTemplate(): void
+    {
+        config([
+            'interakt.api_key' => 'test-interakt-key',
+            'interakt.base_url' => 'https://api.interakt.ai',
+            'interakt.templates.order_tracking_update.name' => 'order_tracking_update',
+            'interakt.templates.order_tracking_update.language_code' => 'en',
+        ]);
+
+        foreach ([
+            'notifications.whatsapp.enabled' => true,
+            'whatsapp.api_enabled' => true,
+        ] as $key => $value) {
+            SystemSetting::query()->updateOrCreate(
+                ['key' => $key],
+                ['value' => $value ? '1' : '0'],
+            );
+            app(SystemSettingsService::class)->forget($key);
+        }
     }
 
     /**

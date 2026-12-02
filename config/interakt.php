@@ -20,6 +20,8 @@ return [
     // Empty/unset = disabled (current behaviour). When set, scheduler/automation
     // journeys whose start is strictly before this instant skip WhatsApp only.
     'outbound_not_before' => env('WHATSAPP_OUTBOUND_NOT_BEFORE'),
+    // Short-lived signed invoice PDF URLs. Literal so production .env cannot lengthen it.
+    'document_header_url_ttl_minutes' => 10,
     'templates' => [
         'request_serial_number' => [
             'enabled' => filter_var(env('INTERAKT_TEMPLATE_REQUEST_SERIAL_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
@@ -173,6 +175,24 @@ return [
             'display_name' => env('INTERAKT_TEMPLATE_BUY_PRODUCT_DISPLAY', 'Buy Product'),
             'purpose' => 'Buy Product',
             'internal_note' => 'Shared product purchase information with the customer.',
+        ],
+        'statutory_invoice' => [
+            'enabled' => filter_var(env('INTERAKT_TEMPLATE_STATUTORY_INVOICE_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+            'name' => env('INTERAKT_TEMPLATE_STATUTORY_INVOICE'),
+            'language_code' => env('INTERAKT_TEMPLATE_STATUTORY_INVOICE_LANGUAGE', 'en'),
+            'language_code_is_default' => ! filled(env('INTERAKT_TEMPLATE_STATUTORY_INVOICE_LANGUAGE')),
+            'display_name' => env('INTERAKT_TEMPLATE_STATUTORY_INVOICE_DISPLAY', 'Tax Invoice'),
+            'purpose' => 'Tax Invoice',
+            'internal_note' => 'Sent the statutory tax invoice PDF to the customer on WhatsApp.',
+        ],
+        'order_tracking_update' => [
+            'enabled' => filter_var(env('INTERAKT_TEMPLATE_ORDER_TRACKING_UPDATE_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+            'name' => env('INTERAKT_TEMPLATE_ORDER_TRACKING_UPDATE'),
+            'language_code' => env('INTERAKT_TEMPLATE_ORDER_TRACKING_UPDATE_LANGUAGE', 'en'),
+            'language_code_is_default' => ! filled(env('INTERAKT_TEMPLATE_ORDER_TRACKING_UPDATE_LANGUAGE')),
+            'display_name' => env('INTERAKT_TEMPLATE_ORDER_TRACKING_UPDATE_DISPLAY', 'Order Tracking Update'),
+            'purpose' => 'Order Tracking Update',
+            'internal_note' => 'Sent a hardware tracking update to the customer on WhatsApp.',
         ],
     ],
 ];

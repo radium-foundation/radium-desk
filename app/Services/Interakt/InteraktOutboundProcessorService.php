@@ -2,9 +2,11 @@
 
 namespace App\Services\Interakt;
 
-use App\Data\WhatsAppTemplateConfiguration;
+use App\Enums\WhatsAppTemplate;
+use App\Enums\WhatsAppTemplateDispatchStatus;
 use App\Models\WhatsAppTemplateDispatch;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 use RuntimeException;
 
 class InteraktOutboundProcessorService
@@ -24,12 +26,12 @@ class InteraktOutboundProcessorService
             throw new RuntimeException('WhatsApp template dispatch not found: '.$dispatchId);
         }
 
-        if ($dispatch->status !== \App\Enums\WhatsAppTemplateDispatchStatus::Pending) {
+        if ($dispatch->status !== WhatsAppTemplateDispatchStatus::Pending) {
             return $dispatch;
         }
 
         $configuration = $this->configurationResolver->resolve(
-            \App\Enums\WhatsAppTemplate::from($dispatch->template_key),
+            WhatsAppTemplate::from($dispatch->template_key),
         );
 
         $phone = $this->phoneResolver->resolveForStoredPhone($dispatch->customer_phone);
@@ -40,6 +42,21 @@ class InteraktOutboundProcessorService
                 'Customer phone number is not available.',
                 $request,
             );
+        }
+
+        $context = $dispatch->context ?? [];
+        $documentHeader = null;
+
+        if (array_key_exists('document_header', $context)) {
+            try {
+                $documentHeader = InteraktDocumentHeader::fromContext($context);
+            } catch (InvalidArgumentException $exception) {
+                return $this->completionService->markFailed(
+                    $dispatch,
+                    $exception->getMessage(),
+                    $request,
+                );
+            }
         }
 
         $templatePayload = [
@@ -53,10 +70,15 @@ class InteraktOutboundProcessorService
             $templatePayload['bodyValues'] = $bodyValues;
         }
 
-        $headerValues = $this->resolveHeaderValues($dispatch, $configuration->headerParameters);
+        if ($documentHeader !== null) {
+            $templatePayload['headerValues'] = [$documentHeader->url];
+            $templatePayload['fileName'] = $documentHeader->fileName;
+        } else {
+            $headerValues = $this->resolveHeaderValues($dispatch, $configuration->headerParameters);
 
-        if ($headerValues !== []) {
-            $templatePayload['headerValues'] = $headerValues;
+            if ($headerValues !== []) {
+                $templatePayload['headerValues'] = $headerValues;
+            }
         }
 
         $buttonValues = $this->resolveButtonValues($dispatch);

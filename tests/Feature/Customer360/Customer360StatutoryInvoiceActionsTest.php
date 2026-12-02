@@ -11,6 +11,7 @@ use App\Enums\StatutoryInvoiceChannel;
 use App\Enums\StatutoryInvoiceSourceType;
 use App\Enums\WhatsAppTemplate;
 use App\Mail\StatutoryInvoiceMail;
+use App\Models\AuditLog;
 use App\Models\CommerceOrder;
 use App\Models\EInvoiceRecord;
 use App\Models\Incident;
@@ -23,11 +24,16 @@ use App\Models\WhatsAppTemplateDispatch;
 use App\Services\IncidentReferenceService;
 use App\Services\Interakt\WhatsAppTemplateDispatcher;
 use App\Services\StatutoryInvoice\StatutoryInvoiceService;
+use App\Services\StatutoryInvoice\StatutoryInvoiceShareAuditTrail;
 use App\Services\SystemSettingsService;
+use App\Services\Timeline\Customer360TimelineService;
 use Database\Seeders\FinanceMasterDataSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -206,6 +212,119 @@ class Customer360StatutoryInvoiceActionsTest extends TestCase
             ]))
             ->assertOk()
             ->assertJsonPath('success', true);
+    }
+
+    public function test_whatsapp_sends_pdf_document_header_and_unsigned_session_can_fetch_it(): void
+    {
+        [$incident, $invoice] = $this->issuedCase('RD-C360-INV-PDFWA', 'c360-pdf-wa@example.com', '9000000103');
+        $this->enableWhatsAppInvoiceTemplate();
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.interakt.ai/v1/public/message/*' => Http::response(['id' => 'msg-invoice-pdf-1'], 200),
+        ]);
+
+        $this->actingAs($this->agent)
+            ->postJson(route('dashboard.service-cases.customer-360.invoices.whatsapp', [
+                'incident' => $incident,
+                'invoice' => $invoice,
+            ]))
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $signedUrl = null;
+        Http::assertSent(function (Request $request) use ($invoice, &$signedUrl): bool {
+            $payload = $request->data();
+            $template = $payload['template'] ?? [];
+            $signedUrl = $template['headerValues'][0] ?? null;
+
+            return ($template['name'] ?? null) === 'tax_invoice_notice'
+                && ($template['languageCode'] ?? null) === 'en'
+                && ($template['bodyValues'] ?? null) === ['C360 Buyer', (string) $invoice->invoice_number]
+                && ($template['fileName'] ?? null) === $invoice->invoice_number.'.pdf'
+                && is_array($template['headerValues'] ?? null)
+                && count($template['headerValues']) === 1
+                && ! array_key_exists('buttonValues', $template);
+        });
+
+        $this->assertIsString($signedUrl);
+        $this->assertStringStartsWith('https://desk.test/', $signedUrl);
+        $this->assertStringNotContainsString('statutory-invoices/', $signedUrl);
+        $this->assertStringNotContainsString('.pdf', parse_url($signedUrl, PHP_URL_PATH) ?: '');
+        $this->assertStringContainsString('expires=', $signedUrl);
+        $this->assertStringContainsString('signature=', $signedUrl);
+
+        $audit = AuditLog::query()
+            ->where('event', StatutoryInvoiceShareAuditTrail::EVENT_WHATSAPP_SENT)
+            ->where('auditable_id', $incident->id)
+            ->first();
+        $this->assertNotNull($audit);
+        $this->assertSame('********03', $audit->new_values['recipient'] ?? null);
+        $this->assertSame($this->agent->id, $audit->user_id);
+
+        $timeline = app(Customer360TimelineService::class)->businessForIncident($incident->fresh());
+        $this->assertTrue($timeline->items()->contains(
+            fn ($item) => str_contains($item->title, 'Statutory invoice sent on WhatsApp'),
+        ));
+
+        auth()->logout();
+        $this->get($signedUrl)
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->get(route('statutory-invoices.provider-pdf', $invoice))
+            ->assertForbidden();
+    }
+
+    public function test_whatsapp_dispatch_failure_does_not_record_success_audit(): void
+    {
+        [$incident, $invoice] = $this->issuedCase('RD-C360-INV-WAFAIL', 'c360-wa-fail@example.com', '9000000104');
+        $this->enableWhatsAppInvoiceTemplate();
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'api.interakt.ai/v1/public/message/*' => Http::response(['message' => 'rejected'], 422),
+        ]);
+
+        $this->actingAs($this->agent)
+            ->postJson(route('dashboard.service-cases.customer-360.invoices.whatsapp', [
+                'incident' => $incident,
+                'invoice' => $invoice,
+            ]))
+            ->assertStatus(422);
+
+        $this->assertSame(0, AuditLog::query()->where('event', StatutoryInvoiceShareAuditTrail::EVENT_WHATSAPP_SENT)->count());
+        $timeline = app(Customer360TimelineService::class)->businessForIncident($incident->fresh());
+        $this->assertFalse($timeline->items()->contains(
+            fn ($item) => $item->title === 'Statutory invoice sent on WhatsApp',
+        ));
+    }
+
+    public function test_whatsapp_in_flight_lock_rejects_a_second_submission(): void
+    {
+        [$incident, $invoice] = $this->issuedCase('RD-C360-INV-WALOCK', 'c360-wa-lock@example.com', '9000000105');
+        $this->enableWhatsAppInvoiceTemplate();
+
+        $lock = Cache::lock('statutory-invoice.whatsapp.'.$invoice->id, 30);
+        $this->assertTrue($lock->get());
+
+        Http::preventStrayRequests();
+        Http::fake();
+
+        try {
+            $this->actingAs($this->agent)
+                ->postJson(route('dashboard.service-cases.customer-360.invoices.whatsapp', [
+                    'incident' => $incident,
+                    'invoice' => $invoice,
+                ]))
+                ->assertStatus(422)
+                ->assertJsonPath('message', 'A WhatsApp invoice send is already in progress.');
+        } finally {
+            $lock->release();
+        }
+
+        Http::assertNothingSent();
+        $this->assertSame(0, AuditLog::query()->where('event', StatutoryInvoiceShareAuditTrail::EVENT_WHATSAPP_SENT)->count());
     }
 
     public function test_whatsapp_is_unavailable_when_no_approved_template_exists(): void
@@ -480,9 +599,12 @@ class Customer360StatutoryInvoiceActionsTest extends TestCase
     private function enableWhatsAppInvoiceTemplate(): void
     {
         config([
+            'app.url' => 'https://desk.test',
             'interakt.api_key' => 'test-interakt-key',
+            'interakt.base_url' => 'https://api.interakt.ai',
             'interakt.templates.statutory_invoice.enabled' => true,
             'interakt.templates.statutory_invoice.name' => 'tax_invoice_notice',
+            'interakt.templates.statutory_invoice.language_code' => 'en',
         ]);
 
         foreach ([

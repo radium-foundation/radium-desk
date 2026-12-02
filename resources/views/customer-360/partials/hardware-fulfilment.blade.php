@@ -148,7 +148,17 @@
                             <i class="bi bi-envelope" aria-hidden="true"></i>
                         </button>
                     @endif
-                    @if($package['can_whatsapp'] ?? false)
+                    @if(($package['whatsapp_mode'] ?? '') === 'template' && filled($package['whatsapp_post_url'] ?? null))
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary"
+                                aria-label="WhatsApp tracking update"
+                                title="WhatsApp tracking update"
+                                data-c360-hardware-tracking-share="{{ $package['whatsapp_post_url'] }}"
+                                data-c360-hardware-tracking-channel="whatsapp"
+                                data-c360-hardware-tracking-phone-masked="{{ $package['masked_phone'] ?? '' }}">
+                            <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                        </button>
+                    @elseif($package['can_whatsapp'] ?? false)
                         <button type="button"
                                 class="btn btn-sm btn-outline-secondary"
                                 aria-label="WhatsApp tracking update"

@@ -1415,6 +1415,12 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         let pendingEmailShareUrl = null;
         let pendingEmailShareButton = null;
         let emailShareInFlight = false;
+        const confirmWhatsappDialog = contentHost.querySelector('[data-c360-invoice-whatsapp-confirm]');
+        const confirmWhatsappDetail = confirmWhatsappDialog?.querySelector('[data-c360-invoice-whatsapp-confirm-detail]');
+        const confirmWhatsappSend = confirmWhatsappDialog?.querySelector('[data-c360-invoice-whatsapp-confirm-send]');
+        let pendingWhatsappShareUrl = null;
+        let pendingWhatsappShareButton = null;
+        let whatsappShareInFlight = false;
 
         const releaseEmailShareControls = (originButton, confirmButton) => {
             emailShareInFlight = false;
@@ -1456,6 +1462,73 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             }
         };
 
+        const releaseWhatsappShareControls = (originButton, confirmButton) => {
+            whatsappShareInFlight = false;
+
+            if (confirmButton instanceof HTMLButtonElement) {
+                confirmButton.disabled = false;
+            }
+
+            if (originButton instanceof HTMLButtonElement) {
+                originButton.disabled = false;
+            }
+        };
+
+        const beginConfirmedWhatsappShare = async (shareUrl, originButton) => {
+            if (whatsappShareInFlight || emailShareInFlight || shareUrl === '') {
+                return;
+            }
+
+            whatsappShareInFlight = true;
+
+            const confirmButton = confirmWhatsappSend instanceof HTMLButtonElement ? confirmWhatsappSend : null;
+
+            if (confirmButton) {
+                confirmButton.disabled = true;
+            }
+
+            if (originButton instanceof HTMLButtonElement) {
+                originButton.disabled = true;
+            }
+
+            if (confirmWhatsappDialog instanceof HTMLDialogElement) {
+                confirmWhatsappDialog.close();
+            }
+
+            try {
+                await postStatutoryInvoiceShare(shareUrl);
+            } finally {
+                releaseWhatsappShareControls(originButton, confirmButton);
+            }
+        };
+
+        confirmWhatsappDialog?.addEventListener('close', () => {
+            if (whatsappShareInFlight) {
+                return;
+            }
+
+            pendingWhatsappShareUrl = null;
+            pendingWhatsappShareButton = null;
+        });
+
+        confirmWhatsappSend?.addEventListener('click', () => {
+            if (whatsappShareInFlight || emailShareInFlight) {
+                return;
+            }
+
+            const shareUrl = pendingWhatsappShareUrl?.trim() ?? '';
+            const originButton = pendingWhatsappShareButton;
+
+            if (shareUrl === '') {
+                return;
+            }
+
+            pendingWhatsappShareUrl = null;
+            pendingWhatsappShareButton = null;
+
+            void beginConfirmedWhatsappShare(shareUrl, originButton);
+        });
+
         confirmDialog?.addEventListener('close', () => {
             if (emailShareInFlight) {
                 return;
@@ -1493,7 +1566,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                 const shareUrl = button.dataset.c360InvoiceShare?.trim() ?? '';
                 const channel = button.dataset.c360InvoiceChannel?.trim() ?? '';
 
-                if (shareUrl === '' || button.disabled || emailShareInFlight) {
+                if (shareUrl === '' || button.disabled || emailShareInFlight || whatsappShareInFlight) {
                     return;
                 }
 
@@ -1517,18 +1590,35 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                     return;
                 }
 
-                button.disabled = true;
+                if (channel !== 'whatsapp') {
+                    return;
+                }
 
-                try {
-                    await postStatutoryInvoiceShare(shareUrl);
-                } finally {
-                    button.disabled = false;
+                pendingWhatsappShareUrl = shareUrl;
+                pendingWhatsappShareButton = button;
+                const maskedPhone = button.dataset.c360InvoicePhoneMasked?.trim() ?? '';
+
+                if (confirmWhatsappDetail instanceof HTMLElement) {
+                    confirmWhatsappDetail.textContent = maskedPhone !== '' && maskedPhone !== 'redacted'
+                        ? `This will send the statutory invoice PDF on WhatsApp to ${maskedPhone}.`
+                        : 'This will send the statutory invoice PDF to the customer WhatsApp number on file.';
+                }
+
+                if (confirmWhatsappDialog instanceof HTMLDialogElement) {
+                    confirmWhatsappDialog.showModal();
+                } else if (!window.confirm('Send this statutory invoice to the customer on WhatsApp?')) {
+                    pendingWhatsappShareUrl = null;
+                    pendingWhatsappShareButton = null;
+                } else {
+                    pendingWhatsappShareUrl = null;
+                    pendingWhatsappShareButton = null;
+                    await beginConfirmedWhatsappShare(shareUrl, button);
                 }
             });
         });
     };
 
-    const postHardwareTrackingShare = async (shareUrl) => {
+    const postHardwareTrackingShare = async (shareUrl, failureMessage = 'Unable to email the tracking update.') => {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
 
         const response = await c360Fetch(shareUrl, {
@@ -1543,7 +1633,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         const payload = await response.json().catch(() => ({}));
 
         if (!response.ok || !payload.success) {
-            showToast?.(payload.message ?? 'Unable to email the tracking update.', 'danger');
+            showToast?.(payload.message ?? failureMessage, 'danger');
 
             return false;
         }
@@ -1633,6 +1723,10 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                 return;
             }
 
+            if ((button.dataset.c360HardwareTrackingChannel?.trim() ?? '') !== 'email') {
+                return;
+            }
+
             button.dataset.bound = '1';
             button.addEventListener('click', async () => {
                 const shareUrl = button.dataset.c360HardwareTrackingShare?.trim() ?? '';
@@ -1663,6 +1757,124 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                     pendingEmailShareUrl = null;
                     pendingEmailShareButton = null;
                     await beginConfirmedEmailShare(shareUrl, button);
+                }
+            });
+        });
+    };
+
+    const bindHardwareTrackingTemplateWhatsAppActions = () => {
+        const confirmDialog = contentHost.querySelector('[data-c360-hardware-tracking-whatsapp-confirm]');
+        const confirmDetail = confirmDialog?.querySelector('[data-c360-hardware-tracking-whatsapp-confirm-detail]');
+        const confirmSend = confirmDialog?.querySelector('[data-c360-hardware-tracking-whatsapp-confirm-send]');
+        let pendingShareUrl = null;
+        let pendingShareButton = null;
+        let shareInFlight = false;
+
+        const releaseShareControls = (originButton, confirmButton) => {
+            shareInFlight = false;
+
+            if (confirmButton instanceof HTMLButtonElement) {
+                confirmButton.disabled = false;
+            }
+
+            if (originButton instanceof HTMLButtonElement) {
+                originButton.disabled = false;
+            }
+        };
+
+        const beginConfirmedShare = async (shareUrl, originButton) => {
+            if (shareInFlight || shareUrl === '') {
+                return;
+            }
+
+            shareInFlight = true;
+
+            const confirmButton = confirmSend instanceof HTMLButtonElement ? confirmSend : null;
+
+            if (confirmButton) {
+                confirmButton.disabled = true;
+            }
+
+            if (originButton instanceof HTMLButtonElement) {
+                originButton.disabled = true;
+            }
+
+            if (confirmDialog instanceof HTMLDialogElement) {
+                confirmDialog.close();
+            }
+
+            try {
+                await postHardwareTrackingShare(shareUrl, 'Unable to send the tracking update on WhatsApp.');
+            } finally {
+                releaseShareControls(originButton, confirmButton);
+            }
+        };
+
+        confirmDialog?.addEventListener('close', () => {
+            if (shareInFlight) {
+                return;
+            }
+
+            pendingShareUrl = null;
+            pendingShareButton = null;
+        });
+
+        confirmSend?.addEventListener('click', () => {
+            if (shareInFlight) {
+                return;
+            }
+
+            const shareUrl = pendingShareUrl?.trim() ?? '';
+            const originButton = pendingShareButton;
+
+            if (shareUrl === '') {
+                return;
+            }
+
+            pendingShareUrl = null;
+            pendingShareButton = null;
+
+            void beginConfirmedShare(shareUrl, originButton);
+        });
+
+        contentHost.querySelectorAll('[data-c360-hardware-tracking-share]').forEach((button) => {
+            if (!(button instanceof HTMLButtonElement) || button.dataset.bound === '1') {
+                return;
+            }
+
+            const channel = button.dataset.c360HardwareTrackingChannel?.trim() ?? '';
+
+            if (channel !== 'whatsapp') {
+                return;
+            }
+
+            button.dataset.bound = '1';
+            button.addEventListener('click', async () => {
+                const shareUrl = button.dataset.c360HardwareTrackingShare?.trim() ?? '';
+                const maskedPhone = button.dataset.c360HardwareTrackingPhoneMasked?.trim() ?? '';
+
+                if (shareUrl === '' || button.disabled || shareInFlight) {
+                    return;
+                }
+
+                pendingShareUrl = shareUrl;
+                pendingShareButton = button;
+
+                if (confirmDetail instanceof HTMLElement) {
+                    confirmDetail.textContent = maskedPhone !== '' && maskedPhone !== 'redacted'
+                        ? `This will send the live package tracking update on WhatsApp to ${maskedPhone}.`
+                        : 'This will send the live package tracking update to the customer WhatsApp number on file.';
+                }
+
+                if (confirmDialog instanceof HTMLDialogElement) {
+                    confirmDialog.showModal();
+                } else if (!window.confirm('Send this tracking update to the customer on WhatsApp?')) {
+                    pendingShareUrl = null;
+                    pendingShareButton = null;
+                } else {
+                    pendingShareUrl = null;
+                    pendingShareButton = null;
+                    await beginConfirmedShare(shareUrl, button);
                 }
             });
         });
@@ -1799,6 +2011,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             bindCommercialServiceRestorationActions();
             bindStatutoryInvoiceShareActions();
             bindHardwareTrackingEmailShareActions();
+            bindHardwareTrackingTemplateWhatsAppActions();
             bindHardwareTrackingWhatsAppActions();
             bindHardwareTrackingCopyActions();
             bindHardwareTrackingRefreshActions();
