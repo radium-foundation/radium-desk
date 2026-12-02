@@ -15,6 +15,10 @@ use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalRow;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentStepper;
 use App\Services\HardwareFulfilment\Data\HardwareShipmentReadiness;
 use App\Services\HardwareFulfilment\HardwareShipmentEligibility;
+use App\Services\Notifications\NotificationCustomerContactResolver;
+use App\Services\Notifications\NotificationMailSender;
+use App\Services\StatutoryInvoice\StatutoryInvoiceShareAuditTrail;
+use App\Services\SupportContactResolver;
 use App\Support\AppDateFormatter;
 
 /**
@@ -26,6 +30,9 @@ final class HardwareFulfilmentCustomer360Presenter
     public function __construct(
         private readonly HardwareFulfilmentOperationalClassifier $classifier,
         private readonly HardwareShipmentEligibility $eligibility,
+        private readonly NotificationCustomerContactResolver $contacts,
+        private readonly NotificationMailSender $mailSender,
+        private readonly SupportContactResolver $supportContactResolver,
     ) {}
 
     /**
@@ -64,11 +71,12 @@ final class HardwareFulfilmentCustomer360Presenter
         }
 
         $canOperate = HardwareFulfilmentAccess::allows($user);
+        $canAdminFulfilmentControls = HardwareFulfilmentAccess::allowsCustomer360AdminFulfilmentControls($user);
         $canOpen = $fulfilment !== null
-            && $canOperate
+            && $canAdminFulfilmentControls
             && HardwareFulfilmentNavigation::userCanOpen($user, $fulfilment);
         $canDownloadDocuments = $fulfilment !== null
-            && HardwareFulfilmentAccess::allowsDocumentDownload($user);
+            && $canAdminFulfilmentControls;
 
         $shipment = $fulfilment !== null
             ? Shipment::query()->where('hardware_fulfilment_id', $fulfilment->id)->orderByDesc('id')->first()
@@ -77,8 +85,8 @@ final class HardwareFulfilmentCustomer360Presenter
         return [
             'row' => $row,
             'ready' => $ready,
-            'package' => $this->packageTracking($ready, $shipment),
-            'trackingRefreshUrl' => $incident !== null && $canOperate && filled($ready?->awb)
+            'package' => $this->packageTracking($order, $ready, $shipment, $incident, $user, $canAdminFulfilmentControls),
+            'trackingRefreshUrl' => $incident !== null && $canAdminFulfilmentControls && filled($ready?->awb)
                 ? route('dashboard.service-cases.customer-360.hardware-tracking-refresh', $incident)
                 : null,
             'milestones' => HardwareFulfilmentStepper::milestones(),
@@ -90,6 +98,7 @@ final class HardwareFulfilmentCustomer360Presenter
             'showUrl' => $canOpen ? $row->fulfilmentUrl() : null,
             'primaryUrl' => $canOperate ? $row->primaryUrl() : $row->customer360Url(),
             'canOperate' => $canOperate,
+            'canAdminFulfilmentControls' => $canAdminFulfilmentControls,
             'canDownloadDocuments' => $canDownloadDocuments,
         ];
     }
@@ -132,8 +141,14 @@ final class HardwareFulfilmentCustomer360Presenter
     /**
      * @return array<string, mixed>
      */
-    private function packageTracking(?HardwareShipmentReadiness $ready, ?Shipment $shipment): array
-    {
+    private function packageTracking(
+        Order $order,
+        ?HardwareShipmentReadiness $ready,
+        ?Shipment $shipment,
+        ?Incident $incident,
+        ?User $user,
+        bool $canAdminFulfilmentControls,
+    ): array {
         if ($ready === null || ! filled($ready->awb)) {
             return [
                 'visible' => false,
@@ -164,6 +179,24 @@ final class HardwareFulfilmentCustomer360Presenter
             $trackingUrl = null;
         }
 
+        $copySummary = $this->copyTrackingSummary($ready, $shipment, $statusLabel, $trackingUrl);
+        $email = $this->contacts->resolveEmail($order);
+        $maskedEmail = $email !== null
+            ? StatutoryInvoiceShareAuditTrail::maskRecipient($email)
+            : null;
+        $canEmail = $canAdminFulfilmentControls
+            && $incident !== null
+            && $email !== null
+            && $this->mailSender->isEnabled();
+        $whatsappBaseHref = $this->supportContactResolver->whatsappHref(trim((string) ($order->customer_phone ?? '')));
+        $whatsappMessage = $this->whatsappTrackingMessage($copySummary, $trackingUrl);
+        $canWhatsapp = $canAdminFulfilmentControls
+            && $whatsappBaseHref !== ''
+            && $whatsappMessage !== '';
+        $whatsappUrl = $canWhatsapp
+            ? $whatsappBaseHref.'?text='.rawurlencode($whatsappMessage)
+            : null;
+
         return [
             'visible' => true,
             'status_label' => $statusLabel,
@@ -184,8 +217,26 @@ final class HardwareFulfilmentCustomer360Presenter
             'stale' => $stale,
             'never_synced' => $neverSynced,
             'tracking_url' => $trackingUrl,
-            'copy_summary' => $this->copyTrackingSummary($ready, $shipment, $statusLabel, $trackingUrl),
+            'copy_summary' => $copySummary,
+            'email_url' => $incident !== null && $canEmail
+                ? route('dashboard.service-cases.customer-360.hardware-tracking.email', $incident)
+                : null,
+            'masked_email' => $maskedEmail,
+            'can_email' => $canEmail,
+            'can_whatsapp' => $canWhatsapp,
+            'whatsapp_url' => $whatsappUrl,
+            'whatsapp_message' => $canWhatsapp ? $whatsappMessage : null,
         ];
+    }
+
+    private function whatsappTrackingMessage(string $copySummary, ?string $trackingUrl): string
+    {
+        $parts = array_filter([
+            $copySummary !== '' ? $copySummary : null,
+            $trackingUrl !== null ? 'Track: '.$trackingUrl : null,
+        ]);
+
+        return implode("\n", $parts);
     }
 
     private function copyTrackingSummary(

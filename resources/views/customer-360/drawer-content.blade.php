@@ -191,6 +191,26 @@
     </div>
 </div>
 
+<dialog class="c360-hardware-tracking-email-confirm"
+        data-c360-hardware-tracking-email-confirm
+        aria-labelledby="c360-hardware-tracking-email-confirm-title">
+    <form method="dialog" class="c360-hardware-tracking-email-confirm__form">
+        <h2 class="h6 mb-2" id="c360-hardware-tracking-email-confirm-title">Email tracking update to customer?</h2>
+        <p class="small text-muted mb-3" data-c360-hardware-tracking-email-confirm-detail>
+            This will send the live package tracking update to the customer email on file.
+        </p>
+        <div class="d-flex flex-wrap gap-2 justify-content-end">
+            <button type="submit" class="btn btn-sm btn-outline-secondary" value="cancel">Cancel</button>
+            <button type="button"
+                    class="btn btn-sm btn-primary"
+                    data-c360-hardware-tracking-email-confirm-send
+                    value="confirm">
+                Send email
+            </button>
+        </div>
+    </form>
+</dialog>
+
 <dialog class="c360-invoice-email-confirm"
         data-c360-invoice-email-confirm
         aria-labelledby="c360-invoice-email-confirm-title">

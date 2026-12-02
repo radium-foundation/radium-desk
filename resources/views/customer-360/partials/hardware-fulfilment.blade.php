@@ -9,8 +9,9 @@
         $package = is_array($hardwareFulfilment['package'] ?? null) ? $hardwareFulfilment['package'] : [];
         $isRin = $row->source === 'RIN' && ! $row->hasFulfilment;
         $canOperate = (bool) ($hardwareFulfilment['canOperate'] ?? false);
+        $canAdminFulfilmentControls = (bool) ($hardwareFulfilment['canAdminFulfilmentControls'] ?? false);
         $showPrimary = $row->mutatingAction
-            && $canOperate
+            && $canAdminFulfilmentControls
             && (
                 ($row->hasFulfilment && ($hardwareFulfilment['showUrl'] ?? null))
                 || ($row->nextAction === 'Open Fulfilment' && $row->supportOrderId)
@@ -113,29 +114,58 @@
                         <dd class="col-8 mb-1">{{ $package['last_synced_display'] }}</dd>
                     @endif
                 </dl>
-                <div class="d-flex flex-wrap gap-2 mb-2">
-                    @if(filled($package['tracking_url'] ?? null))
-                        <a class="btn btn-sm btn-outline-primary"
-                           href="{{ $package['tracking_url'] }}"
-                           target="_blank"
-                           rel="noopener noreferrer">
-                            Track package
-                        </a>
-                    @endif
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2" role="group" aria-label="Live package status actions">
                     @if($trackingRefreshUrl)
                         <button type="button"
                                 class="btn btn-sm btn-outline-secondary"
+                                aria-label="Refresh tracking"
+                                title="Refresh tracking"
                                 data-c360-hardware-tracking-refresh="{{ $trackingRefreshUrl }}">
-                            Refresh tracking
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
                         </button>
                     @endif
                     @if(filled($package['copy_summary'] ?? null))
                         <button type="button"
                                 class="btn btn-sm btn-outline-secondary"
+                                aria-label="Copy tracking update"
+                                title="Copy tracking update"
                                 data-c360-copy-tracking-update
-                                data-c360-tracking-copy="{{ $package['copy_summary'] }}">
-                            Copy tracking update
+                                data-c360-tracking-copy="{{ $package['copy_summary'] }}"
+                                data-c360-tracking-courier="{{ $package['courier'] ?? '' }}"
+                                data-c360-tracking-awb="{{ $package['awb'] ?? '' }}"
+                                data-c360-tracking-status="{{ $package['status_label'] ?? '' }}">
+                            <i class="bi bi-clipboard" aria-hidden="true"></i>
                         </button>
+                    @endif
+                    @if($package['can_email'] ?? false)
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary"
+                                aria-label="Email tracking update"
+                                title="Email tracking update"
+                                data-c360-hardware-tracking-share="{{ $package['email_url'] }}"
+                                data-c360-hardware-tracking-channel="email"
+                                data-c360-hardware-tracking-email-masked="{{ $package['masked_email'] ?? '' }}">
+                            <i class="bi bi-envelope" aria-hidden="true"></i>
+                        </button>
+                    @endif
+                    @if($package['can_whatsapp'] ?? false)
+                        <button type="button"
+                                class="btn btn-sm btn-outline-secondary"
+                                aria-label="WhatsApp tracking update"
+                                title="WhatsApp tracking update"
+                                data-c360-hardware-tracking-whatsapp="{{ $package['whatsapp_url'] }}">
+                            <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                        </button>
+                    @endif
+                    @if(filled($package['tracking_url'] ?? null))
+                        <a class="btn btn-sm btn-outline-secondary"
+                           href="{{ $package['tracking_url'] }}"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           aria-label="Track package"
+                           title="Track package">
+                            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                        </a>
                     @endif
                 </div>
             </div>

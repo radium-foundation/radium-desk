@@ -121,6 +121,7 @@ use App\Services\Timeline\Sources\CorrectSerialRequestTimelineEventSource;
 use App\Services\Timeline\Sources\CustomerDataCorrectionTimelineEventSource;
 use App\Services\Timeline\Sources\CustomerIdentityProtectionTimelineEventSource;
 use App\Services\Timeline\Sources\CustomerWaitingLifecycleTimelineEventSource;
+use App\Services\Timeline\Sources\HardwareTrackingShareTimelineEventSource;
 use App\Services\Timeline\Sources\IncomingEmailTimelineEventSource;
 use App\Services\Timeline\Sources\NotificationTimelineEventSource;
 use App\Services\Timeline\Sources\OutgoingEmailTimelineEventSource;
@@ -194,6 +195,7 @@ class AppServiceProvider extends ServiceProvider
                 new ClassTimelineSourceFactory($app, IncomingEmailTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, OutgoingEmailTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, StatutoryInvoiceShareTimelineEventSource::class),
+                new ClassTimelineSourceFactory($app, HardwareTrackingShareTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CustomerDataCorrectionTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CustomerIdentityProtectionTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CustomerWaitingLifecycleTimelineEventSource::class),

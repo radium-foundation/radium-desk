@@ -24,19 +24,29 @@ final class HardwareFulfilmentAccess
     }
 
     /**
-     * Persisted Label/Manifest download. Does not grant shipment mutation.
+     * Customer 360 hardware fulfilment admin controls (tracking share, refresh, documents, open).
      *
-     * Admin / hardware_team keep {@see self::allows()} (operate).
-     * Support Agent may download because Customer 360 already uses `orders.view`;
-     * they do not receive `hardware.fulfilment.operate`.
+     * Hardware operators ({@see self::allows()}) or admin-team roles; not support-agent-only.
      */
-    public static function allowsDocumentDownload(?User $user): bool
+    public static function allowsCustomer360AdminFulfilmentControls(?User $user): bool
     {
         if (self::allows($user)) {
             return true;
         }
 
-        return self::allowsSupportAgentDocumentDownload($user);
+        if ($user === null) {
+            return false;
+        }
+
+        return $user->hasAnyRole(RolePermissionSeeder::ADMIN_TEAM_ROLES);
+    }
+
+    /**
+     * Persisted Label/Manifest download. Does not grant shipment mutation.
+     */
+    public static function allowsDocumentDownload(?User $user): bool
+    {
+        return self::allowsCustomer360AdminFulfilmentControls($user);
     }
 
     public static function allowsSupportAgentDocumentDownload(?User $user): bool

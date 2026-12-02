@@ -28,7 +28,7 @@ final class Customer360HardwareTrackingRefreshService
      */
     public function requestRefresh(Incident $incident, User $user): array
     {
-        if (! HardwareFulfilmentAccess::allows($user)) {
+        if (! HardwareFulfilmentAccess::allowsCustomer360AdminFulfilmentControls($user)) {
             return [
                 'status' => self::STATUS_FORBIDDEN,
                 'message' => 'You are not authorized to refresh hardware tracking.',

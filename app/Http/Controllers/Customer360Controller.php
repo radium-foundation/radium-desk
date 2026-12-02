@@ -12,6 +12,7 @@ use App\Services\AI\AIWorkbenchAuditService;
 use App\Services\AI\IRAExecutiveSummaryTranslationService;
 use App\Services\Customer360\Customer360DrawerProfiler;
 use App\Services\Customer360\Customer360HardwareTrackingRefreshService;
+use App\Services\Customer360\Customer360HardwareTrackingShareService;
 use App\Services\Customer360Service;
 use App\Services\IncomingEmail\IncomingEmailConversationService;
 use App\Services\IncomingEmail\IncomingEmailWorkspaceReadState;
@@ -23,6 +24,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class Customer360Controller extends Controller
 {
@@ -35,6 +37,7 @@ class Customer360Controller extends Controller
         private readonly IncomingEmailConversationService $incomingEmailConversationService,
         private readonly WalletLedgerReadService $walletLedgerReadService,
         private readonly Customer360HardwareTrackingRefreshService $hardwareTrackingRefreshService,
+        private readonly Customer360HardwareTrackingShareService $hardwareTrackingShareService,
     ) {}
 
     public function show(Incident $incident, ?Request $request = null): Response
@@ -101,6 +104,26 @@ class Customer360Controller extends Controller
         };
 
         return response()->json($result, $statusCode);
+    }
+
+    public function hardwareTrackingEmail(Request $request, Incident $incident): JsonResponse
+    {
+        $this->authorize('view', $incident);
+
+        try {
+            $result = $this->hardwareTrackingShareService->email($incident, $this->authenticatedUser());
+        } catch (ValidationException $exception) {
+            $status = collect($exception->errors())->has('hardware')
+                ? 403
+                : 422;
+
+            return response()->json([
+                'success' => false,
+                'message' => collect($exception->errors())->flatten()->first() ?: 'Unable to email the tracking update.',
+            ], $status);
+        }
+
+        return response()->json($result);
     }
 
     public function radiumBoxSync(Incident $incident): JsonResponse
