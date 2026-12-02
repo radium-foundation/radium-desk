@@ -62,7 +62,7 @@ describe('initCustomer360Cockpit', () => {
         expect(timelineTabClicks).toBe(1);
     });
 
-    const setupShortcuts = ({ emailAttrs = '', callAttrs = '', whatsappAttrs = '' } = {}) => {
+    const setupShortcuts = ({ emailAttrs = '', whatsappAttrs = '' } = {}) => {
         document.body.innerHTML = `
             <div data-customer-360-drawer>
                 <div data-c360-command-palette hidden>
@@ -78,7 +78,6 @@ describe('initCustomer360Cockpit', () => {
                     <div data-c360-quick-more-menu hidden>
                         <button type="button" data-c360-shortcut-action="email" ${emailAttrs}>Email</button>
                         <a data-c360-shortcut-action="whatsapp" href="https://wa.me/919123456789" target="_blank" ${whatsappAttrs}>WhatsApp</a>
-                        <a data-c360-shortcut-action="call" href="tel:919123456789" ${callAttrs}>Call</a>
                     </div>
                 </div>
             </div>
@@ -96,56 +95,74 @@ describe('initCustomer360Cockpit', () => {
         return {
             api,
             email: contentHost.querySelector('[data-c360-shortcut-action="email"]'),
-            call: contentHost.querySelector('[data-c360-shortcut-action="call"]'),
             whatsapp: contentHost.querySelector('[data-c360-shortcut-action="whatsapp"]'),
         };
     };
 
-    const press = (key) => {
-        document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const press = (eventInit) => {
+        const event = new KeyboardEvent('keydown', { bubbles: true, ...eventInit });
+        const preventSpy = vi.spyOn(event, 'preventDefault');
+        document.dispatchEvent(event);
+
+        return preventSpy;
     };
 
-    it('routes C W and E shortcuts to the matching actions', () => {
-        const { api, email, call, whatsapp } = setupShortcuts();
+    it('routes W and E shortcuts to the matching actions', () => {
+        const { api, email, whatsapp } = setupShortcuts();
         const emailClicks = vi.fn();
-        const callClicks = vi.fn();
         const open = vi.spyOn(window, 'open').mockImplementation(() => null);
 
         email.addEventListener('click', emailClicks);
-        call.addEventListener('click', callClicks);
 
-        press('e');
-        press('c');
-        press('w');
+        press({ key: 'e' });
+        press({ key: 'w' });
 
         expect(emailClicks).toHaveBeenCalledTimes(1);
-        expect(callClicks).toHaveBeenCalledTimes(1);
         expect(open).toHaveBeenCalledWith('https://wa.me/919123456789', '_blank', 'noopener,noreferrer');
 
         api?.destroy();
     });
 
+    it('does not prevent default on Cmd+C or Ctrl+C', () => {
+        const { api } = setupShortcuts();
+
+        const metaCopy = press({ key: 'c', metaKey: true });
+        const ctrlCopy = press({ key: 'c', ctrlKey: true });
+        const altCombo = press({ key: 'e', altKey: true });
+
+        expect(metaCopy).not.toHaveBeenCalled();
+        expect(ctrlCopy).not.toHaveBeenCalled();
+        expect(altCombo).not.toHaveBeenCalled();
+
+        api?.destroy();
+    });
+
+    it('keeps Cmd+K palette toggle behavior', () => {
+        const { api } = setupShortcuts();
+
+        const metaK = press({ key: 'k', metaKey: true });
+
+        expect(metaK).toHaveBeenCalled();
+
+        api?.destroy();
+    });
+
     it('does not activate hidden or disabled shortcut targets', () => {
-        const { api, email, call, whatsapp } = setupShortcuts({
+        const { api, email, whatsapp } = setupShortcuts({
             emailAttrs: 'disabled',
-            callAttrs: 'hidden',
             whatsappAttrs: 'aria-disabled="true"',
         });
         const emailClicks = vi.fn();
-        const callClicks = vi.fn();
         const whatsappClicks = vi.fn();
         const open = vi.spyOn(window, 'open').mockImplementation(() => null);
 
         email.addEventListener('click', emailClicks);
-        call.addEventListener('click', callClicks);
         whatsapp.addEventListener('click', whatsappClicks);
 
-        press('e');
-        press('c');
-        press('w');
+        press({ key: 'e' });
+        press({ key: 'w' });
 
         expect(emailClicks).not.toHaveBeenCalled();
-        expect(callClicks).not.toHaveBeenCalled();
         expect(whatsappClicks).not.toHaveBeenCalled();
         expect(open).not.toHaveBeenCalled();
 

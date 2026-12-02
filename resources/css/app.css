@@ -6648,6 +6648,14 @@ a:focus-visible .stat-card {
     transform: translateX(0);
 }
 
+body.customer-360-drawer-open .c360-email-modal-portal .modal.show {
+    z-index: 1095;
+}
+
+body.customer-360-drawer-open .modal-backdrop.show {
+    z-index: 1090;
+}
+
 .customer-360-drawer-header {
     display: flex;
     align-items: flex-start;

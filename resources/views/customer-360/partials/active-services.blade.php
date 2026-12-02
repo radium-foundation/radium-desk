@@ -6,6 +6,7 @@
     @else
         <div class="customer-360-service-badges" role="list" aria-label="Active services">
             @foreach($activeServices as $service)
+                @continue(in_array($service['label'] ?? '', ['Service Plan', 'Warranty', 'AMC'], true))
                 <span @class([
                     'order-workspace-chip',
                     'customer-360-service-badge',

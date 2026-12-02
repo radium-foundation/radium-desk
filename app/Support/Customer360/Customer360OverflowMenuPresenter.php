@@ -99,8 +99,6 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
         $whatsappUrl = strlen($phoneDigits) >= 10
             ? 'https://wa.me/'.(str_starts_with($phoneDigits, '91') ? $phoneDigits : '91'.$phoneDigits)
             : null;
-        $telUrl = $phone !== '' ? 'tel:'.$phone : null;
-
         $items = [
             [
                 'id' => 'contact-email-thread',
@@ -132,25 +130,6 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
                 'type' => 'status',
                 'label' => 'WhatsApp unavailable',
                 'icon' => 'message-circle',
-            ];
-        }
-
-        if ($telUrl !== null) {
-            $items[] = [
-                'id' => 'contact-call',
-                'type' => 'contact-call',
-                'label' => 'Call',
-                'icon' => 'phone',
-                'shortcut' => 'call',
-                'href' => $telUrl,
-                'keywords' => ['call', 'phone', 'dial'],
-            ];
-        } else {
-            $items[] = [
-                'id' => 'contact-call-unavailable',
-                'type' => 'status',
-                'label' => 'Call unavailable',
-                'icon' => 'phone',
             ];
         }
 

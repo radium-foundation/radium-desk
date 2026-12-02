@@ -44,8 +44,8 @@ class Customer360CompactHeaderActionsTest extends TestCase
         $this->assertStringContainsString('>Order &amp; Appointments<', $html);
         $this->assertStringContainsString('data-c360-shortcut-action="email"', $html);
         $this->assertStringContainsString('data-c360-shortcut-action="whatsapp"', $html);
-        $this->assertStringContainsString('data-c360-shortcut-action="call"', $html);
-        $this->assertStringNotContainsString('title="Call customer (C)"', $html);
+        $this->assertStringNotContainsString('data-c360-shortcut-action="call"', $html);
+        $this->assertStringNotContainsString('>Call unavailable<', $html);
         $this->assertMatchesRegularExpression(
             '/data-customer-360-section="operations-header"[\\s\\S]*c360-quick-toolbar-btn--inline[\\s\\S]*<\\/header>/',
             $html,
@@ -82,7 +82,7 @@ class Customer360CompactHeaderActionsTest extends TestCase
         $this->assertStringNotContainsString('c360-quick-toolbar-actions-badge', $withoutUnread);
     }
 
-    public function test_agent_avatar_shows_initials_and_neutral_fallback(): void
+    public function test_agent_name_is_plain_text_without_initials_avatar(): void
     {
         $agent = User::factory()->create([
             'first_name' => 'Gaurav',
@@ -100,13 +100,9 @@ class Customer360CompactHeaderActionsTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('c360-ops-header-meta-item--agent', $assigned);
-        $this->assertStringContainsString('c360-ops-agent-avatar-initials', $assigned);
-        $this->assertStringContainsString('c360-ops-agent-avatar-image', $assigned);
-        $this->assertMatchesRegularExpression(
-            '/c360-ops-agent-avatar-initials[^>]*>\\s*G\\s*</',
-            $assigned,
-        );
         $this->assertStringContainsString('>Gaurav<', $assigned);
+        $this->assertStringNotContainsString('c360-ops-agent-avatar-initials', $assigned);
+        $this->assertStringNotContainsString('c360-ops-agent-avatar', $assigned);
 
         $incident->forceFill(['assigned_to_user_id' => null])->save();
 
@@ -115,8 +111,6 @@ class Customer360CompactHeaderActionsTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('c360-ops-agent-avatar--fallback', $unassigned);
-        $this->assertStringContainsString('c360-ops-agent-avatar-fallback-icon', $unassigned);
         $this->assertStringContainsString('>Unassigned<', $unassigned);
         $this->assertStringNotContainsString('c360-ops-agent-avatar-initials', $unassigned);
     }

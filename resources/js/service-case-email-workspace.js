@@ -56,7 +56,17 @@ const state = {
     focusIncomingId: null,
 };
 
+const ensureEmailModalPortal = () => {
+    const host = document.querySelector('[data-c360-email-modal-portal]');
+
+    if (host instanceof HTMLElement && host.parentElement !== document.body) {
+        document.body.appendChild(host);
+    }
+};
+
 const getElements = () => {
+    ensureEmailModalPortal();
+
     const modal = document.querySelector('[data-service-case-email-modal]');
 
     if (! modal) {
@@ -442,14 +452,54 @@ const loadOlderMessages = async (elements) => {
     }
 };
 
+export const relocateServiceCaseEmailModalFromContent = (contentRoot) => {
+    if (!(contentRoot instanceof HTMLElement)) {
+        return;
+    }
+
+    const legacyModal = contentRoot.querySelector('[data-service-case-email-modal]');
+
+    if (legacyModal instanceof HTMLElement) {
+        const host = document.querySelector('[data-c360-email-modal-portal]')
+            ?? (() => {
+                const portal = document.createElement('div');
+                portal.className = 'c360-email-modal-portal';
+                portal.dataset.c360EmailModalPortal = '';
+                document.body.appendChild(portal);
+
+                return portal;
+            })();
+
+        if (legacyModal.parentElement !== host) {
+            host.appendChild(legacyModal);
+        }
+    }
+
+    ensureEmailModalPortal();
+};
+
 export const openServiceCaseEmailWorkspace = async ({
     threadUrl,
     readUrl = null,
     focusIncomingId = null,
 } = {}) => {
+    if (! threadUrl) {
+        notifyChannelFailure('Email conversation is unavailable for this case.');
+
+        return;
+    }
+
+    if (! globalThis.bootstrap?.Modal) {
+        notifyChannelFailure('Unable to open email workspace. Please refresh the page and try again.');
+
+        return;
+    }
+
     const elements = getElements();
 
-    if (! elements || ! globalThis.bootstrap?.Modal || ! threadUrl) {
+    if (! elements) {
+        notifyChannelFailure('Email workspace is not ready. Close and reopen Customer 360, then try again.');
+
         return;
     }
 
@@ -619,6 +669,7 @@ export const initServiceCaseEmailWorkspace = () => {
     }
 
     document.body.dataset.serviceCaseEmailWorkspaceBound = 'true';
+    ensureEmailModalPortal();
 
     document.body.addEventListener('click', (event) => {
         const openButton = event.target.closest('[data-c360-email-open]');

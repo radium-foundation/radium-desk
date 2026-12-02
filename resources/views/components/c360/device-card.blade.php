@@ -5,16 +5,20 @@
 ])
 
 @php
+    use App\Support\Customer360\Customer360ServicePlanLabelPresenter;
+
     $hasSerial = filled($device['serial_number'] ?? null);
     $syncStatus = $device['serial_sync_status'] ?? \App\Enums\RadiumBoxEnrichmentSyncStatus::NotSynced->value;
     $isPending = ! $hasSerial && $syncStatus === \App\Enums\RadiumBoxEnrichmentSyncStatus::Pending->value;
     $isFailed = ! $hasSerial && $syncStatus === \App\Enums\RadiumBoxEnrichmentSyncStatus::Failed->value;
     $canManualSync = (bool) ($device['can_manual_sync'] ?? false);
     $showDiagnostics = (bool) ($device['show_sync_diagnostics'] ?? false);
-    $warranty = collect($activeServices)->firstWhere('label', 'Warranty')['status'] ?? null;
-    $servicePlan = $device['service_plan']
+    $servicePlanRaw = $device['service_plan']
         ?? collect($activeServices)->firstWhere('label', 'Service Plan')['status']
         ?? null;
+    $servicePlan = Customer360ServicePlanLabelPresenter::compactForAgent(
+        is_scalar($servicePlanRaw) ? (string) $servicePlanRaw : null,
+    );
     $modelShort = $device['model_short'] ?? null;
     $modelCanonical = $device['model_canonical'] ?? ($device['product_name'] ?? null);
     $syncLabel = match (true) {
@@ -84,7 +88,7 @@
         @if(filled($servicePlan))
             <div class="c360-device-card-row">
                 <span class="c360-device-card-row-label">Service Plan</span>
-                <span class="c360-device-card-row-value">{{ $servicePlan }}</span>
+                <span class="c360-device-card-row-value" title="{{ is_scalar($servicePlanRaw) ? (string) $servicePlanRaw : '' }}">{{ $servicePlan }}</span>
             </div>
         @endif
 
@@ -141,9 +145,6 @@
                 icon="bi-clock"
                 class="c360-chip--compact"
             />
-        @endif
-        @if(filled($warranty))
-            <x-c360.chip :value="$warranty" variant="neutral" class="c360-chip--compact" />
         @endif
         @if(filled($device['service_reference'] ?? null))
             <x-c360.chip :value="$device['service_reference']" variant="info" class="c360-chip--compact" />
