@@ -112,6 +112,11 @@ class StatutoryDocumentService
         }
     }
 
+    public function hasStoredBinary(StatutoryInvoiceDocument $document): bool
+    {
+        return $this->hasImmutableGeneratedDocument($document);
+    }
+
     public function binary(StatutoryInvoiceDocument $document): string
     {
         $disk = $document->disk ?: 'local';

@@ -32,7 +32,10 @@ class StatutoryInvoiceShareTimelineEventSource implements TimelineEventSource
 
         $query = AuditLog::query()
             ->with('user')
-            ->where('event', StatutoryInvoiceShareAuditTrail::EVENT_EMAIL_SENT)
+            ->whereIn('event', [
+                StatutoryInvoiceShareAuditTrail::EVENT_EMAIL_SENT,
+                StatutoryInvoiceShareAuditTrail::EVENT_WHATSAPP_SENT,
+            ])
             ->where('auditable_type', (new Incident)->getMorphClass())
             ->whereIn('auditable_id', $incidentIds)
             ->orderByDesc('created_at')
@@ -57,13 +60,14 @@ class StatutoryInvoiceShareTimelineEventSource implements TimelineEventSource
 
         $invoiceNumber = trim((string) ($auditLog->new_values['invoice_number'] ?? ''));
         $actor = $this->resolveActor($auditLog);
+        $whatsapp = $auditLog->event === StatutoryInvoiceShareAuditTrail::EVENT_WHATSAPP_SENT;
 
         return new TimelineEvent(
-            type: TimelineEventType::OutgoingEmail,
+            type: $whatsapp ? TimelineEventType::WhatsAppTemplateSent : TimelineEventType::OutgoingEmail,
             occurredAt: $auditLog->created_at,
-            title: 'Statutory invoice emailed',
+            title: $whatsapp ? 'Statutory invoice sent on WhatsApp' : 'Statutory invoice emailed',
             actor: $actor,
-            dedupeKey: 'statutory-invoice-email:'.$auditLog->id,
+            dedupeKey: ($whatsapp ? 'statutory-invoice-whatsapp:' : 'statutory-invoice-email:').$auditLog->id,
             summary: $invoiceNumber !== '' ? $invoiceNumber : null,
             summaryFields: $invoiceNumber !== ''
                 ? [['label' => 'Invoice', 'value' => $invoiceNumber]]

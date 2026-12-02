@@ -19,6 +19,7 @@ use App\Services\StatutoryInvoice\EInvoiceIrnGuard;
 use App\Services\StatutoryInvoice\EInvoiceProviderSubmissionBlocker;
 use App\Services\StatutoryInvoice\ServiceStatutoryGstB2bClassification;
 use App\Services\StatutoryInvoice\StatutoryInvoiceForIncidentResolver;
+use App\Services\StatutoryInvoice\StatutoryInvoiceShareAuditTrail;
 use App\Support\AppDateFormatter;
 
 class Customer360StatutoryInvoicePresenter
@@ -118,6 +119,7 @@ class Customer360StatutoryInvoicePresenter
             'whatsapp_unavailable_reason' => $canWhatsapp
                 ? null
                 : ($whatsapp['reason'] ?? 'WhatsApp invoice sharing is not configured.'),
+            'masked_phone' => StatutoryInvoiceShareAuditTrail::maskPhone((string) ($incident->order?->customer_phone ?? '')),
             'einvoice' => $this->einvoicePresentation($invoice),
         ];
     }

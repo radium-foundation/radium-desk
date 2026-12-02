@@ -4,6 +4,7 @@ namespace App\Support\HardwareFulfilment;
 
 use App\Enums\HardwareAwaitingFulfilmentReason;
 use App\Enums\ShiprocketTrackNormalized;
+use App\Enums\WhatsAppTemplate;
 use App\Models\CommerceOrder;
 use App\Models\Incident;
 use App\Models\Order;
@@ -15,6 +16,7 @@ use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalRow;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentStepper;
 use App\Services\HardwareFulfilment\Data\HardwareShipmentReadiness;
 use App\Services\HardwareFulfilment\HardwareShipmentEligibility;
+use App\Services\Notifications\NotificationChannelAvailabilityService;
 use App\Services\Notifications\NotificationCustomerContactResolver;
 use App\Services\Notifications\NotificationMailSender;
 use App\Services\StatutoryInvoice\StatutoryInvoiceShareAuditTrail;
@@ -33,6 +35,7 @@ final class HardwareFulfilmentCustomer360Presenter
         private readonly NotificationCustomerContactResolver $contacts,
         private readonly NotificationMailSender $mailSender,
         private readonly SupportContactResolver $supportContactResolver,
+        private readonly NotificationChannelAvailabilityService $channels,
     ) {}
 
     /**
@@ -187,10 +190,16 @@ final class HardwareFulfilmentCustomer360Presenter
             && $this->mailSender->isEnabled();
         $whatsappBaseHref = $this->supportContactResolver->whatsappHref(trim((string) ($order->customer_phone ?? '')));
         $whatsappMessage = $this->whatsappTrackingMessage($copySummary, $trackingUrl);
-        $canWhatsapp = $whatsappBaseHref !== ''
-            && $whatsappMessage !== '';
-        $whatsappUrl = $canWhatsapp
+        $manualWhatsapp = $whatsappBaseHref !== '' && $whatsappMessage !== '';
+        $templateShare = $incident !== null
+            && (bool) ($this->channels->assessWhatsApp($order, WhatsAppTemplate::OrderTrackingUpdate)['available'] ?? false);
+        $whatsappMode = $templateShare ? 'template' : 'manual';
+        $canWhatsapp = $templateShare || $manualWhatsapp;
+        $whatsappUrl = $manualWhatsapp && ! $templateShare
             ? $whatsappBaseHref.'?text='.rawurlencode($whatsappMessage)
+            : null;
+        $whatsappPostUrl = $templateShare
+            ? route('dashboard.service-cases.customer-360.hardware-tracking.whatsapp', $incident)
             : null;
 
         return [
@@ -220,8 +229,11 @@ final class HardwareFulfilmentCustomer360Presenter
             'masked_email' => $maskedEmail,
             'can_email' => $canEmail,
             'can_whatsapp' => $canWhatsapp,
+            'whatsapp_mode' => $whatsappMode,
             'whatsapp_url' => $whatsappUrl,
-            'whatsapp_message' => $canWhatsapp ? $whatsappMessage : null,
+            'whatsapp_post_url' => $whatsappPostUrl,
+            'masked_phone' => StatutoryInvoiceShareAuditTrail::maskPhone((string) ($order->customer_phone ?? '')),
+            'whatsapp_message' => $manualWhatsapp ? $whatsappMessage : null,
         ];
     }
 

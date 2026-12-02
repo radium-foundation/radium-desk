@@ -502,6 +502,10 @@ class BusinessTimelineComposer
             return false;
         }
 
+        if ($this->isCustomerShareMilestone($a) || $this->isCustomerShareMilestone($b)) {
+            return false;
+        }
+
         $dayA = AppDateFormatter::inAppTimezone($a->occurredAt)?->toDateString();
         $dayB = AppDateFormatter::inAppTimezone($b->occurredAt)?->toDateString();
 
@@ -513,6 +517,18 @@ class BusinessTimelineComposer
         $familyB = $this->classifier->clusterFamily($b->rawEvents[0], $b->type);
 
         return $familyA === $familyB;
+    }
+
+    private function isCustomerShareMilestone(BusinessTimelineItem $item): bool
+    {
+        foreach ($item->rawEvents as $event) {
+            if (str_starts_with($event->dedupeKey, 'statutory-invoice-whatsapp:')
+                || str_starts_with($event->dedupeKey, 'hardware-tracking-whatsapp:')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -57,7 +57,8 @@
                     <button type="button"
                             class="btn btn-sm btn-outline-secondary"
                             data-c360-invoice-share="{{ $invoice['whatsapp_url'] }}"
-                            data-c360-invoice-channel="whatsapp">
+                            data-c360-invoice-channel="whatsapp"
+                            data-c360-invoice-phone-masked="{{ $invoice['masked_phone'] ?? '' }}">
                         WhatsApp
                     </button>
                 @else

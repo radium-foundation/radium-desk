@@ -21,6 +21,7 @@ enum WhatsAppTemplate: string
     case BuyRdService = 'buy_rd_service';
     case BuyProduct = 'buy_product';
     case StatutoryInvoice = 'statutory_invoice';
+    case OrderTrackingUpdate = 'order_tracking_update';
 
     public function purposeLabel(): string
     {
@@ -42,6 +43,7 @@ enum WhatsAppTemplate: string
             self::BuyRdService => 'Buy RD Service',
             self::BuyProduct => 'Buy Product',
             self::StatutoryInvoice => 'Tax Invoice',
+            self::OrderTrackingUpdate => 'Order Tracking Update',
         };
     }
 }

@@ -126,6 +126,26 @@ class Customer360Controller extends Controller
         return response()->json($result);
     }
 
+    public function hardwareTrackingWhatsApp(Request $request, Incident $incident): JsonResponse
+    {
+        $this->authorize('view', $incident);
+
+        try {
+            $result = $this->hardwareTrackingShareService->whatsapp($incident, $this->authenticatedUser());
+        } catch (ValidationException $exception) {
+            $status = collect($exception->errors())->has('hardware')
+                ? 403
+                : 422;
+
+            return response()->json([
+                'success' => false,
+                'message' => collect($exception->errors())->flatten()->first() ?: 'Unable to send the tracking update on WhatsApp.',
+            ], $status);
+        }
+
+        return response()->json($result);
+    }
+
     public function radiumBoxSync(Incident $incident): JsonResponse
     {
         $this->authorize('view', $incident);
