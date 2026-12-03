@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.20 — 2026-12-03 — Customer 360 drawer compact redesign (P-30-97 / PR #475)
+
+- Customer 360 opens with a compact sticky header for the customer, case, status, contact copy, and Overview, Timeline, and Wallet.
+- Overview is split into separate cards for the reported issue, product and service, payment and invoice, conversations, and hardware shipment.
+- Invoice, WhatsApp, email, tracking, label, manifest, and fulfilment actions stay on their existing controls.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.19.
+- Rollback target: v4.2.19 / `9be534b579c090c5a372210b6636401d2b4b8725`.
+- Merge commit (PR #475 squash): `644b15d1ee8aad8891ca72bcd05e18d8e6a453b8`.
+
 ## 4.2.19 — 2026-12-02 — Consolidated Shiprocket manifest print (P-30-93 / PR #474)
 
 - **PR #474 (P-30-93):** Hardware Fulfilment can download one consolidated Shiprocket manifest PDF for the selected manifested orders. Existing Download manifests ZIP, label download, and package download stay unchanged. Document download authorization and branch scope are unchanged.
