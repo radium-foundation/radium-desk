@@ -47,8 +47,32 @@ class TeamActivityCallMetricsService
         }
 
         $at ??= now();
-        $todayStart = $at->copy()->startOfDay();
 
+        return $this->metricsBetween($userIds, $at->copy()->startOfDay(), null);
+    }
+
+    /**
+     * Same inbound aggregation as forUsers, bounded to a report window.
+     * A null end is the Team Activity "today so far" behavior.
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, TeamActivityCallMetrics>
+     */
+    public function forUsersBetween(array $userIds, Carbon $startsAt, Carbon $endsAt): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        return $this->metricsBetween($userIds, $startsAt, $endsAt);
+    }
+
+    /**
+     * @param  list<int>  $userIds
+     * @return array<int, TeamActivityCallMetrics>
+     */
+    private function metricsBetween(array $userIds, Carbon $startedAt, ?Carbon $endedAt): array
+    {
         $agents = User::query()
             ->whereIn('id', $userIds)
             ->whereNotNull('bonvoice_extension')
@@ -59,7 +83,8 @@ class TeamActivityCallMetricsService
         }
 
         $rows = DB::table('bonvoice_call_events')
-            ->where('started_at', '>=', $todayStart)
+            ->where('started_at', '>=', $startedAt)
+            ->when($endedAt !== null, fn ($query) => $query->where('started_at', '<=', $endedAt))
             ->whereNotNull('destination_number')
             ->where(function ($query): void {
                 $this->applyInboundDirectionFilter($query);

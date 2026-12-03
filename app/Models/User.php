@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use App\Casts\TeamAvailabilityStatusCast;
-use App\Enums\TeamAvailabilityStatus;
+use App\Services\Operations\OperationsRoleService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -21,6 +21,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_name',
     'name',
     'email',
+    'date_of_birth',
     'designation',
     'department',
     'phone',
@@ -40,7 +41,7 @@ use Spatie\Permission\Traits\HasRoles;
     'last_customer_communication_at',
     'last_status_change_at',
 ])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'date_of_birth'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -50,6 +51,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'date_of_birth' => 'date',
             'password' => 'hashed',
             'is_active' => 'boolean',
             'telegram_notifications_enabled' => 'boolean',
@@ -226,7 +228,7 @@ class User extends Authenticatable
     {
         $roleName = $this->roles->first()?->name;
 
-        return app(\App\Services\Operations\OperationsRoleService::class)->displayLabel($roleName);
+        return app(OperationsRoleService::class)->displayLabel($roleName);
     }
 
     public function roleActorLabel(): string

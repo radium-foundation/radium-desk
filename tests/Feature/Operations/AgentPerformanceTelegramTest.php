@@ -363,9 +363,9 @@ class AgentPerformanceTelegramTest extends TestCase
 
         $this->assertNull($report->staff[0]->activeSeconds);
         $this->assertNull($report->staff[0]->manualClosed);
-        $this->assertStringContainsString('Active —', $group);
-        $this->assertStringContainsString('Manual —', $group);
-        $this->assertStringNotContainsString('Active 0h', $group);
+        $this->assertStringContainsString('⏱ Active · ✅ Closed · ❌ Missed · 🔌 Logouts', $group);
+        $this->assertStringContainsString('🥇 Early Agent — — | ✅— ❌— 🔌—', $group);
+        $this->assertStringNotContainsString('0h', $group);
         $this->assertStringContainsString('2026-07-01', $detail);
         $this->assertStringContainsString('2026-12-03', $detail);
         $this->assertStringNotContainsString('2026-07-01', $group);
@@ -427,9 +427,11 @@ class AgentPerformanceTelegramTest extends TestCase
         $group = app(AgentPerformanceGroupFormatter::class)->render($report);
         $detail = app(AgentPerformanceSuperAdminFormatter::class)->render($report);
 
-        $this->assertStringContainsString('1. 🥇 Ada', $group);
-        $this->assertStringContainsString('2. 🥈 Bea', $group);
-        $this->assertStringContainsString('Ranking is based on Active Desk Time.', $group);
+        $this->assertStringContainsString('⏱ Active · ✅ Closed · ❌ Missed · 🔌 Logouts', $group);
+        $this->assertStringContainsString('🥇 Ada — 2h 0m | ✅4 ❌0 🔌0', $group);
+        $this->assertStringContainsString('🥈 Bea — 1h 0m | ✅0 ❌1 🔌0', $group);
+        $this->assertStringNotContainsString('01s', $group);
+        $this->assertStringNotContainsString('Ranking is based on Active Desk Time.', $group);
         $this->assertStringContainsString('18:30 IST', $group);
         $this->assertStringNotContainsString('Unassigned', $group);
         $this->assertStringNotContainsString('Customer-inactive', $group);

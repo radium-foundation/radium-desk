@@ -36,6 +36,16 @@
         @enderror
     </div>
     <div class="col-md-6">
+        <label for="date_of_birth" class="form-label">Date of Birth</label>
+        <input type="date" name="date_of_birth" id="date_of_birth"
+               class="form-control @error('date_of_birth') is-invalid @enderror"
+               value="{{ old('date_of_birth', $user->date_of_birth?->toDateString()) }}">
+        <div class="form-text">Optional. Used only for the internal team birthday wish.</div>
+        @error('date_of_birth')
+            <div class="invalid-feedback">{{ $message }}</div>
+        @enderror
+    </div>
+    <div class="col-md-6">
         <label class="form-label">Roles</label>
         <div class="@error('roles') is-invalid @enderror @error('roles.*') is-invalid @enderror">
             @foreach($roleOptions as $roleOption)

@@ -32,6 +32,7 @@ class UserManagementService
                 'password' => $data['password'],
                 'is_active' => $data['is_active'],
                 'bonvoice_extension' => $data['bonvoice_extension'] ?? null,
+                ...$this->dateOfBirthAttributes($data),
             ]);
 
             $user->syncRoles($roles);
@@ -74,6 +75,7 @@ class UserManagementService
                 'email' => $data['email'],
                 'is_active' => $data['is_active'],
                 'bonvoice_extension' => $data['bonvoice_extension'] ?? null,
+                ...$this->dateOfBirthAttributes($data),
             ]);
 
             $user->syncRoles($roles);
@@ -362,6 +364,24 @@ class UserManagementService
             'permissions' => $permissions,
             'is_active' => $user->is_active,
             'bonvoice_extension' => $user->bonvoice_extension,
+            'date_of_birth' => $user->date_of_birth?->toDateString(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function dateOfBirthAttributes(array $data): array
+    {
+        if (! array_key_exists('date_of_birth', $data)) {
+            return [];
+        }
+
+        $value = $data['date_of_birth'];
+
+        return [
+            'date_of_birth' => is_string($value) && trim($value) !== '' ? trim($value) : null,
         ];
     }
 

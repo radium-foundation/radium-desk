@@ -3,14 +3,18 @@
 namespace App\Services\Operations\AgentPerformance;
 
 use App\Data\Telegram\TelegramSendResult;
+use App\Enums\LeaveDuration;
 use App\Models\AgentPerformanceTelegramReceipt;
 use App\Models\User;
+use App\Services\Dashboard\TeamActivityCallMetricsService;
 use App\Services\Operations\SuperAdminTelegramRecipientService;
+use App\Services\Operations\TeamBroadcast\ApprovedLeaveCoverage;
 use App\Services\Telegram\TelegramBotService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 final class AgentPerformanceTelegramService
 {
@@ -33,6 +37,8 @@ final class AgentPerformanceTelegramService
         private readonly AgentPerformanceAggregator $aggregator,
         private readonly AgentPerformanceGroupFormatter $groupFormatter,
         private readonly AgentPerformanceSuperAdminFormatter $superAdminFormatter,
+        private readonly ApprovedLeaveCoverage $approvedLeave,
+        private readonly TeamActivityCallMetricsService $callMetrics,
         private readonly SuperAdminTelegramRecipientService $recipients,
         private readonly TelegramBotService $telegram,
     ) {}
@@ -56,7 +62,7 @@ final class AgentPerformanceTelegramService
         $report = $this->aggregator->aggregate($window);
         $selected = $this->selectedAudiences($audience);
         $groupMessages = in_array(self::AUDIENCE_GROUP, $selected, true)
-            ? $this->groupFormatter->chunks($report)
+            ? $this->groupFormatter->chunks($report, $this->groupContext($window, $report))
             : [];
         $superadminMessages = in_array(self::AUDIENCE_SUPERADMIN, $selected, true)
             ? $this->superAdminFormatter->chunks($report)
@@ -152,6 +158,41 @@ final class AgentPerformanceTelegramService
             'skipped' => $skipped,
             'failed' => $failed,
         ]);
+    }
+
+    private function groupContext(AgentPerformanceWindow $window, AgentPerformanceReport $report): ?AgentPerformanceGroupContext
+    {
+        if ($window->period !== 'daily') {
+            return null;
+        }
+
+        $userIds = array_map(
+            fn (AgentPerformanceStaffRow $row): int => $row->userId,
+            $report->staff,
+        );
+        $leave = [];
+
+        foreach ($this->approvedLeave->forDate($window->startsAt) as $userId => $request) {
+            if (! in_array((int) $userId, $userIds, true)) {
+                continue;
+            }
+
+            $leave[(int) $userId] = $request->duration ?? LeaveDuration::FullDay;
+        }
+
+        try {
+            $calls = $this->callMetrics->forUsersBetween($userIds, $window->startsAt, $window->endsAt);
+            $unavailable = false;
+        } catch (Throwable $exception) {
+            Log::warning('Agent performance Telegram: call metrics unavailable.', [
+                'exception' => $exception::class,
+                'message' => $exception->getMessage(),
+            ]);
+            $calls = [];
+            $unavailable = true;
+        }
+
+        return new AgentPerformanceGroupContext($leave, $calls, $unavailable);
     }
 
     /**

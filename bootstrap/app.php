@@ -283,6 +283,24 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/agent-performance-telegram.log'));
 
+        // Monday 09:30 IST is also the weekly agent-performance report.
+        // These are separate commands with separate withoutOverlapping mutexes
+        // and separate receipt keys. One cannot suppress or duplicate the other.
+        // When both flags are on, Monday can send both messages to the same group.
+        $schedule->command('operations:send-daily-leave-telegram')
+            ->cron('30 9 * * 1-6')
+            ->timezone('Asia/Kolkata')
+            ->when(fn (): bool => (bool) config('team_telegram_broadcasts.leave_enabled', false))
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/team-leave-telegram.log'));
+
+        $schedule->command('operations:send-birthday-telegram')
+            ->cron('0 0 * * *')
+            ->timezone('Asia/Kolkata')
+            ->when(fn (): bool => (bool) config('team_telegram_broadcasts.birthday_enabled', false))
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/team-birthday-telegram.log'));
+
         // Refresh mapped radiumbox_com snapshots inside the 1800s stale window.
         // :02/:12/:22/:32/:42/:52 avoids the :00 pack. One missed tick still
         // leaves about 20 minutes before fail-closed enforcement.

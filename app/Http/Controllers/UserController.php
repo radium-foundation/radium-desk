@@ -111,6 +111,7 @@ class UserController extends Controller
             'is_active' => $validated['is_active'] ?? true,
             'bonvoice_extension' => $validated['bonvoice_extension'] ?? null,
             'permissions' => $validated['permissions'] ?? [],
+            ...$this->optionalDateOfBirth($validated),
         ], $request->user());
 
         return redirect()
@@ -153,6 +154,7 @@ class UserController extends Controller
             'is_active' => $validated['is_active'],
             'bonvoice_extension' => $validated['bonvoice_extension'] ?? null,
             'permissions' => $validated['permissions'] ?? [],
+            ...$this->optionalDateOfBirth($validated),
         ], $request->user());
 
         return redirect()
@@ -197,6 +199,19 @@ class UserController extends Controller
         return redirect()
             ->route('users.index')
             ->with('status', 'user-deleted');
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function optionalDateOfBirth(array $validated): array
+    {
+        if (! array_key_exists('date_of_birth', $validated)) {
+            return [];
+        }
+
+        return ['date_of_birth' => $validated['date_of_birth']];
     }
 
     /**
