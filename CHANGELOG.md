@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.2.22 — 2026-12-03 — Customer 360 full-height drawer polish (P-30-105 / PR #477)
+
+- Customer 360 covers the full screen, including the Desk header.
+- The Active Cases link appears only when a customer has two or more active cases.
+- The owner is shown as an icon and name on the contact row.
+- Product and service details use a smaller type size, and missing warranty or AMC shows as No.
+- The Paid badge lines up with the payment amount and method.
+- Invoice, WhatsApp, email, tracking, label, manifest, and fulfilment actions stay on their existing controls.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.21.
+- Rollback target: v4.2.21 / `c2034c9700edb1197ecafa789b8e5fbe5a1992bc`.
+- Merge commit (PR #477 squash): `ceecdbc138f5bd35dbce36792de4eed56853df62`.
+
 ## 4.2.21 — 2026-12-03 — Customer 360 Stitch flat-card drawer (P-30-102 / PR #476)
 
 - Customer 360 opens as one scrolling page of flat cards for the reported issue, product and service, payment and invoice, shipment, conversations, and case activity.
