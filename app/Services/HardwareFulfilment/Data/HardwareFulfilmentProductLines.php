@@ -7,6 +7,7 @@ use App\Models\CommerceOrderItem;
 use App\Models\Order;
 use App\Services\HardwareFulfilment\HardwareFulfilmentEligibility;
 use App\Support\HardwareFulfilment\HardwareConfigurableVariantDisplay;
+use App\Support\HardwareFulfilment\HardwareWorkspaceSkuDisplay;
 
 /**
  * Presentation catalog from existing order/product relations.
@@ -16,7 +17,7 @@ final class HardwareFulfilmentProductLines
 {
     /**
      * @return array{
-     *     lines: list<array{label: string, short_label: string, sku: string, qty: ?int}>,
+     *     lines: list<array{label: string, short_label: string, sku: string, sku_title: string, model_id: ?int, qty: ?int}>,
      *     missing: bool,
      *     compact: string,
      *     product: string,
@@ -33,6 +34,8 @@ final class HardwareFulfilmentProductLines
                     'label' => $name,
                     'short_label' => $name,
                     'sku' => '',
+                    'sku_title' => '',
+                    'model_id' => null,
                     'qty' => null,
                 ];
             }
@@ -67,7 +70,7 @@ final class HardwareFulfilmentProductLines
     }
 
     /**
-     * @return list<array{label: string, short_label: string, sku: string, qty: ?int}>
+     * @return list<array{label: string, short_label: string, sku: string, sku_title: string, model_id: ?int, qty: ?int}>
      */
     private static function fromCommerce(?CommerceOrder $commerce): array
     {
@@ -94,12 +97,16 @@ final class HardwareFulfilmentProductLines
                 $shortLabel = $label;
             }
 
-            $sku = trim((string) ($item->sku ?: $item->catalog_sku ?: ''));
+            $modelId = $item->model_id !== null ? (int) $item->model_id : 0;
+            $modelId = $modelId > 0 ? $modelId : null;
+            $sku = HardwareWorkspaceSkuDisplay::forItem($commerce, $item);
 
             $lines[] = [
                 'label' => $label,
                 'short_label' => $shortLabel,
                 'sku' => $sku,
+                'sku_title' => HardwareWorkspaceSkuDisplay::tooltip($sku, $modelId),
+                'model_id' => $modelId,
                 'qty' => $item->qty !== null ? (int) $item->qty : null,
             ];
         }

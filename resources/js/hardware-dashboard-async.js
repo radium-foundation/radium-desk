@@ -2,6 +2,10 @@ import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { initTooltips } from './tooltips';
 import { buildHardwareRowsUrl, parsePositiveInt } from './hardware-dashboard-progressive';
 import {
+    syncHardwareQueueEmptyState,
+    visibleHardwareDataRowCount,
+} from './hardware-workspace-empty-state';
+import {
     clearHardwarePageCache,
     readHardwarePageCache,
     writeHardwarePageCache,
@@ -93,6 +97,7 @@ const applyRowsPayload = (workspace, tbody, paginationHost, payload, { appendRow
         } else {
             tbody.innerHTML = payload.rows_html;
         }
+        syncHardwareQueueEmptyState(tbody);
     }
     if (paginationHost && typeof payload.pagination_html === 'string' && !appendRows) {
         paginationHost.innerHTML = payload.pagination_html;
@@ -449,11 +454,13 @@ export const initHardwareDashboardAsync = (root = document) => {
             workspace.dispatchEvent(new CustomEvent('hardware:rows-loaded', { bubbles: true, detail: payload }));
             syncLocationQuery(workspace);
 
-            const total = payload.unfiltered_total ?? 0;
-            if (total === 0) {
-                setStatus(workspace, 'No hardware orders match the current filters.');
+            const rendered = visibleHardwareDataRowCount(tbody);
+            if (rendered === 0) {
+                const emptyText = tbody?.querySelector('[data-hardware-empty-state], td.dashboard-cases-empty')?.textContent?.trim();
+                setStatus(workspace, emptyText || 'No hardware orders in this queue.');
             } else {
-                setStatus(workspace, `Loaded page ${payload.page ?? pageNum} of ${payload.last_page ?? 1} (${total} matching orders).`);
+                const total = Number(payload.unfiltered_total ?? rendered);
+                setStatus(workspace, `Loaded page ${payload.page ?? pageNum} of ${payload.last_page ?? 1} (${total > 0 ? total : rendered} matching orders).`);
             }
 
             if (pageNum === '1') {

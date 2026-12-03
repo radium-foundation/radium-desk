@@ -37,7 +37,7 @@ final class HardwareFulfilmentOperationalClassifier
             lastActionDateIst: HardwareFulfilmentActivityTimestamps::lastActionIstForOrder($order),
             customer: trim((string) ($order->customer_name ?? '')) ?: '—',
             product: $catalog['compact'],
-            sku: '—',
+            sku: $this->presentedSku($catalog),
             quantity: $catalog['quantity'] !== '' ? $catalog['quantity'] : '—',
             payment: $paid ? 'Paid' : 'Unpaid',
             fulfilmentStatus: 'None',
@@ -78,7 +78,7 @@ final class HardwareFulfilmentOperationalClassifier
             lastActionDateIst: HardwareFulfilmentActivityTimestamps::lastActionIstForOrder($order),
             customer: trim((string) ($order->customer_name ?? '')) ?: '—',
             product: $catalog['compact'],
-            sku: '—',
+            sku: $this->presentedSku($catalog),
             quantity: $catalog['quantity'] !== '' ? $catalog['quantity'] : '—',
             payment: $paid ? 'Paid' : 'Unpaid',
             fulfilmentStatus: 'None',
@@ -124,9 +124,6 @@ final class HardwareFulfilmentOperationalClassifier
         $order = $fulfilment->commerceOrder;
         $date = $order?->ordered_at ?? $order?->paid_at ?? $fulfilment->ingested_at ?? $fulfilment->created_at;
         $ist = $date?->copy()->timezone(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
-        $item = $order?->items?->first(
-            static fn ($row): bool => HardwareFulfilmentEligibility::isPhysicalCommerceItem($row)
-        ) ?? $order?->items?->first();
         $fulfilment->loadMissing('supportOrder');
         $catalog = HardwareFulfilmentProductLines::resolve($order, $fulfilment->supportOrder);
         $sourceId = (string) $fulfilment->source_id;
@@ -176,7 +173,7 @@ final class HardwareFulfilmentOperationalClassifier
             lastActionDateIst: HardwareFulfilmentActivityTimestamps::lastActionIstForFulfilment($fulfilment),
             customer: $ready->customer ?: '—',
             product: $catalog['compact'],
-            sku: trim((string) ($item?->sku ?: $item?->catalog_sku ?: '')) ?: '—',
+            sku: $this->presentedSku($catalog),
             quantity: $catalog['quantity'] !== ''
                 ? $catalog['quantity']
                 : ($ready->quantity !== null ? (string) $ready->quantity : '—'),
@@ -561,6 +558,16 @@ final class HardwareFulfilmentOperationalClassifier
         return $matches->count() === 1 ? $matches->first() : null;
     }
 
+    /**
+     * @param  array{lines?: list<array{sku?: string}>}  $catalog
+     */
+    private function presentedSku(array $catalog): string
+    {
+        $sku = trim((string) ($catalog['lines'][0]['sku'] ?? ''));
+
+        return $sku !== '' ? $sku : '—';
+    }
+
     private function sourcePrefix(string $sourceId): string
     {
         $normalized = strtoupper(trim($sourceId));
@@ -588,7 +595,7 @@ final class HardwareFulfilmentOperationalClassifier
             lastActionDateIst: HardwareFulfilmentActivityTimestamps::lastActionIstForFulfilment($fulfilment),
             customer: $order?->customer_name ?: '—',
             product: $catalog['compact'],
-            sku: '—',
+            sku: $this->presentedSku($catalog),
             quantity: $catalog['quantity'] !== '' ? $catalog['quantity'] : '—',
             payment: 'Paid',
             fulfilmentStatus: 'CANCELLED HISTORICAL DUPLICATE',

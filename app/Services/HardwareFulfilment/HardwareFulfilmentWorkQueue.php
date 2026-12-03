@@ -465,6 +465,14 @@ final class HardwareFulfilmentWorkQueue
      */
     private function hydratePage(array $fulfilmentIds, array $orderIds): Collection
     {
+        if ($fulfilmentIds !== [] || $orderIds !== []) {
+            app(HardwareSkuMapService::class)->warmResolvedProductsForChannels([
+                'radiumbox_com',
+                'rdservice_in',
+                'rdservice_net',
+            ]);
+        }
+
         $fulfilments = $this->inspectFulfilmentsById($fulfilmentIds);
 
         if ($orderIds === []) {
