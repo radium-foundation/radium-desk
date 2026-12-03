@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.29 — 2026-12-03 — Compact group leaderboard and shift no-login alert (P-30-130 / P-30-131 / PR #484)
+
+- The common group daily leaderboard uses a fixed-width table.
+- Approved leave and staff who have not logged in are listed separately from the ranking.
+- A shift-start no-login group alert is available and stays off.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. The no-login alert stays off and its excluded-email list stays unchanged. Existing Telegram schedules stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.28 / `8572472d67c4284ecb13139f3176e91ca0f23fc6`.
+- Merge commit (PR #484 squash): `6719ed847e4fdc05aac2a1539c16ccfb5eb60fe6`.
+
 ## 4.2.28 — 2026-12-03 — Protect the production node_modules path during deploy (P-30-126 / P-30-127 / PR #483)
 
 - Deploy rsync excludes a bare `node_modules` path the same way it excludes `vendor`.
