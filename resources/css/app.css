@@ -23308,3 +23308,465 @@ body.customer-360-drawer-open .app-sidebar {
     align-items: baseline;
     margin-bottom: 0.35rem;
 }
+
+.customer-360-drawer-panel:has(.c360-stitch-header) {
+    width: min(100vw, 540px);
+    max-width: 540px;
+    min-width: 0;
+    background: #F3F3FE;
+    color: #191B23;
+}
+
+.customer-360-drawer-panel:has(.c360-stitch-header) .customer-360-drawer-body {
+    padding: 0 0 20px;
+    background: #F3F3FE;
+}
+
+.c360-stitch-header {
+    position: static;
+    background: #FFFFFF;
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid #C3C6D7;
+}
+
+.c360-stitch-header-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+}
+
+.c360-stitch-header-row .c360-quick-toolbar {
+    margin-left: auto;
+}
+
+.c360-stitch-header .c360-ops-header-sc {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: #191B23;
+}
+
+.c360-stitch-status-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 9999px;
+    background: #DCFCE7;
+    color: #14532D;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    line-height: 1.4;
+}
+
+.c360-stitch-status-control--closed {
+    background: #EDEDF9;
+    color: #434655;
+}
+
+.c360-stitch-status-switch {
+    width: 22px;
+    height: 12px;
+    border-radius: 9999px;
+    background: #15803D;
+    position: relative;
+}
+
+.c360-stitch-status-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: #FFFFFF;
+}
+
+.c360-stitch-status-control--closed .c360-stitch-status-switch {
+    background: #737686;
+}
+
+.c360-stitch-status-control--closed .c360-stitch-status-switch::after {
+    right: auto;
+    left: 2px;
+}
+
+.c360-stitch-header .c360-stitch-attention {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 9999px;
+    background: #FEF3C7;
+    color: #78350F;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.c360-stitch-header .c360-stitch-attention::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: #B45309;
+}
+
+.c360-stitch-header .c360-quick-toolbar-btn--actions {
+    height: 32px;
+    border: 1px solid #C3C6D7;
+    border-radius: 6px;
+    background: #FFFFFF;
+    color: #434655;
+    padding: 0 10px;
+    font-size: 13px;
+    box-shadow: none;
+}
+
+.c360-stitch-header .c360-quick-toolbar-btn--actions .bi-lightning-charge {
+    display: none;
+}
+
+.c360-stitch-header .c360-v2-close {
+    width: 32px;
+    height: 32px;
+    margin-left: 8px;
+    border: 1px solid #C3C6D7;
+    border-radius: 6px;
+    background: #FFFFFF;
+    color: #434655;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.c360-stitch-name-row,
+.c360-stitch-contact-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.c360-stitch-header .c360-ops-header-name {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #191B23;
+}
+
+.c360-stitch-active-cases {
+    color: #004AC6;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.c360-stitch-contact-cluster {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    color: #434655;
+    font-size: 12px;
+}
+
+.c360-stitch-header .customer-360-copyable-value,
+.c360-stitch-card .customer-360-copyable-value,
+.c360-stitch-card .font-monospace {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: #191B23;
+}
+
+.c360-stitch-header .customer-360-inline-copy {
+    border: 0;
+    background: transparent;
+    color: #737686;
+    padding: 0 0 0 4px;
+}
+
+.c360-stitch-header .c360-ops-header-meta-item--agent {
+    color: #434655;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.c360-stitch-muted {
+    color: #737686;
+    font-size: 12px;
+}
+
+.c360-stitch-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px 20px 8px;
+}
+
+.c360-stitch-card {
+    margin: 0;
+    background: #FFFFFF;
+    border: 1px solid #C3C6D7;
+    border-radius: 8px;
+    padding: 16px;
+    color: #191B23;
+}
+
+.c360-stitch-card-title,
+.c360-stitch-subtitle {
+    margin: 0 0 12px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #737686;
+}
+
+.c360-stitch-card-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.c360-stitch-count {
+    margin-left: auto;
+    border-radius: 9999px;
+    background: #EDEDF9;
+    color: #434655;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.c360-stitch-divider {
+    margin: 12px 0;
+    border: 0;
+    border-top: 1px solid #C3C6D7;
+}
+
+.c360-stitch-kv {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 16px;
+}
+
+.c360-stitch-kv dt {
+    font-size: 11px;
+    color: #737686;
+}
+
+.c360-stitch-kv dd {
+    margin: 2px 0 0;
+    color: #191B23;
+    font-size: 13px;
+}
+
+.c360-stitch-card .c360-device-card,
+.c360-stitch-card .c360-statutory-invoice-card,
+.c360-stitch-card .c360-v2-card,
+.c360-stitch-card .c360-section-card,
+.c360-stitch-card .border.rounded {
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    margin: 0;
+    padding: 0;
+}
+
+.c360-stitch-card .c360-device-card-icon,
+.c360-stitch-card .c360-device-card-heading,
+.c360-stitch-card .customer-360-section-title,
+.c360-stitch-card #hardware-fulfilment > .h6 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+}
+
+.c360-stitch-card .c360-device-card-model {
+    font-size: 16px;
+    font-weight: 600;
+    color: #191B23;
+}
+
+.c360-stitch-card .c360-v2-kv-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 16px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #C3C6D7;
+}
+
+.c360-stitch-card .c360-snapshot-field-label,
+.c360-stitch-card .c360-device-card-row-label,
+.c360-stitch-card .text-muted,
+.c360-stitch-card .c360-v2-feed-status {
+    color: #737686;
+    font-size: 12px;
+}
+
+.c360-stitch-card .c360-v2-payment-summary {
+    font-size: 16px;
+    font-weight: 600;
+    color: #191B23;
+}
+
+.c360-stitch-card .c360-v2-payment-summary .badge,
+.c360-stitch-card .badge.text-bg-success {
+    background: #DCFCE7;
+    color: #14532D;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.c360-stitch-refund-summary,
+.c360-stitch-card .c360-v2-refund-list {
+    color: #434655;
+    font-size: 13px;
+}
+
+.c360-stitch-card .c360-stitch-icon-btn,
+.c360-stitch-card .c360-v2-icon-btn,
+.c360-stitch-card .btn.btn-sm.btn-outline-secondary:has(.bi),
+.c360-stitch-card .btn.btn-sm.btn-outline-secondary:has(.bi-whatsapp) {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid #C3C6D7;
+    border-radius: 6px;
+    background: #FFFFFF;
+    color: #434655;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.c360-stitch-card .c360-stitch-btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+}
+
+.c360-stitch-card .bi-whatsapp,
+.c360-stitch-card .c360-stitch-icon-btn .bi-whatsapp {
+    color: #15803D;
+}
+
+.c360-stitch-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #C3C6D7;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .d-flex.flex-wrap.gap-2.align-items-center {
+    justify-content: space-between;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .dashboard-hardware-status,
+.c360-stitch-card[data-c360-stitch-card="shipment"] .badge.text-bg-secondary {
+    border-radius: 9999px;
+    background: #EDEDF9;
+    color: #434655;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .fw-semibold {
+    font-size: 16px;
+    color: #191B23;
+}
+
+.c360-stitch-card[data-c360-stitch-card="conversations"] .c360-v2-feed-row,
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-business-timeline-item,
+.c360-stitch-card[data-c360-stitch-card="activity"] .unified-timeline-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    padding: 12px 0;
+    border: 0;
+    border-top: 1px solid #C3C6D7;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+}
+
+.c360-stitch-row-main {
+    min-width: 0;
+}
+
+.c360-stitch-row-title,
+.c360-stitch-card .c360-business-timeline-item-title,
+.c360-stitch-card .unified-timeline-item-title {
+    color: #191B23;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.c360-stitch-card .c360-v2-feed-row .badge {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: #191B23;
+    font-weight: 600;
+}
+
+.c360-stitch-card .c360-v2-feed-row time,
+.c360-stitch-card .c360-business-timeline-item-time,
+.c360-stitch-card .unified-timeline-item time {
+    color: #737686;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.c360-stitch-card .c360-v2-feed-row p,
+.c360-stitch-card .c360-business-timeline-item-body,
+.c360-stitch-card .unified-timeline-item-body {
+    color: #434655;
+    font-size: 13px;
+}
+
+.c360-stitch-card .c360-business-timeline-item-icon,
+.c360-stitch-card .unified-timeline-item-icon {
+    display: none;
+}
+
+.c360-stitch-card a,
+.c360-stitch-header a,
+.c360-stitch-card .btn-link {
+    color: #004AC6;
+}
+
+.c360-stitch-details {
+    border-top: 1px solid #C3C6D7;
+    margin-top: 12px;
+    padding-top: 8px;
+}
+
+.c360-stitch-details summary {
+    color: #004AC6;
+    font-size: 13px;
+    font-weight: 600;
+}

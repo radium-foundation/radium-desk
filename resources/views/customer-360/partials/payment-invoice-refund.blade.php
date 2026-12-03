@@ -23,6 +23,12 @@
         </p>
     @endif
 
+    <p class="c360-stitch-refund-summary mb-0">
+        Refunds:
+        @if($refunds->isEmpty())
+            <span>None</span>
+        @endif
+    </p>
     @if($refunds->isNotEmpty())
         <ul class="c360-v2-refund-list" data-c360-v2-refunds>
             @foreach($refunds as $refund)

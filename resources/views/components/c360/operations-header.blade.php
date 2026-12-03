@@ -94,7 +94,7 @@
         <span class="c360-ops-header-sc font-monospace">#{{ $incident->display_reference }}</span>
         @if(is_array($statusAction))
             <button type="button"
-                    class="c360-stitch-status-control"
+                    @class(['c360-stitch-status-control', 'c360-stitch-status-control--closed' => $caseIsClosed])
                     data-c360-stitch-status-control
                     data-workspace-trigger="{{ $statusAction['trigger'] }}"
                     data-workspace-incident-id="{{ $incident->id }}"
@@ -102,14 +102,18 @@
                     data-workspace-action-type="{{ $statusAction['workspaceActionType'] }}"
                     aria-label="{{ $statusAction['label'] }}">
                 {{ $statusControlLabel }}
+                <span class="c360-stitch-status-switch" aria-hidden="true"></span>
             </button>
         @else
-            <span class="c360-stitch-status-control" data-c360-stitch-status-control>{{ $statusControlLabel }}</span>
+            <span @class(['c360-stitch-status-control', 'c360-stitch-status-control--closed' => $caseIsClosed]) data-c360-stitch-status-control>
+                {{ $statusControlLabel }}
+                <span class="c360-stitch-status-switch" aria-hidden="true"></span>
+            </span>
         @endif
         @if(is_array($overdueChip) && filled($overdueChip['label'] ?? null))
-            <span class="c360-v2-status-pill">{{ $overdueChip['label'] }}</span>
+            <span class="c360-v2-status-pill c360-stitch-attention">{{ $overdueChip['label'] }}</span>
         @elseif(filled($healthStatus))
-            <span class="c360-v2-status-pill">{{ $healthStatus }}</span>
+            <span class="c360-v2-status-pill c360-stitch-attention">{{ $healthStatus }}</span>
         @endif
         @if($incident->high_priority)
             <x-c360.chip value="High" variant="danger" icon="bi-flag-fill" />
@@ -127,32 +131,31 @@
             <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
     </div>
-    <div class="c360-stitch-header-row c360-stitch-header-identity" role="list" aria-label="Customer identity">
+    <div class="c360-stitch-name-row">
         @if(filled($customerName))
-            <span class="c360-ops-header-name" role="listitem" title="{{ $customerName }}">{{ $customerName }}</span>
+            <span class="c360-ops-header-name" title="{{ $customerName }}">{{ $customerName }}</span>
         @endif
         <button type="button"
-                class="btn btn-link btn-sm p-0"
-                role="listitem"
+                class="btn btn-link btn-sm p-0 c360-stitch-active-cases"
                 data-c360-snapshot-action="open-timeline"
                 data-timeline-filter="support">
             {{ $activeCaseLabel }} →
         </button>
-        <span role="listitem">
+    </div>
+    <div class="c360-stitch-contact-row" aria-label="Customer identity">
+        <span class="c360-stitch-contact-cluster">
             @if($phone !== '')
                 <x-customer-360-inline-copy :value="$phone" label="Customer Phone" copy-key="phone" />
             @else
-                <span class="text-muted small">No phone</span>
+                <span class="c360-stitch-muted">No phone</span>
             @endif
-        </span>
-        <span role="listitem">
             @if($email !== '')
                 <x-customer-360-inline-copy :value="$email" label="Customer Email" copy-key="email" />
             @else
-                <span class="text-muted small">No email</span>
+                <span class="c360-stitch-muted">No email</span>
             @endif
         </span>
-        <span class="c360-ops-header-meta-item c360-ops-header-meta-item--agent" role="listitem">
+        <span class="c360-ops-header-meta-item c360-ops-header-meta-item--agent">
             <span class="c360-ops-header-meta-label">Owner</span>
             <span class="c360-ops-header-meta-value">{{ $assignedAgent ?? 'Unassigned' }}</span>
         </span>
