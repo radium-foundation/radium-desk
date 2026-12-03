@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.30 — 2026-12-03 — Bound dashboard and owner intelligence memory (P-30-134 / P-30-135 / PR #485)
+
+- Dashboard live refresh loads only the columns used for queue counts, SLA, and case rows.
+- KPI-only refresh keeps the counts and does not build case rows.
+- Owner morning and evening reports count pending escalations and team session totals in the database.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. The no-login alert stays enabled and its two excluded employees stay unchanged. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.29 / `084bb5055713c2cfdda4f75bad65afa58b92d6fd`.
+- Merge commit (PR #485 squash): `0dcd9cbe86cd4230f712d8e0c5caa81e854ab8a8`.
+
 ## 4.2.29 — 2026-12-03 — Compact group leaderboard and shift no-login alert (P-30-130 / P-30-131 / PR #484)
 
 - The common group daily leaderboard uses a fixed-width table.
