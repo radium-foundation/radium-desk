@@ -1,0 +1,385 @@
+<?php
+
+namespace App\Services\Operations\AgentPerformance;
+
+use App\Data\Telegram\TelegramSendResult;
+use App\Models\AgentPerformanceTelegramReceipt;
+use App\Models\User;
+use App\Services\Operations\SuperAdminTelegramRecipientService;
+use App\Services\Telegram\TelegramBotService;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+
+final class AgentPerformanceTelegramService
+{
+    public const AUDIENCE_ALL = 'all';
+
+    public const AUDIENCE_GROUP = 'group';
+
+    public const AUDIENCE_SUPERADMIN = 'superadmin';
+
+    public const AUDIENCES = [
+        self::AUDIENCE_ALL,
+        self::AUDIENCE_GROUP,
+        self::AUDIENCE_SUPERADMIN,
+    ];
+
+    private const LOCK_SECONDS = 120;
+
+    public function __construct(
+        private readonly AgentPerformanceWindowResolver $windows,
+        private readonly AgentPerformanceAggregator $aggregator,
+        private readonly AgentPerformanceGroupFormatter $groupFormatter,
+        private readonly AgentPerformanceSuperAdminFormatter $superAdminFormatter,
+        private readonly SuperAdminTelegramRecipientService $recipients,
+        private readonly TelegramBotService $telegram,
+    ) {}
+
+    /**
+     * @return array{
+     *     status: string,
+     *     reason: ?string,
+     *     period: string,
+     *     window_key: string,
+     *     group_messages: list<string>,
+     *     superadmin_messages: list<string>,
+     *     sent: int,
+     *     skipped: int,
+     *     failed: int
+     * }
+     */
+    public function run(string $period, ?string $date, string $audience, bool $dryRun): array
+    {
+        $window = $this->windows->resolve($period, $date);
+        $report = $this->aggregator->aggregate($window);
+        $selected = $this->selectedAudiences($audience);
+        $groupMessages = in_array(self::AUDIENCE_GROUP, $selected, true)
+            ? $this->groupFormatter->chunks($report)
+            : [];
+        $superadminMessages = in_array(self::AUDIENCE_SUPERADMIN, $selected, true)
+            ? $this->superAdminFormatter->chunks($report)
+            : [];
+
+        $base = [
+            'period' => $window->period,
+            'window_key' => $window->windowKey,
+            'group_messages' => $groupMessages,
+            'superadmin_messages' => $superadminMessages,
+            'sent' => 0,
+            'skipped' => 0,
+            'failed' => 0,
+            'reason' => null,
+        ];
+
+        if ($dryRun) {
+            return array_merge($base, ['status' => 'dry_run']);
+        }
+
+        if (! (bool) config('agent_performance_telegram.enabled', false)) {
+            return array_merge($base, [
+                'status' => 'disabled',
+                'reason' => 'Agent performance Telegram is disabled.',
+                'group_messages' => [],
+                'superadmin_messages' => [],
+            ]);
+        }
+
+        $liveAudiences = $this->enabledAudiences($selected);
+
+        if ($liveAudiences === []) {
+            return array_merge($base, [
+                'status' => 'disabled',
+                'reason' => 'The requested audience flag is disabled.',
+                'group_messages' => [],
+                'superadmin_messages' => [],
+            ]);
+        }
+
+        $plan = $this->preflight($liveAudiences);
+
+        if ($plan['blocked']) {
+            return array_merge($base, [
+                'status' => 'blocked',
+                'reason' => $plan['reason'],
+                'group_messages' => [],
+                'superadmin_messages' => [],
+                'failed' => 1,
+            ]);
+        }
+
+        $sent = 0;
+        $skipped = 0;
+        $failed = 0;
+
+        if (in_array(self::AUDIENCE_GROUP, $liveAudiences, true)) {
+            $outcome = $this->deliver(
+                period: $window->period,
+                windowKey: $window->windowKey,
+                audience: self::AUDIENCE_GROUP,
+                targetId: $plan['group_chat_id'],
+                chunks: $groupMessages,
+                beforeSend: fn (): bool => true,
+            );
+            $this->count($outcome, $sent, $skipped, $failed);
+        }
+
+        if (in_array(self::AUDIENCE_SUPERADMIN, $liveAudiences, true)) {
+            foreach ($plan['superadmins'] as $recipient) {
+                $outcome = $this->deliver(
+                    period: $window->period,
+                    windowKey: $window->windowKey,
+                    audience: self::AUDIENCE_SUPERADMIN,
+                    targetId: (string) $recipient->id,
+                    chunks: $superadminMessages,
+                    beforeSend: function () use ($recipient): bool {
+                        if (! $this->recipients->assertEligibleSuperAdminTelegramRecipient($recipient)) {
+                            return false;
+                        }
+
+                        return trim((string) $recipient->fresh()?->telegram_chat_id) !== '';
+                    },
+                    chatIdResolver: fn (): string => trim((string) $recipient->fresh()?->telegram_chat_id),
+                );
+                $this->count($outcome, $sent, $skipped, $failed);
+            }
+        }
+
+        return array_merge($base, [
+            'status' => $failed > 0 ? 'partial' : 'sent',
+            'sent' => $sent,
+            'skipped' => $skipped,
+            'failed' => $failed,
+        ]);
+    }
+
+    /**
+     * @param  list<string>  $requested
+     * @return list<string>
+     */
+    private function selectedAudiences(string $audience): array
+    {
+        if ($audience === self::AUDIENCE_ALL) {
+            return [self::AUDIENCE_GROUP, self::AUDIENCE_SUPERADMIN];
+        }
+
+        return [$audience];
+    }
+
+    /**
+     * @param  list<string>  $selected
+     * @return list<string>
+     */
+    private function enabledAudiences(array $selected): array
+    {
+        $enabled = [];
+
+        if (in_array(self::AUDIENCE_GROUP, $selected, true)
+            && (bool) config('agent_performance_telegram.group_enabled', false)) {
+            $enabled[] = self::AUDIENCE_GROUP;
+        }
+
+        if (in_array(self::AUDIENCE_SUPERADMIN, $selected, true)
+            && (bool) config('agent_performance_telegram.superadmin_enabled', false)) {
+            $enabled[] = self::AUDIENCE_SUPERADMIN;
+        }
+
+        return $enabled;
+    }
+
+    /**
+     * @param  list<string>  $audiences
+     * @return array{blocked: bool, reason: ?string, group_chat_id: ?string, superadmins: list<User>}
+     */
+    private function preflight(array $audiences): array
+    {
+        $groupChatId = null;
+        $superadmins = [];
+
+        if (in_array(self::AUDIENCE_GROUP, $audiences, true)) {
+            $groupChatId = $this->groupChatId();
+
+            if ($groupChatId === null) {
+                return [
+                    'blocked' => true,
+                    'reason' => 'Group chat ID is missing or invalid. Nothing was sent.',
+                    'group_chat_id' => null,
+                    'superadmins' => [],
+                ];
+            }
+        }
+
+        if (in_array(self::AUDIENCE_SUPERADMIN, $audiences, true)) {
+            $resolved = $this->recipients->eligibleSuperAdminTelegramRecipients()
+                ->filter(fn (User $user): bool => $this->usableChatId($user->telegram_chat_id))
+                ->values();
+
+            if ($resolved->isEmpty()) {
+                return [
+                    'blocked' => true,
+                    'reason' => 'No authorized Super Admin Telegram recipient. Nothing was sent.',
+                    'group_chat_id' => null,
+                    'superadmins' => [],
+                ];
+            }
+
+            foreach ($resolved as $user) {
+                if (! $user->hasRole(RolePermissionSeeder::ROLE_SUPERADMIN)) {
+                    return [
+                        'blocked' => true,
+                        'reason' => 'Super Admin recipient resolution was unauthorized. Nothing was sent.',
+                        'group_chat_id' => null,
+                        'superadmins' => [],
+                    ];
+                }
+            }
+
+            $superadmins = $resolved->all();
+        }
+
+        return [
+            'blocked' => false,
+            'reason' => null,
+            'group_chat_id' => $groupChatId,
+            'superadmins' => $superadmins,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $chunks
+     * @param  null|callable(): bool  $beforeSend
+     * @param  null|callable(): string  $chatIdResolver
+     * @return 'sent'|'skipped'|'failed'
+     */
+    private function deliver(
+        string $period,
+        string $windowKey,
+        string $audience,
+        string $targetId,
+        array $chunks,
+        ?callable $beforeSend = null,
+        ?callable $chatIdResolver = null,
+    ): string {
+        $lock = Cache::lock($this->lockKey($period, $windowKey, $audience, $targetId), self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            Log::warning('Agent performance Telegram: lock contention.', [
+                'period' => $period,
+                'window_key' => $windowKey,
+                'audience' => $audience,
+                'target_id' => $targetId,
+            ]);
+
+            return 'failed';
+        }
+
+        try {
+            if ($this->hasReceipt($period, $windowKey, $audience, $targetId)) {
+                return 'skipped';
+            }
+
+            if ($beforeSend !== null && $beforeSend() !== true) {
+                Log::warning('Agent performance Telegram: target failed authorization before send.', [
+                    'audience' => $audience,
+                    'target_id' => $targetId,
+                ]);
+
+                return 'failed';
+            }
+
+            $chatId = $chatIdResolver !== null ? $chatIdResolver() : $targetId;
+
+            if (! $this->usableChatId($chatId)) {
+                return 'failed';
+            }
+
+            $lastMessageId = null;
+
+            foreach ($chunks as $chunk) {
+                $result = $this->telegram->sendMessage($chatId, $chunk);
+
+                if (! $result->success || $result->skipped) {
+                    $this->logSendFailure($result, $audience, $targetId);
+
+                    return 'failed';
+                }
+
+                $lastMessageId = $result->messageId ?? $lastMessageId;
+            }
+
+            try {
+                AgentPerformanceTelegramReceipt::query()->create([
+                    'delivery_kind' => AgentPerformanceTelegramReceipt::KIND_AGENT_PERFORMANCE,
+                    'period' => $period,
+                    'window_key' => $windowKey,
+                    'audience' => $audience,
+                    'target_id' => $targetId,
+                    'telegram_message_id' => $lastMessageId,
+                    'delivered_at' => now(),
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                return 'skipped';
+            }
+
+            return 'sent';
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function hasReceipt(string $period, string $windowKey, string $audience, string $targetId): bool
+    {
+        return AgentPerformanceTelegramReceipt::query()
+            ->where('delivery_kind', AgentPerformanceTelegramReceipt::KIND_AGENT_PERFORMANCE)
+            ->where('period', $period)
+            ->where('window_key', $windowKey)
+            ->where('audience', $audience)
+            ->where('target_id', $targetId)
+            ->exists();
+    }
+
+    private function groupChatId(): ?string
+    {
+        $chatId = config('agent_performance_telegram.group_chat_id');
+
+        return $this->usableChatId($chatId) ? trim((string) $chatId) : null;
+    }
+
+    private function usableChatId(mixed $chatId): bool
+    {
+        if (is_int($chatId)) {
+            $chatId = (string) $chatId;
+        }
+
+        if (! is_string($chatId)) {
+            return false;
+        }
+
+        return preg_match('/^-?[1-9]\d{4,19}$/', trim($chatId)) === 1;
+    }
+
+    private function logSendFailure(TelegramSendResult $result, string $audience, string $targetId): void
+    {
+        Log::warning('Agent performance Telegram: send did not succeed. No receipt recorded.', [
+            'audience' => $audience,
+            'target_id' => $targetId,
+            'skipped' => $result->skipped,
+            'error' => $result->error,
+        ]);
+    }
+
+    private function lockKey(string $period, string $windowKey, string $audience, string $targetId): string
+    {
+        return 'operations:agent-performance:'.$period.':'.$windowKey.':'.$audience.':'.$targetId;
+    }
+
+    private function count(string $outcome, int &$sent, int &$skipped, int &$failed): void
+    {
+        match ($outcome) {
+            'sent' => $sent++,
+            'skipped' => $skipped++,
+            default => $failed++,
+        };
+    }
+}
