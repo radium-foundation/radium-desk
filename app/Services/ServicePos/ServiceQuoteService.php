@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\ServiceOrderReferenceService;
 use App\Services\StatutoryInvoice\BuyerGstin;
 use App\Services\StatutoryInvoice\RdServiceStatutoryDisplayName;
+use App\Support\ServicePos\ServiceQuoteLineAmounts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -66,19 +67,20 @@ class ServiceQuoteService
             }
         }
 
+        $priced = $this->pricedLines($lines, $headerDiscount);
+
         return DB::transaction(function () use (
             $customer,
             $branch,
-            $lines,
             $actor,
             $billingAddress,
             $billingState,
             $placeOfSupplyState,
             $buyerGstin,
-            $headerDiscount,
             $idempotencyKey,
             $billingAddressStructured,
             $paymentReference,
+            $priced,
         ): ServiceQuote {
             $quote = ServiceQuote::query()->create([
                 'quote_number' => 'SQ-TMP-'.strtoupper(bin2hex(random_bytes(4))),
@@ -98,16 +100,7 @@ class ServiceQuoteService
                 'created_by' => $actor->id,
             ]);
 
-            $subtotal = 0.0;
-            $taxTotal = 0.0;
-            $lineDiscountTotal = 0.0;
-
-            foreach ($lines as $index => $lineInput) {
-                $resolved = $this->resolveLine($lineInput, $index);
-                $subtotal += $resolved['line_subtotal'];
-                $taxTotal += $resolved['tax_total'];
-                $lineDiscountTotal += $resolved['discount'];
-
+            foreach ($priced['lines'] as $index => $resolved) {
                 ServiceQuoteLine::query()->create([
                     'quote_id' => $quote->id,
                     'line_no' => $index + 1,
@@ -115,19 +108,32 @@ class ServiceQuoteService
                 ]);
             }
 
-            $discount = round($headerDiscount + $lineDiscountTotal, 2);
-            $total = round($subtotal - $discount + $taxTotal, 2);
-
             $quote->update([
                 'quote_number' => sprintf('SQ-%s-%06d', now()->format('Y'), $quote->id),
-                'subtotal' => $subtotal,
-                'tax_total' => $taxTotal,
-                'discount' => $discount,
-                'total' => $total,
+                'subtotal' => $priced['subtotal'],
+                'tax_total' => $priced['tax_total'],
+                'discount' => $priced['discount'],
+                'total' => $priced['total'],
             ]);
 
             return $quote->fresh(['lines']) ?? $quote;
         });
+    }
+
+    /**
+     * Reject a quote that cannot be priced into the existing decimal columns.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     */
+    public function assertCanPrice(array $lines, float $headerDiscount = 0): void
+    {
+        if ($lines === []) {
+            throw ValidationException::withMessages([
+                'lines' => 'Add at least one service line.',
+            ]);
+        }
+
+        $this->pricedLines($lines, $headerDiscount);
     }
 
     public function convertToOrder(ServiceQuote $quote, User $actor, ?string $idempotencyKey = null): ServiceOrder
@@ -241,11 +247,13 @@ class ServiceQuoteService
             }
         }
 
-        $qty = max(1, (int) ($lineInput['qty'] ?? 1));
-        $unitPrice = $lineInput['unit_price_ex_gst'] ?? $item?->price_ex_gst ?? 0;
-        $unitPrice = round((float) $unitPrice, 2);
-        $discount = round((float) ($lineInput['discount'] ?? 0), 2);
-        $gstRate = round((float) ($lineInput['gst_rate'] ?? $item?->gst_rate ?? 0), 2);
+        $qty = array_key_exists('qty', $lineInput)
+            ? ServiceQuoteLineAmounts::quantity($lineInput['qty'], "lines.{$index}.qty")
+            : 1;
+        $unitPrice = (float) ($lineInput['unit_price_ex_gst'] ?? $item?->price_ex_gst ?? 0);
+        $discount = (float) ($lineInput['discount'] ?? 0);
+        $gstRate = (float) ($lineInput['gst_rate'] ?? $item?->gst_rate ?? 0);
+        $priced = ServiceQuoteLineAmounts::price($qty, $unitPrice, $discount, $gstRate);
         $sacCode = $lineInput['sac_code'] ?? $item?->sac_code;
         $description = trim((string) ($lineInput['description'] ?? RdServiceStatutoryDisplayName::catalogName($item) ?? ''));
         if ($description === '') {
@@ -254,33 +262,68 @@ class ServiceQuoteService
             ]);
         }
 
-        $lineSubtotal = round($unitPrice * $qty, 2);
-        $taxable = round($lineSubtotal - $discount, 2);
-        if ($taxable < 0) {
+        if ($priced['taxable'] < 0) {
             throw ValidationException::withMessages([
                 "lines.{$index}.discount" => 'Discount cannot exceed line subtotal.',
             ]);
         }
 
-        $taxTotal = round($taxable * ($gstRate / 100), 2);
-        $lineTotal = round($taxable + $taxTotal, 2);
+        ServiceQuoteLineAmounts::assertLineFits($priced, $index);
 
         return [
-            'line_subtotal' => $lineSubtotal,
-            'tax_total' => $taxTotal,
-            'discount' => $discount,
+            'line_subtotal' => $priced['line_subtotal'],
+            'tax_total' => $priced['tax_total'],
+            'discount' => $priced['discount'],
             'payload' => [
                 'service_item_id' => $item?->id,
                 'description' => $description,
                 'sac_code' => $sacCode,
-                'gst_rate' => $gstRate,
-                'qty' => $qty,
-                'unit_price_ex_gst' => $unitPrice,
-                'discount' => $discount,
-                'taxable_value' => $taxable,
-                'tax_total' => $taxTotal,
-                'line_total' => $lineTotal,
+                'gst_rate' => $priced['gst_rate'],
+                'qty' => $priced['qty'],
+                'unit_price_ex_gst' => $priced['unit_price'],
+                'discount' => $priced['discount'],
+                'taxable_value' => $priced['taxable'],
+                'tax_total' => $priced['tax_total'],
+                'line_total' => $priced['line_total'],
             ],
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $lines
+     * @return array{
+     *     lines: list<array{line_subtotal: float, tax_total: float, discount: float, payload: array<string, mixed>}>,
+     *     subtotal: float,
+     *     tax_total: float,
+     *     discount: float,
+     *     total: float
+     * }
+     */
+    private function pricedLines(array $lines, float $headerDiscount): array
+    {
+        $resolvedLines = [];
+        $subtotal = 0.0;
+        $taxTotal = 0.0;
+        $lineDiscountTotal = 0.0;
+
+        foreach ($lines as $index => $lineInput) {
+            $resolved = $this->resolveLine($lineInput, $index);
+            $resolvedLines[] = $resolved;
+            $subtotal += $resolved['line_subtotal'];
+            $taxTotal += $resolved['tax_total'];
+            $lineDiscountTotal += $resolved['discount'];
+        }
+
+        $discount = round($headerDiscount + $lineDiscountTotal, 2);
+        $total = round($subtotal - $discount + $taxTotal, 2);
+        ServiceQuoteLineAmounts::assertHeaderFits($subtotal, $taxTotal, $discount, $total);
+
+        return [
+            'lines' => $resolvedLines,
+            'subtotal' => $subtotal,
+            'tax_total' => $taxTotal,
+            'discount' => $discount,
+            'total' => $total,
         ];
     }
 }

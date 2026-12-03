@@ -128,41 +128,66 @@
 
     function moneyAmount(n) { return Number(n).toFixed(2); }
     function money(n) { return '₹' + moneyAmount(n); }
-    function lineTotal(line) {
-        const sub = line.qty * line.unit_price_ex_gst - (line.discount || 0);
-        const tax = sub * (line.gst_rate / 100);
-        return sub + tax;
+    // service-pos-line-pricing:start
+    function roundMoney(amount) {
+        const value = Number(amount);
+        if (!Number.isFinite(value)) {
+            return 0;
+        }
+        const sign = value < 0 ? -1 : 1;
+        return sign * Math.round(Math.abs(value) * 100) / 100;
     }
+    function priceServiceLine(line) {
+        const unit = roundMoney(line.unit_price_ex_gst);
+        const discount = roundMoney(line.discount || 0);
+        const gstRate = roundMoney(line.gst_rate);
+        const lineSubtotal = roundMoney(unit * line.qty);
+        const taxable = roundMoney(lineSubtotal - discount);
+        const tax = roundMoney(taxable * (gstRate / 100));
+        const total = roundMoney(taxable + tax);
+        return { lineSubtotal, taxable, tax, total };
+    }
+    function parseQty(raw) {
+        if (typeof raw !== 'string' || !/^[0-9]+$/.test(raw)) {
+            return null;
+        }
+        const qty = Number(raw);
+        if (!Number.isInteger(qty) || qty < 1 || qty > 9999) {
+            return null;
+        }
+        return qty;
+    }
+    // service-pos-line-pricing:end
     function syncLineFields() {
         lineFields.innerHTML = cart.map((line, i) => `
             <input type="hidden" name="lines[${i}][service_item_id]" value="${line.service_item_id || ''}">
             <input type="hidden" name="lines[${i}][description]" value="${line.description.replace(/"/g, '&quot;')}">
-            <input type="hidden" name="lines[${i}][qty]" value="${line.qty}">
             <input type="hidden" name="lines[${i}][unit_price_ex_gst]" value="${line.unit_price_ex_gst}">
             <input type="hidden" name="lines[${i}][sac_code]" value="${line.sac_code || ''}">
             <input type="hidden" name="lines[${i}][gst_rate]" value="${line.gst_rate}">
         `).join('');
     }
     function renderTotals() {
-        let subtotal = 0, tax = 0;
+        let subtotal = 0, tax = 0, total = 0;
         cart.forEach(line => {
-            const taxable = line.qty * line.unit_price_ex_gst;
-            subtotal += taxable;
-            tax += taxable * (line.gst_rate / 100);
+            const priced = priceServiceLine(line);
+            subtotal = roundMoney(subtotal + priced.lineSubtotal);
+            tax = roundMoney(tax + priced.tax);
+            total = roundMoney(total + priced.total);
         });
         document.getElementById('svc-subtotal').textContent = money(subtotal);
         document.getElementById('svc-tax').textContent = money(tax);
-        document.getElementById('svc-total').textContent = money(subtotal + tax);
+        document.getElementById('svc-total').textContent = money(total);
     }
     function renderCart() {
         cartBody.innerHTML = cart.map((line, i) => `
             <tr>
                 <td>${line.description}</td>
                 <td>${line.sac_code || '—'}</td>
-                <td class="text-end">${line.qty}</td>
+                <td class="text-end"><input type="number" name="lines[${i}][qty]" min="1" max="9999" step="1" required class="form-control form-control-sm text-end svc-qty" data-index="${i}" value="${line.qty}"></td>
                 <td class="text-end"><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end svc-price" data-index="${i}" value="${moneyAmount(line.unit_price_ex_gst)}"></td>
                 <td class="text-end">${line.gst_rate}%</td>
-                <td class="text-end" data-line-total="${i}">${moneyAmount(lineTotal(line))}</td>
+                <td class="text-end" data-line-total="${i}">${moneyAmount(priceServiceLine(line).total)}</td>
                 <td><button type="button" class="btn btn-sm btn-link text-danger" data-remove="${i}">Remove</button></td>
             </tr>`).join('');
         syncLineFields();
@@ -178,20 +203,47 @@
     });
     cartBody.addEventListener('input', (event) => {
         const field = event.target;
-        if (!field.classList.contains('svc-price')) {
-            return;
-        }
         const index = parseInt(field.dataset.index, 10);
         if (Number.isNaN(index) || !cart[index]) {
+            return;
+        }
+        if (field.classList.contains('svc-qty')) {
+            const qty = parseQty(field.value);
+            if (qty === null) {
+                field.setCustomValidity('Enter a whole quantity from 1 to 9999.');
+                return;
+            }
+            field.setCustomValidity('');
+            cart[index].qty = qty;
+            const totalCell = cartBody.querySelector(`[data-line-total="${index}"]`);
+            if (totalCell) {
+                totalCell.textContent = moneyAmount(priceServiceLine(cart[index]).total);
+            }
+            renderTotals();
+            return;
+        }
+        if (!field.classList.contains('svc-price')) {
             return;
         }
         cart[index].unit_price_ex_gst = Math.max(0, parseFloat(field.value) || 0);
         const totalCell = cartBody.querySelector(`[data-line-total="${index}"]`);
         if (totalCell) {
-            totalCell.textContent = moneyAmount(lineTotal(cart[index]));
+            totalCell.textContent = moneyAmount(priceServiceLine(cart[index]).total);
         }
         renderTotals();
         syncLineFields();
+    });
+    document.getElementById('service-pos-form')?.addEventListener('submit', (event) => {
+        const qtyFields = cartBody.querySelectorAll('.svc-qty');
+        for (const field of qtyFields) {
+            if (parseQty(field.value) === null) {
+                field.setCustomValidity('Enter a whole quantity from 1 to 9999.');
+                field.reportValidity();
+                event.preventDefault();
+                return;
+            }
+            field.setCustomValidity('');
+        }
     });
     function addLine(line) { cart.push(line); renderCart(); }
     async function search() {

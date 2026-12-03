@@ -123,7 +123,7 @@ class CounterController extends Controller
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.service_item_id' => ['nullable', 'exists:service_items,id'],
             'lines.*.description' => ['nullable', 'string', 'max:500'],
-            'lines.*.qty' => ['required', 'integer', 'min:1'],
+            'lines.*.qty' => ['required', 'integer', 'min:1', 'max:9999'],
             'lines.*.unit_price_ex_gst' => ['nullable', 'numeric', 'min:0'],
             'lines.*.discount' => ['nullable', 'numeric', 'min:0'],
             'lines.*.sac_code' => ['nullable', 'string', 'max:16'],
@@ -152,6 +152,8 @@ class CounterController extends Controller
             }
             $lines[] = $line;
         }
+
+        $this->quotes->assertCanPrice($lines, (float) ($data['discount'] ?? 0));
 
         $quote = $this->quotes->createQuote(
             customer: $customer,
