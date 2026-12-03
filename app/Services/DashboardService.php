@@ -789,6 +789,15 @@ class DashboardService
     }
 
     /**
+     * Release the request-scoped incident graph without clearing the shared snapshot cache.
+     */
+    public function releaseRequestSnapshot(): void
+    {
+        $this->snapshot = null;
+        app(DashboardSnapshotStore::class)->releaseLoadedModels();
+    }
+
+    /**
      * @return array{
      *     kpi_strip_html: string,
      *     service_case_filter_counts: array<string, int>,

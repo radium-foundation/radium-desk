@@ -15,6 +15,8 @@ use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WorkforceAttendanceDay;
 use App\Models\WorkSession;
+use App\Services\Dashboard\DashboardSnapshotStore;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -22,6 +24,12 @@ class TeamPerformanceMetricsService
 {
     /** @var array<string, list<TeamMemberPerformanceMetrics>> */
     private array $teamMetricsCache = [];
+
+    /** @var array<int, array{cases_handled: int, communications: int}>|null */
+    private ?array $preloadedSessionTotals = null;
+
+    /** @var array<int, int>|null */
+    private ?array $overdueCasesByUser = null;
 
     /**
      * Request-scoped operationally-active incidents for quality/overdue scans.
@@ -50,7 +58,7 @@ class TeamPerformanceMetricsService
         $user->loadMissing(['workSchedule', 'roles']);
         $at ??= now();
 
-        $sessions = $this->sessionsFor($user, $range);
+        $sessionTotals = $this->sessionTotalsForUser((int) $user->id, $range);
         $schedule = $this->workCalendarService->scheduleFor($user, $at);
         $attendanceDays = $this->attendanceDaysFor($user, $range, $at);
         $dayBreakdown = $this->dayBreakdown($attendanceDays);
@@ -63,7 +71,7 @@ class TeamPerformanceMetricsService
             attendance: $this->buildAttendanceMetrics($dayBreakdown),
             login: $this->buildLoginMetrics($attendanceDays),
             presence: $this->buildPresenceMetrics($attendanceDays, $dayBreakdown, $schedule),
-            customerWork: $this->buildCustomerWorkMetrics($user, $sessions, $range),
+            customerWork: $this->buildCustomerWorkMetrics($user, $sessionTotals, $range),
             quality: $this->buildQualityMetrics($user, $range),
         );
     }
@@ -84,33 +92,91 @@ class TeamPerformanceMetricsService
             $at?->toIso8601String() ?? '',
         ]);
 
-        return $this->teamMetricsCache[$cacheKey] ??= User::query()
+        if (array_key_exists($cacheKey, $this->teamMetricsCache)) {
+            return $this->teamMetricsCache[$cacheKey];
+        }
+
+        $range = $this->periodService->resolve($period, $customStart, $customEnd, $at);
+        $users = User::query()
+            ->with(['roles', 'workSchedule'])
             ->where('is_active', true)
             ->whereHas('roles', fn ($query) => $query->whereIn('name', $this->roleService->attendanceTrackedRoleSlugs()))
             ->orderBy('name')
             ->get()
             ->filter(fn (User $user): bool => $this->roleService->isAttendanceTracked($user))
-            ->map(fn (User $user): TeamMemberPerformanceMetrics => $this->metricsFor(
-                $user,
-                $period,
-                $customStart,
-                $customEnd,
-                $at,
-            ))
-            ->all();
+            ->values();
+
+        $this->preloadedSessionTotals = $this->sessionTotalsByUser(
+            $users->map(fn (User $user): int => (int) $user->id)->all(),
+            $range,
+        );
+        $this->overdueCasesByUser = $this->overdueCountsByAssignee();
+
+        try {
+            $metrics = $users
+                ->map(fn (User $user): TeamMemberPerformanceMetrics => $this->metricsFor(
+                    $user,
+                    $period,
+                    $customStart,
+                    $customEnd,
+                    $at,
+                ))
+                ->all();
+        } finally {
+            $this->preloadedSessionTotals = null;
+            $this->overdueCasesByUser = null;
+            $this->activeIncidentsForQuality = null;
+        }
+
+        return $this->teamMetricsCache[$cacheKey] = $metrics;
     }
 
     /**
-     * @return Collection<int, WorkSession>
+     * @param  list<int>  $userIds
+     * @return array<int, array{cases_handled: int, communications: int}>
      */
-    private function sessionsFor(User $user, PerformancePeriodRange $range): Collection
+    private function sessionTotalsByUser(array $userIds, PerformancePeriodRange $range): array
     {
-        return WorkSession::query()
-            ->where('user_id', $user->id)
+        if ($userIds === []) {
+            return [];
+        }
+
+        $totals = [];
+
+        foreach (WorkSession::query()
+            ->whereIn('user_id', $userIds)
             ->whereDate('work_date', '>=', $range->start->toDateString())
             ->whereDate('work_date', '<=', $range->end->toDateString())
-            ->orderBy('work_date')
-            ->get();
+            ->groupBy('user_id')
+            ->selectRaw('user_id, COALESCE(SUM(cases_handled_count), 0) as cases_handled_count, COALESCE(SUM(communication_events_count), 0) as communication_events_count')
+            ->get() as $row) {
+            $totals[(int) $row->user_id] = [
+                'cases_handled' => (int) $row->cases_handled_count,
+                'communications' => (int) $row->communication_events_count,
+            ];
+        }
+
+        return $totals;
+    }
+
+    /**
+     * @return array{cases_handled: int, communications: int}
+     */
+    private function sessionTotalsForUser(int $userId, PerformancePeriodRange $range): array
+    {
+        if ($this->preloadedSessionTotals !== null) {
+            return $this->preloadedSessionTotals[$userId] ?? [
+                'cases_handled' => 0,
+                'communications' => 0,
+            ];
+        }
+
+        $totals = $this->sessionTotalsByUser([$userId], $range);
+
+        return $totals[$userId] ?? [
+            'cases_handled' => 0,
+            'communications' => 0,
+        ];
     }
 
     /**
@@ -263,16 +329,16 @@ class TeamPerformanceMetricsService
     }
 
     /**
-     * @param  Collection<int, WorkSession>  $sessions
+     * @param  array{cases_handled: int, communications: int}  $sessionTotals
      * @return array<string, int|string|null>
      */
     private function buildCustomerWorkMetrics(
         User $user,
-        Collection $sessions,
+        array $sessionTotals,
         PerformancePeriodRange $range,
     ): array {
-        $casesHandled = (int) $sessions->sum('cases_handled_count');
-        $communications = (int) $sessions->sum('communication_events_count');
+        $casesHandled = $sessionTotals['cases_handled'];
+        $communications = $sessionTotals['communications'];
         $casesCompleted = $this->completedCasesQuery($user, $range)->count();
         $appointmentsHandled = SupportAppointment::query()
             ->whereHas('incident', fn ($query) => $query->where('assigned_to_user_id', $user->id))
@@ -301,7 +367,29 @@ class TeamPerformanceMetricsService
         // slaStatus()/hasSlaPaused()/isPendingAdmin() touch order + activeWaitingState.
         // Eager-load once per collection — avoids per-incident N+1 on ops/live IRA path.
         $completedCases = $this->completedCasesQuery($user, $range)
-            ->with(['order', 'activeWaitingState', 'assignee'])
+            ->select([
+                'id',
+                'order_record_id',
+                'status',
+                'assigned_to_user_id',
+                'high_priority',
+                'created_at',
+                'updated_at',
+                'updated_by',
+            ])
+            ->with([
+                'order' => fn ($query) => $query->select(['id', 'transaction_id']),
+                'activeWaitingState' => fn ($query) => $query->select([
+                    'id',
+                    'incident_id',
+                    'sla_paused',
+                    'cleared_at',
+                    'started_at',
+                    'next_action_at',
+                ]),
+                'assignee' => fn ($query) => $query->select(['id', 'name']),
+                'assignee.workSchedule',
+            ])
             ->get();
         $slaEvaluated = 0;
         $slaSuccessful = 0;
@@ -323,24 +411,20 @@ class TeamPerformanceMetricsService
             }
         }
 
-        $overdueCases = $this->activeIncidentsForQuality()
-            ->filter(fn (Incident $incident): bool => (int) $incident->assigned_to_user_id === (int) $user->id
-                && $incident->slaStatus() === ServiceCaseSlaStatus::Overdue)
-            ->count();
+        $overdueCases = $this->overdueCasesByUser !== null
+            ? (int) ($this->overdueCasesByUser[(int) $user->id] ?? 0)
+            : $this->activeIncidentsForQuality()
+                ->filter(fn (Incident $incident): bool => (int) $incident->assigned_to_user_id === (int) $user->id
+                    && $incident->slaStatus() === ServiceCaseSlaStatus::Overdue)
+                ->count();
 
         $reopenedCases = AuditLog::query()
             ->where('user_id', $user->id)
             ->where('event', 'service_case.status_changed')
             ->where('auditable_type', Incident::class)
             ->whereBetween('created_at', [$range->start, $range->end])
-            ->get()
-            ->filter(function (AuditLog $log): bool {
-                $oldStatus = $log->old_values['status'] ?? null;
-                $newStatus = $log->new_values['status'] ?? null;
-
-                return $oldStatus === IncidentStatus::Closed->value
-                    && $newStatus === IncidentStatus::Open->value;
-            })
+            ->where('old_values->status', IncidentStatus::Closed->value)
+            ->where('new_values->status', IncidentStatus::Open->value)
             ->count();
 
         $escalationCount = Incident::query()
@@ -388,7 +472,7 @@ class TeamPerformanceMetricsService
     }
 
     /**
-     * @return \Illuminate\Database\Eloquent\Builder<Incident>
+     * @return Builder<Incident>
      */
     private function completedCasesQuery(User $user, PerformancePeriodRange $range)
     {
@@ -399,12 +483,63 @@ class TeamPerformanceMetricsService
     }
 
     /**
-     * @return Collection<int, Incident>
+     * @return array<int, int>
      */
+    private function overdueCountsByAssignee(): array
+    {
+        $counts = [];
+
+        foreach ($this->loadLeanActiveIncidentsForQuality() as $incident) {
+            $assigneeId = (int) $incident->assigned_to_user_id;
+
+            if ($assigneeId === 0 || $incident->slaStatus() !== ServiceCaseSlaStatus::Overdue) {
+                continue;
+            }
+
+            $counts[$assigneeId] = ($counts[$assigneeId] ?? 0) + 1;
+        }
+
+        $this->activeIncidentsForQuality = null;
+
+        return $counts;
+    }
+
     private function activeIncidentsForQuality(): Collection
     {
-        return $this->activeIncidentsForQuality ??= Incident::query()
-            ->with(['order', 'activeWaitingState', 'assignee'])
+        return $this->activeIncidentsForQuality ??= $this->loadLeanActiveIncidentsForQuality();
+    }
+
+    /**
+     * @return Collection<int, Incident>
+     */
+    private function loadLeanActiveIncidentsForQuality(): Collection
+    {
+        app(DashboardSnapshotStore::class)->releaseLoadedModels();
+        gc_collect_cycles();
+
+        return Incident::query()
+            ->select([
+                'id',
+                'order_record_id',
+                'status',
+                'assigned_to_user_id',
+                'high_priority',
+                'created_at',
+                'updated_at',
+            ])
+            ->with([
+                'order' => fn ($query) => $query->select(['id', 'transaction_id']),
+                'activeWaitingState' => fn ($query) => $query->select([
+                    'id',
+                    'incident_id',
+                    'sla_paused',
+                    'cleared_at',
+                    'started_at',
+                    'next_action_at',
+                ]),
+                'assignee' => fn ($query) => $query->select(['id', 'name']),
+                'assignee.workSchedule',
+            ])
             ->whereIn('status', IncidentStatus::operationallyActive())
             ->get();
     }

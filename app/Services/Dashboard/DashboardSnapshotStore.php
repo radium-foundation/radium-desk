@@ -45,6 +45,16 @@ class DashboardSnapshotStore
         $this->requestScopedOnly = true;
     }
 
+    /**
+     * Drop the in-request incident graph after its counts have been copied out.
+     * The cross-request snapshot cache is left intact.
+     */
+    public function releaseLoadedModels(): void
+    {
+        $this->snapshot = null;
+        $this->classificationIndex->forget();
+    }
+
     private function loadFresh(): DashboardSnapshot
     {
         $cache = app(OperatorDashboardCache::class);
