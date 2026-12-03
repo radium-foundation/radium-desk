@@ -6601,10 +6601,12 @@ a:focus-visible .stat-card {
 /* Customer 360 Drawer */
 .customer-360-drawer {
     position: fixed;
-    top: var(--topbar-height);
+    top: 0;
     right: 0;
     bottom: 0;
     left: 0;
+    height: 100vh;
+    height: 100dvh;
     z-index: 1080;
     pointer-events: none;
     visibility: hidden;
@@ -22547,9 +22549,7 @@ body.todo-modal-stacked-open .customer-360-drawer {
     pointer-events: none;
 }
 
-/* Topbar/sidebar sit below C360 (1030/1040 vs 1080); lift shells so navbar/sidebar To-Do stays reachable.
-   Do not elevate dashboard KPI To-Do above C360 — that causes visual poke-through under the drawer. */
-body.customer-360-drawer-open .app-topbar,
+/* Sidebar stays reachable beside the full-height drawer. The top bar stays at 1030, under the drawer at 1080. */
 body.customer-360-drawer-open .app-sidebar {
     z-index: 1091;
 }
@@ -23619,7 +23619,23 @@ body.customer-360-drawer-open .app-sidebar {
     font-size: 12px;
 }
 
+.c360-stitch-card .c360-v2-kv .c360-snapshot-field-label,
+.c360-stitch-card .c360-v2-kv .c360-device-card-row-label {
+    font-size: 13px;
+    font-weight: 400;
+    color: #737686;
+}
+
+.c360-stitch-card .c360-v2-kv > span:last-child {
+    font-size: 13px;
+    font-weight: 500;
+    color: #191B23;
+}
+
 .c360-stitch-card .c360-v2-payment-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     font-size: 16px;
     font-weight: 600;
     color: #191B23;
@@ -23632,6 +23648,20 @@ body.customer-360-drawer-open .app-sidebar {
     border-radius: 9999px;
     font-size: 11px;
     font-weight: 700;
+}
+
+.c360-stitch-card .c360-v2-payment-summary .badge {
+    line-height: 1;
+}
+
+.c360-stitch-owner {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    color: #434655;
+    font-size: 13px;
+    white-space: nowrap;
 }
 
 .c360-stitch-refund-summary,

@@ -101,11 +101,11 @@
             </div>
             <div class="c360-v2-kv">
                 <span class="c360-snapshot-field-label">Warranty</span>
-                <span>{{ $warrantyStatus === 'Not Available' ? 'No Warranty Found' : $warrantyStatus }}</span>
+                <span>{{ $warrantyStatus === 'Not Available' ? 'No' : $warrantyStatus }}</span>
             </div>
             <div class="c360-v2-kv">
                 <span class="c360-snapshot-field-label">AMC</span>
-                <span>{{ $amcStatus === 'Not Available' ? 'No AMC' : $amcStatus }}</span>
+                <span>{{ $amcStatus === 'Not Available' ? 'No' : $amcStatus }}</span>
             </div>
         </div>
 

@@ -92,8 +92,10 @@ class Customer360DrawerTest extends TestCase
         $response->assertSee('Gaurav', false);
         $response->assertDontSee('data-c360-communication-section', false);
         $response->assertSee('Current device', false);
-        $response->assertSee('No Warranty Found', false);
-        $response->assertSee('No AMC', false);
+        $response->assertDontSee('No Warranty Found', false);
+        $response->assertDontSee('No AMC', false);
+        $response->assertSee('Warranty', false);
+        $response->assertSee('AMC', false);
         $response->assertDontSee('data-c360-ops-status-bar', false);
     }
 

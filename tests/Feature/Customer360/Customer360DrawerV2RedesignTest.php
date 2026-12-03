@@ -61,7 +61,9 @@ class Customer360DrawerV2RedesignTest extends TestCase
         $this->assertStringNotContainsString('data-c360-stitch-card="shipment"', $html);
         $this->assertStringNotContainsString('position: sticky', $html);
         $this->assertSame(1, substr_count($html, 'data-customer-360-close'));
-        $this->assertStringContainsString('>Owner<', $html);
+        $this->assertStringNotContainsString('c360-ops-header-meta-label">Owner', $html);
+        $this->assertStringContainsString('c360-stitch-owner', $html);
+        $this->assertStringContainsString('bi-person', $html);
         $this->assertLessThan(
             strpos($html, 'data-c360-stitch-card="activity"'),
             strpos($html, 'data-c360-stitch-card="conversations"'),
@@ -71,7 +73,9 @@ class Customer360DrawerV2RedesignTest extends TestCase
         $this->assertStringNotContainsString('c360-agent-avatar', $html);
         $this->assertStringNotContainsString('c360-agent-initials', $html);
         $this->assertStringContainsString('c360-ops-header-meta-item--agent', $html);
-        $this->assertStringContainsString('>Owner<', $html);
+        $this->assertStringNotContainsString('c360-ops-header-meta-label">Owner', $html);
+        $this->assertStringContainsString('c360-stitch-owner', $html);
+        $this->assertStringContainsString('bi-person', $html);
         $this->assertStringContainsString('>Gaurav<', $html);
         $this->assertStringContainsString('data-c360-stitch-wallet', $html);
         $this->assertStringContainsString('data-c360-quick-more-toggle', $html);

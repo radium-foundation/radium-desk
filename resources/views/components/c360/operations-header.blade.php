@@ -71,7 +71,10 @@
     $channels = is_array($communicationSection['channels'] ?? null) ? $communicationSection['channels'] : [];
     $emailChannel = collect($channels)->firstWhere('key', 'email') ?? [];
     $whatsappChannel = collect($channels)->firstWhere('key', 'whatsapp') ?? [];
-    $activeCaseLabel = $openCases === 1 ? '1 Active Case' : $openCases.' Active Cases';
+    $openCasesRaw = $summary['open_cases'] ?? ($healthCard['active_service_cases'] ?? null);
+    $openCases = is_numeric($openCasesRaw) ? (int) $openCasesRaw : null;
+    $showActiveCases = $openCases !== null && $openCases >= 2;
+    $activeCaseLabel = $showActiveCases ? $openCases.' Active Cases' : null;
     $statusAction = null;
     foreach ($overflowMenuGroups as $group) {
         foreach ($group['items'] ?? [] as $item) {
@@ -135,12 +138,14 @@
         @if(filled($customerName))
             <span class="c360-ops-header-name" title="{{ $customerName }}">{{ $customerName }}</span>
         @endif
-        <button type="button"
-                class="btn btn-link btn-sm p-0 c360-stitch-active-cases"
-                data-c360-snapshot-action="open-timeline"
-                data-timeline-filter="support">
-            {{ $activeCaseLabel }} →
-        </button>
+        @if($showActiveCases)
+            <button type="button"
+                    class="btn btn-link btn-sm p-0 c360-stitch-active-cases"
+                    data-c360-snapshot-action="open-timeline"
+                    data-timeline-filter="support">
+                {{ $activeCaseLabel }} →
+            </button>
+        @endif
     </div>
     <div class="c360-stitch-contact-row" aria-label="Customer identity">
         <span class="c360-stitch-contact-cluster">
@@ -155,8 +160,8 @@
                 <span class="c360-stitch-muted">No email</span>
             @endif
         </span>
-        <span class="c360-ops-header-meta-item c360-ops-header-meta-item--agent">
-            <span class="c360-ops-header-meta-label">Owner</span>
+        <span class="c360-stitch-owner c360-ops-header-meta-item c360-ops-header-meta-item--agent">
+            <i class="bi bi-person" aria-hidden="true"></i>
             <span class="c360-ops-header-meta-value">{{ $assignedAgent ?? 'Unassigned' }}</span>
         </span>
     </div>
