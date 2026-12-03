@@ -363,8 +363,7 @@ class AgentPerformanceTelegramTest extends TestCase
 
         $this->assertNull($report->staff[0]->activeSeconds);
         $this->assertNull($report->staff[0]->manualClosed);
-        $this->assertStringContainsString('⏱ Active · ✅ Closed · ❌ Missed · 🔌 Logouts', $group);
-        $this->assertStringContainsString('🥇 Early Agent — — | ✅— ❌— 🔌—', $group);
+        $this->assertStringContainsString('1  Early        —        —   —   —', $group);
         $this->assertStringNotContainsString('0h', $group);
         $this->assertStringContainsString('2026-07-01', $detail);
         $this->assertStringContainsString('2026-12-03', $detail);
@@ -427,9 +426,8 @@ class AgentPerformanceTelegramTest extends TestCase
         $group = app(AgentPerformanceGroupFormatter::class)->render($report);
         $detail = app(AgentPerformanceSuperAdminFormatter::class)->render($report);
 
-        $this->assertStringContainsString('⏱ Active · ✅ Closed · ❌ Missed · 🔌 Logouts', $group);
-        $this->assertStringContainsString('🥇 Ada — 2h 0m | ✅4 ❌0 🔌0', $group);
-        $this->assertStringContainsString('🥈 Bea — 1h 0m | ✅0 ❌1 🔌0', $group);
+        $this->assertStringContainsString('1  Ada          2h00     4   0   0', $group);
+        $this->assertStringContainsString('2  Bea          1h00     0   1   0', $group);
         $this->assertStringNotContainsString('01s', $group);
         $this->assertStringNotContainsString('Ranking is based on Active Desk Time.', $group);
         $this->assertStringContainsString('18:30 IST', $group);
@@ -469,6 +467,34 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertStringContainsString('Preview Agent', $output);
         $this->assertStringContainsString('Super Admin Detailed Report 1/1', $output);
         $this->assertStringContainsString('Dry-run only.', $output);
+        Http::assertNothingSent();
+        $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
+    }
+
+    public function test_oversized_group_html_does_not_send_or_write_a_receipt(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        config([
+            'agent_performance_telegram.enabled' => true,
+            'agent_performance_telegram.group_enabled' => true,
+            'agent_performance_telegram.group_chat_id' => '-1001234567890',
+        ]);
+        $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Visible Agent');
+        $this->mock(AgentPerformanceGroupFormatter::class, function ($mock): void {
+            $mock->shouldReceive('chunks')->once()->andReturnUsing(function () use ($mock): array {
+                $mock->chunkError = 'The leaderboard table could not be split into valid HTML messages.';
+
+                return [];
+            });
+        });
+        Http::fake();
+
+        $exit = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'group',
+        ]);
+
+        $this->assertSame(1, $exit);
         Http::assertNothingSent();
         $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
     }
@@ -523,7 +549,16 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertSame(0, $exit);
         $chatIds = [];
         Http::recorded()->each(function ($pair) use (&$chatIds): void {
-            $chatIds[] = (string) $pair[0]->data()['chat_id'];
+            $payload = $pair[0]->data();
+            $chatIds[] = (string) $payload['chat_id'];
+
+            if ((string) $payload['chat_id'] === '-1001234567890') {
+                $this->assertSame('HTML', $payload['parse_mode'] ?? null);
+                $this->assertStringContainsString('<pre>', (string) $payload['text']);
+            } else {
+                $this->assertArrayNotHasKey('parse_mode', $payload);
+                $this->assertStringNotContainsString('<pre>', (string) $payload['text']);
+            }
         });
         $this->assertEqualsCanonicalizing(['-1001234567890', '900111'], $chatIds);
         $this->assertNotContains('900222', $chatIds);

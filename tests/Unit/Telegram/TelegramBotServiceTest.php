@@ -61,6 +61,29 @@ class TelegramBotServiceTest extends TestCase
         });
     }
 
+    public function test_explicit_html_parse_mode_is_included_and_plain_calls_omit_it(): void
+    {
+        Http::fake([
+            'api.telegram.org/*' => Http::response([
+                'ok' => true,
+                'result' => ['message_id' => 102],
+            ], 200),
+        ]);
+
+        $this->enableTelegramNotifications();
+        $service = app(TelegramBotService::class);
+
+        $service->sendMessage('123456789', '<pre>plain</pre>');
+        $service->sendMessage('123456789', '<pre>table</pre>', null, 'HTML');
+
+        $modes = [];
+        Http::recorded()->each(function ($pair) use (&$modes): void {
+            $modes[] = $pair[0]->data()['parse_mode'] ?? null;
+        });
+
+        $this->assertSame([null, 'HTML'], $modes);
+    }
+
     public function test_send_message_includes_entities_only_when_supplied(): void
     {
         Http::fake([

@@ -17,4 +17,12 @@ return [
 
     'birthday_enabled' => (bool) env('TEAM_BIRTHDAY_TELEGRAM_ENABLED', false),
 
+    /*
+    | Shift-start no-login alert. Off until enabled. The exclusion list is a
+    | comma-separated set of emails for this alert only.
+    */
+    'no_login_enabled' => (bool) env('TEAM_NO_LOGIN_TELEGRAM_ENABLED', false),
+
+    'no_login_excluded_emails' => (string) env('TEAM_NO_LOGIN_TELEGRAM_EXCLUDED_EMAILS', ''),
+
 ];

@@ -25,7 +25,7 @@ class TelegramBotService
     /**
      * @param  list<array{type: string, offset: int, length: int, url?: string}>|null  $entities
      */
-    public function sendMessage(string $chatId, string $text, ?array $entities = null): TelegramSendResult
+    public function sendMessage(string $chatId, string $text, ?array $entities = null, ?string $parseMode = null): TelegramSendResult
     {
         if (! $this->systemSettings->getBool('notifications.telegram.enabled', false)) {
             return TelegramSendResult::skipped(self::DISABLED_BY_SYSTEM_SETTINGS);
@@ -46,6 +46,10 @@ class TelegramBotService
 
         if ($entities !== null && $entities !== []) {
             $payload['entities'] = $entities;
+        }
+
+        if ($parseMode !== null && $parseMode !== '') {
+            $payload['parse_mode'] = $parseMode;
         }
 
         try {

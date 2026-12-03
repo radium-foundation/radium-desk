@@ -27,10 +27,11 @@ class GroupLeaderboardFormatterTest extends TestCase
         $group = $this->formatter()->render($report);
         $detail = (new AgentPerformanceSuperAdminFormatter(new AgentPerformanceMessageChunker))->render($report);
 
-        $this->assertStringContainsString('⏱ Active · ✅ Closed · ❌ Missed · 🔌 Logouts', $group);
-        $this->assertStringContainsString('🥇 Kanchan — 6h 45m | ✅0 ❌2 🔌3', $group);
-        $this->assertStringContainsString('🥈 Amit — 1h 1m | ✅1 ❌0 🔌0', $group);
+        $this->assertStringContainsString("Daily · 3 Dec · 18:30 IST\n\n<pre>\n", $group);
+        $this->assertStringContainsString("#  Name         Act      C   M   L\n1  Kanchan      6h45     0   2   3\n2  Amit         1h01     1   0   0\n</pre>", $group);
+        $this->assertStringContainsString('C Closed · M Missed · L Logouts', $group);
         $this->assertStringNotContainsString('01s', $group);
+        $this->assertStringNotContainsString('parse_mode', $group);
         $this->assertStringContainsString('1h 01m 01s', $detail);
         $this->assertStringContainsString('Manual closed: 0', $detail);
         $this->assertStringContainsString('Agent-miss: 2 (Overdue appointment 3d: 0, Idle 7d: 0)', $detail);
@@ -58,15 +59,15 @@ class GroupLeaderboardFormatterTest extends TestCase
 
         $group = $this->formatter()->render($report, $context);
 
-        $this->assertStringContainsString('🥇 Working — 1h 0m | ✅2 ❌0 🔌0', $group);
-        $this->assertStringContainsString('🥈 Half Worked (Half-day) — 0h 30m | ✅1 ❌0 🔌0', $group);
-        $this->assertStringContainsString('🌴 On Leave: Full Day, Half Idle (Half-day)', $group);
-        $this->assertStringNotContainsString('Full Day —', $group);
-        $this->assertStringNotContainsString('✅9', $group);
-        $this->assertStringNotContainsString('Half Idle —', $group);
-        $this->assertStringContainsString('⭐ Call Champion: Working', $group);
-        $this->assertStringContainsString('📞 Calls: Working (2), Half Worked (1)', $group);
+        $this->assertStringContainsString('1  Working      1h00     2   0   0', $group);
+        $this->assertStringContainsString('2  Half W       0h30     1   0   0', $group);
+        $this->assertStringContainsString('Leave: Full, Half I', $group);
+        $this->assertStringNotContainsString('Full          ', $group);
+        $this->assertStringNotContainsString('  9 ', $group);
+        $this->assertStringNotContainsString('Half I       ', $group);
+        $this->assertStringContainsString('★ Calls: Working (2), Half W (1)', $group);
         $this->assertStringNotContainsString('Full Day (9)', $group);
+        $this->assertStringNotContainsString('Absent', $group);
     }
 
     public function test_no_champion_when_ranked_staff_have_no_calls_or_call_data_is_missing(): void
@@ -76,10 +77,9 @@ class GroupLeaderboardFormatterTest extends TestCase
         $withoutCalls = $this->formatter()->render($report, new AgentPerformanceGroupContext([], []));
         $unavailable = $this->formatter()->render($report, new AgentPerformanceGroupContext([], [], true));
 
-        $this->assertStringNotContainsString('Call Champion', $withoutCalls);
-        $this->assertStringNotContainsString('📞', $withoutCalls);
-        $this->assertStringContainsString('🥇 Working', $unavailable);
-        $this->assertStringNotContainsString('Call Champion', $unavailable);
+        $this->assertStringNotContainsString('★ Calls:', $withoutCalls);
+        $this->assertStringContainsString('1  Working      0h01     0   0   0', $unavailable);
+        $this->assertStringNotContainsString('★ Calls:', $unavailable);
     }
 
     public function test_long_leaderboard_is_chunked_at_the_telegram_limit(): void
@@ -96,7 +96,128 @@ class GroupLeaderboardFormatterTest extends TestCase
 
         foreach ($chunks as $chunk) {
             $this->assertLessThanOrEqual(4096, mb_strlen($chunk));
+            $this->assertSame(substr_count($chunk, '<pre>'), substr_count($chunk, '</pre>'));
+            $this->assertSame(1, substr_count($chunk, '<pre>'));
         }
+    }
+
+    public function test_shared_first_names_gain_a_last_initial_and_longer_collisions_stay_unique(): void
+    {
+        $report = $this->report([
+            $this->row(1, 'Kanchan Rao', 7200, 0, 0, 0),
+            $this->row(2, 'Kanchan Roy', 3600, 0, 0, 0),
+            $this->row(3, 'Amit', 1800, 0, 0, 0),
+        ]);
+
+        $group = $this->formatter()->render($report);
+
+        $this->assertStringContainsString('Kanchan Ra', $group);
+        $this->assertStringContainsString('Kanchan Ro', $group);
+        $this->assertStringContainsString('Amit        ', $group);
+
+        $stillShared = $this->formatter()->render($this->report([
+            $this->row(8, 'Ann Lee', 100, 0, 0, 0),
+            $this->row(9, 'Ann Lee', 50, 0, 0, 0),
+        ]));
+
+        $this->assertStringContainsString('Ann #8', $stillShared);
+        $this->assertStringContainsString('Ann #9', $stillShared);
+    }
+
+    public function test_dynamic_names_are_html_escaped_after_padding(): void
+    {
+        $group = $this->formatter()->render($this->report([
+            $this->row(1, 'A&<B>', 60, 0, 0, 0),
+        ]));
+
+        $this->assertStringContainsString('A&amp;&lt;B&gt;', $group);
+        $this->assertStringNotContainsString('A&<B>', $group);
+    }
+
+    public function test_not_logged_in_is_separate_from_approved_leave(): void
+    {
+        $report = $this->report([
+            $this->row(1, 'Working', 3600, 1, 0, 0),
+            $this->row(2, 'Away', 0, 0, 0, 0),
+            $this->row(3, 'Missing', 0, 0, 0, 0),
+        ]);
+        $context = new AgentPerformanceGroupContext(
+            [2 => LeaveDuration::FullDay],
+            [],
+            false,
+            [1],
+        );
+
+        $group = $this->formatter()->render($report, $context);
+
+        $this->assertStringContainsString('Leave: Away', $group);
+        $this->assertStringContainsString('Not logged in: Missing', $group);
+        $this->assertStringNotContainsString('Absent', $group);
+        $this->assertStringNotContainsString('Away         ', $group);
+        $this->assertStringNotContainsString('Missing      ', $group);
+    }
+
+    public function test_pending_rejected_and_cancelled_leave_is_not_listed_as_leave(): void
+    {
+        $group = $this->formatter()->render(
+            $this->report([$this->row(1, 'Still Working', 3600, 0, 0, 0)]),
+            new AgentPerformanceGroupContext([], [], false, [1]),
+        );
+
+        $this->assertStringContainsString('Leave: —', $group);
+        $this->assertStringContainsString('Not logged in: —', $group);
+        $this->assertStringContainsString('1  Still        1h00     0   0   0', $group);
+    }
+
+    public function test_weekly_group_message_has_no_daily_leave_or_call_lines(): void
+    {
+        $day = Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata');
+        $report = new AgentPerformanceReport(
+            window: new AgentPerformanceWindow(
+                period: 'weekly',
+                label: 'Weekly · 1 Dec – 7 Dec 2026',
+                startsAt: $day->copy()->startOfWeek(),
+                endsAt: $day,
+                snapshotAt: $day,
+                windowKey: '2026-W49',
+                sessionsCovered: true,
+                sessionsPartial: false,
+                attributionsCovered: true,
+                attributionsPartial: false,
+            ),
+            staff: [$this->row(1, 'Weekly', 3600, 0, 0, 0)],
+            unassignedMiss: 0,
+            customerInactive: 0,
+            totalStaffAutoLogouts: 0,
+        );
+
+        $group = $this->formatter()->render($report);
+
+        $this->assertStringContainsString('Weekly', $group);
+        $this->assertStringNotContainsString('Leave:', $group);
+        $this->assertStringNotContainsString('Not logged in:', $group);
+        $this->assertStringNotContainsString('★ Calls:', $group);
+    }
+
+    public function test_an_oversized_table_fails_closed_instead_of_splitting_a_pre_block(): void
+    {
+        $formatter = $this->formatter();
+        $chunks = $formatter->chunks($this->report([$this->row(1, 'Kanchan', 60, 0, 0, 0)]), null, 40);
+
+        $this->assertSame([], $chunks);
+        $this->assertNotNull($formatter->chunkError);
+    }
+
+    public function test_plain_text_chunking_is_unchanged(): void
+    {
+        $plain = str_repeat("line\n", 2000);
+        $formatter = $this->formatter();
+
+        $this->assertSame(
+            (new AgentPerformanceMessageChunker)->chunk($plain),
+            $formatter->chunkPlain($plain),
+        );
+        $this->assertStringNotContainsString('<pre>', $formatter->chunkPlain($plain)[0]);
     }
 
     private function formatter(): AgentPerformanceGroupFormatter

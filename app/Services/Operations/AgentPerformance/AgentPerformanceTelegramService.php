@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Dashboard\TeamActivityCallMetricsService;
 use App\Services\Operations\SuperAdminTelegramRecipientService;
 use App\Services\Operations\TeamBroadcast\ApprovedLeaveCoverage;
+use App\Services\Operations\TeamBroadcast\QualifyingWorkSessionQuery;
 use App\Services\Telegram\TelegramBotService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -38,6 +39,7 @@ final class AgentPerformanceTelegramService
         private readonly AgentPerformanceGroupFormatter $groupFormatter,
         private readonly AgentPerformanceSuperAdminFormatter $superAdminFormatter,
         private readonly ApprovedLeaveCoverage $approvedLeave,
+        private readonly QualifyingWorkSessionQuery $workedSessions,
         private readonly TeamActivityCallMetricsService $callMetrics,
         private readonly SuperAdminTelegramRecipientService $recipients,
         private readonly TelegramBotService $telegram,
@@ -61,9 +63,14 @@ final class AgentPerformanceTelegramService
         $window = $this->windows->resolve($period, $date);
         $report = $this->aggregator->aggregate($window);
         $selected = $this->selectedAudiences($audience);
-        $groupMessages = in_array(self::AUDIENCE_GROUP, $selected, true)
-            ? $this->groupFormatter->chunks($report, $this->groupContext($window, $report))
-            : [];
+        $groupContext = in_array(self::AUDIENCE_GROUP, $selected, true)
+            ? $this->groupContext($window, $report)
+            : null;
+        $groupMessages = $groupContext === null && ! in_array(self::AUDIENCE_GROUP, $selected, true)
+            ? []
+            : (in_array(self::AUDIENCE_GROUP, $selected, true)
+                ? $this->groupFormatter->chunks($report, $groupContext)
+                : []);
         $superadminMessages = in_array(self::AUDIENCE_SUPERADMIN, $selected, true)
             ? $this->superAdminFormatter->chunks($report)
             : [];
@@ -78,6 +85,15 @@ final class AgentPerformanceTelegramService
             'failed' => 0,
             'reason' => null,
         ];
+
+        if ($this->groupFormatter->chunkError !== null) {
+            return array_merge($base, [
+                'status' => 'failed',
+                'reason' => $this->groupFormatter->chunkError,
+                'group_messages' => [],
+                'failed' => 1,
+            ]);
+        }
 
         if ($dryRun) {
             return array_merge($base, ['status' => 'dry_run']);
@@ -127,6 +143,7 @@ final class AgentPerformanceTelegramService
                 targetId: $plan['group_chat_id'],
                 chunks: $groupMessages,
                 beforeSend: fn (): bool => true,
+                parseMode: 'HTML',
             );
             $this->count($outcome, $sent, $skipped, $failed);
         }
@@ -192,7 +209,16 @@ final class AgentPerformanceTelegramService
             $unavailable = true;
         }
 
-        return new AgentPerformanceGroupContext($leave, $calls, $unavailable);
+        $worked = null;
+
+        if ($window->sessionsCovered) {
+            $worked = array_keys($this->workedSessions->userIdsForDate(
+                $userIds,
+                $window->startsAt->copy()->timezone(AgentPerformanceWindow::TIMEZONE)->toDateString(),
+            ));
+        }
+
+        return new AgentPerformanceGroupContext($leave, $calls, $unavailable, $worked);
     }
 
     /**
@@ -301,6 +327,7 @@ final class AgentPerformanceTelegramService
         array $chunks,
         ?callable $beforeSend = null,
         ?callable $chatIdResolver = null,
+        ?string $parseMode = null,
     ): string {
         $lock = Cache::lock($this->lockKey($period, $windowKey, $audience, $targetId), self::LOCK_SECONDS);
 
@@ -338,7 +365,7 @@ final class AgentPerformanceTelegramService
             $lastMessageId = null;
 
             foreach ($chunks as $chunk) {
-                $result = $this->telegram->sendMessage($chatId, $chunk);
+                $result = $this->telegram->sendMessage($chatId, $chunk, null, $parseMode);
 
                 if (! $result->success || $result->skipped) {
                     $this->logSendFailure($result, $audience, $targetId);
