@@ -167,10 +167,10 @@ class Customer360ServiceTest extends TestCase
         $html = $profiler->measure('render', fn () => view('customer-360.drawer-content', $data)->render());
 
         $this->assertLessThan(500, $profiler->totalMs(), 'Initial Customer 360 payload should open under 500ms.');
-        $this->assertStringContainsString('data-customer-360-section="health-card"', $html);
+        $this->assertStringContainsString('data-c360-stitch-card="activity"', $html);
         $this->assertStringContainsString('data-customer-360-timeline-tab', $html);
         $this->assertStringNotContainsString('data-customer-360-ai-tab', $html);
-        $this->assertStringContainsString('data-customer-360-tab="wallet-ledger"', $html);
+        $this->assertStringContainsString('data-c360-stitch-card="payment"', $html);
     }
 
     public function test_timeline_tab_payload_includes_timeline_operations_health_and_sla_metrics(): void

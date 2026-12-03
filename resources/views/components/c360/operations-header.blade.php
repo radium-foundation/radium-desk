@@ -72,113 +72,89 @@
     $emailChannel = collect($channels)->firstWhere('key', 'email') ?? [];
     $whatsappChannel = collect($channels)->firstWhere('key', 'whatsapp') ?? [];
     $activeCaseLabel = $openCases === 1 ? '1 Active Case' : $openCases.' Active Cases';
+    $statusAction = null;
+    foreach ($overflowMenuGroups as $group) {
+        foreach ($group['items'] ?? [] as $item) {
+            $actionType = $item['workspaceActionType'] ?? null;
+            if (in_array($actionType, ['close', 'reopen'], true)) {
+                $statusAction = $item;
+                break 2;
+            }
+        }
+    }
+    $caseIsClosed = in_array($incident->status, [IncidentStatus::Resolved, IncidentStatus::Closed], true);
+    $statusControlLabel = $caseIsClosed ? 'Closed' : 'Open';
 @endphp
 
-<header {{ $attributes->merge(['class' => 'c360-ops-header c360-ops-header--v2']) }}
+<header {{ $attributes->merge(['class' => 'c360-stitch-header']) }}
         data-customer-360-section="operations-header"
+        data-c360-stitch-header
         aria-label="Service case overview">
-    <div class="c360-ops-header-row c360-ops-header-primary">
-        <div class="c360-ops-header-primary-main">
-            @if(filled($customerName))
-                <span class="c360-ops-header-name" title="{{ $customerName }}">{{ $customerName }}</span>
-            @endif
-            <span class="c360-ops-header-sc font-monospace">#{{ $incident->display_reference }}</span>
-            @if(filled($statusPill))
-                <span class="c360-v2-status-pill">{{ $statusPill }}</span>
-            @endif
-            @if($incident->high_priority)
-                <x-c360.chip value="High" variant="danger" icon="bi-flag-fill" />
-            @endif
-        </div>
-        <div class="c360-ops-header-row-actions">
-            <x-c360.quick-action-toolbar
-                :incident="$incident"
-                :overflowMenuGroups="$overflowMenuGroups ?? []"
-                :emailUnreadCount="$emailUnreadCount ?? 0"
-            />
+    <div class="c360-stitch-header-row">
+        <span class="c360-ops-header-sc font-monospace">#{{ $incident->display_reference }}</span>
+        @if(is_array($statusAction))
             <button type="button"
-                    class="c360-v2-close"
-                    data-customer-360-close
-                    data-c360-v2-close
-                    aria-label="Close Customer 360 drawer">
-                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    class="c360-stitch-status-control"
+                    data-c360-stitch-status-control
+                    data-workspace-trigger="{{ $statusAction['trigger'] }}"
+                    data-workspace-incident-id="{{ $incident->id }}"
+                    data-workspace-context="customer"
+                    data-workspace-action-type="{{ $statusAction['workspaceActionType'] }}"
+                    aria-label="{{ $statusAction['label'] }}">
+                {{ $statusControlLabel }}
             </button>
-        </div>
+        @else
+            <span class="c360-stitch-status-control" data-c360-stitch-status-control>{{ $statusControlLabel }}</span>
+        @endif
+        @if(is_array($overdueChip) && filled($overdueChip['label'] ?? null))
+            <span class="c360-v2-status-pill">{{ $overdueChip['label'] }}</span>
+        @elseif(filled($healthStatus))
+            <span class="c360-v2-status-pill">{{ $healthStatus }}</span>
+        @endif
+        @if($incident->high_priority)
+            <x-c360.chip value="High" variant="danger" icon="bi-flag-fill" />
+        @endif
+        <x-c360.quick-action-toolbar
+            :incident="$incident"
+            :overflowMenuGroups="$overflowMenuGroups ?? []"
+            :emailUnreadCount="$emailUnreadCount ?? 0"
+        />
+        <button type="button"
+                class="c360-v2-close"
+                data-customer-360-close
+                data-c360-v2-close
+                aria-label="Close Customer 360 drawer">
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
     </div>
-
-    <div class="c360-ops-header-row c360-ops-header-contact" role="list" aria-label="Contact shortcuts">
-        <span class="c360-ops-header-contact-item" role="listitem">
+    <div class="c360-stitch-header-row c360-stitch-header-identity" role="list" aria-label="Customer identity">
+        @if(filled($customerName))
+            <span class="c360-ops-header-name" role="listitem" title="{{ $customerName }}">{{ $customerName }}</span>
+        @endif
+        <button type="button"
+                class="btn btn-link btn-sm p-0"
+                role="listitem"
+                data-c360-snapshot-action="open-timeline"
+                data-timeline-filter="support">
+            {{ $activeCaseLabel }} →
+        </button>
+        <span role="listitem">
             @if($phone !== '')
                 <x-customer-360-inline-copy :value="$phone" label="Customer Phone" copy-key="phone" />
             @else
                 <span class="text-muted small">No phone</span>
             @endif
         </span>
-        <span class="c360-ops-header-contact-item" role="listitem">
+        <span role="listitem">
             @if($email !== '')
                 <x-customer-360-inline-copy :value="$email" label="Customer Email" copy-key="email" />
             @else
                 <span class="text-muted small">No email</span>
             @endif
         </span>
-        <span class="c360-ops-header-contact-item" role="listitem">
-            <button type="button"
-                    class="btn btn-link btn-sm p-0 c360-v2-active-cases"
-                    data-c360-snapshot-action="open-timeline"
-                    data-timeline-filter="support">
-                {{ $activeCaseLabel }} →
-            </button>
+        <span class="c360-ops-header-meta-item c360-ops-header-meta-item--agent" role="listitem">
+            <span class="c360-ops-header-meta-label">Owner</span>
+            <span class="c360-ops-header-meta-value">{{ $assignedAgent ?? 'Unassigned' }}</span>
         </span>
-    </div>
-
-    <div class="c360-ops-header-row c360-ops-header-tabs">
-        <nav class="customer-360-tabs" aria-label="Customer 360 sections">
-            <ul class="nav nav-pills customer-360-tab-list c360-v2-tabs" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link active" role="tab" aria-selected="true" aria-controls="customer-360-tab-overview" data-customer-360-tab="overview">Overview</button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link" role="tab" aria-selected="false" aria-controls="customer-360-tab-timeline" data-customer-360-tab="timeline">Timeline</button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button type="button"
-                            @class(['nav-link', 'disabled' => $walletTabDisabled])
-                            role="tab"
-                            aria-selected="false"
-                            aria-controls="customer-360-tab-wallet-ledger"
-                            data-customer-360-tab="wallet-ledger"
-                            @if($walletTabDisabled) disabled aria-disabled="true" title="Wallet ledger is not available for your role." @endif>
-                        Wallet
-                    </button>
-                </li>
-            </ul>
-        </nav>
-        <div class="c360-v2-header-comms">
-            <button type="button"
-                    class="c360-v2-icon-btn"
-                    data-c360-whatsapp-open
-                    data-c360-whatsapp-customer="{{ $whatsappChannel['customer_label'] ?? '' }}"
-                    data-c360-whatsapp-owner="{{ $whatsappChannel['owner_label'] ?? '' }}"
-                    data-c360-whatsapp-last-in="{{ $whatsappChannel['last_inbound_label'] ?? '—' }}"
-                    data-c360-whatsapp-last-out="{{ $whatsappChannel['last_outbound_label'] ?? '—' }}"
-                    data-c360-whatsapp-wa-url="{{ $whatsappChannel['wa_me_url'] ?? '' }}"
-                    data-c360-whatsapp-interakt-url="{{ $whatsappChannel['interakt_url'] ?? '' }}"
-                    aria-label="WhatsApp">
-                <i class="bi bi-whatsapp" aria-hidden="true"></i>
-            </button>
-            <button type="button"
-                    class="c360-v2-icon-btn"
-                    data-c360-email-open
-                    data-c360-email-incident-id="{{ $incident->id }}"
-                    data-c360-email-thread-url="{{ $emailChannel['thread_url'] ?? '' }}"
-                    data-c360-email-read-url="{{ $emailChannel['read_url'] ?? '' }}"
-                    aria-label="Email">
-                <i class="bi bi-envelope" aria-hidden="true"></i>
-            </button>
-            <span class="c360-ops-header-meta-item c360-ops-header-meta-item--agent" role="status">
-                <span class="c360-ops-header-meta-label">Agent</span>
-                <span class="c360-ops-header-meta-value">{{ $assignedAgent ?? 'Unassigned' }}</span>
-            </span>
-        </div>
     </div>
 </header>

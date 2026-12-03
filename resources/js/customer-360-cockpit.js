@@ -219,9 +219,13 @@ export const initCustomer360Cockpit = ({
 
         if (tab instanceof HTMLElement) {
             tab.click();
-        } else if (typeof activateTab === 'function') {
-            activateTab(tabKey);
+
+            return;
         }
+
+        const cardKey = tabKey === 'timeline' ? 'activity' : (tabKey === 'wallet-ledger' ? 'payment' : null);
+        const card = cardKey ? contentHost.querySelector(`[data-c360-stitch-card="${cardKey}"]`) : null;
+        card?.scrollIntoView({ block: 'start' });
     };
 
     const triggerWorkspaceAction = (triggerName, options = {}) => {
@@ -623,7 +627,13 @@ export const buildSmartToastActions = (message) => {
     const normalized = String(message ?? '').toLowerCase();
 
     const openTimeline = () => {
-        document.querySelector('[data-customer-360-drawer].is-open [data-customer-360-tab="timeline"]')?.click();
+        const drawer = document.querySelector('[data-customer-360-drawer].is-open');
+        const timelineTab = drawer?.querySelector('[data-customer-360-tab="timeline"]');
+        if (timelineTab instanceof HTMLElement) {
+            timelineTab.click();
+        } else {
+            drawer?.querySelector('[data-c360-stitch-card="activity"]')?.scrollIntoView({ block: 'start' });
+        }
     };
 
     const viewAudit = () => {

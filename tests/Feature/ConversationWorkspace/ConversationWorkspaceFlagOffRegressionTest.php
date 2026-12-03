@@ -49,9 +49,10 @@ class ConversationWorkspaceFlagOffRegressionTest extends TestCase
 
         $this->assertStringNotContainsString('data-conversation-workspace', $html);
         $this->assertStringContainsString('data-customer-360-section="operations-header"', $html);
-        $this->assertStringContainsString('data-customer-360-tab="overview"', $html);
-        $this->assertStringContainsString('data-customer-360-tab="timeline"', $html);
-        $this->assertStringContainsString('data-customer-360-tab="ai-assistant"', $html);
+        $this->assertStringContainsString('data-c360-stitch-scroll', $html);
+        $this->assertStringContainsString('data-c360-stitch-card="activity"', $html);
+        $this->assertStringNotContainsString('data-customer-360-tab="ai-assistant"', $html);
+        $this->assertStringContainsString('data-c360-stitch-header', $html);
     }
 
     /**

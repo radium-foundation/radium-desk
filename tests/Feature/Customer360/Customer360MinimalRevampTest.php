@@ -60,9 +60,10 @@ class Customer360MinimalRevampTest extends TestCase
         $response = $this->actingAs($agent)->get(route('dashboard.service-cases.customer-360', $incident));
 
         $response->assertOk()
-            ->assertSee('data-customer-360-tab="overview"', false)
-            ->assertSee('data-customer-360-tab="timeline"', false)
-            ->assertSee('data-customer-360-tab="wallet-ledger"', false)
+            ->assertSee('data-c360-stitch-header', false)
+            ->assertSee('data-c360-stitch-card="activity"', false)
+            ->assertSee('data-wallet-tab-url', false)
+            ->assertDontSee('data-customer-360-tab="overview"', false)
             ->assertDontSee('data-customer-360-tab="ai-assistant"', false)
             ->assertDontSee('data-customer-360-executive-summary-lazy', false)
             ->assertDontSee('data-customer-360-ai-tab', false)

@@ -772,6 +772,12 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                 placeholder.outerHTML = payload.html;
                 initUnifiedTimeline(contentHost);
                 configureTimelinePolling();
+                const total = contentHost.querySelector('[data-timeline-total]')?.getAttribute('data-timeline-total');
+                const counted = total ?? String(contentHost.querySelectorAll('[data-timeline-event]').length);
+                const count = contentHost.querySelector('[data-c360-stitch-event-count]');
+                if (count) {
+                    count.textContent = `${counted} events`;
+                }
             }
         } catch (error) {
             if (error.name === 'AbortError') {
@@ -953,6 +959,11 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                 const walletRoot = contentHost.querySelector('[data-wallet-ledger-root]');
                 if (walletRoot) {
                     bindWalletLedgerInteractions(walletRoot);
+                }
+                const balance = contentHost.querySelector('.c360-wallet-balance')?.textContent?.trim();
+                const summary = contentHost.querySelector('[data-c360-stitch-wallet-summary]');
+                if (summary && balance) {
+                    summary.textContent = `Wallet: ${balance}`;
                 }
             }
         } catch (error) {
@@ -2020,6 +2031,8 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             syncTabState();
             configureDeviceSyncPolling();
             hydrateLazySectionsForTab(getPersistedTab() ?? 'overview');
+            loadTimelineTab();
+            loadWalletTab();
             bindCockpitChrome();
 
             const anchor = pendingOpenOptions.anchor;

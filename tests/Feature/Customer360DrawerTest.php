@@ -73,10 +73,10 @@ class Customer360DrawerTest extends TestCase
         $response->assertHeader('Content-Type', 'text/html; charset=UTF-8');
         $response->assertSee('Drawer Customer', false);
         $response->assertSee('9123456780', false);
-        $response->assertSee('data-customer-360-section="health-card"', false);
+        $response->assertSee('data-c360-stitch-card="activity"', false);
         $response->assertSee('data-customer-360-timeline-tab', false);
         $response->assertDontSee('data-customer-360-ai-tab', false);
-        $response->assertSee('data-customer-360-tab="wallet-ledger"', false);
+        $response->assertSee('data-c360-stitch-wallet', false);
         $response->assertSee('data-customer-360-section="quick-actions"', false);
         $response->assertDontSee('Copy Phone', false);
         $response->assertDontSee('Copy Email', false);
@@ -86,8 +86,9 @@ class Customer360DrawerTest extends TestCase
         $response->assertSee('RD-360-HTML', false);
         $response->assertSee('SN-360-HTML', false);
         $response->assertSee('aria-label="Copy Customer Phone"', false);
-        $response->assertSee('Customer snapshot', false);
-        $response->assertSee('Agent', false);
+        $response->assertDontSee('Customer snapshot', false);
+        $response->assertDontSee('Last Call', false);
+        $response->assertSee('Owner', false);
         $response->assertSee('Gaurav', false);
         $response->assertDontSee('data-c360-communication-section', false);
         $response->assertSee('Current device', false);

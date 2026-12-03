@@ -39,7 +39,12 @@ export function bindC360V2Cards(root, { onClose } = {}) {
 
         const openTimeline = event.target.closest('[data-c360-v2-open-timeline]');
         if (openTimeline) {
-            root.querySelector('[data-customer-360-tab="timeline"]')?.click();
+            const timelineTab = root.querySelector('[data-customer-360-tab="timeline"]');
+            if (timelineTab instanceof HTMLElement) {
+                timelineTab.click();
+            } else {
+                root.querySelector('[data-c360-stitch-card="activity"]')?.scrollIntoView({ block: 'start' });
+            }
 
             return;
         }

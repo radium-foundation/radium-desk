@@ -48,4 +48,26 @@ class Customer360ConversationFeedPresenterTest extends TestCase
         $this->assertSame('Customer', $feed['entries'][2]['attribution']);
         $this->assertSame(4, $feed['preview_limit']);
     }
+
+    public function test_raw_template_placeholders_are_omitted_from_previews(): void
+    {
+        $presenter = new Customer360ConversationFeedPresenter(
+            $this->createMock(IncomingEmailConversationService::class),
+        );
+
+        $feed = $presenter->present([
+            [
+                'channel' => 'WhatsApp',
+                'occurred_at' => '2026-12-02T09:00:00+05:30',
+                'timestamp_label' => '02 Dec, 09:00 AM',
+                'preview' => 'Hello {{1}}, your case {{2}} is updated',
+                'attribution' => null,
+                'view_url' => null,
+            ],
+        ]);
+
+        $this->assertSame('Hello …, your case … is updated', $feed['entries'][0]['preview']);
+        $this->assertStringNotContainsString('{{1}}', $feed['entries'][0]['preview']);
+        $this->assertNull($feed['entries'][0]['attribution']);
+    }
 }

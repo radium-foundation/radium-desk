@@ -543,7 +543,7 @@ class Customer360WalletLedgerTest extends TestCase
         $this->actingAs($viewer)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertDontSee('data-customer-360-tab="wallet-ledger"', false);
+            ->assertDontSee('data-wallet-tab-url', false);
     }
 
     public function test_wallet_permission_without_incident_access_is_forbidden(): void
@@ -566,7 +566,7 @@ class Customer360WalletLedgerTest extends TestCase
         $this->actingAs($agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('data-customer-360-tab="wallet-ledger"', false);
+            ->assertSee('data-wallet-tab-url', false);
     }
 
     public function test_escalation_specialist_sees_central_wallet_in_c360_without_finance_module_access(): void
@@ -587,7 +587,7 @@ class Customer360WalletLedgerTest extends TestCase
         $this->actingAs($specialist)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('data-customer-360-tab="wallet-ledger"', false);
+            ->assertSee('data-wallet-tab-url', false);
 
         $html = $this->walletHtml($specialist, $incident);
         $this->assertStringContainsString('Central Wallet', $html);
