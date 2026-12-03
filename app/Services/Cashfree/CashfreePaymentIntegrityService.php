@@ -20,7 +20,16 @@ class CashfreePaymentIntegrityService
     private const LOOKUP_CHUNK_SIZE = 500;
 
     /**
-     * Minimum columns for successfulPaymentLogsByCfPaymentId().
+     * Page size for webhook payload scans.
+     *
+     * Pages use the keyset (received_at, id). received_at is indexed and
+     * non-null; id is only the same-timestamp tie-break. A higher id with an
+     * earlier received_at is still visited first.
+     */
+    public const WEBHOOK_READ_CHUNK_SIZE = 200;
+
+    /**
+     * Minimum columns for successful-payment classification.
      * Integrity classification only needs payload + identity + ordering fields.
      *
      * @var list<string>
@@ -59,12 +68,13 @@ class CashfreePaymentIntegrityService
      *
      * Avoids full-universe missingPaidOrders assessment. Missing count uses the
      * candidate paid-without path (equivalent to reconcile missingOrdersCount).
-     * Successful-payment cardinality still uses the historical success map.
+     * Successful-payment cardinality uses the same earliest-row classification
+     * as the historical success map, retaining only payment-id keys.
      */
     public function reconciliationScalars(): CashfreePaymentReconciliationScalars
     {
         return new CashfreePaymentReconciliationScalars(
-            successfulCashfreePayments: $this->successfulPaymentLogsByCfPaymentId()->count(),
+            successfulCashfreePayments: $this->countDistinctSuccessfulCashfreePayments(),
             deskOrders: $this->deskOrderCount(),
             missingOrdersCount: $this->paidWithoutDeskOrderCount(),
             failedProcessing: $this->failedSuccessfulPaymentProcessingCount(),
@@ -73,11 +83,23 @@ class CashfreePaymentIntegrityService
 
     public function failedSuccessfulPaymentProcessingCount(): int
     {
-        return CashfreeWebhookLog::query()
+        $count = 0;
+
+        CashfreeWebhookLog::query()
+            ->select(['id', 'request_payload'])
             ->where('processing_status', CashfreeWebhookLog::STATUS_FAILED)
-            ->get()
-            ->filter(fn (CashfreeWebhookLog $log): bool => $this->payloadParser->isSuccessfulPayment($log->request_payload ?? []))
-            ->count();
+            ->chunkById(self::WEBHOOK_READ_CHUNK_SIZE, function (Collection $logs) use (&$count): void {
+                foreach ($logs as $log) {
+                    $payload = $log->request_payload ?? [];
+                    $log->request_payload = [];
+
+                    if ($this->payloadParser->isSuccessfulPayment($payload)) {
+                        $count++;
+                    }
+                }
+            });
+
+        return $count;
     }
 
     public function paidWithoutDeskOrderCount(): int
@@ -311,9 +333,9 @@ class CashfreePaymentIntegrityService
     }
 
     /**
-     * Full historical successful-payment map (entire webhook log table).
-     * Required for reconcile() totals / CLI completeness. Prefer
-     * candidateSuccessfulPaymentLogsByCfPaymentId() for paid-without / sample.
+     * Historical successful-payment map.
+     * Required for reconcile() totals / CLI completeness. Pages the table in
+     * (received_at, id) order and keeps only the earliest winning log per id.
      *
      * @return Collection<string, CashfreeWebhookLog>
      */
@@ -322,28 +344,102 @@ class CashfreePaymentIntegrityService
         /** @var Collection<string, CashfreeWebhookLog> $byPaymentId */
         $byPaymentId = collect();
 
-        CashfreeWebhookLog::query()
-            ->select(self::SUCCESSFUL_PAYMENT_HYDRATE_COLUMNS)
-            ->orderBy('received_at')
-            ->orderBy('id')
-            ->get()
-            ->each(function (CashfreeWebhookLog $log) use ($byPaymentId): void {
-                if (! $this->payloadParser->isSuccessfulPayment($log->request_payload ?? [])) {
-                    return;
-                }
+        $this->eachHydratedWebhookLog(function (CashfreeWebhookLog $log) use ($byPaymentId): void {
+            if (! $this->payloadParser->isSuccessfulPayment($log->request_payload ?? [])) {
+                $log->request_payload = [];
 
-                $cfPaymentId = $this->resolveCfPaymentId($log);
+                return;
+            }
 
-                if ($cfPaymentId === null) {
-                    return;
-                }
+            $cfPaymentId = $this->resolveCfPaymentId($log);
 
-                if (! $byPaymentId->has($cfPaymentId)) {
-                    $byPaymentId->put($cfPaymentId, $log);
-                }
-            });
+            if ($cfPaymentId === null || $byPaymentId->has($cfPaymentId)) {
+                $log->request_payload = [];
+
+                return;
+            }
+
+            $byPaymentId->put($cfPaymentId, $log);
+        });
 
         return $byPaymentId;
+    }
+
+    /**
+     * Distinct successful cf_payment_id values under earliest-row-wins.
+     *
+     * The seen set stores payment ids only. Payload arrays are released with
+     * each row, and each page is discarded before the next page is fetched.
+     */
+    private function countDistinctSuccessfulCashfreePayments(): int
+    {
+        $seen = [];
+
+        $this->eachHydratedWebhookLog(function (CashfreeWebhookLog $log) use (&$seen): void {
+            $payload = $log->request_payload ?? [];
+            $cfPaymentId = $this->payloadParser->isSuccessfulPayment($payload)
+                ? $this->resolveCfPaymentId($log)
+                : null;
+            $log->request_payload = [];
+
+            if ($cfPaymentId === null || isset($seen[$cfPaymentId])) {
+                return;
+            }
+
+            $seen[$cfPaymentId] = true;
+        });
+
+        return count($seen);
+    }
+
+    /**
+     * Fetch webhook logs in global (received_at ASC, id ASC) pages.
+     *
+     * The predicate is (received_at > cursor) OR (received_at = cursor AND id > cursor).
+     * That is the same order as the previous single SELECT, including rows whose
+     * id and received_at move in opposite directions. LIMIT keeps each page bounded.
+     *
+     * @param  callable(CashfreeWebhookLog): void  $consume
+     */
+    private function eachHydratedWebhookLog(callable $consume): void
+    {
+        $cursorReceivedAt = null;
+        $cursorId = null;
+
+        while (true) {
+            $query = CashfreeWebhookLog::query()
+                ->select(self::SUCCESSFUL_PAYMENT_HYDRATE_COLUMNS)
+                ->orderBy('received_at')
+                ->orderBy('id')
+                ->limit(self::WEBHOOK_READ_CHUNK_SIZE);
+
+            if ($cursorId !== null) {
+                $receivedAt = $cursorReceivedAt;
+                $id = $cursorId;
+                $query->where(function ($boundary) use ($receivedAt, $id): void {
+                    $boundary->where('received_at', '>', $receivedAt)
+                        ->orWhere(function ($tie) use ($receivedAt, $id): void {
+                            $tie->where('received_at', '=', $receivedAt)
+                                ->where('id', '>', $id);
+                        });
+                });
+            }
+
+            $chunk = $query->get();
+
+            if ($chunk->isEmpty()) {
+                break;
+            }
+
+            foreach ($chunk as $log) {
+                $cursorReceivedAt = $log->getRawOriginal('received_at');
+                $cursorId = $log->getKey();
+                $consume($log);
+            }
+
+            unset($chunk);
+            gc_collect_cycles();
+        }
     }
 
     /**
