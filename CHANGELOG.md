@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.32 — 2026-12-03 — Editable quantity on the Sell Services counter (P-30-141 / P-30-142 / PR #487)
+
+- Sell Services counter quantities can be entered from 1 to 9999.
+- Line totals and GST use the entered quantity.
+- A quote is not saved when a quantity or rounded amount cannot fit the existing columns.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. The no-login alert stays enabled and its two excluded employees stay unchanged. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.31 / `41a59efbdd0cf56711428cba4feae5357fe703fd`.
+- Merge commit (PR #487 squash): `2819584f1fd0e2108baa3f0875ed00bedba57f23`.
+
 ## 4.2.31 — 2026-12-03 — Bound Cashfree reconciliation memory (P-30-137 / P-30-138 / PR #486)
 
 - Evening owner reports count successful Cashfree payments without loading every webhook payload.
