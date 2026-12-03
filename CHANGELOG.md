@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.25 — 2026-12-03 — Closure attribution, timeout telemetry, and flag-gated auto-close (P-30-112 / PR #480)
+
+- Case closures can record who closed a case and which rule applied.
+- Staff and Super Admin inactivity timeouts record a separate telemetry event.
+- The agent-miss auto-close engine and legacy cleanup apply path stay off unless their flags are enabled.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` for `service_case_closure_attributions` and `work_session_timeout_events` only.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.24. `CASE_AUTO_CLOSE_ENGINE_ENABLED` and `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` remain unset and default false.
+- Rollback target: v4.2.24 / `2b7dfb21986f4c41426e12bc50c85af6fa25e021`.
+- Merge commit (PR #480 squash): `f45b30dc5f8247ebf231cffb8fa6f43e38ab079a`.
+
 ## 4.2.24 — 2026-12-03 — Hardware Workspace SKU display and empty state (P-30-111 / PR #479)
 
 - Hardware Workspace queues show the mapped Desk inventory SKU.
