@@ -14,6 +14,12 @@
     if ($primarySku === '') {
         $primarySku = trim((string) $row->sku);
     }
+    $skuTitle = is_array($firstLine)
+        ? trim((string) ($firstLine['sku_title'] ?? ''))
+        : '';
+    if ($skuTitle === '' && $primarySku !== '' && $primarySku !== '—') {
+        $skuTitle = 'SKU '.$primarySku;
+    }
     $fullProductTitle = collect($details)
         ->map(static function (array $line): string {
             $label = trim((string) ($line['label'] ?? ''));
@@ -59,8 +65,8 @@
             aria-label="Products for {{ $row->sourceId }}: {{ $fullProductTitle }}">
         <span class="dashboard-hardware-product__line" title="{{ $fullProductTitle }}">
             <span class="dashboard-hardware-product__name">{{ $productTitle }}</span>
-            @if($primarySku !== '')
-                <span class="dashboard-hardware-product-sku" title="SKU {{ $primarySku }}">{{ $primarySku }}</span>
+            @if($primarySku !== '' && $primarySku !== '—')
+                <span class="dashboard-hardware-product-sku" title="{{ $skuTitle }}">{{ $primarySku }}</span>
             @endif
             @if($primaryQty !== null)
                 <span class="dashboard-hardware-product-qty" aria-hidden="true">×{{ $primaryQty }}</span>
@@ -90,8 +96,8 @@
     <span class="dashboard-hardware-product" title="{{ $fullProductTitle }}">
         <span class="dashboard-hardware-product__line">
             <span class="dashboard-hardware-product__name">{{ $productTitle }}</span>
-            @if($primarySku !== '')
-                <span class="dashboard-hardware-product-sku" title="SKU {{ $primarySku }}">{{ $primarySku }}</span>
+            @if($primarySku !== '' && $primarySku !== '—')
+                <span class="dashboard-hardware-product-sku" title="{{ $skuTitle }}">{{ $primarySku }}</span>
             @endif
             @if($primaryQty !== null)
                 <span class="dashboard-hardware-product-qty" aria-hidden="true">×{{ $primaryQty }}</span>

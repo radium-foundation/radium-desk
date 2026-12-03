@@ -30,6 +30,8 @@ class HardwareFulfilmentProductLinesTest extends TestCase
             'label' => 'Mantra L1',
             'short_label' => 'Mantra L1',
             'sku' => '',
+            'sku_title' => '',
+            'model_id' => null,
             'qty' => null,
         ]], $catalog['lines']);
     }
