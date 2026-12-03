@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.28 — 2026-12-03 — Protect the production node_modules path during deploy (P-30-126 / P-30-127 / PR #483)
+
+- Deploy rsync excludes a bare `node_modules` path the same way it excludes `vendor`.
+- A deletion of the bare `node_modules` path is classified as protected.
+- The rsync deletion gate stays enabled and still refuses unexpected deletions without interactive approval.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` for nullable `users.date_of_birth` only. That migration shipped in v4.2.27 and has not run on production.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave and birthday flags stay unset and default false. Existing agent-performance Telegram settings stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.26 / `11a64c350435b8a71e9667ab29051382292ee380`.
+- Merge commit (PR #483 squash): `84ed368efee2a23593e0e317e8c3d63d79e74f85`.
+
 ## 4.2.27 — 2026-12-03 — Team leaderboard, leave list, and birthday wishes (P-30-123 / P-30-124 / PR #482)
 
 - The common group leaderboard uses one line per agent and lists approved full-day leave separately.
