@@ -246,6 +246,13 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping(max(1, (int) config('scheduler.overlap_minutes.hourly', 55)))
             ->appendOutputTo(storage_path('logs/automation-scheduler.log'));
 
+        // Registered but inactive while case_auto_close.engine_enabled is false.
+        $schedule->command('cases:auto-close-agent-miss')
+            ->hourly()
+            ->when(fn (): bool => (bool) config('case_auto_close.engine_enabled', false))
+            ->withoutOverlapping(max(1, (int) config('scheduler.overlap_minutes.hourly', 55)))
+            ->appendOutputTo(storage_path('logs/case-auto-close.log'));
+
         // Refresh mapped radiumbox_com snapshots inside the 1800s stale window.
         // :02/:12/:22/:32/:42/:52 avoids the :00 pack. One missed tick still
         // leaves about 20 minutes before fail-closed enforcement.

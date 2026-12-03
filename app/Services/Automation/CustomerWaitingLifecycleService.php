@@ -8,6 +8,7 @@ use App\Data\NotificationMessage;
 use App\Enums\IncidentStatus;
 use App\Enums\NotificationType;
 use App\Enums\ServiceCaseCloseExceptionReason;
+use App\Enums\ServiceCaseClosureSource;
 use App\Enums\StatutoryInvoice\ServiceStatutoryInvoiceMintTrigger;
 use App\Enums\WaitingReason;
 use App\Enums\WhatsAppTemplate;
@@ -19,6 +20,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogService;
 use App\Services\AutomationIdentityService;
+use App\Services\Cases\ServiceCaseClosureAttributionService;
 use App\Services\IncidentWaitingStateService;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\RemarkService;
@@ -64,6 +66,7 @@ TEXT;
         private readonly RemarkService $remarkService,
         private readonly ServiceCaseStatusService $serviceCaseStatusService,
         private readonly NotificationDispatcher $notificationDispatcher,
+        private readonly ServiceCaseClosureAttributionService $closureAttributions,
     ) {}
 
     public function auditWaitingStarted(IncidentWaitingState $waitingState, User $actor): void
@@ -258,7 +261,15 @@ TEXT;
                 systemSource: RemarkSystemSource::CUSTOMER_WAITING_AUTO_CLOSE,
             );
 
-            $this->serviceCaseStatusService->updateStatus($incident, IncidentStatus::Closed, $actor);
+            $closedIncident = $this->serviceCaseStatusService->updateStatus($incident, IncidentStatus::Closed, $actor);
+
+            $this->closureAttributions->record(
+                incident: $closedIncident,
+                actor: $actor,
+                source: ServiceCaseClosureSource::AutoClosedCustomerInactive,
+                ruleCode: null,
+                closedAt: $closedIncident->updated_at,
+            );
 
             // Status close already clears waiting; keep idempotent clear for safety.
             $this->waitingStateService->clearActiveIfPresent($incident, $actor);
