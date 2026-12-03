@@ -44,6 +44,16 @@
         </div>
         <div class="c360-device-card-title-wrap">
             <h3 class="c360-device-card-heading" id="c360-device-card-heading">Current device</h3>
+        </div>
+    </div>
+
+    @php
+        $rdService = collect($activeServices)->firstWhere('label', 'RD Service');
+        $warrantyStatus = collect($activeServices)->firstWhere('label', 'Warranty')['status'] ?? 'Not Available';
+        $amcStatus = collect($activeServices)->firstWhere('label', 'AMC')['status'] ?? 'Not Available';
+    @endphp
+    <div class="c360-product-heading">
+        <div class="c360-product-heading-title">
             <p class="c360-device-card-model mb-0">
                 @if(filled($modelShort))
                     {{ $modelShort }}
@@ -57,12 +67,40 @@
                 <p class="c360-device-card-model-canonical mb-0">{{ $modelCanonical }}</p>
             @endif
         </div>
+        <div class="c360-product-order">
+            <span>{{ ($device['is_inquiry'] ?? false) ? 'Case:' : 'Order:' }}</span>
+            @if($device['is_inquiry'] ?? false)
+                @if(filled($device['case_reference'] ?? null))
+                    <x-customer-360-inline-copy
+                        :value="$device['case_reference']"
+                        label="Case"
+                        copy-key="case-reference"
+                    />
+                @else
+                    <x-c360.unavailable-pill />
+                @endif
+            @elseif($order !== null && ! $order->isInquiryOrder())
+                <x-order-identifier
+                    :order="$order"
+                    :href="route('orders.show', $order)"
+                    class="font-monospace"
+                />
+            @elseif(filled($device['order_id'] ?? null))
+                <x-customer-360-inline-copy
+                    :value="$device['order_id']"
+                    label="Order ID"
+                    copy-key="order-id"
+                />
+            @else
+                <x-c360.unavailable-pill />
+            @endif
+        </div>
     </div>
 
-    <div class="c360-device-card-rows">
-        <div class="c360-device-card-row">
-            <span class="c360-device-card-row-label">Serial</span>
-            <span class="c360-device-card-row-value">
+    <div class="c360-v2-kv-grid c360-product-facts" data-customer-360-section="active-services">
+        <div class="c360-v2-kv">
+            <span class="c360-snapshot-field-label">Serial</span>
+            <span class="c360-product-serial">
                 @if($hasSerial)
                     <x-customer-360-inline-copy
                         :value="$device['serial_number']"
@@ -84,71 +122,31 @@
                 @endif
             </span>
         </div>
-
-        @php
-            $rdService = collect($activeServices)->firstWhere('label', 'RD Service');
-            $warrantyStatus = collect($activeServices)->firstWhere('label', 'Warranty')['status'] ?? 'Not Available';
-            $amcStatus = collect($activeServices)->firstWhere('label', 'AMC')['status'] ?? 'Not Available';
-        @endphp
-        <div class="c360-v2-kv-grid" data-customer-360-section="active-services">
-            <div class="c360-v2-kv">
-                <span class="c360-snapshot-field-label">RD Service</span>
-                <span>{{ $rdService['status'] ?? 'Not Available' }}</span>
-            </div>
-            <div class="c360-v2-kv">
-                <span class="c360-device-card-row-label">Service Plan</span>
-                <span title="{{ is_scalar($servicePlanRaw) ? (string) $servicePlanRaw : '' }}">{{ $servicePlan ?: '—' }}</span>
-            </div>
-            <div class="c360-v2-kv">
-                <span class="c360-snapshot-field-label">Warranty</span>
-                <span>{{ $warrantyStatus === 'Not Available' ? 'No' : $warrantyStatus }}</span>
-            </div>
-            <div class="c360-v2-kv">
-                <span class="c360-snapshot-field-label">AMC</span>
-                <span>{{ $amcStatus === 'Not Available' ? 'No' : $amcStatus }}</span>
-            </div>
+        <div class="c360-v2-kv">
+            <span class="c360-snapshot-field-label">RD Service</span>
+            <span>{{ $rdService['status'] ?? 'Not Available' }}</span>
         </div>
-
+        <div class="c360-v2-kv">
+            <span class="c360-device-card-row-label">Service Plan</span>
+            <span title="{{ is_scalar($servicePlanRaw) ? (string) $servicePlanRaw : '' }}">{{ $servicePlan ?: '—' }}</span>
+        </div>
+        <div class="c360-v2-kv">
+            <span class="c360-snapshot-field-label">Warranty</span>
+            <span>{{ $warrantyStatus === 'Not Available' ? 'No' : $warrantyStatus }}</span>
+        </div>
+        <div class="c360-v2-kv">
+            <span class="c360-snapshot-field-label">AMC</span>
+            <span>{{ $amcStatus === 'Not Available' ? 'No' : $amcStatus }}</span>
+        </div>
         @if($device['is_inquiry'] ?? false)
-            <div class="c360-device-card-row">
-                <span class="c360-device-card-row-label">Type</span>
-                <span class="c360-device-card-row-value">Enquiry</span>
+            <div class="c360-v2-kv">
+                <span class="c360-snapshot-field-label">Type</span>
+                <span>Enquiry</span>
             </div>
         @endif
-
-        <div class="c360-device-card-row">
-            <span class="c360-device-card-row-label">{{ ($device['is_inquiry'] ?? false) ? 'Case' : 'Order' }}</span>
-            <span class="c360-device-card-row-value font-monospace">
-                @if($device['is_inquiry'] ?? false)
-                    @if(filled($device['case_reference'] ?? null))
-                        <x-customer-360-inline-copy
-                            :value="$device['case_reference']"
-                            label="Case"
-                            copy-key="case-reference"
-                        />
-                    @else
-                        <x-c360.unavailable-pill />
-                    @endif
-                @elseif($order !== null && ! $order->isInquiryOrder())
-                    <x-order-identifier
-                        :order="$order"
-                        :href="route('orders.show', $order)"
-                        class="font-monospace"
-                    />
-                @elseif(filled($device['order_id'] ?? null))
-                    <x-customer-360-inline-copy
-                        :value="$device['order_id']"
-                        label="Order ID"
-                        copy-key="order-id"
-                    />
-                @else
-                    <x-c360.unavailable-pill />
-                @endif
-            </span>
-        </div>
     </div>
 
-    <div class="c360-device-card-status-chips">
+    <div class="c360-device-card-status-chips c360-product-sync">
         <x-c360.chip
             :value="$syncLabel"
             :variant="$syncVariant"

@@ -273,7 +273,8 @@ class Customer360DrawerTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('Recent communication', $html);
+        $this->assertStringNotContainsString('Recent communication', $html);
+        $this->assertStringContainsString('Recent conversations', $html);
         $this->assertStringContainsString('Sent', $html);
         $this->assertStringContainsString(
             AppDateFormatter::format($whatsappSentAt, Customer360RecentCommunicationService::LAST_SENT_DISPLAY_FORMAT),
@@ -423,7 +424,8 @@ class Customer360DrawerTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('Recent communication', $html);
+        $this->assertStringNotContainsString('Recent communication', $html);
+        $this->assertStringContainsString('Recent conversations', $html);
         $this->assertStringContainsString('Sent', $html);
         $this->assertStringContainsString(
             AppDateFormatter::format($sentAt, RequestSerialCommunicationHistoryService::LAST_SENT_DISPLAY_FORMAT),

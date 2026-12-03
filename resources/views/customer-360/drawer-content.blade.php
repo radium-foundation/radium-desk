@@ -183,7 +183,7 @@
 
         <section class="c360-stitch-card" data-c360-stitch-card="activity" data-customer-360-section="activity">
             <h3 class="c360-stitch-card-title">
-                Case activity
+                Timeline
                 <span class="c360-stitch-count" data-c360-stitch-event-count>0 events</span>
             </h3>
             @include('customer-360.partials.timeline-tab-placeholder', [

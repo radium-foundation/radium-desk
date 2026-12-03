@@ -48,7 +48,9 @@ class Customer360BusinessTimelineTest extends TestCase
         $this->assertStringContainsString('data-business-timeline', $html);
         $this->assertStringContainsString('data-timeline-milestone', $html);
         $this->assertStringContainsString('Payment received', $html);
-        $this->assertStringContainsString('Show Raw Events', $html);
+        $this->assertStringContainsString('c360-raw-control', $html);
+        $this->assertStringNotContainsString('Show Raw Events', $html);
+        $this->assertStringNotContainsString('Business milestones in chronological order', $html);
         $this->assertStringContainsString('data-timeline-raw-event', $html);
         $this->assertStringContainsString('data-timeline-search', $html);
         $this->assertStringNotContainsString('whatsapp_template_sent', $html);

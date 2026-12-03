@@ -93,7 +93,8 @@ class Sc35130TimelineRegressionTest extends TestCase
             ->assertOk()
             ->json('html');
 
-        $this->assertStringContainsString('Show Raw Events', $html);
+        $this->assertStringContainsString('c360-raw-control', $html);
+        $this->assertStringNotContainsString('Show Raw Events', $html);
         $this->assertStringContainsString('data-timeline-raw-event', $html);
         $this->assertStringContainsString('Vanshika', $html);
     }

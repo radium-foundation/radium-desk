@@ -89,9 +89,9 @@
                 </details>
             @endif
 
-            @if(! $item->unifiedPresentation)
+            @if(! $item->unifiedPresentation && $item->rawEvents !== [])
                 <details class="c360-business-timeline-item-raw" data-timeline-raw-details>
-                    <summary>Show Raw Events{{ $item->rawCount > 1 ? ' ('.$item->rawCount.')' : '' }}</summary>
+                    <summary class="c360-raw-control">Raw{{ $item->rawCount > 1 ? ' ('.$item->rawCount.')' : '' }}</summary>
                     <div class="c360-business-timeline-item-raw-list" role="list">
                         @foreach($item->rawEvents as $event)
                             <x-c360.activity-item :event="$event" :nestedRaw="true" />

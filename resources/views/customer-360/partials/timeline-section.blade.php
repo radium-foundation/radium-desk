@@ -10,6 +10,7 @@
     <x-c360.activity-panel
         :viewModel="$viewModel"
         heading="Timeline"
+        :showHeading="false"
         :showFilters="true"
         :loadMoreUrl="$loadMoreUrl ?? null"
         :businessTimeline="$businessTimeline"

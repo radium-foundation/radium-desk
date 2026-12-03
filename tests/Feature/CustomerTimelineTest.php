@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Data\TimelineEvent;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
-use App\Data\TimelineEvent;
 use App\Enums\TimelineEventType;
 use App\Models\AuditLog;
 use App\Models\Incident;
@@ -188,10 +188,13 @@ class CustomerTimelineTest extends TestCase
             ->assertOk()
             ->json('html');
 
-        $this->assertStringContainsString('Timeline', $timelineHtml);
+        $this->assertStringContainsString('data-timeline-search', $timelineHtml);
+        $this->assertStringNotContainsString('c360-activity-panel-heading', $timelineHtml);
+        $this->assertStringNotContainsString('Business milestones in chronological order', $timelineHtml);
         $this->assertStringContainsString('data-unified-timeline', $timelineHtml);
         $this->assertStringContainsString('data-business-timeline', $timelineHtml);
         $this->assertStringContainsString('Payment received', $timelineHtml);
-        $this->assertStringContainsString('Show Raw Events', $timelineHtml);
+        $this->assertStringContainsString('c360-raw-control', $timelineHtml);
+        $this->assertStringNotContainsString('Show Raw Events', $timelineHtml);
     }
 }
