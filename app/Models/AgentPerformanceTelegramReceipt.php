@@ -8,6 +8,10 @@ class AgentPerformanceTelegramReceipt extends Model
 {
     public const KIND_AGENT_PERFORMANCE = 'agent_performance';
 
+    public const KIND_TEAM_DAILY_LEAVE = 'team_daily_leave';
+
+    public const KIND_TEAM_BIRTHDAY = 'team_birthday';
+
     protected $fillable = [
         'delivery_kind',
         'period',

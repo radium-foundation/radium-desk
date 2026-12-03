@@ -37,6 +37,7 @@ class UpdateUserRequest extends FormRequest
             'roles.*' => ['required', 'string', Rule::in(app(UserManagementService::class)->assignableRoles($actor))],
             'is_active' => ['required', 'boolean'],
             'bonvoice_extension' => ['nullable', 'string', 'max:50', new ClickToCallMobile, Rule::unique('users', 'bonvoice_extension')->ignore($user->id)],
+            'date_of_birth' => ['nullable', 'date_format:Y-m-d'],
             'permissions' => ['nullable', 'array'],
             'permissions.*' => ['string', Rule::in(app(UserAccessPermissionCatalog::class)->assignablePermissionNames())],
         ];
@@ -52,6 +53,7 @@ class UpdateUserRequest extends FormRequest
             'last_name' => 'last name',
             'is_active' => 'status',
             'bonvoice_extension' => 'Click-to-Call Mobile',
+            'date_of_birth' => 'date of birth',
             'roles' => 'roles',
             'roles.*' => 'role',
         ];
@@ -66,14 +68,23 @@ class UpdateUserRequest extends FormRequest
             $roles = $roles !== null ? [$roles] : [];
         }
 
-        $this->merge([
+        $merge = [
             'is_active' => $this->boolean('is_active'),
             'bonvoice_extension' => is_string($extension) && trim($extension) !== ''
                 ? trim($extension)
                 : null,
             'roles' => array_values(array_filter($roles, fn (mixed $role): bool => is_string($role) && $role !== '')),
             'permissions' => $this->normalizedPermissions(),
-        ]);
+        ];
+
+        if ($this->exists('date_of_birth')) {
+            $dateOfBirth = $this->input('date_of_birth');
+            $merge['date_of_birth'] = is_string($dateOfBirth) && trim($dateOfBirth) !== ''
+                ? trim($dateOfBirth)
+                : null;
+        }
+
+        $this->merge($merge);
     }
 
     /**
