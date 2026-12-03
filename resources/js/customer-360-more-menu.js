@@ -223,7 +223,13 @@ export const openMenu = (toggle, menu) => {
             const anchor = tabItem.dataset.c360OverflowAnchor ?? null;
             const tabButton = hostForMenu.querySelector(`[data-customer-360-tab="${tabKey}"]`);
 
-            tabButton?.click();
+            if (tabButton instanceof HTMLElement) {
+                tabButton.click();
+            } else {
+                const cardKey = tabKey === 'timeline' ? 'activity' : (tabKey === 'wallet-ledger' ? 'payment' : null);
+                hostForMenu.querySelector(cardKey ? `[data-c360-stitch-card="${cardKey}"]` : '[data-c360-stitch-scroll]')
+                    ?.scrollIntoView({ block: 'start' });
+            }
 
             if (anchor) {
                 window.setTimeout(() => {

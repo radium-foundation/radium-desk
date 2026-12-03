@@ -62,6 +62,12 @@ final class Customer360ConversationFeedPresenter
             return strcmp($rightAt, $leftAt);
         });
 
+        $entries = array_map(function (array $entry): array {
+            $entry['preview'] = $this->readablePreview((string) ($entry['preview'] ?? ''));
+
+            return $entry;
+        }, $entries);
+
         return [
             'entries' => array_values($entries),
             'preview_limit' => self::PREVIEW_LIMIT,
@@ -178,7 +184,7 @@ final class Customer360ConversationFeedPresenter
             'channel' => $channel,
             'occurred_at' => $iso,
             'timestamp_label' => $iso === null ? null : $this->label($iso),
-            'preview' => $preview,
+            'preview' => $this->readablePreview($preview),
             'attribution' => filled($attribution) ? $attribution : null,
             'view_url' => $viewUrl,
         ];
@@ -195,6 +201,14 @@ final class Customer360ConversationFeedPresenter
         }
 
         return null;
+    }
+
+    private function readablePreview(string $preview): string
+    {
+        $readable = preg_replace('/\{\{\s*\d+\s*\}\}/', '…', $preview) ?? $preview;
+        $readable = preg_replace('/[ \t]{2,}/', ' ', $readable) ?? $readable;
+
+        return trim($readable);
     }
 
     private function label(string $iso): string

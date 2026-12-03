@@ -53,23 +53,27 @@ class Customer360DrawerV2RedesignTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        foreach (['product', 'payment', 'conversations'] as $card) {
-            $this->assertStringContainsString('data-c360-v2-card="'.$card.'"', $html);
-            $this->assertStringContainsString('data-c360-v2-card-toggle', $html);
-            $this->assertStringContainsString('aria-expanded="true"', $html);
+        foreach (['product', 'payment', 'conversations', 'activity'] as $card) {
+            $this->assertStringContainsString('data-c360-stitch-card="'.$card.'"', $html);
         }
 
-        $this->assertStringNotContainsString('data-c360-v2-card="shipment"', $html);
+        $this->assertStringNotContainsString('data-customer-360-tab="overview"', $html);
+        $this->assertStringNotContainsString('data-c360-stitch-card="shipment"', $html);
+        $this->assertStringNotContainsString('position: sticky', $html);
+        $this->assertSame(1, substr_count($html, 'data-customer-360-close'));
+        $this->assertStringContainsString('>Owner<', $html);
+        $this->assertLessThan(
+            strpos($html, 'data-c360-stitch-card="activity"'),
+            strpos($html, 'data-c360-stitch-card="conversations"'),
+        );
         $this->assertStringNotContainsString('data-c360-shortcut-action="call"', $html);
         $this->assertStringNotContainsString('>Call<', $html);
         $this->assertStringNotContainsString('c360-agent-avatar', $html);
         $this->assertStringNotContainsString('c360-agent-initials', $html);
         $this->assertStringContainsString('c360-ops-header-meta-item--agent', $html);
-        $this->assertStringContainsString('>Agent<', $html);
+        $this->assertStringContainsString('>Owner<', $html);
         $this->assertStringContainsString('>Gaurav<', $html);
-        $this->assertStringContainsString('data-customer-360-tab="overview"', $html);
-        $this->assertStringContainsString('data-customer-360-tab="timeline"', $html);
-        $this->assertStringContainsString('data-customer-360-tab="wallet-ledger"', $html);
+        $this->assertStringContainsString('data-c360-stitch-wallet', $html);
         $this->assertStringContainsString('data-c360-quick-more-toggle', $html);
         $this->assertStringContainsString('data-customer-360-close', $html);
         $this->assertStringContainsString('data-c360-whatsapp-open', $html);
@@ -98,10 +102,10 @@ class Customer360DrawerV2RedesignTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('data-c360-v2-card="shipment"', $html);
+        $this->assertStringContainsString('data-c360-stitch-card="shipment"', $html);
         $this->assertStringNotContainsString('data-customer-360-section="device"', $html);
-        $shipment = strpos($html, 'data-c360-v2-card="shipment"');
-        $conversations = strpos($html, 'data-c360-v2-card="conversations"');
+        $shipment = strpos($html, 'data-c360-stitch-card="shipment"');
+        $conversations = strpos($html, 'data-c360-stitch-card="conversations"');
         $this->assertNotFalse($shipment);
         $this->assertNotFalse($conversations);
         $this->assertLessThan($conversations, $shipment);

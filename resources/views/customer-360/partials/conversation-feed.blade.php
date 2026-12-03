@@ -36,16 +36,20 @@
         <article class="c360-v2-feed-row"
                  data-c360-v2-feed-row
                  @if($index >= $previewLimit) data-c360-v2-feed-extra hidden @endif>
-            <span class="badge text-bg-light border">{{ $entry['channel'] ?? 'Message' }}</span>
-            @if(filled($entry['attribution'] ?? null))
-                <span data-c360-v2-feed-attribution>
-                    {{ $entry['attribution'] === 'Customer' ? 'Customer' : 'by '.$entry['attribution'] }}
+            <div class="c360-stitch-row-main">
+                <span class="c360-stitch-row-title">
+                    <span class="badge text-bg-light border">{{ $entry['channel'] ?? 'Message' }}</span>
+                    @if(filled($entry['attribution'] ?? null))
+                        <span data-c360-v2-feed-attribution>
+                            {{ $entry['attribution'] === 'Customer' ? 'Customer' : 'by '.$entry['attribution'] }}
+                        </span>
+                    @endif
                 </span>
-            @endif
+                <p class="mb-0">{{ $entry['preview'] ?? '' }}</p>
+            </div>
             @if(filled($entry['timestamp_label'] ?? null))
                 <time datetime="{{ $entry['occurred_at'] ?? '' }}">{{ $entry['timestamp_label'] }}</time>
             @endif
-            <p class="mb-0">{{ $entry['preview'] ?? '' }}</p>
         </article>
     @empty
         <p class="text-muted small mb-0">No WhatsApp, email, or notes yet.</p>

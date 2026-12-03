@@ -361,9 +361,7 @@ class BonvoiceWebhookTest extends TestCase
         $response = $this->actingAs($agent)->get(route('dashboard.service-cases.customer-360', $incident));
 
         $response->assertOk();
-        $response->assertSee('Last Call', false);
-        $response->assertSee('ANSWERED', false);
-        $response->assertSee('56 minutes ago', false);
+        $response->assertDontSee('Last Call', false);
         $response->assertDontSee('No calls yet', false);
     }
 

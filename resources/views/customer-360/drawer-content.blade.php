@@ -49,19 +49,6 @@
         @include('customer-360.partials.conversation-workspace', [
             'conversationWorkspace' => $conversationWorkspace,
         ])
-        <nav class="customer-360-tabs" aria-label="Customer 360 sections">
-            <ul class="nav nav-pills customer-360-tab-list" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link active" role="tab" aria-selected="true" data-customer-360-tab="overview">Overview</button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link" role="tab" aria-selected="false" data-customer-360-tab="timeline">Timeline</button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button type="button" @class(['nav-link', 'disabled' => $walletTabDisabled]) role="tab" aria-selected="false" data-customer-360-tab="wallet-ledger" @if($walletTabDisabled) disabled aria-disabled="true" @endif>Wallet</button>
-                </li>
-            </ul>
-        </nav>
     @else
         <x-c360.operations-header
             :incident="$incident"
@@ -88,12 +75,10 @@
         $showAlert = is_array($waitingStateCard ?? null) || $mintFailed || $showCommercial || $showAppointments;
     @endphp
 
-    <div id="customer-360-tab-overview"
-         class="customer-360-tab-pane"
-         role="tabpanel"
-         data-customer-360-tab-pane="overview">
+    <div class="c360-stitch-scroll" data-c360-stitch-scroll>
         @if($showAlert)
-            <x-c360.collapsible-card title="Reported issue" card-key="alert" :expanded="true" section="reported-issue">
+            <section class="c360-stitch-card" data-c360-stitch-card="issue" data-customer-360-section="reported-issue">
+                <h3 class="c360-stitch-card-title">Reported issue</h3>
                 @include('customer-360.partials.waiting-state-card', ['waitingStateCard' => $waitingStateCard ?? null])
                 @if($mintFailed)
                     <p class="c360-v2-alert-note" role="status">Statutory invoice mint failed. {{ $statutoryMintOutbox['failure_reason'] }}</p>
@@ -103,35 +88,36 @@
                     :incident="$incident"
                 />
                 @if($showAppointments)
-                    @include('customer-360.partials.support-appointments', [
-                        'supportAppointments' => $supportAppointments,
-                        'incident' => $incident,
-                        'profilePhone' => $healthCard['phone'] ?? null,
-                    ])
+                    <hr class="c360-stitch-divider">
+                    <h4 class="c360-stitch-subtitle">Scheduled support</h4>
+                    @foreach($supportAppointments as $appointment)
+                        <dl class="c360-stitch-kv">
+                            <div><dt>Booked</dt><dd>{{ \App\Support\AppDateFormatter::datetime($appointment->created_at) }}</dd></div>
+                            <div><dt>Date</dt><dd>{{ \App\Support\AppDateFormatter::date($appointment->preferred_date) }}</dd></div>
+                            <div><dt>Time Slot</dt><dd>{{ $appointment->preferred_time_slot->label() }}</dd></div>
+                            @if(filled($appointment->additional_notes))
+                                <div><dt>Notes</dt><dd>{{ $appointment->additional_notes }}</dd></div>
+                            @endif
+                        </dl>
+                    @endforeach
                 @endif
-            </x-c360.collapsible-card>
+            </section>
         @endif
 
         @unless($isProductOrder)
-            <x-c360.collapsible-card title="Product & service" card-key="product" :expanded="true">
+            <section class="c360-stitch-card" data-c360-stitch-card="product">
+                <h3 class="c360-stitch-card-title">Product & service</h3>
                 @include('customer-360.partials.device-section', [
                     'device' => $device,
                     'order' => $order,
                     'sync_history' => $sync_history ?? [],
                     'activeServices' => $activeServicesList,
                 ])
-            </x-c360.collapsible-card>
+            </section>
         @endunless
 
-        @if($isHardwareOrder)
-            <x-c360.collapsible-card title="Shipment" card-key="shipment" :expanded="true" section="shipment">
-                @include('customer-360.partials.hardware-fulfilment', [
-                    'hardwareFulfilment' => $hardwareFulfilment ?? null,
-                ])
-            </x-c360.collapsible-card>
-        @endif
-
-        <x-c360.collapsible-card title="Payment, invoice & refund" card-key="payment" :expanded="true" section="payment">
+        <section class="c360-stitch-card" data-c360-stitch-card="payment" data-customer-360-section="payment">
+            <h3 class="c360-stitch-card-title">Payment & invoice</h3>
             @include('customer-360.partials.payment-invoice-refund', [
                 'healthCard' => $healthCard,
                 'incident' => $incident,
@@ -140,44 +126,70 @@
                 'historicalInvoice' => $historicalInvoice ?? null,
             ])
             @include('customer-360.partials.statutory-invoice')
-        </x-c360.collapsible-card>
+            @if($canViewWalletLedger)
+                <details class="c360-stitch-details" data-c360-stitch-wallet>
+                    <summary data-c360-stitch-wallet-summary>Wallet ledger</summary>
+                    @include('customer-360.partials.wallet-tab-placeholder', [
+                        'walletTabUrl' => $walletTabUrl ?? null,
+                    ])
+                </details>
+            @endif
+        </section>
 
-        <x-c360.collapsible-card title="Conversations" card-key="conversations" :expanded="true" section="conversations">
+        @if($isHardwareOrder)
+            <section class="c360-stitch-card" data-c360-stitch-card="shipment" data-customer-360-section="shipment">
+                <h3 class="c360-stitch-card-title">Shipment details</h3>
+                @include('customer-360.partials.hardware-fulfilment', [
+                    'hardwareFulfilment' => $hardwareFulfilment ?? null,
+                ])
+            </section>
+        @endif
+
+        <section class="c360-stitch-card" data-c360-stitch-card="conversations" data-customer-360-section="conversations">
+            <h3 class="c360-stitch-card-title">Recent conversations</h3>
             @include('customer-360.partials.conversation-feed', [
                 'conversationFeed' => $conversationFeed ?? ['entries' => [], 'preview_limit' => 4],
                 'healthCard' => $healthCard,
             ])
-        </x-c360.collapsible-card>
+            @php
+                $stitchChannels = is_array($communicationSection['channels'] ?? null) ? $communicationSection['channels'] : [];
+                $stitchEmail = collect($stitchChannels)->firstWhere('key', 'email') ?? [];
+                $stitchWhatsapp = collect($stitchChannels)->firstWhere('key', 'whatsapp') ?? [];
+            @endphp
+            <div class="c360-stitch-actions">
+                <button type="button"
+                        class="c360-v2-icon-btn"
+                        data-c360-whatsapp-open
+                        data-c360-whatsapp-customer="{{ $stitchWhatsapp['customer_label'] ?? '' }}"
+                        data-c360-whatsapp-owner="{{ $stitchWhatsapp['owner_label'] ?? '' }}"
+                        data-c360-whatsapp-last-in="{{ $stitchWhatsapp['last_inbound_label'] ?? '—' }}"
+                        data-c360-whatsapp-last-out="{{ $stitchWhatsapp['last_outbound_label'] ?? '—' }}"
+                        data-c360-whatsapp-wa-url="{{ $stitchWhatsapp['wa_me_url'] ?? '' }}"
+                        data-c360-whatsapp-interakt-url="{{ $stitchWhatsapp['interakt_url'] ?? '' }}"
+                        aria-label="WhatsApp">
+                    <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                </button>
+                <button type="button"
+                        class="c360-v2-icon-btn"
+                        data-c360-email-open
+                        data-c360-email-incident-id="{{ $incident->id }}"
+                        data-c360-email-thread-url="{{ $stitchEmail['thread_url'] ?? '' }}"
+                        data-c360-email-read-url="{{ $stitchEmail['read_url'] ?? '' }}"
+                        aria-label="Email">
+                    <i class="bi bi-envelope" aria-hidden="true"></i>
+                </button>
+            </div>
+        </section>
 
-        @unless($isHardwareOrder)
-            @include('customer-360.partials.health-card', [
-                'healthCard' => $healthCard,
-                'activeServices' => $activeServicesList,
-                'summary' => $summary ?? [],
+        <section class="c360-stitch-card" data-c360-stitch-card="activity" data-customer-360-section="activity">
+            <h3 class="c360-stitch-card-title">
+                Case activity
+                <span class="c360-stitch-count" data-c360-stitch-event-count>0 events</span>
+            </h3>
+            @include('customer-360.partials.timeline-tab-placeholder', [
+                'timelineTabUrl' => $timelineTabUrl ?? null,
             ])
-        @endunless
-    </div>
-
-    <div id="customer-360-tab-timeline"
-         class="customer-360-tab-pane d-none"
-         role="tabpanel"
-         data-customer-360-tab-pane="timeline">
-        @include('customer-360.partials.timeline-tab-placeholder', [
-            'timelineTabUrl' => $timelineTabUrl ?? null,
-        ])
-    </div>
-
-    <div id="customer-360-tab-wallet-ledger"
-         class="customer-360-tab-pane d-none"
-         role="tabpanel"
-         data-customer-360-tab-pane="wallet-ledger">
-        @if($canViewWalletLedger)
-            @include('customer-360.partials.wallet-tab-placeholder', [
-                'walletTabUrl' => $walletTabUrl ?? null,
-            ])
-        @else
-            <p class="text-muted small mb-0" role="status">Wallet ledger is not available for your role.</p>
-        @endif
+        </section>
     </div>
 </div>
 

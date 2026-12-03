@@ -58,7 +58,8 @@ class Customer360AIAssistantTabTest extends TestCase
 
         $response->assertOk();
         $response->assertDontSee('data-customer-360-tab="ai-assistant"', false);
-        $response->assertSee('data-customer-360-tab="timeline"', false);
+        $response->assertSee('data-customer-360-timeline-tab', false);
+        $response->assertSee('data-c360-stitch-card="activity"', false);
         $response->assertDontSee('data-customer-360-ai-tab', false);
         $response->assertDontSee('IRA AI', false);
 

@@ -21,10 +21,6 @@
                 <dd>Search</dd>
             </div>
             <div class="c360-shortcut-help-item">
-                <dt><kbd>C</kbd></dt>
-                <dd>Call</dd>
-            </div>
-            <div class="c360-shortcut-help-item">
                 <dt><kbd>W</kbd></dt>
                 <dd>WhatsApp</dd>
             </div>

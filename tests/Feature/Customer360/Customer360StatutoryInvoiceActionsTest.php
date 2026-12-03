@@ -393,7 +393,7 @@ class Customer360StatutoryInvoiceActionsTest extends TestCase
             ->assertOk()
             ->assertSee('data-customer-360-section="statutory-invoice"', false)
             ->assertSee($invoice->invoice_number, false)
-            ->assertSee('data-customer-360-tab="wallet-ledger"', false);
+            ->assertSee('data-wallet-tab-url', false);
     }
 
     /**

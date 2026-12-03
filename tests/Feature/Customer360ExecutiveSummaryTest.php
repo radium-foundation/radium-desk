@@ -67,7 +67,7 @@ class Customer360ExecutiveSummaryTest extends TestCase
         $this->assertStringNotContainsString('Next Action', $summaryHtml);
         $this->assertStringNotContainsString('>Communication</h3>', $summaryHtml);
 
-        $this->assertStringContainsString('data-customer-360-section="health-card"', (string) $response->getContent());
+        $this->assertStringContainsString('data-c360-stitch-card="activity"', (string) $response->getContent());
     }
 
     public function test_executive_summary_translation_endpoint_returns_hindi_without_rebuilding_drawer(): void
