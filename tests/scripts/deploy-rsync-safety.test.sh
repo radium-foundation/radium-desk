@@ -222,6 +222,47 @@ test_k_vendor_symlink_not_staged() {
 test_j_anchored_vendor_tmp_excludes
 test_k_vendor_symlink_not_staged
 
+# TEST L (P-30-126): bare node_modules has the same protection as vendor, and the deletion gate stays fail-closed.
+test_l_bare_node_modules_is_protected() {
+    local excludes classification
+
+    excludes="$(deploy_kvm_rsync_application_filters | awk '/^--exclude$/ {getline; print}')"
+    echo "$excludes" | grep -Fx '/node_modules' >/dev/null \
+        || fail "TEST L filters must contain anchored --exclude /node_modules"
+    echo "$excludes" | grep -Fx 'node_modules/' >/dev/null \
+        || fail "TEST L must keep the existing node_modules/ exclude"
+    echo "$excludes" | grep -Fx '/vendor' >/dev/null \
+        || fail "TEST L must keep anchored --exclude /vendor"
+
+    classification="$(deploy_rsync_classify_deletion_path "node_modules" HEAD "")"
+    [[ "$classification" == "protected" ]] \
+        || fail "TEST L bare node_modules must be protected, got ${classification}"
+
+    classification="$(deploy_rsync_classify_deletion_path "node_modules/package/file.js" HEAD "")"
+    [[ "$classification" == "protected" ]] \
+        || fail "TEST L nested node_modules path must stay protected, got ${classification}"
+
+    classification="$(deploy_rsync_classify_deletion_path "vendor" HEAD "")"
+    [[ "$classification" == "protected" ]] \
+        || fail "TEST L bare vendor must stay protected, got ${classification}"
+
+    classification="$(deploy_rsync_classify_deletion_path "vendor/autoload.php" HEAD "")"
+    [[ "$classification" == "protected" ]] \
+        || fail "TEST L nested vendor path must stay protected, got ${classification}"
+
+    classification="$(deploy_rsync_classify_deletion_path "app/ProductionOnlyOverlay.php" HEAD "")"
+    [[ "$classification" == "unexpected" ]] \
+        || fail "TEST L unrelated path must stay unexpected, got ${classification}"
+
+    if deploy_rsync_confirm_unexpected_deletions 1 "/tmp/inventory.tsv" </dev/null 2>/dev/null; then
+        fail "TEST L deletion gate must still refuse unexpected deletions without a TTY"
+    fi
+
+    pass "TEST L bare node_modules protected and deletion gate unchanged"
+}
+
+test_l_bare_node_modules_is_protected
+
 # TEST H: KVM Linux staging cleanup RETURN trap must not trip nounset (P-08-07).
 test_h_kvm_staging_return_trap_under_nounset() {
     local log="${TMP}/test-h.log" call found_rm=0

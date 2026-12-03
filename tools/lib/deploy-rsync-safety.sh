@@ -59,6 +59,7 @@ deploy_rsync_protected_patterns() {
 ^node_modules/
 ^vendor/
 ^vendor$
+^node_modules$
 ^tmp/
 ^storage/logs/
 ^storage/framework/
@@ -175,6 +176,8 @@ P vendor/**
 P node_modules/**
 --exclude
 /vendor
+--exclude
+/node_modules
 --exclude
 /tmp/
 EOF
