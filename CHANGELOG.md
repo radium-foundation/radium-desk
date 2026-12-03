@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.24 — 2026-12-03 — Hardware Workspace SKU display and empty state (P-30-111 / PR #479)
+
+- Hardware Workspace queues show the mapped Desk inventory SKU.
+- The empty-state row stays visible only when that queue has no rendered rows.
+- SKU lookup remains HardwareSkuMapService by channel and model id.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.23.
+- Rollback target: v4.2.23 / `eea81656cea6117ee1f876fbc785e28215d8bbef`.
+- Merge commit (PR #479 squash): `de90caa3a50e6bd16d318958523be2b935d8a8dc`.
+
 ## 4.2.23 — 2026-12-03 — Customer 360 drawer clutter cleanup (P-30-107 / PR #478)
 
 - The owner appears as an icon and name on one line.
