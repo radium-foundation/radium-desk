@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.2.27 — 2026-12-03 — Team leaderboard, leave list, and birthday wishes (P-30-123 / P-30-124 / PR #482)
+
+- The common group leaderboard uses one line per agent and lists approved full-day leave separately.
+- Half-day leave stays in the ranking when the agent has worked.
+- Call Champion uses the existing Team Activity inbound call metrics.
+- Daily leave and birthday messages stay off unless their flags are enabled.
+- Staff date of birth can be saved from the admin user form.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` for nullable `users.date_of_birth` only.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave and birthday flags stay unset and default false. Existing agent-performance Telegram settings stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true.
+- Rollback target: v4.2.26 / `11a64c350435b8a71e9667ab29051382292ee380`.
+- Merge commit (PR #482 squash): `c70749f359f0574d8b99446e466a12966c334148`.
+
 ## 4.2.26 — 2026-12-03 — Agent performance Telegram reports (P-30-117 / P-30-118 / PR #481)
 
 - Staff performance can be rendered for the current day, the previous week, the previous month, and the previous Indian financial year.
