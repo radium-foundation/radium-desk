@@ -9,11 +9,14 @@ const appCssPath = join(
 );
 
 describe('customer 360 drawer layout', () => {
-    it('anchors drawer shell below the shared topbar token', () => {
+    it('covers the viewport from the top above the top bar', () => {
         const css = readFileSync(appCssPath, 'utf8');
         const drawerRule = css.match(/\.customer-360-drawer\s*\{([^}]+)\}/s)?.[1] ?? '';
 
-        expect(drawerRule).toContain('top: var(--topbar-height)');
-        expect(drawerRule).not.toMatch(/\binset:\s*0\b/);
+        expect(drawerRule).toContain('top: 0');
+        expect(drawerRule).toContain('height: 100vh');
+        expect(drawerRule).toContain('height: 100dvh');
+        expect(drawerRule).toContain('z-index: 1080');
+        expect(drawerRule).not.toContain('top: var(--topbar-height)');
     });
 });
