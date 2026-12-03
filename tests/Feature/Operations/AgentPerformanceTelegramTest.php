@@ -187,10 +187,118 @@ class AgentPerformanceTelegramTest extends TestCase
         $names = array_map(fn ($row) => $row->name, $report->staff);
 
         $this->assertSame(['Timeout Agent'], $names);
-        $this->assertSame(2, $report->staff[0]->autoLogouts);
-        $this->assertSame(2, $report->totalStaffAutoLogouts);
+        $this->assertSame(3, $report->staff[0]->autoLogouts);
+        $this->assertSame(3, $report->totalStaffAutoLogouts);
         $this->assertNotContains('Also Super', $names);
         $this->assertNotContains('Owner', $names);
+    }
+
+    public function test_staff_away_timeout_without_an_event_counts_once(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Away Only');
+        $this->endedSession($agent, WorkSessionEndReason::AwayTimeout);
+
+        $this->assertSame(1, $this->report()->staff[0]->autoLogouts);
+        $this->assertSame(1, $this->report()->totalStaffAutoLogouts);
+    }
+
+    public function test_staff_away_timeout_with_matching_event_counts_once(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Away Matched');
+        $session = $this->endedSession($agent, WorkSessionEndReason::AwayTimeout);
+        $this->timeoutEvent($agent, WorkSessionEndReason::AwayTimeout, '11:00:00', $session->id);
+
+        $this->assertSame(1, $this->report()->staff[0]->autoLogouts);
+    }
+
+    public function test_staff_human_inactivity_counts_once(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Inactivity');
+        $this->endedSession($agent, WorkSessionEndReason::HumanInactivityStaff);
+
+        $this->assertSame(1, $this->report()->staff[0]->autoLogouts);
+    }
+
+    public function test_super_admin_inactivity_reason_is_not_a_staff_auto_logout(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Staff Reason');
+        $session = $this->endedSession($agent, WorkSessionEndReason::HumanInactivitySuperAdmin);
+        $this->timeoutEvent($agent, WorkSessionEndReason::HumanInactivitySuperAdmin, '11:00:00', $session->id);
+
+        $this->assertSame(0, $this->report()->staff[0]->autoLogouts);
+        $this->assertSame(0, $this->report()->totalStaffAutoLogouts);
+    }
+
+    public function test_manual_logout_is_not_a_staff_auto_logout(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Manual');
+        $session = $this->endedSession($agent, WorkSessionEndReason::ManualLogout);
+        $this->timeoutEvent($agent, WorkSessionEndReason::ManualLogout, '11:00:00', $session->id);
+
+        $this->assertSame(0, $this->report()->staff[0]->autoLogouts);
+    }
+
+    public function test_session_replaced_is_not_a_staff_auto_logout(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Replaced');
+        $session = $this->endedSession($agent, WorkSessionEndReason::SessionReplaced);
+        $this->timeoutEvent($agent, WorkSessionEndReason::SessionReplaced, '11:00:00', $session->id);
+
+        $this->assertSame(0, $this->report()->staff[0]->autoLogouts);
+    }
+
+    public function test_duplicate_timeout_representations_dedupe_by_work_session_id(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Deduped');
+        $session = $this->endedSession($agent, WorkSessionEndReason::HumanInactivityStaff);
+        $this->timeoutEvent($agent, WorkSessionEndReason::HumanInactivityStaff, '11:00:00', $session->id);
+        $this->timeoutEvent($agent, WorkSessionEndReason::AwayTimeout, '11:00:05', $session->id);
+
+        $this->assertSame(1, $this->report()->staff[0]->autoLogouts);
+    }
+
+    public function test_null_work_session_id_fallback_keeps_distinct_events(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Null Session');
+        $this->timeoutEvent($agent, WorkSessionEndReason::AwayTimeout, '12:00:00');
+        $this->timeoutEvent($agent, WorkSessionEndReason::HumanInactivityStaff, '14:00:00');
+        $session = $this->endedSession($agent, WorkSessionEndReason::AwayTimeout, '15:00:00');
+        $this->timeoutEvent($agent, WorkSessionEndReason::AwayTimeout, '15:00:00');
+        $this->timeoutEvent($agent, WorkSessionEndReason::HumanInactivityStaff, '16:00:00');
+        $this->timeoutEvent($agent, WorkSessionEndReason::HumanInactivityStaff, '16:00:00');
+
+        $this->assertNotNull($session->id);
+        $this->assertSame(4, $this->report()->staff[0]->autoLogouts);
+    }
+
+    public function test_super_admin_is_excluded_from_staff_auto_logout_totals(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Ranked Agent');
+        $owner = $this->staff(RolePermissionSeeder::ROLE_SUPERADMIN, 'Owner Timeout');
+        $admin = $this->staff(RolePermissionSeeder::ROLE_ADMIN, 'Admin Owner');
+        $admin->assignRole(RolePermissionSeeder::ROLE_SUPERADMIN);
+
+        $this->endedSession($agent, WorkSessionEndReason::AwayTimeout, '11:00:00');
+        $ownerSession = $this->endedSession($owner, WorkSessionEndReason::HumanInactivityStaff, '12:00:00');
+        $this->timeoutEvent($owner, WorkSessionEndReason::HumanInactivitySuperAdmin, '12:00:00', $ownerSession->id);
+        $this->timeoutEvent($owner, WorkSessionEndReason::AwayTimeout, '12:30:00');
+        $adminSession = $this->endedSession($admin, WorkSessionEndReason::AwayTimeout, '13:00:00');
+        $this->timeoutEvent($admin, WorkSessionEndReason::HumanInactivityStaff, '13:00:00', $adminSession->id);
+
+        $report = $this->report();
+
+        $this->assertSame(['Ranked Agent'], array_map(fn ($row) => $row->name, $report->staff));
+        $this->assertSame(1, $report->staff[0]->autoLogouts);
+        $this->assertSame(1, $report->totalStaffAutoLogouts);
     }
 
     public function test_legacy_cleanup_is_excluded_and_system_totals_are_separate(): void
@@ -547,6 +655,29 @@ class AgentPerformanceTelegramTest extends TestCase
         return app(AgentPerformanceAggregator::class)->aggregate(
             app(AgentPerformanceWindowResolver::class)->resolve('daily', null, now()),
         );
+    }
+
+    private function endedSession(User $user, WorkSessionEndReason $reason, string $logout = '11:00:00'): WorkSession
+    {
+        $session = $this->workSession($user, 100, '10:00:00', $logout);
+        $session->forceFill(['ended_reason' => $reason])->save();
+
+        return $session;
+    }
+
+    private function timeoutEvent(
+        User $user,
+        WorkSessionEndReason $reason,
+        string $at,
+        ?int $workSessionId = null,
+    ): WorkSessionTimeoutEvent {
+        return WorkSessionTimeoutEvent::query()->create([
+            'user_id' => $user->id,
+            'occurred_at' => Carbon::parse('2026-12-03 '.$at, 'Asia/Kolkata'),
+            'reason' => $reason,
+            'role_snapshot' => 'agent',
+            'work_session_id' => $workSessionId,
+        ]);
     }
 
     private function workSession(

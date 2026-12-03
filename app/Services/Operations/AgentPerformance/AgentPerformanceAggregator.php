@@ -170,39 +170,65 @@ final class AgentPerformanceAggregator
         $start = $window->sessionsQueryStart();
         $end = $window->endsAt;
         $userIds = array_keys($metrics);
+        $reasons = [
+            WorkSessionEndReason::AwayTimeout->value,
+            WorkSessionEndReason::HumanInactivityStaff->value,
+        ];
         $counted = [];
+        $seenFallback = [];
 
         $sessions = WorkSession::query()
             ->where('is_attributable', true)
             ->whereIn('user_id', $userIds)
-            ->where('ended_reason', WorkSessionEndReason::HumanInactivityStaff->value)
+            ->whereIn('ended_reason', $reasons)
             ->whereBetween('logout_at', [$start, $end])
-            ->get(['id', 'user_id']);
+            ->get(['id', 'user_id', 'ended_reason', 'logout_at']);
 
         foreach ($sessions as $session) {
-            $counted['session:'.$session->id] = (int) $session->user_id;
+            $userId = (int) $session->user_id;
+            $counted['session:'.$session->id] = $userId;
+
+            if ($session->logout_at !== null) {
+                $seenFallback[$this->timeoutFingerprint(
+                    $userId,
+                    $this->reasonValue($session->ended_reason),
+                    $session->logout_at,
+                )] = true;
+            }
         }
 
         $events = WorkSessionTimeoutEvent::query()
             ->whereIn('user_id', $userIds)
-            ->where('reason', WorkSessionEndReason::HumanInactivityStaff->value)
+            ->whereIn('reason', $reasons)
             ->whereBetween('occurred_at', [$start, $end])
-            ->get(['id', 'user_id', 'work_session_id']);
+            ->get(['id', 'user_id', 'reason', 'occurred_at', 'work_session_id']);
 
         foreach ($events as $event) {
-            if ($event->work_session_id !== null && isset($counted['session:'.$event->work_session_id])) {
+            $userId = (int) $event->user_id;
+            $fingerprint = $this->timeoutFingerprint(
+                $userId,
+                $this->reasonValue($event->reason),
+                $event->occurred_at,
+            );
+
+            if ($event->work_session_id !== null) {
+                $key = 'session:'.$event->work_session_id;
+
+                if (! isset($counted[$key])) {
+                    $counted[$key] = $userId;
+                }
+
+                $seenFallback[$fingerprint] = true;
+
                 continue;
             }
 
-            $key = $event->work_session_id !== null
-                ? 'session:'.$event->work_session_id
-                : 'event:'.$event->id;
-
-            if (isset($counted[$key])) {
+            if (isset($seenFallback[$fingerprint])) {
                 continue;
             }
 
-            $counted[$key] = (int) $event->user_id;
+            $counted['event:'.$event->id] = $userId;
+            $seenFallback[$fingerprint] = true;
         }
 
         foreach ($counted as $userId) {
@@ -210,6 +236,18 @@ final class AgentPerformanceAggregator
                 $metrics[$userId]['logouts']++;
             }
         }
+    }
+
+    private function reasonValue(mixed $reason): string
+    {
+        return $reason instanceof WorkSessionEndReason ? $reason->value : (string) $reason;
+    }
+
+    private function timeoutFingerprint(int $userId, string $reason, mixed $at): string
+    {
+        $instant = $at instanceof \DateTimeInterface ? $at->getTimestamp() : (string) $at;
+
+        return $userId.'|'.$reason.'|'.$instant;
     }
 
     /**
