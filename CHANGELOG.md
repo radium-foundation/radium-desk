@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.2.23 — 2026-12-03 — Customer 360 drawer clutter cleanup (P-30-107 / PR #478)
+
+- The owner appears as an icon and name on one line.
+- Product and service details sit in one card, with the model and order on the same row.
+- Conversation previews stay short for outbound and team messages, while customer messages remain readable.
+- The timeline has one heading and a smaller control for the underlying events.
+- Invoice, WhatsApp, email, tracking, label, manifest, and fulfilment actions stay on their existing controls.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.22.
+- Rollback target: v4.2.22 / `aa9ea911a79283bfea950d66d9dcbc0ac8c23959`.
+- Merge commit (PR #478 squash): `93838426b044a2d4ca12146aedef42cb465f80a8`.
+
 ## 4.2.22 — 2026-12-03 — Customer 360 full-height drawer polish (P-30-105 / PR #477)
 
 - Customer 360 covers the full screen, including the Desk header.
