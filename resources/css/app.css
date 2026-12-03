@@ -23656,12 +23656,20 @@ body.customer-360-drawer-open .app-sidebar {
 
 .c360-stitch-owner {
     display: inline-flex;
+    flex-direction: row;
     align-items: center;
     gap: 6px;
     margin-left: auto;
     color: #434655;
     font-size: 13px;
+    line-height: 1;
     white-space: nowrap;
+}
+
+.c360-stitch-owner .bi {
+    display: inline-block;
+    line-height: 1;
+    font-size: 14px;
 }
 
 .c360-stitch-refund-summary,
@@ -23776,6 +23784,134 @@ body.customer-360-drawer-open .app-sidebar {
 .c360-stitch-card .unified-timeline-item-body {
     color: #434655;
     font-size: 13px;
+}
+
+.c360-product-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.c360-product-heading-title {
+    min-width: 0;
+}
+
+.c360-product-order {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    color: #434655;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.c360-stitch-card .c360-product-facts {
+    margin-top: 8px;
+    padding-top: 0;
+    border-top: 0;
+    gap: 8px 16px;
+}
+
+.c360-stitch-card .c360-product-serial {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.c360-product-sync,
+.c360-stitch-card .customer-360-sync-history {
+    border-top: 1px solid #C3C6D7;
+    margin-top: 12px;
+    padding-top: 8px;
+}
+
+.c360-stitch-card .c360-feed-preview--compact {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.c360-stitch-card .c360-feed-preview--inbound {
+    white-space: normal;
+    overflow: visible;
+}
+
+.c360-stitch-card .c360-feed-preview--inbound.is-clamped {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+}
+
+.c360-feed-more {
+    border: 0;
+    background: transparent;
+    color: #737686;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 0;
+}
+
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-activity-panel-header {
+    display: none;
+}
+
+.c360-stitch-card .c360-business-timeline-item-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    align-items: center;
+}
+
+.c360-stitch-card .c360-business-timeline-item-header {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.c360-stitch-card .c360-business-timeline-item-summary,
+.c360-stitch-card .c360-business-timeline-item-badges,
+.c360-stitch-card .c360-business-timeline-item-fields,
+.c360-stitch-card .c360-business-timeline-item-technical,
+.c360-stitch-card .unified-timeline-action-link {
+    grid-column: 1 / -1;
+}
+
+.c360-stitch-card .c360-business-timeline-item-raw {
+    display: contents;
+}
+
+.c360-stitch-card .c360-raw-control {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    align-self: center;
+    color: #737686;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+}
+
+.c360-stitch-card .c360-raw-control::-webkit-details-marker {
+    display: none;
+}
+
+.c360-stitch-card .c360-business-timeline-item-raw-list {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 575.98px) {
+    .c360-stitch-card .c360-product-facts {
+        grid-template-columns: 1fr;
+    }
+
+    .c360-product-heading {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
 }
 
 .c360-stitch-card .c360-business-timeline-item-icon,

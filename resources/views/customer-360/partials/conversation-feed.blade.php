@@ -17,7 +17,6 @@
 @endphp
 
 <div class="c360-v2-feed" data-c360-v2-feed>
-    <h4 class="c360-snapshot-section-label">Recent communication</h4>
     <p class="c360-v2-feed-status mb-2">
         <span>WhatsApp</span>
         <span>{{ $statusLabel($lastWhatsapp) }}</span>
@@ -45,7 +44,19 @@
                         </span>
                     @endif
                 </span>
-                <p class="mb-0">{{ $entry['preview'] ?? '' }}</p>
+                @php
+                    $preview = (string) ($entry['preview'] ?? '');
+                    $inbound = ($entry['attribution'] ?? null) === 'Customer';
+                    $longInbound = $inbound && mb_strlen($preview) > 180;
+                @endphp
+                <p @class([
+                    'mb-0 c360-feed-preview',
+                    'c360-feed-preview--compact' => ! $inbound,
+                    'c360-feed-preview--inbound' => $inbound,
+                ]) @if($longInbound) data-c360-feed-inbound @endif>{{ $preview }}</p>
+                @if($longInbound)
+                    <button type="button" class="c360-feed-more" data-c360-feed-more aria-expanded="true">less</button>
+                @endif
             </div>
             @if(filled($entry['timestamp_label'] ?? null))
                 <time datetime="{{ $entry['occurred_at'] ?? '' }}">{{ $entry['timestamp_label'] }}</time>

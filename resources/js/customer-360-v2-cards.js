@@ -49,6 +49,16 @@ export function bindC360V2Cards(root, { onClose } = {}) {
             return;
         }
 
+        const feedMore = event.target.closest('[data-c360-feed-more]');
+        if (feedMore) {
+            const preview = feedMore.parentElement?.querySelector('[data-c360-feed-inbound]');
+            const collapsed = preview?.classList.toggle('is-clamped') ?? false;
+            feedMore.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            feedMore.textContent = collapsed ? 'more' : 'less';
+
+            return;
+        }
+
         const feedToggle = event.target.closest('[data-c360-v2-feed-toggle]');
         if (!feedToggle) {
             return;
