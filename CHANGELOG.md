@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.2.31 — 2026-12-03 — Bound Cashfree reconciliation memory (P-30-137 / P-30-138 / PR #486)
+
+- Evening owner reports count successful Cashfree payments without loading every webhook payload.
+- Failed successful-payment processing is counted in bounded pages.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. The no-login alert stays enabled and its two excluded employees stay unchanged. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.30 / `0bce9bc251db9ab7161c8f3f1ff7fa899f61beab`.
+- Merge commit (PR #486 squash): `d2b6f7bdee05e3efa20fc4619e4b3ee7d8d7fd8e`.
+
 ## 4.2.30 — 2026-12-03 — Bound dashboard and owner intelligence memory (P-30-134 / P-30-135 / PR #485)
 
 - Dashboard live refresh loads only the columns used for queue counts, SLA, and case rows.
