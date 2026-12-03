@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.26 — 2026-12-03 — Agent performance Telegram reports (P-30-117 / P-30-118 / PR #481)
+
+- Staff performance can be rendered for the current day, the previous week, the previous month, and the previous Indian financial year.
+- The common group receives a short leaderboard. The detailed report goes only to Super Admins resolved by the existing recipient service.
+- Staff auto-logouts count away timeouts and staff inactivity, deduped by work session id.
+- Reporting flags default off and the group chat id defaults to null.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` for `agent_performance_telegram_receipts` only.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve production flags and overlays. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Agent performance Telegram flags stay false and the group chat id stays null.
+- Rollback target: v4.2.25 / `acc0c1e18178fc99df8bc8af386b40b7e5531d1a`.
+- Merge commit (PR #481 squash): `d0e7a71a9b58548ae67efe02499ba14abd72339a`.
+
 ## 4.2.25 — 2026-12-03 — Closure attribution, timeout telemetry, and flag-gated auto-close (P-30-112 / PR #480)
 
 - Case closures can record who closed a case and which rule applied.
