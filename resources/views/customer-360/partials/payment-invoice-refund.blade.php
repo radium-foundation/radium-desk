@@ -1,0 +1,37 @@
+@php
+    $lastPayment = is_array($healthCard['last_payment'] ?? null) ? $healthCard['last_payment'] : null;
+    $paymentAmount = null;
+    $paymentMethod = null;
+    if (is_array($lastPayment) && filled($lastPayment['label'] ?? null)) {
+        $paymentParts = array_map('trim', explode('·', (string) $lastPayment['label'], 2));
+        $paymentAmount = $paymentParts[0] ?? null;
+        $paymentMethod = $paymentParts[1] ?? null;
+    }
+    $refunds = $incident->refundRequests ?? collect();
+@endphp
+
+<div class="c360-v2-payment" data-c360-v2-payment>
+    @if(filled($paymentAmount) || filled($paymentMethod))
+        <p class="c360-v2-payment-summary mb-2">
+            @if(filled($paymentAmount))
+                <span data-c360-v2-payment-amount>{{ $paymentAmount }}</span>
+            @endif
+            @if(filled($paymentMethod))
+                <span data-c360-v2-payment-method>{{ $paymentMethod }}</span>
+            @endif
+            <span class="badge text-bg-success">Paid</span>
+        </p>
+    @endif
+
+    @if($refunds->isNotEmpty())
+        <ul class="c360-v2-refund-list" data-c360-v2-refunds>
+            @foreach($refunds as $refund)
+                <li data-c360-v2-refund-row>
+                    <span>{{ $refund->reference_no }}</span>
+                    <span>₹{{ number_format((float) ($refund->refund_amount ?? $refund->amount ?? 0), 2) }}</span>
+                    <span>{{ $refund->status?->label() ?? $refund->status }}</span>
+                </li>
+            @endforeach
+        </ul>
+    @endif
+</div>

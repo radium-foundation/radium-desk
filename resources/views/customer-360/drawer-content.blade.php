@@ -49,6 +49,19 @@
         @include('customer-360.partials.conversation-workspace', [
             'conversationWorkspace' => $conversationWorkspace,
         ])
+        <nav class="customer-360-tabs" aria-label="Customer 360 sections">
+            <ul class="nav nav-pills customer-360-tab-list" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button type="button" class="nav-link active" role="tab" aria-selected="true" data-customer-360-tab="overview">Overview</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button type="button" class="nav-link" role="tab" aria-selected="false" data-customer-360-tab="timeline">Timeline</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button type="button" @class(['nav-link', 'disabled' => $walletTabDisabled]) role="tab" aria-selected="false" data-customer-360-tab="wallet-ledger" @if($walletTabDisabled) disabled aria-disabled="true" @endif>Wallet</button>
+                </li>
+            </ul>
+        </nav>
     @else
         <x-c360.operations-header
             :incident="$incident"
@@ -62,69 +75,80 @@
             :isProductOrder="$isProductOrder"
             :overflowMenuGroups="$overflowMenuGroups ?? []"
             :emailUnreadCount="$emailUnreadCount ?? 0"
-        />
-
-        <x-c360.commercial-state
-            :commercial-state="$commercialState ?? null"
-            :incident="$incident"
+            :communicationSection="$communicationSection ?? []"
+            :canViewWalletLedger="$canViewWalletLedger"
+            :walletTabDisabled="$walletTabDisabled"
         />
     @endif
 
-    <nav class="customer-360-tabs" aria-label="Customer 360 sections">
-        <ul class="nav nav-pills customer-360-tab-list" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button type="button"
-                        class="nav-link active"
-                        role="tab"
-                        aria-selected="true"
-                        aria-controls="customer-360-tab-overview"
-                        data-customer-360-tab="overview">
-                    <i class="bi bi-grid" aria-hidden="true"></i>
-                    <span>Overview</span>
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button"
-                        class="nav-link"
-                        role="tab"
-                        aria-selected="false"
-                        aria-controls="customer-360-tab-timeline"
-                        data-customer-360-tab="timeline">
-                    <i class="bi bi-clock-history" aria-hidden="true"></i>
-                    <span>Timeline</span>
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button"
-                        @class([
-                            'nav-link',
-                            'disabled' => $walletTabDisabled,
-                        ])
-                        role="tab"
-                        aria-selected="false"
-                        aria-controls="customer-360-tab-wallet-ledger"
-                        data-customer-360-tab="wallet-ledger"
-                        @if($walletTabDisabled)
-                            disabled
-                            aria-disabled="true"
-                            title="Wallet ledger is not available for your role."
-                        @endif>
-                    <i class="bi bi-wallet2" aria-hidden="true"></i>
-                    <span>Wallet</span>
-                </button>
-            </li>
-        </ul>
-    </nav>
+    @php
+        $mintFailed = is_array($statutoryMintOutbox ?? null) && filled($statutoryMintOutbox['failure_reason'] ?? null);
+        $showCommercial = is_array($commercialState ?? null) && (bool) ($commercialState['show_banner'] ?? false);
+        $showAppointments = ($supportAppointments ?? collect())->isNotEmpty();
+        $showAlert = is_array($waitingStateCard ?? null) || $mintFailed || $showCommercial || $showAppointments;
+    @endphp
 
     <div id="customer-360-tab-overview"
          class="customer-360-tab-pane"
          role="tabpanel"
          data-customer-360-tab-pane="overview">
-        @if($isProductOrder)
-            @include('customer-360.partials.hardware-fulfilment', [
-                'hardwareFulfilment' => $hardwareFulfilment ?? null,
-            ])
+        @if($showAlert)
+            <x-c360.collapsible-card title="Reported issue" card-key="alert" :expanded="true" section="reported-issue">
+                @include('customer-360.partials.waiting-state-card', ['waitingStateCard' => $waitingStateCard ?? null])
+                @if($mintFailed)
+                    <p class="c360-v2-alert-note" role="status">Statutory invoice mint failed. {{ $statutoryMintOutbox['failure_reason'] }}</p>
+                @endif
+                <x-c360.commercial-state
+                    :commercial-state="$commercialState ?? null"
+                    :incident="$incident"
+                />
+                @if($showAppointments)
+                    @include('customer-360.partials.support-appointments', [
+                        'supportAppointments' => $supportAppointments,
+                        'incident' => $incident,
+                        'profilePhone' => $healthCard['phone'] ?? null,
+                    ])
+                @endif
+            </x-c360.collapsible-card>
         @endif
+
+        @unless($isProductOrder)
+            <x-c360.collapsible-card title="Product & service" card-key="product" :expanded="true">
+                @include('customer-360.partials.device-section', [
+                    'device' => $device,
+                    'order' => $order,
+                    'sync_history' => $sync_history ?? [],
+                    'activeServices' => $activeServicesList,
+                ])
+            </x-c360.collapsible-card>
+        @endunless
+
+        @if($isHardwareOrder)
+            <x-c360.collapsible-card title="Shipment" card-key="shipment" :expanded="true" section="shipment">
+                @include('customer-360.partials.hardware-fulfilment', [
+                    'hardwareFulfilment' => $hardwareFulfilment ?? null,
+                ])
+            </x-c360.collapsible-card>
+        @endif
+
+        <x-c360.collapsible-card title="Payment, invoice & refund" card-key="payment" :expanded="true" section="payment">
+            @include('customer-360.partials.payment-invoice-refund', [
+                'healthCard' => $healthCard,
+                'incident' => $incident,
+            ])
+            @include('customer-360.partials.historical-invoice', [
+                'historicalInvoice' => $historicalInvoice ?? null,
+            ])
+            @include('customer-360.partials.statutory-invoice')
+        </x-c360.collapsible-card>
+
+        <x-c360.collapsible-card title="Conversations" card-key="conversations" :expanded="true" section="conversations">
+            @include('customer-360.partials.conversation-feed', [
+                'conversationFeed' => $conversationFeed ?? ['entries' => [], 'preview_limit' => 4],
+                'healthCard' => $healthCard,
+            ])
+        </x-c360.collapsible-card>
+
         @unless($isHardwareOrder)
             @include('customer-360.partials.health-card', [
                 'healthCard' => $healthCard,
@@ -132,34 +156,6 @@
                 'summary' => $summary ?? [],
             ])
         @endunless
-        @include('customer-360.partials.historical-invoice', [
-            'historicalInvoice' => $historicalInvoice ?? null,
-        ])
-        @include('customer-360.partials.statutory-invoice')
-        @include('customer-360.partials.waiting-state-card', ['waitingStateCard' => $waitingStateCard ?? null])
-        @if(($supportAppointments ?? collect())->isNotEmpty())
-            @include('customer-360.partials.support-appointments', [
-                'supportAppointments' => $supportAppointments,
-                'incident' => $incident,
-                'profilePhone' => $healthCard['phone'] ?? null,
-            ])
-        @endif
-        @unless($isProductOrder)
-            @include('customer-360.partials.device-section', [
-                'device' => $device,
-                'order' => $order,
-                'sync_history' => $sync_history ?? [],
-                'activeServices' => $activeServicesList,
-            ])
-        @endunless
-        @if(! $isProductOrder)
-            @include('customer-360.partials.hardware-fulfilment', [
-                'hardwareFulfilment' => $hardwareFulfilment ?? null,
-            ])
-        @endif
-        @if($showActiveServices)
-            @include('customer-360.partials.active-services', ['activeServices' => $activeServicesList])
-        @endif
     </div>
 
     <div id="customer-360-tab-timeline"

@@ -1,0 +1,61 @@
+export function setC360CardExpanded(card, expanded) {
+    const toggle = card.querySelector('[data-c360-v2-card-toggle]');
+    const panel = card.querySelector('[data-c360-v2-card-panel]');
+
+    if (!toggle || !panel) {
+        return;
+    }
+
+    const title = card.querySelector('.c360-v2-card-title')?.textContent?.trim() ?? 'section';
+    toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    toggle.setAttribute('aria-label', `${expanded ? 'Collapse' : 'Expand'} ${title}`);
+    panel.hidden = !expanded;
+}
+
+export function toggleC360Card(card) {
+    const toggle = card.querySelector('[data-c360-v2-card-toggle]');
+    const expanded = toggle?.getAttribute('aria-expanded') !== 'true';
+    setC360CardExpanded(card, expanded);
+}
+
+export function bindC360V2Cards(root, { onClose } = {}) {
+    root.addEventListener('click', (event) => {
+        const closeButton = event.target.closest('[data-c360-v2-close]');
+        if (closeButton) {
+            onClose?.();
+
+            return;
+        }
+
+        const toggle = event.target.closest('[data-c360-v2-card-toggle]');
+        if (toggle) {
+            const card = toggle.closest('[data-c360-v2-card]');
+            if (card) {
+                toggleC360Card(card);
+            }
+
+            return;
+        }
+
+        const openTimeline = event.target.closest('[data-c360-v2-open-timeline]');
+        if (openTimeline) {
+            root.querySelector('[data-customer-360-tab="timeline"]')?.click();
+
+            return;
+        }
+
+        const feedToggle = event.target.closest('[data-c360-v2-feed-toggle]');
+        if (!feedToggle) {
+            return;
+        }
+
+        const feed = feedToggle.closest('[data-c360-v2-feed]');
+        const extras = feed?.querySelectorAll('[data-c360-v2-feed-extra]') ?? [];
+        const reveal = feedToggle.getAttribute('aria-expanded') !== 'true';
+        extras.forEach((row) => {
+            row.hidden = !reveal;
+        });
+        feedToggle.setAttribute('aria-expanded', reveal ? 'true' : 'false');
+        feedToggle.textContent = reveal ? 'Show less' : 'View all →';
+    });
+}
