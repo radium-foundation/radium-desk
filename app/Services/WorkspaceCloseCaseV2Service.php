@@ -6,9 +6,11 @@ use App\Data\Workspace\WorkspaceActionResponse;
 use App\Data\Workspace\WorkspaceRequestContext;
 use App\Enums\ServiceCaseCloseNotificationPreference;
 use App\Enums\ServiceCaseCloseReasonForClosing;
+use App\Enums\ServiceCaseClosureSource;
 use App\Enums\WorkspaceComponent;
 use App\Models\Incident;
 use App\Models\User;
+use App\Services\Cases\ServiceCaseClosureAttributionService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -21,6 +23,7 @@ class WorkspaceCloseCaseV2Service
         private readonly CustomerNotRespondingCloseService $customerNotRespondingCloseService,
         private readonly WorkspaceRefreshPolicy $refreshPolicy,
         private readonly WorkspaceRefreshRenderer $refreshRenderer,
+        private readonly ServiceCaseClosureAttributionService $closureAttributions,
     ) {}
 
     /**
@@ -67,17 +70,26 @@ class WorkspaceCloseCaseV2Service
             payload: $legacyPayload,
             requestContext: $requestContext,
             request: $request,
+            afterStatusTransition: function (Incident $closed) use ($actor, $outcomeData): void {
+                $outcome = $this->outcomeService->store(
+                    incident: $closed,
+                    actor: $actor,
+                    outcomeData: $outcomeData,
+                    closedAt: $closed->updated_at,
+                );
+
+                $this->closureAttributions->record(
+                    incident: $closed,
+                    actor: $actor,
+                    source: ServiceCaseClosureSource::Manual,
+                    outcome: $outcome,
+                    closedAt: $closed->updated_at,
+                );
+            },
         );
 
         if ($response->success) {
             $freshIncident = $incident->fresh() ?? $incident;
-
-            $this->outcomeService->store(
-                incident: $freshIncident,
-                actor: $actor,
-                outcomeData: $outcomeData,
-                closedAt: $freshIncident->updated_at,
-            );
 
             return $this->withRefreshedTimeline($response, $freshIncident, $actor, $requestContext);
         }

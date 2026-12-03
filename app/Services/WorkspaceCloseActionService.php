@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Data\NotificationDispatchResult;
 use App\Data\NotificationMessage;
+use App\Data\NotificationResult;
 use App\Data\Workspace\WorkspaceActionResponse;
 use App\Data\Workspace\WorkspaceRequestContext;
 use App\Enums\IncidentStatus;
@@ -20,6 +21,8 @@ use App\Services\Concerns\BuildsWorkspaceValidationFailure;
 use App\Services\Notifications\CloseCaseSmartDeliveryService;
 use App\Services\Notifications\NotificationDeliverySummaryFormatter;
 use App\Services\Notifications\NotificationDispatcher;
+use App\Support\Remarks\RemarkSystemSource;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -59,13 +62,14 @@ class WorkspaceCloseActionService
         array $payload,
         WorkspaceRequestContext $requestContext,
         ?Request $request = null,
+        ?Closure $afterStatusTransition = null,
     ): WorkspaceActionResponse {
         $notifyWhatsapp = (bool) ($payload['notify_whatsapp'] ?? false);
         $notifyEmail = (bool) ($payload['notify_email'] ?? false);
         $smartDelivery = (bool) ($payload['smart_delivery'] ?? false);
 
         try {
-            $freshIncident = $this->executeClose($incident, $actor, $payload, $request);
+            $freshIncident = $this->executeClose($incident, $actor, $payload, $request, $afterStatusTransition);
         } catch (ValidationException $exception) {
             return $this->validationFailure(
                 $incident,
@@ -141,6 +145,7 @@ class WorkspaceCloseActionService
         User $actor,
         array $payload,
         ?Request $request = null,
+        ?Closure $afterStatusTransition = null,
     ): Incident {
         $serialUnavailable = (bool) ($payload['serial_number_unavailable'] ?? false);
         $referenceUnavailable = (bool) ($payload['reference_number_unavailable'] ?? false);
@@ -160,6 +165,7 @@ class WorkspaceCloseActionService
             $request,
             $serialUnavailable,
             $referenceUnavailable,
+            $afterStatusTransition,
         ): Incident {
             $notifyWhatsapp = (bool) ($payload['notify_whatsapp'] ?? false);
             $notifyEmail = (bool) ($payload['notify_email'] ?? false);
@@ -192,15 +198,21 @@ class WorkspaceCloseActionService
                 remarkable: $incident,
                 actor: $actor,
                 body: (string) $payload['body'],
-                systemSource: \App\Support\Remarks\RemarkSystemSource::WORKSPACE_CLOSE,
+                systemSource: RemarkSystemSource::WORKSPACE_CLOSE,
                 request: $request,
             );
 
-            return $this->statusService->updateStatus(
+            $closed = $this->statusService->updateStatus(
                 incident: $incident,
                 status: IncidentStatus::Closed,
                 actor: $actor,
             );
+
+            if ($afterStatusTransition !== null) {
+                $afterStatusTransition($closed);
+            }
+
+            return $closed;
         });
     }
 
@@ -342,7 +354,7 @@ class WorkspaceCloseActionService
         }
 
         $hasFailure = collect($dispatchResult->results)->contains(
-            fn (\App\Data\NotificationResult $result): bool => ! $result->isSkipped() && ! $result->success,
+            fn (NotificationResult $result): bool => ! $result->isSkipped() && ! $result->success,
         );
 
         return $hasFailure ? 'warning' : 'success';

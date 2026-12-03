@@ -28,6 +28,7 @@ class PresenceEngineService
         private readonly WorkCalendarService $workCalendarService,
         private readonly OperationsRoleService $roleService,
         private readonly TeamAvailabilityService $availabilityService,
+        private readonly WorkSessionTimeoutTelemetry $timeoutTelemetry,
     ) {}
 
     public function startSession(
@@ -98,6 +99,7 @@ class PresenceEngineService
         User $user,
         WorkSessionEndReason $reason,
         ?Carbon $at = null,
+        ?int $inactivitySeconds = null,
     ): ?WorkSession {
         $session = $this->openSessionFor($user);
 
@@ -106,6 +108,7 @@ class PresenceEngineService
         }
 
         $at ??= now();
+        $inactivitySeconds ??= $this->inactivitySecondsFromSession($session, $at);
 
         // Tick first, then refresh while the session is still open so a prior
         // shift-end finalized_at cannot block recomputation. Close next (writes
@@ -117,13 +120,48 @@ class PresenceEngineService
         $this->forgetTodaySession($user->id, $at);
         $this->availabilityService->syncFromSessionEnd(
             $user,
-            $reason === WorkSessionEndReason::AwayTimeout
+            $reason->isInactivityTimeout()
                 ? TeamAvailabilityChangeSource::Timeout
                 : TeamAvailabilityChangeSource::Logout,
         );
         $this->refreshAttendanceRegister($user, $at, $session);
+        $this->timeoutTelemetry->record(
+            user: $user,
+            reason: $reason,
+            occurredAt: $at,
+            inactivitySeconds: $inactivitySeconds,
+            workSessionId: (int) $session->id,
+        );
 
         return $session->fresh();
+    }
+
+    /**
+     * Web inactivity timeout. Closes an open attendance session when one exists.
+     * A missing work session still records telemetry and does not create a session.
+     */
+    public function closeForHumanInactivity(
+        User $user,
+        WorkSessionEndReason $reason,
+        ?int $inactivitySeconds,
+        ?Carbon $at = null,
+    ): void {
+        $at ??= now();
+        $open = $this->openSessionFor($user);
+
+        if ($open !== null) {
+            $this->closeSession($user, $reason, $at, $inactivitySeconds);
+
+            return;
+        }
+
+        $this->timeoutTelemetry->record(
+            user: $user,
+            reason: $reason,
+            occurredAt: $at,
+            inactivitySeconds: $inactivitySeconds,
+            workSessionId: null,
+        );
     }
 
     /**
@@ -279,6 +317,7 @@ class PresenceEngineService
         $at ??= now();
         $session->loadMissing('user');
         $user = $session->user;
+        $inactivitySeconds = $this->inactivitySecondsFromSession($session, $at);
 
         $this->tickSession($session, $at, hasActivity: false);
         $this->finalizeSession($session, $at, WorkSessionEndReason::AwayTimeout);
@@ -286,6 +325,14 @@ class PresenceEngineService
         if ($user === null) {
             return;
         }
+
+        $this->timeoutTelemetry->record(
+            user: $user,
+            reason: WorkSessionEndReason::AwayTimeout,
+            occurredAt: $at,
+            inactivitySeconds: $inactivitySeconds,
+            workSessionId: (int) $session->id,
+        );
 
         $this->forgetOpenSession((int) $user->id);
         $this->forgetTodaySession((int) $user->id, $at);
@@ -566,6 +613,17 @@ class PresenceEngineService
         }
 
         return $this->workCalendarService->isDuringLunch($schedule, $at);
+    }
+
+    private function inactivitySecondsFromSession(WorkSession $session, Carbon $at): ?int
+    {
+        $clock = $session->last_activity_at ?? $session->login_at;
+
+        if ($clock === null) {
+            return null;
+        }
+
+        return max(0, (int) $clock->diffInSeconds($at));
     }
 
     private function finalizeSession(

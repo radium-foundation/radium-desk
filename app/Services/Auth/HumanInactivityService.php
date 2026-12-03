@@ -2,8 +2,8 @@
 
 namespace App\Services\Auth;
 
+use App\Enums\WorkSessionEndReason;
 use App\Models\User;
-use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\PresenceEngineService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\Request;
@@ -42,7 +42,6 @@ class HumanInactivityService
     ];
 
     public function __construct(
-        private readonly OperationsRoleService $roleService,
         private readonly PresenceEngineService $presenceEngine,
     ) {}
 
@@ -143,15 +142,14 @@ class HumanInactivityService
 
     public function terminateExpiredSession(User $user, Request $request): void
     {
-        if (
-            $this->roleService->isTeamMember($user)
-            && $this->roleService->isAttendanceTracked($user)
-            && $this->presenceEngine->openSessionFor($user) !== null
-        ) {
-            $this->presenceEngine->forceLogoutUser($user, $request);
+        $at = now();
+        $last = $this->lastHumanInteractionAt($request);
+        $inactivitySeconds = $last === null ? null : max(0, (int) $last->diffInSeconds($at));
+        $reason = $user->hasRole(RolePermissionSeeder::ROLE_SUPERADMIN)
+            ? WorkSessionEndReason::HumanInactivitySuperAdmin
+            : WorkSessionEndReason::HumanInactivityStaff;
 
-            return;
-        }
+        $this->presenceEngine->closeForHumanInactivity($user, $reason, $inactivitySeconds, $at);
 
         Auth::guard('web')->logout();
 
