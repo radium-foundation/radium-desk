@@ -95,11 +95,12 @@ class TeamTelegramBroadcastTest extends TestCase
         $output = Artisan::output();
 
         $this->assertSame(0, $exit);
-        $this->assertStringContainsString('🥇 Narrow — 2h 0m | ✅0 ❌0 🔌0', $output);
-        $this->assertStringContainsString('🥈 Working — 2h 0m | ✅0 ❌0 🔌0', $output);
-        $this->assertStringContainsString('🥉 Half (Half-day) — 0h 30m | ✅0 ❌0 🔌0', $output);
-        $this->assertStringContainsString('4. Pending — 0h 10m | ✅0 ❌0 🔌0', $output);
-        $this->assertStringContainsString('🌴 On Leave: Away', $output);
+        $this->assertStringContainsString('1  Narrow       2h00     0   0   0', $output);
+        $this->assertStringContainsString('2  Working      2h00     0   0   0', $output);
+        $this->assertStringContainsString('3  Half         0h30     0   0   0', $output);
+        $this->assertStringContainsString('4  Pending      0h10     0   0   0', $output);
+        $this->assertStringContainsString('Leave: Away', $output);
+        $this->assertStringContainsString('Not logged in: —', $output);
         $this->assertStringNotContainsString('Away —', $output);
         $this->assertStringNotContainsString('Narrow is on leave', $output);
         Http::assertNothingSent();
@@ -155,8 +156,7 @@ class TeamTelegramBroadcastTest extends TestCase
         ]);
         $output = Artisan::output();
 
-        $this->assertStringContainsString('⭐ Call Champion: Talker', $output);
-        $this->assertStringContainsString('📞 Calls: Talker (2), Leader (2)', $output);
+        $this->assertStringContainsString('★ Calls: Talker (2), Leader (2)', $output);
         $this->assertStringNotContainsString('Quiet (', $output);
         Http::assertNothingSent();
     }
@@ -177,7 +177,7 @@ class TeamTelegramBroadcastTest extends TestCase
         ]);
 
         $this->assertSame(0, $exit);
-        $this->assertStringContainsString('Still Here', Artisan::output());
+        $this->assertStringContainsString('1  Still        0h02     0   0   0', Artisan::output());
         $this->assertStringNotContainsString('Call Champion', Artisan::output());
         Http::assertNothingSent();
     }
@@ -341,8 +341,19 @@ class TeamTelegramBroadcastTest extends TestCase
         $this->assertSame('Asia/Kolkata', $birthday->timezone);
         $this->assertTrue($leave->withoutOverlapping);
         $this->assertTrue($birthday->withoutOverlapping);
+        $noLogin = $this->event($events, 'operations:send-shift-no-login-telegram');
+        $autoClose = $this->event($events, 'cases:auto-close-agent-miss');
+
+        $this->assertSame('*/5 * * * *', $noLogin->getExpression());
+        $this->assertSame('Asia/Kolkata', $noLogin->timezone);
+        $this->assertTrue($noLogin->withoutOverlapping);
+        $this->assertSame('0 * * * *', $autoClose->getExpression());
         $this->assertNotSame($leave->mutexName(), $weekly->mutexName());
         $this->assertNotSame($leave->mutexName(), $birthday->mutexName());
+        $this->assertNotSame($noLogin->mutexName(), $leave->mutexName());
+        $this->assertNotSame($noLogin->mutexName(), $birthday->mutexName());
+        $this->assertNotSame($noLogin->mutexName(), $weekly->mutexName());
+        $this->assertNotSame($noLogin->mutexName(), $autoClose->mutexName());
 
         Carbon::setTestNow(Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'));
         config([
@@ -364,6 +375,15 @@ class TeamTelegramBroadcastTest extends TestCase
         $this->assertTrue($birthday->filtersPass(app()));
         config(['team_telegram_broadcasts.birthday_enabled' => false]);
         $this->assertFalse($birthday->filtersPass(app()));
+
+        Carbon::setTestNow(Carbon::parse('2026-12-07 10:00:00', 'Asia/Kolkata'));
+        $this->assertTrue($noLogin->isDue(app()));
+        $this->assertFalse($noLogin->filtersPass(app()));
+        config(['team_telegram_broadcasts.no_login_enabled' => true]);
+        $this->assertTrue($noLogin->filtersPass(app()));
+        $this->assertTrue($weekly->filtersPass(app()));
+        config(['team_telegram_broadcasts.no_login_enabled' => false]);
+        $this->assertFalse($noLogin->filtersPass(app()));
 
         $this->assertFalse((bool) config('team_telegram_broadcasts.leave_enabled'));
         $this->assertFalse((bool) config('team_telegram_broadcasts.birthday_enabled'));
@@ -408,8 +428,9 @@ class TeamTelegramBroadcastTest extends TestCase
         $output = Artisan::output();
 
         $this->assertStringContainsString('Weekly', $output);
-        $this->assertStringNotContainsString('On Leave', $output);
-        $this->assertStringNotContainsString('Call Champion', $output);
+        $this->assertStringNotContainsString('Leave:', $output);
+        $this->assertStringNotContainsString('Not logged in:', $output);
+        $this->assertStringNotContainsString('★ Calls:', $output);
         $this->assertInstanceOf(AgentPerformanceGroupFormatter::class, app(AgentPerformanceGroupFormatter::class));
         $this->assertInstanceOf(AgentPerformanceTelegramService::class, app(AgentPerformanceTelegramService::class));
     }

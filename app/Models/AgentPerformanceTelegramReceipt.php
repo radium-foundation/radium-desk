@@ -12,6 +12,8 @@ class AgentPerformanceTelegramReceipt extends Model
 
     public const KIND_TEAM_BIRTHDAY = 'team_birthday';
 
+    public const KIND_TEAM_SHIFT_NO_LOGIN = 'team_shift_no_login';
+
     protected $fillable = [
         'delivery_kind',
         'period',

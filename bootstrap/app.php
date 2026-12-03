@@ -301,6 +301,15 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/team-birthday-telegram.log'));
 
+        // Every five minutes so 09:00, 10:00, and 18:00 shifts each become due
+        // one hour after their own start. The command string is its own mutex.
+        $schedule->command('operations:send-shift-no-login-telegram')
+            ->cron('*/5 * * * *')
+            ->timezone('Asia/Kolkata')
+            ->when(fn (): bool => (bool) config('team_telegram_broadcasts.no_login_enabled', false))
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/team-no-login-telegram.log'));
+
         // Refresh mapped radiumbox_com snapshots inside the 1800s stale window.
         // :02/:12/:22/:32/:42/:52 avoids the :00 pack. One missed tick still
         // leaves about 20 minutes before fail-closed enforcement.

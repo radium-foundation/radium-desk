@@ -25,10 +25,12 @@ final class AgentPerformanceGroupContext
     /**
      * @param  array<int, LeaveDuration>  $leaveByUserId
      * @param  array<int, TeamActivityCallMetrics>  $callsByUserId
+     * @param  list<int>|null  $workedUserIds  null hides the not-logged-in line
      */
     public function __construct(
         public readonly array $leaveByUserId,
         public readonly array $callsByUserId,
         public readonly bool $callsUnavailable = false,
+        public readonly ?array $workedUserIds = null,
     ) {}
 }
