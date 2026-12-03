@@ -253,6 +253,36 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping(max(1, (int) config('scheduler.overlap_minutes.hourly', 55)))
             ->appendOutputTo(storage_path('logs/case-auto-close.log'));
 
+        $agentPerformanceEnabled = fn (): bool => (bool) config('agent_performance_telegram.enabled', false);
+
+        $schedule->command('operations:send-agent-performance-telegram --period=daily')
+            ->cron('30 18 * * 1-6')
+            ->timezone('Asia/Kolkata')
+            ->when($agentPerformanceEnabled)
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/agent-performance-telegram.log'));
+
+        $schedule->command('operations:send-agent-performance-telegram --period=weekly')
+            ->cron('30 9 * * 1')
+            ->timezone('Asia/Kolkata')
+            ->when($agentPerformanceEnabled)
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/agent-performance-telegram.log'));
+
+        $schedule->command('operations:send-agent-performance-telegram --period=monthly')
+            ->cron('0 10 1 * *')
+            ->timezone('Asia/Kolkata')
+            ->when($agentPerformanceEnabled)
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/agent-performance-telegram.log'));
+
+        $schedule->command('operations:send-agent-performance-telegram --period=fy')
+            ->cron('15 10 1 4 *')
+            ->timezone('Asia/Kolkata')
+            ->when($agentPerformanceEnabled)
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/agent-performance-telegram.log'));
+
         // Refresh mapped radiumbox_com snapshots inside the 1800s stale window.
         // :02/:12/:22/:32/:42/:52 avoids the :00 pack. One missed tick still
         // leaves about 20 minutes before fail-closed enforcement.
