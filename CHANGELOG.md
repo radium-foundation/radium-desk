@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.21 — 2026-12-03 — Customer 360 Stitch flat-card drawer (P-30-102 / PR #476)
+
+- Customer 360 opens as one scrolling page of flat cards for the reported issue, product and service, payment and invoice, shipment, conversations, and case activity.
+- The header shows the case, Open or Closed, attention status, Actions, the customer, phone and email copy, and the owner, and it scrolls with the page.
+- Invoice, WhatsApp, email, tracking, label, manifest, and fulfilment actions stay on their existing controls.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** preserve all production flags and overlays as on v4.2.20.
+- Rollback target: v4.2.20 / `7e956e60fea32dffdf36ee9f9e5a9759c1e7ae8e`.
+- Merge commit (PR #476 squash): `f6b52c73af1125bed78f2d23afe62af48cb9227f`.
+
 ## 4.2.20 — 2026-12-03 — Customer 360 drawer compact redesign (P-30-97 / PR #475)
 
 - Customer 360 opens with a compact sticky header for the customer, case, status, contact copy, and Overview, Timeline, and Wallet.
