@@ -87,7 +87,9 @@ class DashboardClassificationIndex
                         'refund_amount',
                     ]);
                 },
-                'assignee.roles',
+                'assignee.roles' => static function ($query): void {
+                    $query->select(['roles.id', 'roles.name', 'roles.guard_name']);
+                },
                 'refundRequests' => static function ($query): void {
                     $query->select([
                         'id',
@@ -104,8 +106,25 @@ class DashboardClassificationIndex
                         'refund_amount',
                     ]);
                 },
-                'activeWaitingState',
-                'activeBusinessHold',
+                'activeWaitingState' => static function ($query): void {
+                    $query->select([
+                        'id',
+                        'incident_id',
+                        'sla_paused',
+                        'next_action_at',
+                        'cleared_at',
+                        'started_at',
+                    ]);
+                },
+                'activeBusinessHold' => static function ($query): void {
+                    $query->select([
+                        'id',
+                        'incident_id',
+                        'hold_type',
+                        'cleared_at',
+                        'activated_at',
+                    ]);
+                },
                 'supportAppointments' => static function ($query): void {
                     $query->select([
                         'id',

@@ -178,7 +178,7 @@ class DashboardLiveController extends Controller
             $hasMore = (bool) ($membership['has_more'] ?? false);
             $serviceCasesEmpty = (bool) ($membership['service_cases_empty'] ?? ($totalCount === 0));
 
-            return response()->json([
+            $payload = [
                 'kpi_strip_html' => $metrics['kpi_strip_html'],
                 'next_appointment' => $metrics['next_appointment'],
                 'online_count' => $metrics['online_count'],
@@ -209,7 +209,11 @@ class DashboardLiveController extends Controller
                     'service_cases_empty_html' => '',
                 ],
                 'slow' => $metrics['slow'] ?? [],
-            ]);
+            ];
+
+            $this->dashboardService->releaseRequestSnapshot();
+
+            return response()->json($payload);
         }
 
         $pageSize = $this->dashboardService->serviceCasePageSize();
@@ -235,7 +239,7 @@ class DashboardLiveController extends Controller
                 'loaded_count' => 0,
             ];
 
-        return response()->json([
+        $payload = [
             'kpi_strip_html' => $metrics['kpi_strip_html'],
             'next_appointment' => $metrics['next_appointment'],
             'online_count' => $metrics['online_count'],
@@ -265,6 +269,10 @@ class DashboardLiveController extends Controller
                 'service_cases_empty_html' => $serviceCasesPayload['service_cases_empty_html'],
             ],
             'slow' => $metrics['slow'] ?? [],
-        ]);
+        ];
+
+        $this->dashboardService->releaseRequestSnapshot();
+
+        return response()->json($payload);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Operations;
 
+use App\Data\Operations\HumanEffortOutcomeMetrics;
 use App\Data\Operations\IraMorningBriefing;
 use App\Data\Operations\IraOwnerReportData;
 use App\Data\Operations\TeamMemberPerformanceMetrics;
@@ -10,8 +11,8 @@ use App\Enums\IncidentStatus;
 use App\Enums\LeaveRequestStatus;
 use App\Enums\OperationQueue;
 use App\Enums\OperationsKpiProfile;
-use App\Enums\RefundStatus;
 use App\Enums\PerformancePeriod;
+use App\Enums\RefundStatus;
 use App\Models\AuditLog;
 use App\Models\Incident;
 use App\Models\LeaveRequest;
@@ -20,6 +21,7 @@ use App\Models\User;
 use App\Models\WorkforceAttendanceDay;
 use App\ReadModels\Cases\CaseQueueReadModel;
 use App\Services\Dashboard\DashboardSnapshot;
+use App\Services\Dashboard\DashboardSnapshotStore;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -160,6 +162,9 @@ class IraOwnerIntelligenceService
         $dashboard = DashboardSnapshot::load();
         $slaCounts = $this->caseQueueReadModel->slaCounts($at);
         $refunds = $this->buildRefundSummarySection($at);
+        $unassignedImportant = $this->unassignedImportantCount($dashboard);
+        unset($dashboard);
+        $this->releaseDashboardModels();
 
         return [
             'open_cases' => (int) ($operations['open_cases'] ?? $this->caseQueueReadModel->openCount()),
@@ -167,8 +172,8 @@ class IraOwnerIntelligenceService
             'sla_warning' => (int) ($operations['warning'] ?? $slaCounts['service_warning_cases'] ?? 0),
             'overdue_cases' => (int) ($operations['total_overdue_cases'] ?? $slaCounts['overdue_cases'] ?? 0),
             'escalations_pending' => $this->pendingEscalationCount(),
-            // Collection scan — not a summary KPI; keep DashboardSnapshot (H4-6C).
-            'unassigned_important' => $this->unassignedImportantCount($dashboard),
+            // Same queue membership as DashboardSnapshot::incidentsForQueue (H4-6C).
+            'unassigned_important' => $unassignedImportant,
             'waiting_customers' => (int) ($operations['waiting'] ?? 0),
             'cases_created' => 0,
             'cases_closed' => 0,
@@ -203,16 +208,21 @@ class IraOwnerIntelligenceService
         $rangeStart = $at->copy()->startOfDay();
         $rangeEnd = $at->copy()->endOfDay();
         $refunds = $this->buildRefundSummarySection($at);
+        $unassignedImportant = $this->unassignedImportantCount($dashboard);
+        $waitingCustomers = $this->caseQueueReadModel->queueCount(OperationQueue::WaitingCustomer);
+        $openCases = $this->caseQueueReadModel->openCount();
+        unset($dashboard);
+        $this->releaseDashboardModels();
 
         return [
-            'open_cases' => $this->caseQueueReadModel->openCount(),
+            'open_cases' => $openCases,
             'sla_overdue' => (int) ($slaCounts['service_overdue_cases'] ?? 0),
             'sla_warning' => (int) ($slaCounts['service_warning_cases'] ?? 0),
             'overdue_cases' => (int) ($slaCounts['overdue_cases'] ?? 0),
             'escalations_pending' => $this->pendingEscalationCount(),
-            // Collection scan — not a summary KPI; keep DashboardSnapshot (H4-6C).
-            'unassigned_important' => $this->unassignedImportantCount($dashboard),
-            'waiting_customers' => $this->caseQueueReadModel->queueCount(OperationQueue::WaitingCustomer),
+            // Same queue membership as DashboardSnapshot::incidentsForQueue (H4-6C).
+            'unassigned_important' => $unassignedImportant,
+            'waiting_customers' => $waitingCustomers,
             'cases_created' => Incident::query()
                 ->whereBetween('created_at', [$rangeStart, $rangeEnd])
                 ->count(),
@@ -325,9 +335,31 @@ class IraOwnerIntelligenceService
     {
         $highlights = [];
         $bottlenecks = [];
+        $metricsList = $this->performanceMetricsService->teamMetrics(PerformancePeriod::Today, null, null, $at);
+        $userIds = array_map(
+            fn (TeamMemberPerformanceMetrics $metrics): int => $metrics->userId,
+            $metricsList,
+        );
+        $users = User::query()
+            ->with('roles')
+            ->whereIn('id', $userIds)
+            ->get()
+            ->keyBy('id');
+        $kpiByUser = $this->roleAwareKpiMetricsService->metricsForUsers($userIds);
 
-        foreach ($this->performanceMetricsService->teamMetrics(PerformancePeriod::Today, null, null, $at) as $metrics) {
-            $this->appendPeopleSignals($metrics, $highlights, $bottlenecks);
+        foreach ($metricsList as $metrics) {
+            $user = $users->get($metrics->userId);
+
+            if (! $user instanceof User) {
+                continue;
+            }
+
+            $kpiMetrics = $kpiByUser[$metrics->userId] ?? new HumanEffortOutcomeMetrics(
+                profile: $this->roleAwareKpiMetricsService->profileFor($user),
+                outcome: 0,
+                effort: 0,
+            );
+            $this->appendPeopleSignals($metrics, $highlights, $bottlenecks, $user, $kpiMetrics);
         }
 
         usort($highlights, fn (array $left, array $right): int => (int) $right['value'] <=> (int) $left['value']);
@@ -347,14 +379,9 @@ class IraOwnerIntelligenceService
         TeamMemberPerformanceMetrics $metrics,
         array &$highlights,
         array &$bottlenecks,
+        User $user,
+        HumanEffortOutcomeMetrics $kpiMetrics,
     ): void {
-        $user = User::query()->with('roles')->find($metrics->userId);
-
-        if ($user === null) {
-            return;
-        }
-
-        $kpiMetrics = $this->roleAwareKpiMetricsService->metricsFor($user);
         $openOverdue = (int) ($metrics->quality['overdue_cases'] ?? 0);
         $openWork = (int) ($metrics->customerWork['cases_handled'] ?? 0);
 
@@ -443,23 +470,22 @@ class IraOwnerIntelligenceService
 
     private function pendingEscalationCount(): int
     {
-        $escalatedIncidentIds = AuditLog::query()
-            ->where('event', 'service_case.escalated')
-            ->where('auditable_type', Incident::class)
-            ->pluck('auditable_id')
-            ->unique()
-            ->filter(fn ($id): bool => is_numeric($id))
-            ->map(fn ($id): int => (int) $id)
-            ->all();
-
-        if ($escalatedIncidentIds === []) {
-            return 0;
-        }
-
         return Incident::query()
-            ->whereIn('id', $escalatedIncidentIds)
             ->whereIn('status', IncidentStatus::operationallyActive())
+            ->whereExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('audit_logs')
+                    ->whereColumn('audit_logs.auditable_id', 'incidents.id')
+                    ->where('audit_logs.auditable_type', Incident::class)
+                    ->where('audit_logs.event', 'service_case.escalated');
+            })
             ->count();
+    }
+
+    private function releaseDashboardModels(): void
+    {
+        app(DashboardSnapshotStore::class)->releaseLoadedModels();
+        gc_collect_cycles();
     }
 
     private function unassignedImportantCount(DashboardSnapshot $dashboard): int
@@ -509,7 +535,7 @@ class IraOwnerIntelligenceService
     private function timeoutCountForUser(
         int $userId,
         Carbon $at,
-        ?\Illuminate\Support\Collection $attendanceDays = null,
+        ?Collection $attendanceDays = null,
     ): int {
         $attendanceDays ??= $this->attendanceRegisterService->resolveTrackedDaysOnDate(
             workDate: $at,
