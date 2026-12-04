@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.43 — 2026-12-04 — Daily leave at 10:00 IST and a 30-minute no-login alert (P32 (2026-12-04) / RadiumDesk-P-04-27 / PR #498)
+
+- Daily leave Telegram runs at 10:00 IST, Monday through Saturday.
+- Staff who have not logged in are alerted 30 minutes after their own shift start. A 10:00 shift alerts at 10:30 IST.
+- Each line reads "Name - Not Logged in (may be on sick leave)".
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.42 / `45d88ed53d993eeda519b69bb16955da7d537b7a`.
+- Merge commit (PR #498 squash): `d76cb57b05093629d779c0d5d84698c9ba055ed0`.
+
 ## 4.2.42 — 2026-12-04 — Hardware multi-item rows drop the browser button box (P28 (2026-12-04) / RadiumDesk-P-04-26 / PR #497)
 
 - A hardware order with more than one product no longer shows a browser button box around the product name.
