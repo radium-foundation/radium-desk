@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.2.33 — 2026-12-04 — Fail-closed extra allowlist for missed Cashfree webhook heal (P-04-04 / RadiumDesk-P-04-03)
+
+- `cashfree:heal-missed-batch` accepts a temporary operator allowlist from `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST`.
+- The list is empty by default. Named IDs are rejected until they are set, and they run only when `--order=` names them.
+- The Aug 7 allowlist and the Aug 10 gap allowlist are unchanged.
+- **Migrations:** none. `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` in this release. Leave the extra allowlist unset so it stays empty. Do not run `--execute` until a separate owner gate.
+- Rollback target: v4.2.32 / `51c4493f1a3c6ece3815e0f4cc87525173ef1d44`.
+
 ## 4.2.32 — 2026-12-03 — Editable quantity on the Sell Services counter (P-30-141 / P-30-142 / PR #487)
 
 - Sell Services counter quantities can be entered from 1 to 9999.
