@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.36 — 2026-12-04 — Hardware refund shipping stop (P12 (2026-12-04) / RadiumDesk-P-04-10 / PR #491)
+
+- Pre-shipment-cancelled fulfilments, and fulfilments with a pending, approved, pending-execution, completed, or closed refund, leave Needs Action, Awaiting Serial, AWB Pending, Mapping Required, and Hardware Stuck Orders.
+- Forward serial allocation, invoice issue, shipment, AWB, pickup, labels, and external shipment stop when the order is pre-shipment cancelled or a blocking refund exists.
+- A standalone refund on an open unshipped hardware order must use Pre-Shipment Cancellation. Shipped hardware refunds and service-order refunds stay available.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. The no-login alert stays as deployed. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.35 / `61e8a21f2f4dfb9d2dfd55e2e9eea6acc7e86598`.
+- Merge commit (PR #491 squash): `090fb1ae3c2ba9e5f12a62c4753ba9b8bf17a2e5`.
+
 ## 4.2.35 — 2026-12-04 — Compact dashboard service-case rows (P-04-09 / RadiumDesk-P-04-07 / PR #490)
 
 - The customer first name no longer sits under the order id on the dashboard service-cases table.
