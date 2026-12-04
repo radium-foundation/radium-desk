@@ -36,6 +36,7 @@
 <tr id="service-case-row-{{ $serviceCase->id }}"
     data-incident-id="{{ $serviceCase->id }}"
     data-order-id="{{ $order?->id }}"
+    data-customer-360-label="{{ $serviceCase->display_reference }}"
     data-search-text="{{ e($searchText) }}"
     @class([
         'dashboard-case-row--clickable' => true,
@@ -53,52 +54,81 @@
             @endif
         </td>
     @endif
-    <td class="case-reference-cell">
-        <div class="d-flex flex-wrap align-items-center gap-1">
-            <a href="{{ route('incidents.show', $serviceCase) }}" class="case-reference-link text-decoration-none">
-                {{ $serviceCase->display_reference }}
-            </a>
-            @if($serviceCase->high_priority)
-                @include('dashboard.partials.high-priority-badge')
-            @endif
-            @if(filled($commercialState['dashboard_badge_label'] ?? null))
-                <span class="dashboard-commercial-badge dashboard-commercial-badge--{{ $commercialState['state'] }}"
-                      title="{{ $commercialState['headline'] ?? $commercialState['label'] }}">
-                    {{ $commercialState['dashboard_badge_label'] }}
-                </span>
-            @endif
-        </div>
-    </td>
     <td class="case-order-cell case-meta-cell">
-        @if($order && ! $order->isInquiryOrder())
-            <div class="case-order-cell__stack">
-                <x-order-identifier
-                    :order="$order"
-                    :incident="$serviceCase"
-                    :href="route('orders.show', $order)"
-                    data-bs-toggle="tooltip"
-                    data-bs-placement="top"
-                    data-bs-title="{{ $order->order_id }}"
-                />
-                @if(filled($hardwareFulfilmentUrl))
-                    <a href="{{ $hardwareFulfilmentUrl }}"
-                       class="dashboard-hardware-fulfilment-link"
-                       data-hardware-fulfilment-link
-                       title="Open fulfilment and shipment workflow">
-                        Fulfilment / Shipment
+        @php
+            $hasRealOrder = $order !== null && ! $order->isInquiryOrder();
+            $customerFullName = trim((string) ($order?->customer_name ?? ''));
+            $customerFirstName = '';
+
+            if ($customerFullName !== '') {
+                $customerNameParts = preg_split('/\s+/u', $customerFullName, 2) ?: [];
+                $customerFirstName = trim((string) ($customerNameParts[0] ?? ''));
+            }
+
+            $commercialBadgeLabel = $commercialState['dashboard_badge_label'] ?? null;
+            $commercialBadgeHeadline = $commercialState['headline'] ?? null;
+            $commercialBadgeTooltip = filled($commercialBadgeHeadline)
+                ? (string) $commercialBadgeHeadline
+                : (string) ($commercialBadgeLabel ?? '');
+            $commercialBadgeIcon = match ($commercialState['state'] ?? null) {
+                'refund_completed' => 'bi-arrow-counterclockwise',
+                'refund_initiated' => 'bi-hourglass-split',
+                'service_restored' => 'bi-arrow-repeat',
+                default => 'bi-info-circle',
+            };
+        @endphp
+        <div class="case-order-cell__stack">
+            <div class="case-order-cell__primary">
+                @if($hasRealOrder)
+                    <x-order-identifier
+                        :order="$order"
+                        :incident="$serviceCase"
+                        :href="route('orders.show', $order)"
+                        data-bs-toggle="tooltip"
+                        data-bs-placement="top"
+                        data-bs-title="{{ $order->order_id }}"
+                    />
+                    <a href="{{ route('incidents.show', $serviceCase) }}"
+                       class="case-reference-link visually-hidden">
+                        {{ $serviceCase->display_reference }}
+                    </a>
+                @else
+                    <a href="{{ route('incidents.show', $serviceCase) }}"
+                       class="case-reference-link case-order-cell__reference text-decoration-none">
+                        {{ $serviceCase->display_reference }}
                     </a>
                 @endif
+                @if($serviceCase->high_priority)
+                    @include('dashboard.partials.high-priority-badge')
+                @endif
+                @if(filled($commercialBadgeLabel))
+                    <span class="dashboard-commercial-badge dashboard-commercial-badge--icon dashboard-commercial-badge--{{ $commercialState['state'] }}"
+                          role="img"
+                          aria-label="{{ $commercialBadgeLabel }}"
+                          data-bs-toggle="tooltip"
+                          data-bs-placement="top"
+                          title="{{ $commercialBadgeTooltip }}"
+                          data-bs-title="{{ $commercialBadgeTooltip }}">
+                        <i class="bi {{ $commercialBadgeIcon }}" aria-hidden="true"></i>
+                    </span>
+                @endif
             </div>
-        @elseif(filled($hardwareFulfilmentUrl))
-            <a href="{{ $hardwareFulfilmentUrl }}"
-               class="dashboard-hardware-fulfilment-link"
-               data-hardware-fulfilment-link
-               title="Open fulfilment and shipment workflow">
-                Fulfilment / Shipment
-            </a>
-        @else
-            —
-        @endif
+            @if($customerFirstName !== '')
+                <span class="case-order-cell__customer"
+                      title="{{ $customerFullName }}"
+                      data-bs-toggle="tooltip"
+                      data-bs-placement="top"
+                      data-bs-title="{{ $customerFullName }}">{{ $customerFirstName }}</span>
+            @endif
+            @if(filled($hardwareFulfilmentUrl))
+                <a href="{{ $hardwareFulfilmentUrl }}"
+                   class="dashboard-hardware-fulfilment-link"
+                   data-hardware-fulfilment-link
+                   title="Open fulfilment and shipment workflow">
+                    Fulfilment / Shipment
+                </a>
+            @endif
+        </div>
     </td>
     @include('dashboard.partials.serial-number-cell', ['serviceCase' => $serviceCase])
     <td @class(['status-sla-cell', 'appointment-status-cell' => $isScheduledWorkspace])>

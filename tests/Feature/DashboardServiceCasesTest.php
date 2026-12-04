@@ -1539,6 +1539,198 @@ class DashboardServiceCasesTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_service_case_table_promotes_order_column_and_drops_case_id(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $this->actingAs($admin);
+
+        $adminTable = view('dashboard.partials.recent-service-cases', [
+            'recentServiceCases' => collect(),
+            'canManageTransactions' => true,
+            'showsQueueNavigation' => false,
+            'compactAgentLayout' => false,
+        ])->render();
+
+        $this->assertMatchesRegularExpression(
+            '/<th class="dashboard-select-cell">[\s\S]*?<\/th>\s*<th>Order<\/th>/',
+            $adminTable,
+        );
+        $this->assertStringNotContainsString('<th>Case ID</th>', $adminTable);
+        $this->assertStringContainsString('colspan="9"', $adminTable);
+        $this->assertStringContainsString('colspan="9"', app(DashboardService::class)->serviceCasesEmptyStateHtml($admin));
+
+        $this->actingAs($agent);
+
+        $agentTable = view('dashboard.partials.recent-service-cases', [
+            'recentServiceCases' => collect(),
+            'canManageTransactions' => false,
+            'showsQueueNavigation' => false,
+            'compactAgentLayout' => true,
+        ])->render();
+
+        $this->assertMatchesRegularExpression(
+            '/<thead class="table-light">\s*<tr>\s*<th>Order<\/th>/',
+            $agentTable,
+        );
+        $this->assertStringContainsString('colspan="8"', $agentTable);
+        $this->assertStringContainsString('colspan="8"', app(DashboardService::class)->serviceCasesEmptyStateHtml($agent));
+    }
+
+    public function test_service_case_row_shows_order_primary_line_with_priority_and_customer(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $order = Order::query()->create([
+            'order_id' => 'RD-ORDER-PRIMARY',
+            'serial_number' => 'SN-ORDER-PRIMARY',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'customer_name' => 'Priya Sharma Nair',
+            'status' => 'active',
+            'created_by' => $admin->id,
+        ]);
+
+        $incident = Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => 'SC-ORDER-PRIMARY',
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Order primary',
+            'description' => 'Order primary case.',
+            'status' => IncidentStatus::Open,
+            'high_priority' => true,
+            'created_by' => $admin->id,
+        ]);
+        $incident = $incident->fresh(['order', 'assignee', 'creator']);
+
+        $this->actingAs($admin);
+
+        $html = view('dashboard.partials.service-case-row', [
+            'serviceCase' => $incident,
+            'canManageTransactions' => true,
+            'canSelectRows' => true,
+            'hardwareFulfilmentUrl' => '/inventory/hardware-fulfilments/7',
+        ])->render();
+
+        $this->assertStringNotContainsString('case-reference-cell', $html);
+        $this->assertStringContainsString('data-incident-id="'.$incident->id.'"', $html);
+        $this->assertStringContainsString('data-order-id="'.$order->id.'"', $html);
+        $this->assertStringContainsString('data-customer-360-label="'.$incident->display_reference.'"', $html);
+        $this->assertStringContainsString('data-search-text="', $html);
+        $this->assertStringContainsString(strtolower($incident->display_reference), $html);
+        $this->assertStringContainsString('service-case-select', $html);
+        $this->assertStringContainsString('RD-ORDER-PRIMARY', $html);
+        $this->assertStringContainsString(route('orders.show', $order), $html);
+        $this->assertStringContainsString(route('incidents.show', $incident), $html);
+        $this->assertStringContainsString('case-reference-link visually-hidden', $html);
+        $this->assertMatchesRegularExpression(
+            '/<td class="case-order-cell[\s\S]*high-priority-dot[\s\S]*case-order-cell__customer[^>]*>Priya<\/span>/',
+            $html,
+        );
+        $this->assertStringContainsString('data-bs-title="Priya Sharma Nair"', $html);
+        $this->assertStringContainsString('data-hardware-fulfilment-link', $html);
+        $this->assertStringContainsString('Fulfilment / Shipment', $html);
+        $this->assertDoesNotMatchRegularExpression(
+            '/<td class="case-order-cell[^"]*">\s*—\s*<\/td>/',
+            $html,
+        );
+
+        $blankName = $order->replicate();
+        $blankName->order_id = 'RD-ORDER-BLANK-NAME';
+        $blankName->customer_name = '   ';
+        $blankName->save();
+        $incident->setRelation('order', $blankName);
+
+        $blankHtml = view('dashboard.partials.service-case-row', [
+            'serviceCase' => $incident,
+            'canSelectRows' => false,
+        ])->render();
+
+        $this->assertStringNotContainsString('case-order-cell__customer', $blankHtml);
+
+        $incident->setRelation('order', null);
+        $orderlessHtml = view('dashboard.partials.service-case-row', [
+            'serviceCase' => $incident,
+            'canSelectRows' => true,
+        ])->render();
+
+        $this->assertStringContainsString('case-order-cell__reference', $orderlessHtml);
+        $this->assertStringContainsString($incident->display_reference, $orderlessHtml);
+        $this->assertStringContainsString(route('incidents.show', $incident), $orderlessHtml);
+        $this->assertDoesNotMatchRegularExpression(
+            '/<td class="case-order-cell[^"]*">\s*—\s*<\/td>/',
+            $orderlessHtml,
+        );
+        $this->assertStringNotContainsString('service-case-select', $orderlessHtml);
+    }
+
+    public function test_service_case_row_renders_icon_only_commercial_badges(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $order = Order::query()->create([
+            'order_id' => 'RD-COMMERCIAL-ICON',
+            'serial_number' => 'SN-COMMERCIAL-ICON',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'customer_name' => 'Asha',
+            'status' => 'active',
+            'created_by' => $admin->id,
+        ]);
+
+        $incident = Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => 'SC-COMMERCIAL-ICON',
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Commercial icon',
+            'description' => 'Commercial icon case.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $admin->id,
+        ])->fresh(['order']);
+
+        $this->actingAs($admin);
+
+        $badges = [
+            ['refund_completed', 'Refunded', 'Refund Completed', 'bi-arrow-counterclockwise'],
+            ['refund_initiated', 'Refund pending', 'Refund Requested', 'bi-hourglass-split'],
+            ['service_restored', 'Service restored', 'Service Restored', 'bi-arrow-repeat'],
+        ];
+
+        foreach ($badges as [$state, $label, $headline, $icon]) {
+            $html = view('dashboard.partials.service-case-row', [
+                'serviceCase' => $incident,
+                'canSelectRows' => false,
+                'commercialState' => [
+                    'state' => $state,
+                    'dashboard_badge_label' => $label,
+                    'headline' => $headline,
+                    'label' => $headline,
+                ],
+            ])->render();
+
+            $this->assertStringContainsString('dashboard-commercial-badge--icon', $html);
+            $this->assertStringContainsString('dashboard-commercial-badge--'.$state, $html);
+            $this->assertStringContainsString('aria-label="'.$label.'"', $html);
+            $this->assertStringContainsString('data-bs-toggle="tooltip"', $html);
+            $this->assertStringContainsString('title="'.$headline.'"', $html);
+            $this->assertStringContainsString('data-bs-title="'.$headline.'"', $html);
+            $this->assertStringContainsString($icon, $html);
+            $this->assertStringContainsString('case-order-cell__customer', $html);
+            $this->assertMatchesRegularExpression('/case-order-cell__customer[^>]*>Asha<\/span>/', $html);
+            $this->assertDoesNotMatchRegularExpression(
+                '/dashboard-commercial-badge--'.preg_quote($state, '/').'"[^>]*>\s*'.preg_quote($label, '/').'\s*</',
+                $html,
+            );
+        }
+    }
+
     private function createAdminOpenCase(
         User $admin,
         string $orderId,

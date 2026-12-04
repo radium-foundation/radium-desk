@@ -82,6 +82,47 @@ describe('initCustomer360Drawer', () => {
         expect(document.querySelector('[data-customer-360-drawer]')?.classList.contains('is-open')).toBe(false);
     });
 
+    it('uses the row case label when the case id column is not visible', async () => {
+        document.body.innerHTML = `
+            <div id="dashboard-page" data-customer-360-url="http://localhost/dashboard/service-cases">
+                <table>
+                    <tbody>
+                        <tr data-incident-id="42" data-customer-360-label="SC-001">
+                            <td class="case-order-cell"><a href="/orders/99">RD-001</a></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div data-customer-360-drawer aria-hidden="true">
+                <div data-customer-360-backdrop></div>
+                <aside data-customer-360-panel>
+                    <button type="button" data-customer-360-close></button>
+                    <span data-customer-360-subtitle></span>
+                    <div data-customer-360-loading hidden></div>
+                    <div data-customer-360-error class="d-none"></div>
+                    <div data-customer-360-content-host></div>
+                </aside>
+            </div>
+        `;
+
+        const pageRoot = document.getElementById('dashboard-page');
+
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            text: async () => '<div data-customer-360-content>Loaded</div>',
+        });
+
+        initCustomer360Drawer({ pageRoot });
+
+        document.querySelector('tr[data-incident-id="42"]')?.dispatchEvent(
+            new MouseEvent('click', { bubbles: true }),
+        );
+
+        await vi.waitFor(() => {
+            expect(document.querySelector('[data-customer-360-subtitle]')?.textContent).toBe('SC-001');
+        });
+    });
+
     it('does not open drawer when clicking interactive row controls', async () => {
         const pageRoot = setupDashboard();
 

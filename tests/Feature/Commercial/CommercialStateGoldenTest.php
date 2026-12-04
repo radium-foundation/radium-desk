@@ -224,7 +224,17 @@ class CommercialStateGoldenTest extends TestCase
 
         $this->assertStringContainsString('Resolved in', $rowHtml);
         $this->assertStringContainsString('dashboard-commercial-badge--refund_initiated', $rowHtml);
+        $this->assertStringContainsString('dashboard-commercial-badge--icon', $rowHtml);
+        $this->assertStringContainsString('aria-label="Refund pending"', $rowHtml);
+        $this->assertStringContainsString('data-bs-toggle="tooltip"', $rowHtml);
+        $this->assertStringContainsString('data-bs-title="Refund Requested"', $rowHtml);
+        $this->assertStringContainsString('title="Refund Requested"', $rowHtml);
+        $this->assertStringContainsString('bi-hourglass-split', $rowHtml);
         $this->assertStringContainsString('Refund pending', $rowHtml);
+        $this->assertDoesNotMatchRegularExpression(
+            '/dashboard-commercial-badge--refund_initiated"[^>]*>\s*Refund pending\s*</',
+            $rowHtml,
+        );
         $this->assertStringNotContainsString('dashboard-status-sla-compact__icon', $rowHtml);
     }
 
