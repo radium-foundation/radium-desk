@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.39 — 2026-12-04 — Instant last-known hardware tab counts (P21 (2026-12-04) / RadiumDesk-P-04-19 / PR #494)
+
+- Hardware workspace tabs show the last known Needs Action, Pickup, Shipping, Completed, and All counts immediately.
+- A tab shows an ellipsis only when no cached count exists.
+- The fresh count refresh waits until the hardware rows and primary KPI cards have loaded.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. The no-login alert stays as deployed. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.38 / `921cedf56a2964ee6d6eadf9501d844811f98e30`.
+- Merge commit (PR #494 squash): `1157f6667c301aca458f847137654557dbe5bf99`.
+
 ## 4.2.38 — 2026-12-04 — Instant last-captured KPIs and hardware workspace live refresh (P18 (2026-12-04) / RadiumDesk-P-04-16 / PR #493)
 
 - Refreshing the hardware workspace shows the last captured KPI numbers and tab counts instead of dashes and ellipses.
