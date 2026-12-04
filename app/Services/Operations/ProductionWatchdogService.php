@@ -20,6 +20,7 @@ use App\Models\Order;
 use App\ReadModels\Integrations\CashfreeIntegrityReadModel;
 use App\ReadModels\Operations\RadiumBoxWatchdogSyncFailureReadModel;
 use App\Services\Backup\BackupWatchdogService;
+use App\Services\Cashfree\CashfreePaidCommerceMissingOrderQuery;
 use App\Services\Platform\Health\PlatformHealthSnapshotService;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
@@ -51,6 +52,7 @@ class ProductionWatchdogService
         private readonly OperationsRadiumBoxHealthService $radiumBoxHealthService,
         private readonly PlatformHealthSnapshotService $platformHealthSnapshot,
         private readonly QueueMetricsService $queueMetrics,
+        private readonly CashfreePaidCommerceMissingOrderQuery $paidCommerceMissingOrders,
     ) {}
 
     /**
@@ -184,7 +186,50 @@ class ProductionWatchdogService
             );
         }
 
+        $commerceMissing = $this->paidCommerceMissingOrderAlert();
+        if ($commerceMissing !== null) {
+            $alerts[] = $commerceMissing;
+        }
+
         return $alerts;
+    }
+
+    /**
+     * Paid Cashfree commerce rows with no Desk order. Off unless the flag is enabled.
+     */
+    private function paidCommerceMissingOrderAlert(): ?ProductionCriticalAlert
+    {
+        if (! (bool) config('cashfree.watchdog_commerce_missing_order.enabled', false)) {
+            return null;
+        }
+
+        if (! $this->tableExists('commerce_orders') || ! $this->tableExists('orders')) {
+            return null;
+        }
+
+        $channels = config('cashfree.watchdog_commerce_missing_order.channels', ['rdservice_in']);
+        $channels = is_array($channels) ? $channels : ['rdservice_in'];
+        $minAgeMinutes = max(10, (int) config('cashfree.watchdog_commerce_missing_order.min_age_minutes', 10));
+        $lookbackHours = max(1, (int) config('cashfree.watchdog_commerce_missing_order.lookback_hours', 48));
+        $sampleLimit = min(5, max(1, (int) config('cashfree.watchdog_commerce_missing_order.sample_limit', 5)));
+
+        $orderIds = $this->paidCommerceMissingOrders->sourceOrderIds($channels, $minAgeMinutes, $lookbackHours);
+        $count = count($orderIds);
+
+        if ($count === 0) {
+            return null;
+        }
+
+        return new ProductionCriticalAlert(
+            key: 'cashfree:paid_commerce_missing_order',
+            label: 'Cashfree',
+            message: sprintf(
+                '%d paid Cashfree commerce order(s) have no Desk order.',
+                $count,
+            ),
+            affectedCount: $count,
+            orderIds: array_slice($orderIds, 0, $sampleLimit),
+        );
     }
 
     /**

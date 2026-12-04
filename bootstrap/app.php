@@ -375,6 +375,17 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping(max(1, (int) config('scheduler.overlap_minutes.every_fifteen_minutes', 15)))
             ->appendOutputTo(storage_path('logs/cashfree-auto-recover.log'));
 
+        // Stagger +13 off recover-sync — same 15-minute cadence (:13,:28,:43,:58).
+        // Flag default off. The command also no-ops when disabled.
+        $schedule->command('cashfree:auto-heal-missing-webhooks')
+            ->cron(sprintf(
+                '13-59/%d * * * *',
+                max(1, (int) config('cashfree.auto_heal_missing_webhooks.schedule_interval_minutes', 15)),
+            ))
+            ->when(fn (): bool => (bool) config('cashfree.auto_heal_missing_webhooks.enabled', false))
+            ->withoutOverlapping(max(1, (int) config('scheduler.overlap_minutes.every_fifteen_minutes', 15)))
+            ->appendOutputTo(storage_path('logs/cashfree-auto-heal-missing-webhooks.log'));
+
         $schedule->command(
             'cashfree:reconcile-legacy-payments',
             array_filter([

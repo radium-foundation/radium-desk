@@ -140,6 +140,83 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Silent dropped Cashfree webhook watchdog (P16 / RadiumDesk-P-04-14)
+    |--------------------------------------------------------------------------
+    |
+    | Paid commerce orders with no Desk order. Default off. The existing
+    | watchdog:send-critical-alerts command delivers the alert when enabled.
+    |
+    */
+    'watchdog_commerce_missing_order' => [
+        'enabled' => filter_var(
+            env('CASHFREE_WATCHDOG_COMMERCE_MISSING_ORDER_ENABLED', false),
+            FILTER_VALIDATE_BOOLEAN,
+        ),
+        'channels' => (static function (): array {
+            $tokens = explode(',', (string) env('CASHFREE_WATCHDOG_COMMERCE_MISSING_ORDER_CHANNELS', 'rdservice_in'));
+            $channels = [];
+
+            foreach ($tokens as $token) {
+                $channel = strtolower(trim($token));
+
+                if ($channel === '') {
+                    continue;
+                }
+
+                $channels[$channel] = $channel;
+            }
+
+            return array_values($channels);
+        })(),
+        'min_age_minutes' => max(10, (int) env('CASHFREE_WATCHDOG_COMMERCE_MISSING_ORDER_MIN_AGE_MINUTES', 10)),
+        'lookback_hours' => max(1, (int) env('CASHFREE_WATCHDOG_COMMERCE_MISSING_ORDER_LOOKBACK_HOURS', 48)),
+        'sample_limit' => min(5, max(1, (int) env('CASHFREE_WATCHDOG_COMMERCE_MISSING_ORDER_SAMPLE_LIMIT', 5))),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Silent dropped Cashfree webhook auto-heal (P16 / RadiumDesk-P-04-14)
+    |--------------------------------------------------------------------------
+    |
+    | Scheduled recovery for paid commerce orders whose webhook never arrived.
+    | Default off. Age window cannot race a live webhook (10 minutes) and cannot
+    | walk historical backlog (24 hours). At most 5 orders per run.
+    |
+    */
+    'auto_heal_missing_webhooks' => [
+        'enabled' => filter_var(
+            env('CASHFREE_AUTO_HEAL_MISSING_WEBHOOK_ENABLED', false),
+            FILTER_VALIDATE_BOOLEAN,
+        ),
+        'notify_telegram' => filter_var(
+            env('CASHFREE_AUTO_HEAL_MISSING_WEBHOOK_NOTIFY_TELEGRAM', true),
+            FILTER_VALIDATE_BOOLEAN,
+        ),
+        'channels' => (static function (): array {
+            $tokens = explode(',', (string) env('CASHFREE_AUTO_HEAL_MISSING_WEBHOOK_CHANNELS', 'rdservice_in'));
+            $channels = [];
+
+            foreach ($tokens as $token) {
+                $channel = strtolower(trim($token));
+
+                if ($channel === '') {
+                    continue;
+                }
+
+                $channels[$channel] = $channel;
+            }
+
+            return array_values($channels);
+        })(),
+        'min_age_minutes' => max(10, (int) env('CASHFREE_AUTO_HEAL_MISSING_WEBHOOK_MIN_AGE_MINUTES', 10)),
+        'max_age_hours' => min(24, max(1, (int) env('CASHFREE_AUTO_HEAL_MISSING_WEBHOOK_MAX_AGE_HOURS', 24))),
+        'max_per_run' => min(5, max(1, (int) env('CASHFREE_AUTO_HEAL_MISSING_WEBHOOK_MAX_PER_RUN', 5))),
+        'max_attempts' => max(1, (int) env('CASHFREE_AUTO_HEAL_MISSING_WEBHOOK_MAX_ATTEMPTS', 3)),
+        'schedule_interval_minutes' => max(1, (int) env('CASHFREE_AUTO_HEAL_MISSING_WEBHOOK_INTERVAL_MINUTES', 15)),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Legacy import Cashfree payment reconciliation (P-04-10-198)
     |--------------------------------------------------------------------------
     |
