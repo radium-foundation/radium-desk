@@ -114,7 +114,7 @@
                         <dd class="col-8 mb-1">{{ $package['last_synced_display'] }}</dd>
                     @endif
                 </dl>
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-2" role="group" aria-label="Live package status actions">
+                <div class="c360-live-package-actions d-flex flex-wrap align-items-center justify-content-start gap-2 mb-2" role="group" aria-label="Live package status actions">
                     @if($trackingRefreshUrl)
                         <button type="button"
                                 class="btn btn-sm btn-outline-secondary"
@@ -187,7 +187,7 @@
         @elseif($hardwareFulfilment['currentCaption'] ?? null)
             <p class="small text-muted mb-2 mt-3">{{ $hardwareFulfilment['currentCaption'] }}</p>
         @endif
-        <div class="d-flex flex-wrap gap-2 align-items-center">
+        <div class="c360-fulfilment-actions d-flex flex-wrap gap-2 align-items-center justify-content-start">
             @if($showPrimary && $actionDialogUrl)
                 <button type="button"
                         class="btn btn-sm btn-primary"

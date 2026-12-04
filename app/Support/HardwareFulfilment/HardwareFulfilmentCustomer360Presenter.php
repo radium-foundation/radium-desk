@@ -175,10 +175,7 @@ final class HardwareFulfilmentCustomer360Presenter
             && $trackedAt->diffInHours(now()) >= $staleHours;
         $neverSynced = $trackedAt === null;
 
-        $trackingUrl = filled($shipment?->tracking_url) ? (string) $shipment->tracking_url : null;
-        if ($trackingUrl !== null && ! str_starts_with(strtolower($trackingUrl), 'https://')) {
-            $trackingUrl = null;
-        }
+        $trackingUrl = $this->publicTrackingUrl($shipment, (string) $ready->awb);
 
         $copySummary = $this->copyTrackingSummary($ready, $shipment, $statusLabel, $trackingUrl);
         $email = $this->contacts->resolveEmail($order);
@@ -235,6 +232,25 @@ final class HardwareFulfilmentCustomer360Presenter
             'masked_phone' => StatutoryInvoiceShareAuditTrail::maskPhone((string) ($order->customer_phone ?? '')),
             'whatsapp_message' => $manualWhatsapp ? $whatsappMessage : null,
         ];
+    }
+
+    private function publicTrackingUrl(?Shipment $shipment, string $awb): ?string
+    {
+        $explicit = trim((string) ($shipment?->tracking_url ?? ''));
+        if ($explicit !== '' && str_starts_with(strtolower($explicit), 'https://')) {
+            return $explicit;
+        }
+
+        $awb = trim($awb);
+        if ($awb === '' || $shipment === null || $shipment->isExternal()) {
+            return null;
+        }
+
+        if (strtolower(trim((string) $shipment->provider)) !== 'shiprocket') {
+            return null;
+        }
+
+        return 'https://shiprocket.co/tracking/'.rawurlencode($awb);
     }
 
     private function whatsappTrackingMessage(string $copySummary, ?string $trackingUrl): string

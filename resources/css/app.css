@@ -23785,8 +23785,10 @@ body.customer-360-drawer-open .app-sidebar {
     border-top: 1px solid #C3C6D7;
 }
 
-.c360-stitch-card[data-c360-stitch-card="shipment"] .d-flex.flex-wrap.gap-2.align-items-center {
-    justify-content: space-between;
+.c360-stitch-card[data-c360-stitch-card="shipment"] [aria-label="Live package status actions"],
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions {
+    justify-content: flex-start;
+    gap: 0.5rem;
 }
 
 .c360-stitch-card[data-c360-stitch-card="shipment"] .dashboard-hardware-status,
