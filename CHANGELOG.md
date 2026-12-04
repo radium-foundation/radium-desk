@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.34 — 2026-12-04 — Order ID is the primary dashboard service-case column (P-04-02 / RadiumDesk-P-04-04 / PR #488)
+
+- The dashboard service-cases table leads with the order id.
+- The high-priority dot and the Refunded, Refund pending, and Service restored states sit on that line as icons.
+- Enquiry and order-less rows show the case reference.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. The no-login alert stays as deployed. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.33 / `6ff9139f0116a3648d71964851c990854b983a3c`.
+- Merge commit (PR #488 squash): `a1cd6ecb12b0e26b7b0b578dcdd2c7fda660faca`.
+
 ## 4.2.33 — 2026-12-04 — Fail-closed extra allowlist for missed Cashfree webhook heal (P-04-04 / RadiumDesk-P-04-03)
 
 - `cashfree:heal-missed-batch` accepts a temporary operator allowlist from `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST`.
