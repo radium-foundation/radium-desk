@@ -76,12 +76,36 @@ return [
     |
     | `allowlist` = Aug 7 2026 cohort (permanent until that heal is retired).
     | `gap_allowlist` = removable one-time 403 webhook-gap targets (Aug 10 2026).
+    | `extra_allowlist` = temporary operator list from the environment. Empty by
+    | default. Those IDs are not healed unless `--order=` names them. Clear the
+    | env value after the targeted heal completes.
     | Clear `gap_allowlist` after that recovery completes.
     |
     */
     'missed_batch_heal' => [
         'batch_id' => 'aug7-2026-missed-webhook',
         'gap_batch_id' => 'aug10-2026-403-webhook-gap',
+        'extra_batch_id' => (static function (): string {
+            $batchId = trim((string) env('CASHFREE_MISSED_BATCH_HEAL_EXTRA_BATCH_ID', 'manual-missed-webhook-heal'));
+
+            return $batchId !== '' ? $batchId : 'manual-missed-webhook-heal';
+        })(),
+        'extra_allowlist' => (static function (): array {
+            $tokens = explode(',', (string) env('CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST', ''));
+            $ids = [];
+
+            foreach ($tokens as $token) {
+                $id = strtoupper(trim($token));
+
+                if ($id === '') {
+                    continue;
+                }
+
+                $ids[$id] = $id;
+            }
+
+            return array_values($ids);
+        })(),
         'lock_seconds' => max(30, (int) env('CASHFREE_MISSED_BATCH_HEAL_LOCK_SECONDS', 120)),
         'allowlist' => [
             'RD3478381',

@@ -48,6 +48,10 @@ class HealMissedCashfreeBatchCommand extends Command
             $this->warn('EXECUTE mode — synthetic cashfree_webhook_logs will be inserted and processed.');
         }
 
+        if ($orderIds === [] && $this->healService->extraAllowlist() !== []) {
+            $this->warn('Extra allowlist IDs are not included unless you pass --order= for each target.');
+        }
+
         try {
             $result = $this->healService->heal(
                 orderIds: $orderIds === [] ? null : $orderIds,
