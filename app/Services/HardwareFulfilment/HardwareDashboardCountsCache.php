@@ -45,7 +45,7 @@ final class HardwareDashboardCountsCache
         $refreshQueued = false;
 
         if (! is_array($filter)) {
-            $filter = Cache::get($filterKey.'.last_known');
+            $filter = Cache::get($this->filterCountsLastKnownKey($search));
             if (is_array($filter)) {
                 $stale = true;
             } else {
@@ -56,7 +56,7 @@ final class HardwareDashboardCountsCache
         }
 
         if (! is_array($scope)) {
-            $scope = Cache::get($scopeKey.'.last_known');
+            $scope = Cache::get($this->scopeCountsLastKnownKey());
             if (is_array($scope)) {
                 $stale = true;
             } else {
@@ -91,11 +91,11 @@ final class HardwareDashboardCountsCache
         $scope = Cache::get($scopeKey);
 
         if (! is_array($filter)) {
-            $filter = Cache::get($filterKey.'.last_known');
+            $filter = Cache::get($this->filterCountsLastKnownKey($search));
         }
 
         if (! is_array($scope)) {
-            $scope = Cache::get($scopeKey.'.last_known');
+            $scope = Cache::get($this->scopeCountsLastKnownKey());
         }
 
         if (! is_array($filter) || $filter === [] || ! is_array($scope) || ! array_key_exists('active', $scope)) {
@@ -154,7 +154,7 @@ final class HardwareDashboardCountsCache
             fn (): array => $this->needsActionSql->filterCounts($fromIst, $toIst, $search),
         );
 
-        Cache::put($key.'.last_known', $counts, $this->lastKnownTtlSeconds());
+        Cache::put($this->filterCountsLastKnownKey($search), $counts, $this->lastKnownTtlSeconds());
 
         return $this->requestFilterCounts[$memoKey] = $counts;
     }
@@ -183,9 +183,19 @@ final class HardwareDashboardCountsCache
                 ->count(),
         ]);
 
-        Cache::put($key.'.last_known', $counts, $this->lastKnownTtlSeconds());
+        Cache::put($this->scopeCountsLastKnownKey(), $counts, $this->lastKnownTtlSeconds());
 
         return $this->requestScopeCounts[$memoKey] = $counts;
+    }
+
+    private function filterCountsLastKnownKey(string $search): string
+    {
+        return 'hardware.dashboard.filter_counts.last_known.'.sha1(strtoupper(trim($search)));
+    }
+
+    private function scopeCountsLastKnownKey(): string
+    {
+        return 'hardware.dashboard.scope_counts.last_known';
     }
 
     private function filterCountsCacheKey(Carbon $fromIst, Carbon $toIst, string $search): string
