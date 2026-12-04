@@ -5,11 +5,17 @@
     $scopeCounts = $hardwareWorkspace['scope_counts'] ?? [];
     $filterCounts = $hardwareWorkspace['filter_counts'] ?? [];
     $countsPending = (bool) ($hardwareWorkspace['counts_pending'] ?? false);
-    $countLabel = static fn (int|string|null $value): string => $countsPending
-        ? '…'
-        : '('.(int) ($value ?? 0).')';
-    $countAttrs = static function (string $key) use ($countsPending): string {
-        $pending = $countsPending ? ' data-hardware-count-pending="1"' : '';
+    $countLabel = static function (int|string|null $value) use ($countsPending): string {
+        if ($value !== null && $value !== '') {
+            return '('.(int) $value.')';
+        }
+
+        return $countsPending ? '…' : '(0)';
+    };
+    $countAttrs = static function (string $key, int|string|null $value) use ($countsPending): string {
+        $pending = ($countsPending && ($value === null || $value === ''))
+            ? ' data-hardware-count-pending="1"'
+            : '';
 
         return ' data-hardware-count-key="'.$key.'"'.$pending;
     };
@@ -51,7 +57,7 @@
            role="tab"
            @if($needsActionOpen) aria-selected="true" aria-current="page" @else aria-selected="false" @endif>
             <span class="dashboard-case-filter-chip__label">Needs Action</span>
-            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="needs_action"{!! $countAttrs('needs_action') !!}>{{ $countLabel($filterCounts['needs_action'] ?? null) }}</span>
+            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="needs_action"{!! $countAttrs('needs_action', $filterCounts['needs_action'] ?? null) !!}>{{ $countLabel($filterCounts['needs_action'] ?? null) }}</span>
         </a>
         <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::ReadyForPickup->value]) }}"
            @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--warning', 'is-active' => $readyForPickupTopOpen])
@@ -59,26 +65,26 @@
            title="Ready for Pickup"
            @if($readyForPickupTopOpen) aria-selected="true" aria-current="page" @else aria-selected="false" @endif>
             <span class="dashboard-case-filter-chip__label">Pickup</span>
-            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="ready_for_pickup"{!! $countAttrs('ready_for_pickup') !!}>{{ $countLabel($filterCounts['ready_for_pickup'] ?? null) }}</span>
+            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="ready_for_pickup"{!! $countAttrs('ready_for_pickup', $filterCounts['ready_for_pickup'] ?? null) !!}>{{ $countLabel($filterCounts['ready_for_pickup'] ?? null) }}</span>
         </a>
         <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::Shipping->value]) }}"
            @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--warning', 'is-active' => $shippingTopOpen])
            role="tab"
            @if($shippingTopOpen) aria-selected="true" aria-current="page" @else aria-selected="false" @endif>
             <span class="dashboard-case-filter-chip__label">Shipping</span>
-            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="shipping"{!! $countAttrs('shipping') !!}>{{ $countLabel($filterCounts['shipping'] ?? null) }}</span>
+            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="shipping"{!! $countAttrs('shipping', $filterCounts['shipping'] ?? null) !!}>{{ $countLabel($filterCounts['shipping'] ?? null) }}</span>
         </a>
         <a href="{{ $hardwareUrl(['hw_scope' => HardwareWorkspaceScope::Shipped->value, 'hw_filter' => HardwareWorkspaceFilter::Completed->value]) }}"
            @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--primary', 'is-active' => $completedOpen])
            role="tab"
            @if($completedOpen) aria-selected="true" aria-current="page" @else aria-selected="false" @endif>
             <span class="dashboard-case-filter-chip__label">Completed</span>
-            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="completed"{!! $countAttrs('completed') !!}>{{ $countLabel($filterCounts['completed'] ?? $scopeCounts['shipped'] ?? null) }}</span>
+            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="completed"{!! $countAttrs('completed', $filterCounts['completed'] ?? $scopeCounts['shipped'] ?? null) !!}>{{ $countLabel($filterCounts['completed'] ?? $scopeCounts['shipped'] ?? null) }}</span>
         </a>
         <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::All->value]) }}"
            @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--secondary', 'dashboard-case-filter-chip--subtle', 'is-active' => $activeFilter === HardwareWorkspaceFilter::All->value && $activeScope === HardwareWorkspaceScope::Active->value])>
             <span class="dashboard-case-filter-chip__label">All</span>
-            <span class="dashboard-case-filter-chip__count" data-hardware-scope-count="active"{!! $countAttrs('active') !!}>{{ $countLabel($scopeCounts['active'] ?? null) }}</span>
+            <span class="dashboard-case-filter-chip__count" data-hardware-scope-count="active"{!! $countAttrs('active', $scopeCounts['active'] ?? null) !!}>{{ $countLabel($scopeCounts['active'] ?? null) }}</span>
         </a>
     </div>
 

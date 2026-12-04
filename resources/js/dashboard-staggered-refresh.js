@@ -64,6 +64,9 @@ export const beginStaggeredDashboardRefresh = (pageRoot = document) => {
 
             await wait(200);
             await refreshSecondary?.();
+        })
+        .finally(() => {
+            pageRoot.dispatchEvent?.(new CustomEvent('dashboard:primary-kpis-loaded'));
         });
 
     return sequence.finally(() => {

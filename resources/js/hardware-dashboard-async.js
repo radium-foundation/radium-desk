@@ -10,7 +10,7 @@ import {
     readHardwarePageCache,
     writeHardwarePageCache,
 } from './hardware-dashboard-page-cache';
-import { persistHardwareTabCounts } from './dashboard-last-captured';
+import { hydrateHardwareTabCounts, persistHardwareTabCounts } from './dashboard-last-captured';
 
 let rowsAbortController = null;
 let rowsInFlight = false;
@@ -19,6 +19,23 @@ let prefetchIdleHandle = null;
 let prefetchGeneration = 0;
 
 const formatCount = (value) => `(${Math.max(0, Number(value) || 0)})`;
+
+export const HARDWARE_TAB_COUNTS_STAGGER_MS = 2500;
+
+export const deferHardwareTabCountsRefresh = (
+    refresh,
+    rowsDone,
+    kpisDone,
+    staggerMs = HARDWARE_TAB_COUNTS_STAGGER_MS,
+) => Promise.all([
+    rowsDone,
+    Promise.race([
+        kpisDone,
+        new Promise((resolve) => {
+            window.setTimeout(resolve, staggerMs);
+        }),
+    ]),
+]).then(() => refresh());
 
 const parseChunkSizes = (workspace) => ({
     first: parsePositiveInt(workspace.dataset.hardwareFirstChunk, 4),
@@ -330,6 +347,8 @@ const scheduleIdlePrefetch = (workspace, pageNum, payload) => {
 };
 
 export const initHardwareDashboardAsync = (root = document) => {
+    hydrateHardwareTabCounts(root);
+
     const workspace = root.querySelector('[data-hardware-workspace]');
     if (!workspace || workspace.dataset.hardwareDeferRows !== '1') {
         return;
@@ -357,7 +376,6 @@ export const initHardwareDashboardAsync = (root = document) => {
 
         tableWrap?.classList.remove('dashboard-hardware-table-wrap--loading');
         applyRowsPayload(workspace, tbody, paginationHost, firstPayload);
-        void refreshHardwareNavCounts(workspace);
 
         let mergedPayload = { ...firstPayload };
         const chunk = firstPayload.chunk ?? {};
@@ -506,6 +524,28 @@ export const initHardwareDashboardAsync = (root = document) => {
     });
 
     workspace.__loadHardwareRows = loadRows;
+
+    const rowsDone = new Promise((resolve) => {
+        if (workspace.dataset.hardwareRowsLoaded === '1') {
+            resolve();
+
+            return;
+        }
+
+        const timer = window.setTimeout(resolve, 8000);
+        workspace.addEventListener('hardware:rows-loaded', () => {
+            window.clearTimeout(timer);
+            resolve();
+        }, { once: true });
+    });
+    const kpisDone = new Promise((resolve) => {
+        root.addEventListener('dashboard:primary-kpis-loaded', () => resolve(), { once: true });
+    });
+    void deferHardwareTabCountsRefresh(
+        () => refreshHardwareNavCounts(workspace),
+        rowsDone,
+        kpisDone,
+    );
 
     void loadRows();
     void loadShiprocketBalance(workspace);
