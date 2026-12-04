@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.37 — 2026-12-04 — Silent dropped Cashfree webhook watchdog and auto-heal (P16 (2026-12-04) / RadiumDesk-P-04-14 / PR #492)
+
+- A watchdog alert can report paid Cashfree commerce orders that have no Desk order. It stays off until `CASHFREE_WATCHDOG_COMMERCE_MISSING_ORDER_ENABLED` is set.
+- A scheduled command can recover those orders after live Cashfree verification. It stays off until `CASHFREE_AUTO_HEAL_MISSING_WEBHOOK_ENABLED` is set.
+- The recovery window is 10 minutes to 24 hours, at most 5 orders per run, and at most 3 failed attempts. Reserved historical RDS ids are skipped.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave both new Cashfree flags unset so they stay false. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. The no-login alert stays as deployed. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.36 / `fd947fdaf341b4383ddc3930fc10aae8c5d43e8c`.
+- Merge commit (PR #492 squash): `c0a349da7e6e5dfb45397974dcca7cafe80d1006`.
+
 ## 4.2.36 — 2026-12-04 — Hardware refund shipping stop (P12 (2026-12-04) / RadiumDesk-P-04-10 / PR #491)
 
 - Pre-shipment-cancelled fulfilments, and fulfilments with a pending, approved, pending-execution, completed, or closed refund, leave Needs Action, Awaiting Serial, AWB Pending, Mapping Required, and Hardware Stuck Orders.
