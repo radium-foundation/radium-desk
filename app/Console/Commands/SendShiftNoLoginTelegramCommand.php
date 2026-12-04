@@ -13,7 +13,7 @@ class SendShiftNoLoginTelegramCommand extends Command
         {--now= : IST clock, for example 2026-12-03 11:00:00}
         {--dry-run : Preview the alert without sending or writing receipts}';
 
-    protected $description = 'Alert the common group when staff have not logged in one hour after their own shift start.';
+    protected $description = 'Alert the common group when staff have not logged in 30 minutes after their own shift start.';
 
     public function handle(ShiftNoLoginTelegramService $alerts): int
     {

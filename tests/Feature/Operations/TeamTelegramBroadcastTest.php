@@ -334,7 +334,7 @@ class TeamTelegramBroadcastTest extends TestCase
         $birthday = $this->event($events, 'operations:send-birthday-telegram');
         $weekly = $this->event($events, 'operations:send-agent-performance-telegram --period=weekly');
 
-        $this->assertSame('30 9 * * 1-6', $leave->getExpression());
+        $this->assertSame('0 10 * * 1-6', $leave->getExpression());
         $this->assertSame('0 0 * * *', $birthday->getExpression());
         $this->assertSame('30 9 * * 1', $weekly->getExpression());
         $this->assertSame('Asia/Kolkata', $leave->timezone);
@@ -360,10 +360,19 @@ class TeamTelegramBroadcastTest extends TestCase
             'team_telegram_broadcasts.leave_enabled' => true,
             'agent_performance_telegram.enabled' => true,
         ]);
-        $this->assertTrue($leave->isDue(app()));
+        $this->assertFalse($leave->isDue(app()));
         $this->assertTrue($leave->filtersPass(app()));
         $this->assertTrue($weekly->isDue(app()));
         $this->assertTrue($weekly->filtersPass(app()));
+
+        Carbon::setTestNow(Carbon::parse('2026-12-05 10:00:00', 'Asia/Kolkata'));
+        $this->assertTrue($leave->isDue(app()));
+        Carbon::setTestNow(Carbon::parse('2026-12-06 10:00:00', 'Asia/Kolkata'));
+        $this->assertFalse($leave->isDue(app()));
+        Carbon::setTestNow(Carbon::parse('2026-12-07 10:00:00', 'Asia/Kolkata'));
+        $this->assertTrue($leave->isDue(app()));
+        $this->assertTrue($leave->filtersPass(app()));
+        $this->assertFalse($weekly->isDue(app()));
 
         config(['team_telegram_broadcasts.leave_enabled' => false]);
         $this->assertFalse($leave->filtersPass(app()));
