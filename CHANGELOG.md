@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.35 — 2026-12-04 — Compact dashboard service-case rows (P-04-09 / RadiumDesk-P-04-07 / PR #490)
+
+- The customer first name no longer sits under the order id on the dashboard service-cases table.
+- Order id, priority, refund and restored-service icons, enquiry references, and fulfilment links stay on one line.
+- A search for the customer name still finds the row.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. The no-login alert stays as deployed. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.34 / `7b688e130264505bbb28e88ed9cd1bb643222e5c`.
+- Merge commit (PR #490 squash): `adf753638dc48ddcbf0237fd38647bea1812b1a0`.
+
 ## 4.2.34 — 2026-12-04 — Order ID is the primary dashboard service-case column (P-04-02 / RadiumDesk-P-04-04 / PR #488)
 
 - The dashboard service-cases table leads with the order id.
