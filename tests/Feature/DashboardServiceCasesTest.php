@@ -1580,7 +1580,7 @@ class DashboardServiceCasesTest extends TestCase
         $this->assertStringContainsString('colspan="8"', app(DashboardService::class)->serviceCasesEmptyStateHtml($agent));
     }
 
-    public function test_service_case_row_shows_order_primary_line_with_priority_and_customer(): void
+    public function test_service_case_row_shows_order_primary_line_with_priority(): void
     {
         $admin = User::factory()->create();
         $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
@@ -1629,10 +1629,12 @@ class DashboardServiceCasesTest extends TestCase
         $this->assertStringContainsString(route('incidents.show', $incident), $html);
         $this->assertStringContainsString('case-reference-link visually-hidden', $html);
         $this->assertMatchesRegularExpression(
-            '/<td class="case-order-cell[\s\S]*high-priority-dot[\s\S]*case-order-cell__customer[^>]*>Priya<\/span>/',
+            '/<td class="case-order-cell[\s\S]*high-priority-dot/',
             $html,
         );
-        $this->assertStringContainsString('data-bs-title="Priya Sharma Nair"', $html);
+        $this->assertStringNotContainsString('case-order-cell__customer', $html);
+        $this->assertStringNotContainsString('>Priya<', $html);
+        $this->assertStringContainsString('priya sharma nair', $html);
         $this->assertStringContainsString('data-hardware-fulfilment-link', $html);
         $this->assertStringContainsString('Fulfilment / Shipment', $html);
         $this->assertDoesNotMatchRegularExpression(
@@ -1722,8 +1724,9 @@ class DashboardServiceCasesTest extends TestCase
             $this->assertStringContainsString('title="'.$headline.'"', $html);
             $this->assertStringContainsString('data-bs-title="'.$headline.'"', $html);
             $this->assertStringContainsString($icon, $html);
-            $this->assertStringContainsString('case-order-cell__customer', $html);
-            $this->assertMatchesRegularExpression('/case-order-cell__customer[^>]*>Asha<\/span>/', $html);
+            $this->assertStringNotContainsString('case-order-cell__customer', $html);
+            $this->assertStringNotContainsString('>Asha<', $html);
+            $this->assertStringContainsString('asha', $html);
             $this->assertDoesNotMatchRegularExpression(
                 '/dashboard-commercial-badge--'.preg_quote($state, '/').'"[^>]*>\s*'.preg_quote($label, '/').'\s*</',
                 $html,

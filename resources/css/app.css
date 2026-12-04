@@ -2318,18 +2318,6 @@ a:focus-visible .stat-card {
     letter-spacing: -0.01em;
 }
 
-#dashboard-service-cases-panel .dashboard-cases-table .case-order-cell__customer {
-    display: block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.6875rem;
-    line-height: 1.2;
-    font-weight: 500;
-    color: #6c757d;
-}
-
 .dashboard-cases-table .case-reference-cell {
     min-width: 5.5rem;
     max-width: 6.25rem;
