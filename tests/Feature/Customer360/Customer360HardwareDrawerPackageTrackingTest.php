@@ -110,6 +110,61 @@ class Customer360HardwareDrawerPackageTrackingTest extends TestCase
             ->assertDontSee('Live Package Status', false);
     }
 
+    public function test_shiprocket_awb_without_tracking_url_renders_public_track_package_link(): void
+    {
+        [$agent, $incident] = $this->hardwareDrawerFixture(
+            orderId: 'RBP2705',
+            shipmentAttributes: [
+                'awb' => '7845 123/9',
+                'provider' => 'shiprocket',
+                'tracking_url' => null,
+                'provider_track_normalized' => 'pickup_queued',
+                'provider_tracked_at' => now()->subDays(5),
+            ],
+        );
+
+        $response = $this->actingAs($agent)->get(route('dashboard.service-cases.customer-360', $incident));
+
+        $response->assertOk();
+        $response->assertSee('aria-label="Track package"', false);
+        $response->assertSee('href="https://shiprocket.co/tracking/7845%20123%2F9"', false);
+        $response->assertSee('c360-live-package-actions', false);
+        $response->assertSee('justify-content-start', false);
+        $response->assertSee('<details class="mt-3">', false);
+        $response->assertDontSee('<details class="mt-3" open', false);
+
+        $css = (string) file_get_contents(resource_path('css/app.css'));
+        $this->assertStringContainsString('justify-content: flex-start;', $css);
+        $this->assertStringNotContainsString(
+            '[data-c360-stitch-card="shipment"] .d-flex.flex-wrap.gap-2.align-items-center {',
+            $css,
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            '/\[aria-label="Live package status actions"\][\s\S]{0,240}justify-content:\s*space-between/',
+            $css,
+        );
+    }
+
+    public function test_external_courier_without_tracking_url_does_not_invent_a_shiprocket_link(): void
+    {
+        [$agent, $incident] = $this->hardwareDrawerFixture(
+            orderId: 'RBP2829',
+            shipmentAttributes: [
+                'awb' => 'EXT998877',
+                'provider' => 'external',
+                'tracking_url' => null,
+                'provider_track_normalized' => 'in_transit',
+                'provider_tracked_at' => now(),
+            ],
+        );
+
+        $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->assertDontSee('https://shiprocket.co/tracking/', false)
+            ->assertDontSee('aria-label="Track package"', false);
+    }
+
     public function test_cancelled_hardware_fulfilment_drawer_returns_ok(): void
     {
         [$agent, $incident] = $this->hardwareDrawerFixture(

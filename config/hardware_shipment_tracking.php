@@ -17,5 +17,5 @@ return [
 
     'on_demand_rate_limit_per_minute' => max(1, (int) env('HARDWARE_SHIPMENT_TRACKING_ON_DEMAND_RATE_LIMIT', 12)),
 
-    'schedule_interval_hours' => max(1, (int) env('HARDWARE_SHIPMENT_TRACKING_SCHEDULE_INTERVAL_HOURS', 6)),
+    'schedule_interval_hours' => max(1, (int) env('HARDWARE_SHIPMENT_TRACKING_SCHEDULE_INTERVAL_HOURS', 2)),
 ];

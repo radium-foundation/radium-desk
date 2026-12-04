@@ -81,6 +81,28 @@ class ShipmentTrackingSyncTest extends TestCase
         $this->assertNotContains($delivered->id, $ids);
     }
 
+    public function test_rto_rows_are_skipped_so_active_shipments_use_the_batch(): void
+    {
+        $rto = $this->shipment($this->commerce(), '400001', Carbon::now()->subDays(20), [
+            'provider_track_normalized' => ShiprocketTrackNormalized::Rto->value,
+        ]);
+        $active = $this->shipment($this->commerce(), '400002', Carbon::now()->subDays(2), [
+            'provider_track_normalized' => ShiprocketTrackNormalized::InTransit->value,
+        ]);
+
+        $ids = app(ShipmentTrackingBatchSelector::class)->staleShipmentIds(10);
+
+        $this->assertNotContains($rto->id, $ids);
+        $this->assertContains($active->id, $ids);
+    }
+
+    public function test_tracking_defaults_poll_every_two_hours_and_keep_the_six_hour_cooldown(): void
+    {
+        $this->assertSame(2, (int) config('hardware_shipment_tracking.schedule_interval_hours'));
+        $this->assertSame(6, (int) config('hardware_shipment_tracking.awb_cooldown_hours'));
+        $this->assertSame(50, (int) config('hardware_shipment_tracking.batch_size'));
+    }
+
     private function commerce(): CommerceOrder
     {
         $sourceId = 'RBP'.Str::random(6);
