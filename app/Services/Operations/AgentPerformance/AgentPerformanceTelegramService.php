@@ -187,9 +187,10 @@ final class AgentPerformanceTelegramService
             fn (AgentPerformanceStaffRow $row): int => $row->userId,
             $report->staff,
         );
+        $reportDay = $window->snapshotAt->copy()->timezone(AgentPerformanceWindow::TIMEZONE);
         $leave = [];
 
-        foreach ($this->approvedLeave->forDate($window->startsAt) as $userId => $request) {
+        foreach ($this->approvedLeave->forDate($reportDay) as $userId => $request) {
             if (! in_array((int) $userId, $userIds, true)) {
                 continue;
             }
@@ -198,7 +199,12 @@ final class AgentPerformanceTelegramService
         }
 
         try {
-            $calls = $this->callMetrics->forUsersBetween($userIds, $window->startsAt, $window->endsAt);
+            $calls = $this->callMetrics->forUsersBetween(
+                $userIds,
+                $window->startsAt,
+                $window->endsAt,
+                $window->period === 'daily',
+            );
             $unavailable = false;
         } catch (Throwable $exception) {
             Log::warning('Agent performance Telegram: call metrics unavailable.', [
@@ -212,10 +218,15 @@ final class AgentPerformanceTelegramService
         $worked = null;
 
         if ($window->sessionsCovered) {
-            $worked = array_keys($this->workedSessions->userIdsForDate(
-                $userIds,
-                $window->startsAt->copy()->timezone(AgentPerformanceWindow::TIMEZONE)->toDateString(),
-            ));
+            $worked = $this->workedSessions->userIdsForDate($userIds, $reportDay->toDateString());
+
+            foreach ($report->staff as $row) {
+                if (($row->onlineSeconds ?? 0) > 0 || ($row->activeSeconds ?? 0) > 0) {
+                    $worked[$row->userId] = true;
+                }
+            }
+
+            $worked = array_keys($worked);
         }
 
         return new AgentPerformanceGroupContext($leave, $calls, $unavailable, $worked);

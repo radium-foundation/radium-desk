@@ -130,7 +130,7 @@ final class AgentPerformanceAggregator
         $sessions = WorkSession::query()
             ->where('is_attributable', true)
             ->whereIn('user_id', array_keys($metrics))
-            ->where('login_at', '<=', $window->endsAt)
+            ->where('login_at', $window->endComparison(), $window->endsAt)
             ->where(function ($query) use ($window): void {
                 $query->whereNull('logout_at')
                     ->orWhere('logout_at', '>=', $window->sessionsQueryStart());
@@ -181,7 +181,8 @@ final class AgentPerformanceAggregator
             ->where('is_attributable', true)
             ->whereIn('user_id', $userIds)
             ->whereIn('ended_reason', $reasons)
-            ->whereBetween('logout_at', [$start, $end])
+            ->where('logout_at', '>=', $start)
+            ->where('logout_at', $window->endComparison(), $end)
             ->get(['id', 'user_id', 'ended_reason', 'logout_at']);
 
         foreach ($sessions as $session) {
@@ -200,7 +201,8 @@ final class AgentPerformanceAggregator
         $events = WorkSessionTimeoutEvent::query()
             ->whereIn('user_id', $userIds)
             ->whereIn('reason', $reasons)
-            ->whereBetween('occurred_at', [$start, $end])
+            ->where('occurred_at', '>=', $start)
+            ->where('occurred_at', $window->endComparison(), $end)
             ->get(['id', 'user_id', 'reason', 'occurred_at', 'work_session_id']);
 
         foreach ($events as $event) {
@@ -258,7 +260,7 @@ final class AgentPerformanceAggregator
     {
         $rows = ServiceCaseClosureAttribution::query()
             ->where('closed_at', '>=', $window->attributionsQueryStart())
-            ->where('closed_at', '<=', $window->endsAt)
+            ->where('closed_at', $window->endComparison(), $window->endsAt)
             ->whereIn('source', [
                 ServiceCaseClosureSource::Manual->value,
                 ServiceCaseClosureSource::AutoClosedAgentMiss->value,

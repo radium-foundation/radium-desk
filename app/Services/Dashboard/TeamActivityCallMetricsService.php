@@ -58,20 +58,20 @@ class TeamActivityCallMetricsService
      * @param  list<int>  $userIds
      * @return array<int, TeamActivityCallMetrics>
      */
-    public function forUsersBetween(array $userIds, Carbon $startsAt, Carbon $endsAt): array
+    public function forUsersBetween(array $userIds, Carbon $startsAt, Carbon $endsAt, bool $exclusiveEnd = false): array
     {
         if ($userIds === []) {
             return [];
         }
 
-        return $this->metricsBetween($userIds, $startsAt, $endsAt);
+        return $this->metricsBetween($userIds, $startsAt, $endsAt, $exclusiveEnd);
     }
 
     /**
      * @param  list<int>  $userIds
      * @return array<int, TeamActivityCallMetrics>
      */
-    private function metricsBetween(array $userIds, Carbon $startedAt, ?Carbon $endedAt): array
+    private function metricsBetween(array $userIds, Carbon $startedAt, ?Carbon $endedAt, bool $exclusiveEnd = false): array
     {
         $agents = User::query()
             ->whereIn('id', $userIds)
@@ -84,7 +84,7 @@ class TeamActivityCallMetricsService
 
         $rows = DB::table('bonvoice_call_events')
             ->where('started_at', '>=', $startedAt)
-            ->when($endedAt !== null, fn ($query) => $query->where('started_at', '<=', $endedAt))
+            ->when($endedAt !== null, fn ($query) => $query->where('started_at', $exclusiveEnd ? '<' : '<=', $endedAt))
             ->whereNotNull('destination_number')
             ->where(function ($query): void {
                 $this->applyInboundDirectionFilter($query);

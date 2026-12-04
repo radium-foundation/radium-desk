@@ -28,8 +28,10 @@ class GroupLeaderboardFormatterTest extends TestCase
         $detail = (new AgentPerformanceSuperAdminFormatter(new AgentPerformanceMessageChunker))->render($report);
 
         $this->assertStringContainsString("Daily · 3 Dec · 18:30 IST\n\n<pre>\n", $group);
-        $this->assertStringContainsString("#  Name         Act      C   M   L\n1  Kanchan      6h45     0   2   3\n2  Amit         1h01     1   0   0\n</pre>", $group);
-        $this->assertStringContainsString('C Closed · M Missed · L Logouts', $group);
+        $this->assertStringContainsString("#  Name         Act      L\n1  Kanchan      6:45     3\n2  Amit         1:01     0\n</pre>", $group);
+        $this->assertStringContainsString('L Logouts', $group);
+        $this->assertStringNotContainsString('C Closed', $group);
+        $this->assertStringNotContainsString('M Missed', $group);
         $this->assertStringNotContainsString('01s', $group);
         $this->assertStringNotContainsString('parse_mode', $group);
         $this->assertStringContainsString('1h 01m 01s', $detail);
@@ -59,8 +61,8 @@ class GroupLeaderboardFormatterTest extends TestCase
 
         $group = $this->formatter()->render($report, $context);
 
-        $this->assertStringContainsString('1  Working      1h00     2   0   0', $group);
-        $this->assertStringContainsString('2  Half W       0h30     1   0   0', $group);
+        $this->assertStringContainsString('1  Working      1:00     0', $group);
+        $this->assertStringContainsString('2  Half W       0:30     0', $group);
         $this->assertStringContainsString('Leave: Full, Half I', $group);
         $this->assertStringNotContainsString('Full          ', $group);
         $this->assertStringNotContainsString('  9 ', $group);
@@ -78,7 +80,7 @@ class GroupLeaderboardFormatterTest extends TestCase
         $unavailable = $this->formatter()->render($report, new AgentPerformanceGroupContext([], [], true));
 
         $this->assertStringNotContainsString('★ Calls:', $withoutCalls);
-        $this->assertStringContainsString('1  Working      0h01     0   0   0', $unavailable);
+        $this->assertStringContainsString('1  Working      0:01     0', $unavailable);
         $this->assertStringNotContainsString('★ Calls:', $unavailable);
     }
 
@@ -98,6 +100,41 @@ class GroupLeaderboardFormatterTest extends TestCase
             $this->assertLessThanOrEqual(4096, mb_strlen($chunk));
             $this->assertSame(substr_count($chunk, '<pre>'), substr_count($chunk, '</pre>'));
             $this->assertSame(1, substr_count($chunk, '<pre>'));
+            $this->assertStringContainsString('L Logouts', $chunk);
+            $this->assertStringNotContainsString('C Closed', $chunk);
+            $this->assertStringNotContainsString('M Missed', $chunk);
+        }
+    }
+
+    public function test_leaderboard_lines_use_hour_minute_duration_and_stay_within_27_characters(): void
+    {
+        $report = $this->report([
+            $this->row(1, 'Dayshift', 8 * 3600 + 40 * 60, 9, 8, 1),
+            $this->row(2, 'Longweek', 120 * 3600 + 5 * 60, 4, 3, 9),
+            $this->row(4, 'Abcdefghijklm', 60, 0, 0, 0),
+        ]);
+
+        $group = $this->formatter()->render($report);
+        $missing = $this->formatter()->render($this->report([
+            $this->row(1, 'Unknown', null, 0, 0, 0),
+        ]));
+
+        $this->assertStringContainsString('1  Dayshift     8:40     1', $group);
+        $this->assertStringContainsString('2  Longweek     120:05   9', $group);
+        $this->assertStringContainsString('3  Abcdefghijkl 0:01     0', $group);
+        $this->assertStringContainsString('1  Unknown      —        0', $missing);
+        $this->assertStringContainsString('L Logouts', $group);
+        $this->assertStringNotContainsString('8h40', $group);
+        $this->assertStringNotContainsString('120h05', $group);
+        $this->assertDoesNotMatchRegularExpression('/\d+h\d+/', $group);
+
+        foreach ([$group, $missing] as $rendered) {
+            preg_match('/<pre>\n(.*)\n<\/pre>/s', $rendered, $matches);
+            $this->assertArrayHasKey(1, $matches);
+
+            foreach (explode("\n", $matches[1]) as $line) {
+                $this->assertLessThanOrEqual(27, mb_strlen($line), $line);
+            }
         }
     }
 
@@ -166,7 +203,7 @@ class GroupLeaderboardFormatterTest extends TestCase
 
         $this->assertStringContainsString('Leave: —', $group);
         $this->assertStringContainsString('Not logged in: —', $group);
-        $this->assertStringContainsString('1  Still        1h00     0   0   0', $group);
+        $this->assertStringContainsString('1  Still        1:00     0', $group);
     }
 
     public function test_weekly_group_message_has_no_daily_leave_or_call_lines(): void

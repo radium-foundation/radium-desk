@@ -2,20 +2,27 @@
 
 namespace Tests\Feature\Operations;
 
+use App\Enums\LeaveDuration;
+use App\Enums\LeaveRequestStatus;
 use App\Enums\ServiceCaseAutoCloseRule;
 use App\Enums\ServiceCaseClosureActorClass;
 use App\Enums\ServiceCaseClosureSource;
 use App\Enums\WorkSessionEndReason;
 use App\Enums\WorkSessionOrigin;
 use App\Models\AgentPerformanceTelegramReceipt;
+use App\Models\BonvoiceCallEvent;
+use App\Models\LeaveRequest;
 use App\Models\ServiceCaseClosureAttribution;
 use App\Models\User;
 use App\Models\WorkSession;
 use App\Models\WorkSessionTimeoutEvent;
+use App\Services\Dashboard\TeamActivityCallMetricsService;
 use App\Services\Operations\AgentPerformance\AgentPerformanceAggregator;
 use App\Services\Operations\AgentPerformance\AgentPerformanceGroupFormatter;
 use App\Services\Operations\AgentPerformance\AgentPerformanceReport;
+use App\Services\Operations\AgentPerformance\AgentPerformanceStaffRow;
 use App\Services\Operations\AgentPerformance\AgentPerformanceSuperAdminFormatter;
+use App\Services\Operations\AgentPerformance\AgentPerformanceTelegramService;
 use App\Services\Operations\AgentPerformance\AgentPerformanceWindowResolver;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Console\Scheduling\Event;
@@ -137,9 +144,9 @@ class AgentPerformanceTelegramTest extends TestCase
 
         $row = $this->report()->staff[0];
 
-        $this->assertSame(2000, $row->activeSeconds);
-        $this->assertSame(1000, $row->idleSeconds);
-        $this->assertSame(3600, $row->onlineSeconds);
+        $this->assertSame(4000, $row->activeSeconds);
+        $this->assertSame(2000, $row->idleSeconds);
+        $this->assertSame(7200, $row->onlineSeconds);
     }
 
     public function test_timeouts_are_deduplicated_and_superadmin_is_excluded(): void
@@ -363,7 +370,7 @@ class AgentPerformanceTelegramTest extends TestCase
 
         $this->assertNull($report->staff[0]->activeSeconds);
         $this->assertNull($report->staff[0]->manualClosed);
-        $this->assertStringContainsString('1  Early        —        —   —   —', $group);
+        $this->assertStringContainsString('1  Early        —        —', $group);
         $this->assertStringNotContainsString('0h', $group);
         $this->assertStringContainsString('2026-07-01', $detail);
         $this->assertStringContainsString('2026-12-03', $detail);
@@ -426,8 +433,9 @@ class AgentPerformanceTelegramTest extends TestCase
         $group = app(AgentPerformanceGroupFormatter::class)->render($report);
         $detail = app(AgentPerformanceSuperAdminFormatter::class)->render($report);
 
-        $this->assertStringContainsString('1  Ada          2h00     4   0   0', $group);
-        $this->assertStringContainsString('2  Bea          1h00     0   1   0', $group);
+        $this->assertStringContainsString('1  Ada          2:00     0', $group);
+        $this->assertStringContainsString('2  Bea          1:00     0', $group);
+        $this->assertStringContainsString('L Logouts', $group);
         $this->assertStringNotContainsString('01s', $group);
         $this->assertStringNotContainsString('Ranking is based on Active Desk Time.', $group);
         $this->assertStringContainsString('18:30 IST', $group);
@@ -447,6 +455,75 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertStringContainsString('Customer-inactive auto-closes: 1', $detail);
         $this->assertLessThanOrEqual(4096, mb_strlen($group));
         $this->assertLessThanOrEqual(4096, mb_strlen($detail));
+    }
+
+    public function test_daily_window_keeps_evening_and_night_hours_without_double_counting(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
+        $night = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Night');
+        $evening = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'EveningOnly');
+        $evening->forceFill(['bonvoice_extension' => '08448423017'])->save();
+        $split = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Split');
+        $ghost = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Ghost');
+        $leaveToday = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'LeaveToday');
+        $leaveYesterday = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'LeaveYesterday');
+        $ping = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Ping');
+        $pong = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Pong');
+
+        $this->workSession($night, 16200, '2026-12-02 19:00:00', '2026-12-02 23:30:00', absolute: true);
+        $this->workSession($night, 7200, '2026-12-03 00:00:00', '2026-12-03 02:00:00', absolute: true);
+        $this->workSession($evening, 16200, '2026-12-02 19:00:00', '2026-12-02 23:30:00', absolute: true);
+        $this->workSession($split, 7200, '2026-12-02 17:00:00', '2026-12-02 19:00:00', absolute: true);
+        $this->leaveOn($leaveToday, '2026-12-03', '2026-12-03');
+        $this->leaveOn($leaveYesterday, '2026-12-02', '2026-12-02');
+        $this->timeoutAt($ping, '2026-12-03 18:30:00');
+        $this->timeoutAt($pong, '2026-12-02 19:00:00');
+        $this->callAt($evening, 'evening-inside', '2026-12-02 20:00:00');
+        $this->callAt($evening, 'evening-boundary', '2026-12-03 18:30:00');
+
+        $resolver = app(AgentPerformanceWindowResolver::class);
+        $aggregator = app(AgentPerformanceAggregator::class);
+        $todayWindow = $resolver->resolve('daily', null, now());
+        $yesterdayWindow = $resolver->resolve('daily', '2026-12-02');
+        $tomorrowWindow = $resolver->resolve('daily', '2026-12-04');
+        $today = $this->byName($aggregator->aggregate($todayWindow));
+        $yesterday = $this->byName($aggregator->aggregate($yesterdayWindow));
+        $tomorrow = $this->byName($aggregator->aggregate($tomorrowWindow));
+
+        $this->assertSame(23400, $today['Night']->activeSeconds);
+        $this->assertSame(16200, $today['EveningOnly']->activeSeconds);
+        $this->assertSame(1800, $today['Split']->activeSeconds);
+        $this->assertSame(5400, $yesterday['Split']->activeSeconds);
+        $this->assertSame(0, $tomorrow['Split']->activeSeconds);
+        $this->assertSame(7200, $today['Split']->activeSeconds + $yesterday['Split']->activeSeconds);
+        $this->assertSame(0, $yesterday['Night']->activeSeconds);
+        $this->assertSame(0, $tomorrow['Night']->activeSeconds);
+        $this->assertSame(0, $today['Ping']->autoLogouts);
+        $this->assertSame(1, $tomorrow['Ping']->autoLogouts);
+        $this->assertSame(0, $yesterday['Ping']->autoLogouts);
+        $this->assertSame(1, $today['Pong']->autoLogouts);
+        $this->assertSame(0, $tomorrow['Pong']->autoLogouts);
+        $this->assertSame(0, $yesterday['Pong']->autoLogouts);
+
+        $calls = app(TeamActivityCallMetricsService::class);
+        $todayCalls = $calls->forUsersBetween([$evening->id], $todayWindow->startsAt, $todayWindow->endsAt, true);
+        $tomorrowCalls = $calls->forUsersBetween([$evening->id], $tomorrowWindow->startsAt, $tomorrowWindow->endsAt, true);
+        $this->assertSame(1, $todayCalls[$evening->id]->totalCount);
+        $this->assertSame(1, $tomorrowCalls[$evening->id]->totalCount);
+
+        $message = implode("\n", app(AgentPerformanceTelegramService::class)->run('daily', null, 'group', true)['group_messages']);
+
+        $this->assertStringContainsString('1  Night        6:30     0', $message);
+        $this->assertStringContainsString('2  EveningOnly  4:30     0', $message);
+        $this->assertStringContainsString('3  Split        0:30     0', $message);
+        $this->assertStringContainsString('Leave: LeaveToday', $message);
+        $this->assertStringNotContainsString('Leave: LeaveYesterday', $message);
+        $this->assertStringContainsString('Not logged in: Ghost, LeaveYesterday, Ping, Pong', $message);
+        $this->assertStringNotContainsString('EveningOnly,', $message);
+        $this->assertStringContainsString('★ Calls: EveningOnly (1)', $message);
+        $this->assertStringContainsString('L Logouts', $message);
+        $this->assertStringContainsString('Night', $message);
+        $this->assertNotNull($ghost->id);
     }
 
     public function test_dry_run_prints_messages_without_http_or_receipts(): void
@@ -685,6 +762,61 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertInstanceOf(Event::class, $event);
 
         return $event;
+    }
+
+    /**
+     * @return array<string, AgentPerformanceStaffRow>
+     */
+    private function byName(AgentPerformanceReport $report): array
+    {
+        $rows = [];
+
+        foreach ($report->staff as $row) {
+            $rows[$row->name] = $row;
+        }
+
+        return $rows;
+    }
+
+    private function leaveOn(User $user, string $start, string $end): void
+    {
+        LeaveRequest::query()->create([
+            'user_id' => $user->id,
+            'start_date' => $start,
+            'end_date' => $end,
+            'reason' => 'Leave',
+            'duration' => LeaveDuration::FullDay,
+            'status' => LeaveRequestStatus::Approved,
+        ]);
+    }
+
+    private function timeoutAt(User $user, string $at): void
+    {
+        WorkSessionTimeoutEvent::query()->create([
+            'user_id' => $user->id,
+            'occurred_at' => Carbon::parse($at, 'Asia/Kolkata'),
+            'reason' => WorkSessionEndReason::HumanInactivityStaff,
+            'role_snapshot' => 'agent',
+        ]);
+    }
+
+    private function callAt(User $user, string $id, string $at): void
+    {
+        BonvoiceCallEvent::query()->create([
+            'call_id' => $id,
+            'leg' => 'A',
+            'customer_phone' => '9876500001',
+            'destination_number' => $user->bonvoice_extension,
+            'direction' => 'Inbound',
+            'status' => 'ANSWERED',
+            'call_type' => '2',
+            'started_at' => Carbon::parse($at, 'Asia/Kolkata'),
+            'payload' => [
+                'callType' => '2',
+                'HangupBy' => 'customer',
+                'CallDuration' => '30',
+            ],
+        ]);
     }
 
     private function report(): AgentPerformanceReport

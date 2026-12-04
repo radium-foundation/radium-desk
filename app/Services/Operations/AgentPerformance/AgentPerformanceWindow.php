@@ -25,6 +25,14 @@ final class AgentPerformanceWindow
         public readonly bool $attributionsPartial,
     ) {}
 
+    /**
+     * Daily is half-open at endsAt. Other periods keep the historical inclusive end.
+     */
+    public function endComparison(): string
+    {
+        return $this->period === 'daily' ? '<' : '<=';
+    }
+
     public function sessionsQueryStart(): Carbon
     {
         $available = self::availabilityStart(self::SESSIONS_AVAILABLE_FROM);
