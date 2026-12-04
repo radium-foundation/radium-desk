@@ -53,33 +53,42 @@ final class AgentPerformanceWindowResolver
     }
 
     /**
+     * Daily windows are half-open [startsAt, endsAt). Counts use `< endsAt`, so the
+     * ending instant belongs to the next window. Weekly, monthly, and FY stay inclusive.
+     *
+     * Explicit date (scheduled backfill, `--date=`): [previous day 18:30:00 IST, report
+     * day 18:30:00 IST). Consecutive dates share only that boundary, with zero gap.
+     *
+     * Live run (no date), including the 18:30 IST scheduler: [snapshotAt - 24h, snapshotAt).
+     * A snapshot at exactly 18:30:00 matches the explicit window, so consecutive on-time
+     * 18:30 runs are contiguous. Ending at the live clock, rather than extending from
+     * yesterday 18:30 through a late snapshot, keeps that shared instant from being
+     * counted in both reports.
+     *
      * @return array{label: string, startsAt: Carbon, endsAt: Carbon, snapshotAt: Carbon, windowKey: string}
      */
     private function daily(Carbon $anchor, Carbon $now, bool $explicitDate): array
     {
-        $day = $anchor->copy()->timezone(AgentPerformanceWindow::TIMEZONE)->startOfDay();
-        $scheduledCutoff = $day->copy()->setTime(18, 30, 0);
+        $timezone = AgentPerformanceWindow::TIMEZONE;
 
-        if (! $explicitDate) {
-            $snapshot = $now->copy()->timezone(AgentPerformanceWindow::TIMEZONE);
-            $day = $snapshot->copy()->startOfDay();
-            $scheduledCutoff = $day->copy()->setTime(18, 30, 0);
+        if ($explicitDate) {
+            $reportDay = $anchor->copy()->timezone($timezone)->startOfDay();
+            $endsAt = $reportDay->copy()->setTime(18, 30, 0);
+            $startsAt = $endsAt->copy()->subDay();
+            $snapshot = $endsAt->copy();
         } else {
-            $snapshot = $scheduledCutoff->copy();
+            $snapshot = $now->copy()->timezone($timezone);
+            $endsAt = $snapshot->copy();
+            $startsAt = $snapshot->copy()->subHours(24);
+            $reportDay = $snapshot->copy()->startOfDay();
         }
-
-        if ($snapshot->lt($day)) {
-            $snapshot = $day->copy();
-        }
-
-        $end = $snapshot->copy();
 
         return [
-            'label' => 'Daily · '.$day->format('j M Y'),
-            'startsAt' => $day,
-            'endsAt' => $end,
+            'label' => 'Daily · '.$reportDay->format('j M Y'),
+            'startsAt' => $startsAt,
+            'endsAt' => $endsAt,
             'snapshotAt' => $snapshot,
-            'windowKey' => $day->toDateString(),
+            'windowKey' => $reportDay->toDateString(),
         ];
     }
 

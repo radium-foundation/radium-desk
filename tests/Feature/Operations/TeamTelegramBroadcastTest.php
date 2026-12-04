@@ -95,10 +95,11 @@ class TeamTelegramBroadcastTest extends TestCase
         $output = Artisan::output();
 
         $this->assertSame(0, $exit);
-        $this->assertStringContainsString('1  Narrow       2h00     0   0   0', $output);
-        $this->assertStringContainsString('2  Working      2h00     0   0   0', $output);
-        $this->assertStringContainsString('3  Half         0h30     0   0   0', $output);
-        $this->assertStringContainsString('4  Pending      0h10     0   0   0', $output);
+        $this->assertStringContainsString('1  Narrow       2:00     0', $output);
+        $this->assertStringContainsString('2  Working      2:00     0', $output);
+        $this->assertStringContainsString('3  Half         0:30     0', $output);
+        $this->assertStringContainsString('4  Pending      0:10     0', $output);
+        $this->assertStringContainsString('L Logouts', $output);
         $this->assertStringContainsString('Leave: Away', $output);
         $this->assertStringContainsString('Not logged in: —', $output);
         $this->assertStringNotContainsString('Away —', $output);
@@ -177,7 +178,7 @@ class TeamTelegramBroadcastTest extends TestCase
         ]);
 
         $this->assertSame(0, $exit);
-        $this->assertStringContainsString('1  Still        0h02     0   0   0', Artisan::output());
+        $this->assertStringContainsString('1  Still        0:02     0', Artisan::output());
         $this->assertStringNotContainsString('Call Champion', Artisan::output());
         Http::assertNothingSent();
     }

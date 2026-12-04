@@ -8,6 +8,14 @@ class AgentPerformanceGroupFormatter
 {
     public ?string $chunkError = null;
 
+    private const LEGEND = 'L Logouts';
+
+    private const LINE_WIDTH = 27;
+
+    private const NAME_WIDTH = 12;
+
+    private const ACTIVE_WIDTH = 6;
+
     public function __construct(
         private readonly AgentPerformanceMessageChunker $chunker,
         private readonly TeamCallChampionRanker $callChampion,
@@ -88,10 +96,10 @@ class AgentPerformanceGroupFormatter
             $ranked[] = $row;
         }
 
-        $table = [$this->line('#', 'Name', 'Act', 'C', 'M', 'L')];
+        $table = [$this->line('#', 'Name', 'Act', 'L')];
 
         if ($ranked === [] && $report->staff === []) {
-            $table[] = $this->line('-', 'None', '—', '—', '—', '—');
+            $table[] = $this->line('-', 'None', '—', '—');
         }
 
         foreach ($ranked as $index => $row) {
@@ -99,8 +107,6 @@ class AgentPerformanceGroupFormatter
                 (string) ($index + 1),
                 $labels[$row->userId] ?? $row->name,
                 $this->active($row->activeSeconds),
-                $this->count($row->manualClosed),
-                $this->count($row->agentMissTotal),
                 $this->count($row->autoLogouts),
             );
         }
@@ -133,7 +139,7 @@ class AgentPerformanceGroupFormatter
             }
         }
 
-        $footer[] = 'C Closed · M Missed · L Logouts';
+        $footer[] = self::LEGEND;
 
         return [
             'header' => $this->header($report),
@@ -160,7 +166,7 @@ class AgentPerformanceGroupFormatter
         $batch = [];
 
         $flush = function (array $batch, bool $withFooter) use (&$chunks, $header, $headerRow, $footer, $limit): bool {
-            $text = $this->message($header, array_merge([$headerRow], $batch), $withFooter ? $footer : 'C Closed · M Missed · L Logouts');
+            $text = $this->message($header, array_merge([$headerRow], $batch), $withFooter ? $footer : self::LEGEND);
 
             if (mb_strlen($text) > $limit) {
                 return false;
@@ -220,14 +226,19 @@ class AgentPerformanceGroupFormatter
         return 'Daily · '.$at->format('j M').' · '.$at->format('H:i').' IST';
     }
 
-    private function line(string $rank, string $name, string $active, string $closed, string $missed, string $logouts): string
+    private function line(string $rank, string $name, string $active, string $logouts): string
     {
-        return $this->pad($rank, 2)
-            .' '.$this->escape($this->pad($this->clip($name, 12), 12))
-            .' '.$this->escape($this->pad($active, 6))
-            .' '.$this->padLeft($closed, 3)
-            .' '.$this->padLeft($missed, 3)
-            .' '.$this->padLeft($logouts, 3);
+        $rankText = $this->pad($rank, 2);
+        $activeText = $this->pad($active, self::ACTIVE_WIDTH);
+        $logoutText = $this->padLeft($logouts, 3);
+        $nameWidth = self::LINE_WIDTH - mb_strlen($rankText) - mb_strlen($activeText) - mb_strlen($logoutText) - 3;
+        $nameWidth = max(1, min(self::NAME_WIDTH, $nameWidth));
+        $nameText = $this->pad($this->clip($name, $nameWidth), $nameWidth);
+
+        return $rankText
+            .' '.$this->escape($nameText)
+            .' '.$this->escape($activeText)
+            .' '.$logoutText;
     }
 
     private function active(?int $seconds): string
@@ -238,7 +249,7 @@ class AgentPerformanceGroupFormatter
 
         $seconds = max(0, $seconds);
 
-        return sprintf('%dh%02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60));
+        return sprintf('%d:%02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60));
     }
 
     private function count(?int $value): string

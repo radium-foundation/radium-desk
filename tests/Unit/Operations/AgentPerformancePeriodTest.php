@@ -17,24 +17,46 @@ class AgentPerformancePeriodTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_daily_ist_window_runs_from_midnight_through_the_snapshot(): void
+    public function test_live_daily_window_is_the_trailing_24_hours(): void
     {
         $now = Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata');
         $window = app(AgentPerformanceWindowResolver::class)->resolve('daily', null, $now);
 
         $this->assertSame('Asia/Kolkata', $window->startsAt->timezoneName);
-        $this->assertSame('2026-12-03 00:00:00', $window->startsAt->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-02 18:30:00', $window->startsAt->format('Y-m-d H:i:s'));
         $this->assertSame('2026-12-03 18:30:00', $window->endsAt->format('Y-m-d H:i:s'));
         $this->assertSame('2026-12-03', $window->windowKey);
-        $this->assertSame('2026-12-02 18:30', $window->startsAt->copy()->utc()->format('Y-m-d H:i'));
+        $this->assertSame('<', $window->endComparison());
+        $this->assertSame('2026-12-02 13:00', $window->startsAt->copy()->utc()->format('Y-m-d H:i'));
+
+        $midday = app(AgentPerformanceWindowResolver::class)->resolve(
+            'daily',
+            null,
+            Carbon::parse('2026-12-03 10:15:00', 'Asia/Kolkata'),
+        );
+        $this->assertSame('2026-12-02 10:15:00', $midday->startsAt->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-03 10:15:00', $midday->endsAt->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-03', $midday->windowKey);
     }
 
-    public function test_explicit_daily_date_uses_the_1830_cutoff(): void
+    public function test_explicit_daily_date_is_the_1830_business_day_and_lines_up_with_an_on_time_live_run(): void
     {
         $window = app(AgentPerformanceWindowResolver::class)->resolve('daily', '2026-12-03');
+        $live = app(AgentPerformanceWindowResolver::class)->resolve(
+            'daily',
+            null,
+            Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'),
+        );
+        $next = app(AgentPerformanceWindowResolver::class)->resolve('daily', '2026-12-04');
 
+        $this->assertSame('2026-12-02 18:30:00', $window->startsAt->format('Y-m-d H:i:s'));
         $this->assertSame('2026-12-03 18:30:00', $window->endsAt->format('Y-m-d H:i:s'));
         $this->assertTrue($window->endsAt->equalTo($window->snapshotAt));
+        $this->assertTrue($window->startsAt->equalTo($live->startsAt));
+        $this->assertTrue($window->endsAt->equalTo($live->endsAt));
+        $this->assertTrue($window->endsAt->equalTo($next->startsAt));
+        $this->assertSame('2026-12-03', $window->windowKey);
+        $this->assertSame('2026-12-04', $next->windowKey);
     }
 
     public function test_weekly_window_is_the_previous_monday_through_sunday(): void
@@ -47,6 +69,7 @@ class AgentPerformancePeriodTest extends TestCase
 
         $this->assertSame('2026-11-30', $window->startsAt->toDateString());
         $this->assertSame('2026-12-06 23:59:59', $window->endsAt->format('Y-m-d H:i:s'));
+        $this->assertSame('<=', $window->endComparison());
         $this->assertSame(Carbon::MONDAY, $window->startsAt->dayOfWeek);
         $this->assertSame(Carbon::SUNDAY, $window->endsAt->dayOfWeek);
     }
@@ -117,6 +140,23 @@ class AgentPerformancePeriodTest extends TestCase
         $this->assertSame(3600, $clipped['online']);
         $this->assertSame(2000, $clipped['active']);
         $this->assertSame(1000, $clipped['idle']);
+    }
+
+    public function test_session_crossing_midnight_inside_the_1830_window_is_kept_whole(): void
+    {
+        $clipped = app(AgentPerformanceSessionClip::class)->clip(
+            loginAt: Carbon::parse('2026-12-02 19:00:00', 'Asia/Kolkata'),
+            logoutAt: Carbon::parse('2026-12-03 02:00:00', 'Asia/Kolkata'),
+            windowStart: Carbon::parse('2026-12-02 18:30:00', 'Asia/Kolkata'),
+            windowEnd: Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'),
+            snapshotAt: Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'),
+            storedActiveSeconds: 7 * 3600,
+            storedIdleSeconds: 0,
+        );
+
+        $this->assertSame(7 * 3600, $clipped['online']);
+        $this->assertSame(7 * 3600, $clipped['active']);
+        $this->assertSame(0, $clipped['idle']);
     }
 
     public function test_chunker_preserves_every_character_and_stays_under_the_limit(): void
