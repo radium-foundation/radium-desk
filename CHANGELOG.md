@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.2.40 — 2026-12-04 — Hardware tab counts stay visible across refresh (P24 (2026-12-04) / RadiumDesk-P-04-22 / PR #495)
+
+- Refreshing the hardware workspace keeps the last known tab counts instead of flashing ellipses every half minute.
+- A tab shows an ellipsis only when Desk has never captured a count.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. The no-login alert stays as deployed. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.39 / `a0b9bf488402d087be5a7a028d4a719ea148fb62`.
+- Merge commit (PR #495 squash): `c25d0b5835ba43d653698e39bdedcf6562055a5c`.
+
 ## 4.2.39 — 2026-12-04 — Instant last-known hardware tab counts (P21 (2026-12-04) / RadiumDesk-P-04-19 / PR #494)
 
 - Hardware workspace tabs show the last known Needs Action, Pickup, Shipping, Completed, and All counts immediately.
