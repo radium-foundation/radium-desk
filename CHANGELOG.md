@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.41 — 2026-12-04 — Customer 360 shipment actions and faster tracking refresh (P26 (2026-12-04) / RadiumDesk-P-04-24 / PR #496)
+
+- Shipment action buttons on Customer 360 sit together on the left, including Open Fulfilment, Download Label, and Download Manifest.
+- Track package appears for every Shiprocket order that has an airway bill, including older orders that never stored a tracking link.
+- Active undelivered shipments refresh every 2 hours. Delivered and return-to-origin shipments stay out of that queue, and the same shipment is not asked again within 6 hours.
+- Warehouse Steps stays closed until an operator opens it.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. The no-login alert stays as deployed. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.40 / `1e153277f3cc40b849d94f0a98b7942e91eb66d6`.
+- Merge commit (PR #496 squash): `4176c6cb5a4da173c79e7505abb212b4ad5b068b`.
+
 ## 4.2.40 — 2026-12-04 — Hardware tab counts stay visible across refresh (P24 (2026-12-04) / RadiumDesk-P-04-22 / PR #495)
 
 - Refreshing the hardware workspace keeps the last known tab counts instead of flashing ellipses every half minute.
