@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.38 — 2026-12-04 — Instant last-captured KPIs and hardware workspace live refresh (P18 (2026-12-04) / RadiumDesk-P-04-16 / PR #493)
+
+- Refreshing the hardware workspace shows the last captured KPI numbers and tab counts instead of dashes and ellipses.
+- The page refreshes the open workspace first, then the main KPI cards, then refunds, email intake, to-dos, and stuck orders.
+- When a hardware order changes, operators who are viewing Hardware see that tab update in the background. Search, filters, selection, and open dialogs stay in place.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` defaults on when it is unset; do not disable it casually. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. The no-login alert stays as deployed. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false.
+- Rollback target: v4.2.37 / `809b497c27b9ce834e81e5eda2015b3f29701573`.
+- Merge commit (PR #493 squash): `bb5cbe50706c895ed32b601096fc4b200b9de245`.
+
 ## 4.2.37 — 2026-12-04 — Silent dropped Cashfree webhook watchdog and auto-heal (P16 (2026-12-04) / RadiumDesk-P-04-14 / PR #492)
 
 - A watchdog alert can report paid Cashfree commerce orders that have no Desk order. It stays off until `CASHFREE_WATCHDOG_COMMERCE_MISSING_ORDER_ENABLED` is set.
