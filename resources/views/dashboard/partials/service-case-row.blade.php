@@ -57,13 +57,6 @@
     <td class="case-order-cell case-meta-cell">
         @php
             $hasRealOrder = $order !== null && ! $order->isInquiryOrder();
-            $customerFullName = trim((string) ($order?->customer_name ?? ''));
-            $customerFirstName = '';
-
-            if ($customerFullName !== '') {
-                $customerNameParts = preg_split('/\s+/u', $customerFullName, 2) ?: [];
-                $customerFirstName = trim((string) ($customerNameParts[0] ?? ''));
-            }
 
             $commercialBadgeLabel = $commercialState['dashboard_badge_label'] ?? null;
             $commercialBadgeHeadline = $commercialState['headline'] ?? null;
@@ -113,13 +106,6 @@
                     </span>
                 @endif
             </div>
-            @if($customerFirstName !== '')
-                <span class="case-order-cell__customer"
-                      title="{{ $customerFullName }}"
-                      data-bs-toggle="tooltip"
-                      data-bs-placement="top"
-                      data-bs-title="{{ $customerFullName }}">{{ $customerFirstName }}</span>
-            @endif
             @if(filled($hardwareFulfilmentUrl))
                 <a href="{{ $hardwareFulfilmentUrl }}"
                    class="dashboard-hardware-fulfilment-link"
