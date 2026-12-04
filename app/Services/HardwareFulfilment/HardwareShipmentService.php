@@ -45,6 +45,7 @@ class HardwareShipmentService
 
     public function createShipment(HardwareFulfilment $fulfilment, ?User $actor = null): Shipment
     {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
         $this->assertNotFrozen($fulfilment);
 
         try {
@@ -190,6 +191,7 @@ class HardwareShipmentService
 
     public function assignAwb(HardwareFulfilment $fulfilment, ?User $actor = null): Shipment
     {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
         $this->assertShiprocketShippingMethod($fulfilment);
         $this->assertNotFrozen($fulfilment);
 

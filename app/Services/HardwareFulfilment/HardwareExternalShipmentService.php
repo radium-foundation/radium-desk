@@ -42,6 +42,8 @@ class HardwareExternalShipmentService
         HardwareFulfilmentShippingMethod $method,
         ?User $actor = null,
     ): HardwareFulfilment {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
+
         return DB::transaction(function () use ($fulfilment, $method, $actor): HardwareFulfilment {
             $locked = $this->lockFulfilment($fulfilment);
             $this->assertMethodMutable($locked);
@@ -84,6 +86,7 @@ class HardwareExternalShipmentService
         ?string $notes = null,
         ?User $actor = null,
     ): Shipment {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
         $courierCode = trim($courierCode);
         $awb = $this->normalizeAwb($awb);
         $courierName = $this->resolveCourierName($courierCode, $courierDisplayName);
@@ -209,6 +212,7 @@ class HardwareExternalShipmentService
 
     public function dispatch(HardwareFulfilment $fulfilment, ?User $actor = null): HardwareFulfilment
     {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
         $locked = $fulfilment->fresh(['shipment']) ?? $fulfilment;
         $this->assertCanDispatch($locked);
 
@@ -411,6 +415,7 @@ class HardwareExternalShipmentService
         string $activity,
         ?User $actor,
     ): Shipment {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
         $this->validateUploadedDocument($file);
 
         return DB::transaction(function () use ($fulfilment, $file, $kind, $activity, $actor): Shipment {

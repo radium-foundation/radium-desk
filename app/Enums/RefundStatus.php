@@ -62,6 +62,21 @@ enum RefundStatus: string
         ], true);
     }
 
+    /**
+     * Active or terminal-success refunds stop forward hardware fulfilment.
+     * Rejected, revoked, and any non-listed status such as cancelled do not.
+     */
+    public function blocksHardwareFulfilment(): bool
+    {
+        return in_array($this, [
+            self::Pending,
+            self::Approved,
+            self::PendingExecution,
+            self::Completed,
+            self::Closed,
+        ], true);
+    }
+
     public function blocksCommercialUnlessRestored(): bool
     {
         return in_array($this, [

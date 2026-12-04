@@ -2,8 +2,11 @@
 
 namespace App\Services\Refunds;
 
+use App\Enums\HardwareFulfilmentState;
+use App\Models\CommerceOrder;
 use App\Models\HardwareFulfilment;
 use App\Models\Order;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -56,10 +59,72 @@ final class HardwareOrderRefundCaseGate
             return;
         }
 
+        if ($this->hasShippedFulfilment($order)) {
+            return;
+        }
+
+        if (! $this->alreadyStoppedBeforeShipment($order)) {
+            throw ValidationException::withMessages([
+                'order_id' => 'This unshipped hardware order cannot take a standalone refund. '
+                    .'Use Pre-Shipment Cancellation so the hardware fulfilment is cancelled and blocked together with the refund.',
+            ]);
+        }
+
         throw ValidationException::withMessages([
             'order_id' => 'Hardware product refunds cannot be created from the general refund form. '
                 .'Use agent pre-shipment cancellation, a return/exchange case (receive → inspect → case refund submit), '
                 .'or Finance-approved pre-shipment allocation. Agent request and Finance approval remain separate from execution.',
         ]);
+    }
+
+    /**
+     * @return Collection<int, HardwareFulfilment>
+     */
+    private function linkedFulfilments(Order $order): Collection
+    {
+        $sourceId = strtoupper(trim((string) $order->order_id));
+
+        return HardwareFulfilment::query()
+            ->with('commerceOrder')
+            ->where(function ($query) use ($order, $sourceId): void {
+                $query->where('support_order_id', $order->id);
+                if ($sourceId !== '') {
+                    $query->orWhereRaw('UPPER(source_id) = ?', [$sourceId]);
+                }
+            })
+            ->get();
+    }
+
+    private function hasShippedFulfilment(Order $order): bool
+    {
+        return $this->linkedFulfilments($order)->contains(
+            fn (HardwareFulfilment $fulfilment): bool => in_array($fulfilment->state, [
+                HardwareFulfilmentState::Shipped,
+                HardwareFulfilmentState::Synced,
+            ], true),
+        );
+    }
+
+    private function alreadyStoppedBeforeShipment(Order $order): bool
+    {
+        $fulfilments = $this->linkedFulfilments($order);
+        $blockedCommerce = CommerceOrder::query()
+            ->where('support_order_id', $order->id)
+            ->whereNotNull('hardware_fulfilment_blocked_at')
+            ->exists();
+
+        if ($fulfilments->isEmpty()) {
+            return $blockedCommerce;
+        }
+
+        foreach ($fulfilments as $fulfilment) {
+            $cancelled = $fulfilment->state === HardwareFulfilmentState::CancelledPreShipment;
+            $blocked = $fulfilment->commerceOrder?->hardware_fulfilment_blocked_at !== null;
+            if (! $cancelled && ! $blocked) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

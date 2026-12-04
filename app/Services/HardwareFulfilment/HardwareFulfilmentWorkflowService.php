@@ -22,6 +22,10 @@ class HardwareFulfilmentWorkflowService
         ?int $actorId = null,
         array $payload = [],
     ): HardwareFulfilment {
+        if ($this->isForwardFulfilmentTransition($to)) {
+            HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
+        }
+
         if (HardwareFulfilmentEligibility::isFrozenForFulfilment(
             (string) $fulfilment->source_id,
             $fulfilment->commerceOrder,
@@ -46,6 +50,10 @@ class HardwareFulfilmentWorkflowService
 
             if ($locked->state === $to) {
                 return $locked;
+            }
+
+            if ($this->isForwardFulfilmentTransition($to)) {
+                HardwareFulfilmentRefundGuard::assertForwardActionAllowed($locked);
             }
 
             if (! $locked->state->canTransitionTo($to)) {
@@ -216,6 +224,8 @@ class HardwareFulfilmentWorkflowService
 
     public function assertCanAllocateSerials(HardwareFulfilment $fulfilment): void
     {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
+
         if ($fulfilment->state !== HardwareFulfilmentState::ReadyForFulfilment) {
             throw ValidationException::withMessages([
                 'serials' => 'Serial allocation requires READY_FOR_FULFILMENT. Payment success is not enough.',
@@ -225,6 +235,8 @@ class HardwareFulfilmentWorkflowService
 
     public function assertCanIssueInvoice(HardwareFulfilment $fulfilment): void
     {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
+
         if ($fulfilment->state !== HardwareFulfilmentState::SerialsAllocated) {
             throw ValidationException::withMessages([
                 'invoice' => 'Hardware invoice issuance requires SERIALS_ALLOCATED. READY_FOR_FULFILMENT cannot skip serials.',
@@ -234,6 +246,8 @@ class HardwareFulfilmentWorkflowService
 
     public function assertCanCreateShipment(HardwareFulfilment $fulfilment): void
     {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
+
         if ($fulfilment->state !== HardwareFulfilmentState::InvoiceIssued) {
             throw ValidationException::withMessages([
                 'shipment' => 'Shipment requires INVOICE_ISSUED after SERIALS_ALLOCATED.',
@@ -257,6 +271,19 @@ class HardwareFulfilmentWorkflowService
             ->filter()
             ->values()
             ->all();
+    }
+
+    private function isForwardFulfilmentTransition(HardwareFulfilmentState $to): bool
+    {
+        return in_array($to, [
+            HardwareFulfilmentState::ReadyForFulfilment,
+            HardwareFulfilmentState::SerialsAllocated,
+            HardwareFulfilmentState::InvoiceIssued,
+            HardwareFulfilmentState::ShipmentCreated,
+            HardwareFulfilmentState::AwbAssigned,
+            HardwareFulfilmentState::Shipped,
+            HardwareFulfilmentState::Synced,
+        ], true);
     }
 
     private function assertSerialFirst(HardwareFulfilmentState $from, HardwareFulfilmentState $to): void
