@@ -13,6 +13,7 @@ class HardwareFulfilmentWorkflowService
 {
     public function __construct(
         private readonly HardwareFulfilmentCallbackOutboxWriter $callbackOutbox,
+        private readonly HardwareWorkspaceUpdateBroadcaster $workspaceUpdates,
     ) {}
 
     public function transition(
@@ -42,7 +43,7 @@ class HardwareFulfilmentWorkflowService
             ]);
         }
 
-        return DB::transaction(function () use ($fulfilment, $to, $actorType, $actorId, $payload): HardwareFulfilment {
+        $fresh = DB::transaction(function () use ($fulfilment, $to, $actorType, $actorId, $payload): HardwareFulfilment {
             $locked = HardwareFulfilment::query()
                 ->whereKey($fulfilment->id)
                 ->lockForUpdate()
@@ -97,6 +98,15 @@ class HardwareFulfilmentWorkflowService
 
             return $fresh;
         });
+
+        if ($fulfilment->state !== $fresh->state) {
+            $reason = is_string($payload['reason'] ?? null) && trim((string) $payload['reason']) !== ''
+                ? trim((string) $payload['reason'])
+                : $to->value;
+            $this->workspaceUpdates->afterStateChange($fresh, $reason);
+        }
+
+        return $fresh;
     }
 
     public function markReady(

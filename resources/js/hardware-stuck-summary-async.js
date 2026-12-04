@@ -251,10 +251,10 @@ export const applyHardwareStuckOrdersRealtimePayload = (root, payload) => {
     applyStuckSummaryPayload(host, payload);
 };
 
-export const initHardwareStuckSummaryAsync = (root = document) => {
+export const initHardwareStuckSummaryAsync = (root = document, { deferInitial = false } = {}) => {
     const host = findStuckSummaryHost(root);
     if (!host) {
-        return;
+        return null;
     }
 
     syncUpdatedLabel(host);
@@ -266,7 +266,11 @@ export const initHardwareStuckSummaryAsync = (root = document) => {
     }
 
     const background = host.dataset.hardwareStuckLoaded === '1';
-    void loadStuckSummary(host, { background });
+    const refresh = () => loadStuckSummary(findStuckSummaryHost(root) ?? host, { background });
+
+    if (!deferInitial) {
+        void refresh();
+    }
 
     const refreshMs = parseRefreshMs(host);
     stuckSummaryRefreshHandle = window.setInterval(() => {
@@ -276,4 +280,6 @@ export const initHardwareStuckSummaryAsync = (root = document) => {
         }
         void loadStuckSummary(current, { background: true });
     }, refreshMs);
+
+    return refresh;
 };

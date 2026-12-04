@@ -262,7 +262,7 @@ class HardwareShipmentDocumentsService
         HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
         $this->assertNotFrozen($fulfilment);
 
-        return DB::transaction(function () use ($fulfilment, $actor): HardwareFulfilment {
+        $updated = DB::transaction(function () use ($fulfilment, $actor): HardwareFulfilment {
             $locked = HardwareFulfilment::query()
                 ->whereKey($fulfilment->id)
                 ->lockForUpdate()
@@ -294,6 +294,12 @@ class HardwareShipmentDocumentsService
 
             return $locked->fresh() ?? $locked;
         });
+
+        if ($fulfilment->ready_for_pickup_at === null && $updated->ready_for_pickup_at !== null) {
+            app(HardwareWorkspaceUpdateBroadcaster::class)->afterStateChange($updated, 'ready_for_pickup');
+        }
+
+        return $updated;
     }
 
     /**

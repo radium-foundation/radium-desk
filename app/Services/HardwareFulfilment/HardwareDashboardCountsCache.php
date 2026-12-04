@@ -78,6 +78,44 @@ final class HardwareDashboardCountsCache
         ];
     }
 
+    /**
+     * Last captured tab counts only. Does not run SQL or queue a refresh.
+     *
+     * @return array{scope_counts: array{active: int, shipped: int}, filter_counts: array<string, int>}|null
+     */
+    public function cachedTabCounts(Carbon $fromIst, Carbon $toIst, string $search = ''): ?array
+    {
+        $filterKey = $this->filterCountsCacheKey($fromIst, $toIst, $search);
+        $scopeKey = $this->scopeCountsCacheKey($fromIst, $toIst);
+        $filter = Cache::get($filterKey);
+        $scope = Cache::get($scopeKey);
+
+        if (! is_array($filter)) {
+            $filter = Cache::get($filterKey.'.last_known');
+        }
+
+        if (! is_array($scope)) {
+            $scope = Cache::get($scopeKey.'.last_known');
+        }
+
+        if (! is_array($filter) || $filter === [] || ! is_array($scope) || ! array_key_exists('active', $scope)) {
+            return null;
+        }
+
+        $filterCounts = [];
+        foreach ($filter as $key => $value) {
+            $filterCounts[(string) $key] = (int) $value;
+        }
+
+        return [
+            'scope_counts' => [
+                'active' => (int) $scope['active'],
+                'shipped' => (int) ($scope['shipped'] ?? 0),
+            ],
+            'filter_counts' => $filterCounts,
+        ];
+    }
+
     public function queueBackgroundRefresh(Carbon $fromIst, Carbon $toIst, string $search = ''): void
     {
         RefreshHardwareDashboardNavCountsJob::dispatch(

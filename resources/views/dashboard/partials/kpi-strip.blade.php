@@ -25,6 +25,7 @@
             'label' => 'Open',
             'value' => $kpiPending ? null : ($stats['open_cases'] ?? $stats['open_incidents'] ?? 0),
             'pending' => $kpiPending,
+            'snapshotKey' => 'open_cases',
             'icon' => 'bi-inbox',
             'color' => 'primary',
             'href' => route('dashboard', $workspaceLinks->deepLinkQueryParams(
@@ -38,6 +39,7 @@
             'label' => 'Overdue',
             'value' => $kpiPending ? null : ($stats['overdue_cases'] ?? 0),
             'pending' => $kpiPending,
+            'snapshotKey' => 'overdue_cases',
             'icon' => 'bi-exclamation-octagon-fill',
             'color' => 'danger',
             'href' => route('dashboard', $workspaceLinks->deepLinkQueryParams(
@@ -51,6 +53,7 @@
             'label' => 'Customer Waiting',
             'value' => $kpiPending ? null : ($stats['waiting_cases'] ?? 0),
             'pending' => $kpiPending,
+            'snapshotKey' => 'waiting_cases',
             'icon' => 'bi-hourglass-split',
             'color' => 'warning',
             'href' => route('dashboard', $workspaceLinks->deepLinkQueryParams(
@@ -66,6 +69,7 @@
             'label' => 'Total Active Cases',
             'value' => $kpiPending ? null : ($stats['total_active_cases'] ?? 0),
             'pending' => $kpiPending,
+            'snapshotKey' => 'total_active_cases',
             'icon' => 'bi-clipboard-data',
             'color' => 'info',
             'href' => config('dashboard.operations_workspace_phase2_embed', true)
@@ -82,6 +86,7 @@
             'label' => 'Refunds',
             'value' => $kpiPending ? null : ($stats['pending_refunds'] ?? 0),
             'pending' => $kpiPending,
+            'snapshotKey' => 'pending_refunds',
             'icon' => 'bi-cash-stack',
             'color' => 'warning',
             'href' => config('dashboard.operations_workspace_phase2_embed', true)
@@ -100,7 +105,8 @@
 <div @class([
     'dashboard-kpi-strip',
     'dashboard-kpi-strip--compact' => ! ($usesSupportQueues ?? false),
-]) role="region" aria-label="Dashboard metrics">
+    'dashboard-kpi-strip--stale' => (bool) ($stats['kpi_strip_stale'] ?? false),
+]) role="region" aria-label="Dashboard metrics" @if($stats['kpi_strip_stale'] ?? false) data-kpi-stale="1" @endif>
 @if($usesSupportQueues ?? false)
     @include('dashboard.partials.agent-action-cards', ['stats' => $stats])
 @else
@@ -146,6 +152,7 @@
             'label' => 'Email Intake',
             'value' => null,
             'pending' => true,
+            'snapshotKey' => 'email_needs_attention',
             'icon' => 'bi-envelope',
             'color' => 'info',
             'itemClass' => 'dashboard-email-intake-kpi',
@@ -157,6 +164,7 @@
             'label' => 'To-Do',
             'value' => null,
             'pending' => true,
+            'snapshotKey' => 'todo_pending',
             'icon' => 'bi-check2-square',
             'color' => 'secondary',
             'itemClass' => 'dashboard-todo-kpi',
@@ -166,3 +174,29 @@
     @endif
 @endif
 </div>
+<script>
+(function () {
+    var userId = document.getElementById('dashboard-page')?.dataset.userId;
+    if (!userId) {
+        return;
+    }
+    try {
+        var raw = sessionStorage.getItem('desk.kpi-snapshot.' + userId);
+        if (!raw) {
+            return;
+        }
+        var snapshot = JSON.parse(raw);
+        document.querySelectorAll('[data-kpi-pending="1"][data-kpi-snapshot-key]').forEach(function (el) {
+            var key = el.getAttribute('data-kpi-snapshot-key');
+            if (snapshot[key] === undefined || snapshot[key] === null) {
+                return;
+            }
+            el.textContent = Number(snapshot[key]).toLocaleString('en-IN');
+            el.removeAttribute('data-kpi-pending');
+            el.closest('[aria-busy="true"]')?.removeAttribute('aria-busy');
+        });
+    } catch (error) {
+        // A broken snapshot must not block the dashboard.
+    }
+})();
+</script>

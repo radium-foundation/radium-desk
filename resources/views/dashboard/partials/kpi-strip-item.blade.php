@@ -10,6 +10,7 @@
     'metric' => null,
     'viewOnlyRefresh' => false,
     'pending' => false,
+    'snapshotKey' => null,
 ])
 
 @php
@@ -71,7 +72,7 @@
                 </button>
             @endif
         </div>
-        <div class="dashboard-kpi-value">
+        <div class="dashboard-kpi-value" @if($snapshotKey) data-kpi-snapshot-key="{{ $snapshotKey }}" @endif @if($pending) data-kpi-pending="1" @endif>
             @if($pending)
                 <span class="dashboard-kpi-value--pending" aria-hidden="true">—</span>
                 <span class="visually-hidden">Loading</span>

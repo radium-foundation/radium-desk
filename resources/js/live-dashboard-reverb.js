@@ -44,6 +44,8 @@ import {
 } from './ready-queue-count-delta';
 import { setRealtimeTransportConnected } from './realtime-transport-status';
 import { applyHardwareStuckOrdersRealtimePayload } from './hardware-stuck-summary-async';
+import { refreshHardwareWorkspacePreservingOperatorState } from './hardware-dashboard-async';
+import { createDebouncedHardwareWorkspaceRefresh } from './dashboard-staggered-refresh';
 
 const SERVICE_CASE_EVENTS = [
     'ServiceCaseCreated',
@@ -925,6 +927,15 @@ export const initLiveDashboardReverb = ({
 
         dashboardChannel.listen('.HardwareStuckOrdersUpdated', (payload) => {
             applyHardwareStuckOrdersRealtimePayload(pageRoot, payload);
+        });
+    }
+
+    if (pageRoot.dataset.hardwareKpiRefresh === '1' || pageRoot.dataset.liveQueue === 'hardware') {
+        const scheduleHardwareWorkspaceRefresh = createDebouncedHardwareWorkspaceRefresh(() => {
+            void refreshHardwareWorkspacePreservingOperatorState(pageRoot);
+        });
+        dashboardChannel.listen('.HardwareWorkspaceUpdated', () => {
+            scheduleHardwareWorkspaceRefresh();
         });
     }
 

@@ -11,8 +11,8 @@ import { initDashboardKpiActions } from '../dashboard-kpi';
 import { initViewOnlyMetricRefresh } from '../dashboard-live-counts';
 import { initOperationsWorkspaceSoftSwitch } from '../dashboard-operations-workspace';
 import { initHardwareDashboardAsync } from '../hardware-dashboard-async';
-import { initHardwareDashboardKpiStrip } from '../hardware-dashboard-kpi';
-import { initHardwareStuckSummaryAsync } from '../hardware-stuck-summary-async';
+import { beginStaggeredDashboardRefresh } from '../dashboard-staggered-refresh';
+import { hydrateHardwareTabCounts, hydrateKpiDomSnapshot } from '../dashboard-last-captured';
 import { initHardwareDashboardBulkDownload } from '../hardware-dashboard-bulk-download';
 import { initHardwareDashboardSelection } from '../hardware-dashboard-selection';
 import { initHardwareDashboardPreshipCancel } from '../hardware-dashboard-preship-cancel';
@@ -535,9 +535,10 @@ export const bootDashboard = () => {
         pageRoot,
         clearQuickFilter: () => dashboardQuickFilter?.clearFilter?.(),
     });
-    initHardwareDashboardKpiStrip(pageRoot);
+    hydrateKpiDomSnapshot(pageRoot);
+    hydrateHardwareTabCounts(pageRoot);
     initHardwareDashboardAsync(pageRoot);
-    initHardwareStuckSummaryAsync(pageRoot);
+    void beginStaggeredDashboardRefresh(pageRoot);
     initHardwareDashboardSelection(pageRoot);
     initHardwareDashboardPreshipCancel(pageRoot);
     initHardwareDashboardBulkDownload(pageRoot);

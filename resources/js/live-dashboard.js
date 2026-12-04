@@ -7,6 +7,7 @@ import { isDashboardQuickFilterActive, setServiceCasePagination } from './dashbo
 import { buildDashboardLiveQuery } from './dashboard-live-query';
 import { applyAdminKpiSlotDom, applyKpiStripDom } from './dashboard-kpi-dom';
 import { initHardwareStuckSummaryAsync } from './hardware-stuck-summary-async';
+import { persistKpiDomSnapshot } from './dashboard-last-captured';
 import {
     configureDashboardPolling,
     destroyPolling,
@@ -264,6 +265,7 @@ const applyKpis = (kpiStripHtml) => {
     }
 
     applyAdminUserKpis(adminKpis);
+    persistKpiDomSnapshot(document);
 
     return applyResult;
 };
