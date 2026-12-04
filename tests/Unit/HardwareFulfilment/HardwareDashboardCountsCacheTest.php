@@ -106,4 +106,73 @@ class HardwareDashboardCountsCacheTest extends TestCase
         $this->assertGreaterThan(0, $afterFirst);
         $this->assertSame(0, $afterSecond);
     }
+
+    public function test_last_known_counts_survive_a_thirty_second_cache_bucket_change(): void
+    {
+        config([
+            'dashboard.hardware_counts_ttl_seconds' => 30,
+            'dashboard.hardware_counts_last_known_ttl_seconds' => 86400,
+            'cache.default' => 'array',
+        ]);
+        Cache::flush();
+
+        $from = HardwareFulfilmentEligibility::cutoffInstant();
+        $writtenAt = Carbon::parse('2026-12-04 12:00:00', 'Asia/Kolkata');
+        Carbon::setTestNow($writtenAt);
+
+        try {
+            $cache = app(HardwareDashboardCountsCache::class);
+            $writtenFilter = $cache->filterCounts($from, $writtenAt->copy(), '  rbp98  ');
+            $writtenScope = $cache->scopeCounts($from, $writtenAt->copy());
+
+            Carbon::setTestNow($writtenAt->copy()->addSeconds(120));
+
+            $cached = app(HardwareDashboardCountsCache::class)->cachedTabCounts(
+                $from,
+                Carbon::now('Asia/Kolkata'),
+                'rbp98',
+            );
+
+            $this->assertNotNull($cached);
+            $this->assertSame($writtenFilter, $cached['filter_counts']);
+            $this->assertSame([
+                'active' => $writtenScope['active'],
+                'shipped' => $writtenScope['shipped'],
+            ], $cached['scope_counts']);
+
+            $html = view('dashboard.partials.hardware-workspace-nav', [
+                'hardwareWorkspace' => [
+                    'scope' => 'active',
+                    'filter' => 'needs_action',
+                    'search' => 'rbp98',
+                    'shiprocket_balance_pending' => false,
+                    'counts_pending' => false,
+                    'filter_counts' => $cached['filter_counts'],
+                    'scope_counts' => $cached['scope_counts'],
+                ],
+            ])->render();
+
+            $needsAction = (int) $cached['filter_counts']['needs_action'];
+            $active = (int) $cached['scope_counts']['active'];
+
+            $this->assertMatchesRegularExpression(
+                '/data-hardware-filter-count="needs_action"[^>]*>\('.$needsAction.'\)/',
+                $html,
+            );
+            $this->assertMatchesRegularExpression(
+                '/data-hardware-scope-count="active"[^>]*>\('.$active.'\)/',
+                $html,
+            );
+            $this->assertDoesNotMatchRegularExpression(
+                '/data-hardware-count-key="needs_action"[^>]*>…/',
+                $html,
+            );
+            $this->assertDoesNotMatchRegularExpression(
+                '/data-hardware-count-key="active"[^>]*>…/',
+                $html,
+            );
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }
