@@ -1,6 +1,6 @@
 @props([
     'variant' => 'filtered',
-    'colspan' => 12,
+    'colspan' => 8,
     'rowId' => 'dashboard-service-cases-empty-row',
     'showSearchAgain' => false,
     'clearAction' => 'quick-filter',

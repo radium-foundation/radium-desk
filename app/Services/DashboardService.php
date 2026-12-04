@@ -361,10 +361,7 @@ class DashboardService
      */
     public function serviceCaseRowViewData(Incident $serviceCase, User $user, ?string $dashboardOperationQueue = null): array
     {
-        $canManageTransactions = $user->hasAnyRole([
-            RolePermissionSeeder::ROLE_ADMIN,
-            RolePermissionSeeder::ROLE_SUPERADMIN,
-        ]);
+        $canManageTransactions = $this->canManageServiceCaseTransactions($user);
 
         $order = $serviceCase->order;
         $verificationService = app(CustomerVerificationService::class);
@@ -391,6 +388,21 @@ class DashboardService
             'commercialState' => $commercialState,
             'hardwareFulfilmentUrl' => HardwareFulfilmentNavigation::urlFor($user, $order),
         ];
+    }
+
+    public function canManageServiceCaseTransactions(User $user): bool
+    {
+        return $user->hasAnyRole([
+            RolePermissionSeeder::ROLE_ADMIN,
+            RolePermissionSeeder::ROLE_SUPERADMIN,
+        ]);
+    }
+
+    public function serviceCasesEmptyStateHtml(User $user): string
+    {
+        return view('dashboard.partials.service-cases-empty', [
+            'canManageTransactions' => $this->canManageServiceCaseTransactions($user),
+        ])->render();
     }
 
     /**
@@ -741,7 +753,7 @@ class DashboardService
             'rows' => $this->mapServiceCaseRows($cases, $user, $dashboardOperationQueue),
             'incident_ids' => $cases->pluck('id')->values(),
             'service_cases_empty' => $cases->isEmpty(),
-            'service_cases_empty_html' => view('dashboard.partials.service-cases-empty')->render(),
+            'service_cases_empty_html' => $this->serviceCasesEmptyStateHtml($user),
             'total_count' => $totalCount,
             'has_more' => $loadedCount < $totalCount,
             'loaded_count' => $loadedCount,

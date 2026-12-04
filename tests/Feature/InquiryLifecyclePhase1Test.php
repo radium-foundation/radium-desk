@@ -114,10 +114,24 @@ class InquiryLifecyclePhase1Test extends TestCase
             ->assertDontSee('INQ-SC00099')
             ->assertDontSee('order-identifier--enquiry', false);
 
+        $content = $response->getContent();
+
         $this->assertStringContainsString(
             'data-search-text="'.strtolower('inq-sc00099 '.$incident->display_reference),
-            $response->getContent(),
+            $content,
         );
+        $this->assertMatchesRegularExpression(
+            '/<td class="case-order-cell[^"]*">[\s\S]*class="case-reference-link case-order-cell__reference[^"]*"[^>]*>\s*'
+            .preg_quote($incident->display_reference, '/')
+            .'\s*<\/a>/',
+            $content,
+        );
+        $this->assertStringContainsString('data-customer-360-label="'.$incident->display_reference.'"', $content);
+        $this->assertDoesNotMatchRegularExpression(
+            '/<td class="case-order-cell[^"]*">\s*—\s*<\/td>/',
+            $content,
+        );
+        $this->assertStringNotContainsString('<th>Case ID</th>', $content);
     }
 
     public function test_dashboard_still_renders_real_order_id_for_rd_cases(): void

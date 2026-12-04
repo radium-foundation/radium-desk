@@ -167,7 +167,9 @@ const resolveCustomer360Trigger = (target, pageRoot) => {
     if (row && pageRoot.contains(row)) {
         return {
             incidentId: row.dataset.incidentId,
-            referenceLabel: row.querySelector('.case-reference-link')?.textContent?.trim() ?? '',
+            referenceLabel: row.getAttribute('data-customer-360-label')?.trim()
+                || row.querySelector('.case-reference-link')?.textContent?.trim()
+                || '',
         };
     }
 

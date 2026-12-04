@@ -242,7 +242,6 @@
                                            aria-label="Select all pending service cases">
                                 </th>
                             @endif
-                            <th>{{ config('ui.service_case.reference_short') }}</th>
                             <th>Order</th>
                             <th class="case-serial-cell">Serial</th>
                             <th @class(['status-sla-cell', 'appointment-status-cell' => $isScheduledWorkspace])>Status</th>
@@ -264,7 +263,7 @@
                             ])
                         @empty
                             @php
-                                $tableColumnCount = 9
+                                $tableColumnCount = 8
                                     + (($canManageTransactions ?? false) ? 1 : 0);
                                 $hasActiveSearch = filled(request('q'));
                                 $emptyStateVariant = $hasActiveSearch ? 'filtered' : 'caught-up';

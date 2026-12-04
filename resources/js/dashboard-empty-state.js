@@ -40,7 +40,7 @@ const buildActionsHtml = ({ showSearchAgain = false, clearAction = 'quick-filter
 
 export const buildDashboardEmptyStateHtml = ({
     variant = DASHBOARD_EMPTY_VARIANT.FILTERED,
-    colSpan = 12,
+    colSpan = 8,
     rowId = DASHBOARD_EMPTY_ROW_ID,
     showSearchAgain = false,
     clearAction = 'quick-filter',
@@ -70,9 +70,9 @@ export const buildDashboardEmptyStateHtml = ({
 };
 
 export const getTableColumnCount = (tbody) => {
-    const table = tbody?.closest('table');
+    const headerCount = tbody?.closest('table')?.querySelectorAll('thead th').length ?? 0;
 
-    return table?.querySelectorAll('thead th').length ?? 11;
+    return headerCount > 0 ? headerCount : 8;
 };
 
 const getServiceCaseRows = (tbody) => {

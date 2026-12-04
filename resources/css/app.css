@@ -2296,6 +2296,40 @@ a:focus-visible .stat-card {
     color: #0d6efd;
 }
 
+#dashboard-service-cases-panel .dashboard-cases-table .case-order-cell {
+    max-width: 16rem;
+    min-width: 7.5rem;
+    color: #212529;
+}
+
+#dashboard-service-cases-panel .dashboard-cases-table .case-order-cell__primary {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+}
+
+#dashboard-service-cases-panel .dashboard-cases-table .case-order-cell a.order-identifier--order,
+#dashboard-service-cases-panel .dashboard-cases-table .case-order-cell .case-order-cell__reference {
+    font-weight: 600;
+    color: #1a1d21;
+    letter-spacing: -0.01em;
+}
+
+#dashboard-service-cases-panel .dashboard-cases-table .case-order-cell__customer {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.6875rem;
+    line-height: 1.2;
+    font-weight: 500;
+    color: #6c757d;
+}
+
 .dashboard-cases-table .case-reference-cell {
     min-width: 5.5rem;
     max-width: 6.25rem;
@@ -13126,6 +13160,22 @@ body.customer-360-drawer-open {
     letter-spacing: 0.01em;
     line-height: 1.35;
     vertical-align: middle;
+}
+
+.dashboard-commercial-badge--icon {
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-left: 0;
+    padding: 0;
+    justify-content: center;
+    border-radius: 999px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.dashboard-commercial-badge--icon .bi {
+    font-size: 0.6875rem;
+    line-height: 1;
 }
 
 .dashboard-commercial-badge--refund_initiated {

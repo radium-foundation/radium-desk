@@ -233,7 +233,7 @@ class DashboardLiveController extends Controller
                 'rows' => [],
                 'incident_ids' => collect(),
                 'service_cases_empty' => true,
-                'service_cases_empty_html' => view('dashboard.partials.service-cases-empty')->render(),
+                'service_cases_empty_html' => $this->dashboardService->serviceCasesEmptyStateHtml($user),
                 'total_count' => 0,
                 'has_more' => false,
                 'loaded_count' => 0,

@@ -61,7 +61,7 @@ class DashboardServiceCaseController extends Controller
         return response()->json([
             'rows' => $rows,
             'service_cases_empty' => $rows->isEmpty(),
-            'service_cases_empty_html' => view('dashboard.partials.service-cases-empty')->render(),
+            'service_cases_empty_html' => $this->dashboardService->serviceCasesEmptyStateHtml($user),
             'incident_ids' => $rows->pluck('incident_id')->values(),
         ]);
     }

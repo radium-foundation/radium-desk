@@ -440,7 +440,9 @@ export const initUniversalSearch = ({
             highlightSearchMatch(card, incidentId);
 
             const row = document.getElementById(`service-case-row-${incidentId}`);
-            const referenceLabel = row?.querySelector('.case-reference-link')?.textContent?.trim() ?? '';
+            const referenceLabel = row?.getAttribute('data-customer-360-label')?.trim()
+                || row?.querySelector('.case-reference-link')?.textContent?.trim()
+                || '';
             const historicalInvoice = typeof results[0]?.actions?.historical_invoice === 'string'
                 && results[0].actions.historical_invoice !== ''
                 ? results[0].actions.historical_invoice
