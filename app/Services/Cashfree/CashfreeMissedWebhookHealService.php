@@ -42,11 +42,28 @@ class CashfreeMissedWebhookHealService
     ) {}
 
     /**
-     * Combined approved targets: Aug 7 allowlist ∪ removable 403-gap allowlist.
+     * Approved targets: Aug 7 allowlist ∪ removable 403-gap allowlist ∪ extra allowlist.
+     *
+     * The extra list is fail-closed (empty unless configured). A heal with no
+     * `--order=` still uses only the Aug 7 and gap lists. Extra IDs run only
+     * when `--order=` names them.
      *
      * @return list<string>
      */
     public function allowlist(): array
+    {
+        return array_values(array_unique([
+            ...$this->baseAllowlist(),
+            ...$this->extraAllowlist(),
+        ]));
+    }
+
+    /**
+     * Aug 7 cohort ∪ removable 403-gap cohort. Excludes the temporary extra list.
+     *
+     * @return list<string>
+     */
+    public function baseAllowlist(): array
     {
         return array_values(array_unique([
             ...$this->normalizeIdList(config('cashfree.missed_batch_heal.allowlist', [])),
@@ -64,6 +81,16 @@ class CashfreeMissedWebhookHealService
         return $this->normalizeIdList(config('cashfree.missed_batch_heal.gap_allowlist', []));
     }
 
+    /**
+     * Temporary operator allowlist. Empty when the env value is unset or blank.
+     *
+     * @return list<string>
+     */
+    public function extraAllowlist(): array
+    {
+        return $this->normalizeOrderIdTokens(config('cashfree.missed_batch_heal.extra_allowlist', []));
+    }
+
     public function batchId(): string
     {
         $batchId = trim((string) config('cashfree.missed_batch_heal.batch_id', 'aug7-2026-missed-webhook'));
@@ -78,11 +105,28 @@ class CashfreeMissedWebhookHealService
         return $batchId !== '' ? $batchId : 'aug10-2026-403-webhook-gap';
     }
 
+    public function extraBatchId(): string
+    {
+        $batchId = trim((string) config('cashfree.missed_batch_heal.extra_batch_id', 'manual-missed-webhook-heal'));
+
+        return $batchId !== '' ? $batchId : 'manual-missed-webhook-heal';
+    }
+
     public function batchIdFor(string $orderId): string
     {
-        return in_array($orderId, $this->gapAllowlist(), true)
-            ? $this->gapBatchId()
-            : $this->batchId();
+        if (in_array($orderId, $this->gapAllowlist(), true)) {
+            return $this->gapBatchId();
+        }
+
+        if (in_array($orderId, $this->normalizeIdList(config('cashfree.missed_batch_heal.allowlist', [])), true)) {
+            return $this->batchId();
+        }
+
+        if (in_array(strtoupper(trim($orderId)), $this->extraAllowlist(), true)) {
+            return $this->extraBatchId();
+        }
+
+        return $this->batchId();
     }
 
     /**
@@ -568,18 +612,24 @@ class CashfreeMissedWebhookHealService
     {
         $allowlist = $this->allowlist();
 
-        if ($allowlist === []) {
-            throw new InvalidArgumentException('Cashfree missed-batch allowlist is empty.');
+        if ($orderIds === null || $orderIds === []) {
+            $defaults = $this->baseAllowlist();
+
+            if ($defaults === []) {
+                throw new InvalidArgumentException('Cashfree missed-batch allowlist is empty.');
+            }
+
+            return $defaults;
         }
 
-        if ($orderIds === null || $orderIds === []) {
-            return $allowlist;
+        if ($allowlist === []) {
+            throw new InvalidArgumentException('Cashfree missed-batch allowlist is empty.');
         }
 
         $normalized = [];
 
         foreach ($orderIds as $orderId) {
-            $id = trim((string) $orderId);
+            $id = strtoupper(trim((string) $orderId));
 
             if ($id === '') {
                 continue;
@@ -709,5 +759,40 @@ class CashfreeMissedWebhookHealService
             static fn (mixed $id): string => trim((string) $id),
             $configured,
         ), static fn (string $id): bool => $id !== ''));
+    }
+
+    /**
+     * Trim, uppercase, and dedupe order IDs. Blank tokens are ignored.
+     * A comma-separated string is accepted so a raw env value cannot widen the list by accident.
+     *
+     * @return list<string>
+     */
+    private function normalizeOrderIdTokens(mixed $configured): array
+    {
+        if (is_string($configured)) {
+            $configured = explode(',', $configured);
+        }
+
+        if (! is_array($configured) || $configured === []) {
+            return [];
+        }
+
+        $ids = [];
+
+        foreach ($configured as $token) {
+            if (! is_scalar($token)) {
+                continue;
+            }
+
+            $id = strtoupper(trim((string) $token));
+
+            if ($id === '') {
+                continue;
+            }
+
+            $ids[$id] = $id;
+        }
+
+        return array_values($ids);
     }
 }
