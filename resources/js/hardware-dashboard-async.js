@@ -10,6 +10,7 @@ import {
     readHardwarePageCache,
     writeHardwarePageCache,
 } from './hardware-dashboard-page-cache';
+import { persistHardwareTabCounts } from './dashboard-last-captured';
 
 let rowsAbortController = null;
 let rowsInFlight = false;
@@ -145,6 +146,7 @@ const updateCounts = (root, scopeCounts = {}, filterCounts = {}) => {
             el.textContent = formatCount(scopeCounts.active);
         }
     });
+    persistHardwareTabCounts(root.ownerDocument ?? document);
 };
 
 const setStatus = (workspace, message) => {
@@ -503,8 +505,41 @@ export const initHardwareDashboardAsync = (root = document) => {
         void loadRows({ searchChanged: true });
     });
 
+    workspace.__loadHardwareRows = loadRows;
+
     void loadRows();
     void loadShiprocketBalance(workspace);
+};
+
+const selectedFulfilmentIds = (workspace) => [...workspace.querySelectorAll('[data-hardware-select]:checked')]
+    .map((input) => input.getAttribute('data-hardware-fulfilment-id')
+        || input.closest('tr')?.getAttribute('data-hardware-fulfilment-id'))
+    .filter(Boolean);
+
+export const refreshHardwareWorkspacePreservingOperatorState = async (root = document) => {
+    const workspace = root.querySelector?.('[data-hardware-workspace]') ?? null;
+    if (!workspace || typeof workspace.__loadHardwareRows !== 'function') {
+        return { refreshed: false };
+    }
+
+    const dialogOpen = Boolean(document.querySelector('.modal.show, dialog[open]'));
+    const selected = selectedFulfilmentIds(workspace);
+
+    if (dialogOpen) {
+        await refreshHardwareNavCounts(workspace);
+
+        return { refreshed: 'counts', preservedDialog: true, selected };
+    }
+
+    await workspace.__loadHardwareRows({ page: workspace.dataset.hardwarePage || '1' });
+    selected.forEach((id) => {
+        const box = workspace.querySelector(`[data-hardware-fulfilment-id="${id}"]`);
+        if (box) {
+            box.checked = true;
+        }
+    });
+
+    return { refreshed: 'rows', preservedDialog: false, selected };
 };
 
 export const resetHardwareDashboardPrefetchForTests = () => {

@@ -39,13 +39,15 @@ final class HardwareDashboardWorkspace
         $filter = $this->resolveFilter($request, $scope);
         $page = max(1, (int) $request->integer('hw_page', $request->integer('page', 1)));
         $sizer = HardwareDashboardPageSizer::fromConfig();
+        $range = $this->range($request);
+        $cachedCounts = $this->countsCache->cachedTabCounts($range['from'], $range['to'], $search);
 
         return [
             'defer_rows' => true,
             'rows' => collect(),
-            'scope_counts' => [],
-            'filter_counts' => [],
-            'counts_pending' => true,
+            'scope_counts' => $cachedCounts['scope_counts'] ?? [],
+            'filter_counts' => $cachedCounts['filter_counts'] ?? [],
+            'counts_pending' => $cachedCounts === null,
             'scope' => $scope->value,
             'filter' => $filter->value,
             'search' => $search,

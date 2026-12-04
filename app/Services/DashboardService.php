@@ -81,6 +81,7 @@ class DashboardService
 
         $stats = $this->applyCachedHardwareStuckOrdersStats($stats, $user);
         $this->queueHardwareStuckSnapshotRefreshIfNeeded($user);
+        app(Dashboard\DashboardLastCapturedKpiStore::class)->capture($user, $stats);
 
         return $stats;
     }
@@ -99,12 +100,32 @@ class DashboardService
     public function statsForHardwareShell(User $user): array
     {
         $onlineUsers = $this->onlineUsers();
-
-        return [
+        $base = [
             'online_count' => $onlineUsers->count(),
             'online_users' => $onlineUsers,
-            'kpi_strip_pending' => true,
             ...$this->slowChangingStatsFor($user),
+        ];
+        $captured = app(Dashboard\DashboardLastCapturedKpiStore::class)->get($user->id);
+
+        if ($captured === null) {
+            return [
+                ...$base,
+                'kpi_strip_pending' => true,
+            ];
+        }
+
+        return [
+            ...$base,
+            'kpi_strip_pending' => false,
+            'kpi_strip_stale' => true,
+            'open_cases' => (int) ($captured['open_cases'] ?? 0),
+            'open_incidents' => (int) ($captured['open_cases'] ?? 0),
+            'overdue_cases' => (int) ($captured['overdue_cases'] ?? 0),
+            'waiting_cases' => (int) ($captured['waiting_cases'] ?? 0),
+            'total_active_cases' => $captured['total_active_cases'] ?? null,
+            'pending_refunds' => $captured['pending_refunds'] ?? null,
+            'email_intake_widget' => $captured['email_intake_widget'] ?? null,
+            'todo_widget' => $captured['todo_widget'] ?? null,
         ];
     }
 
@@ -848,6 +869,7 @@ class DashboardService
 
         $fast = $this->fastChangingStatsForKpiStrip($user);
         $stats = $this->applyCachedHardwareStuckOrdersStats($fast, $user);
+        app(Dashboard\DashboardLastCapturedKpiStore::class)->capture($user, $stats);
 
         $filterCounts = $user->can('incidents.view')
             ? $this->dashboardChipCounts($assignedTo, $user)
@@ -884,6 +906,7 @@ class DashboardService
             $this->fastChangingStatsForKpiStrip($user),
             $user,
         );
+        app(Dashboard\DashboardLastCapturedKpiStore::class)->capture($user, $stats);
         $variants = [
             DashboardPersonalizationService::SCOPE_OPERATIONS => $user->can('incidents.view')
                 ? ($batch?->operationsFilterCounts ?? $this->dashboardChipCounts(null, $user))

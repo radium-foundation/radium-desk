@@ -157,4 +157,31 @@ return [
     'universal_search_debounce_ms' => max(0, (int) env('DASHBOARD_UNIVERSAL_SEARCH_DEBOUNCE_MS', 350)),
     'universal_search_min_length' => max(1, (int) env('DASHBOARD_UNIVERSAL_SEARCH_MIN_LENGTH', 3)),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Last-captured KPI snapshot
+    |--------------------------------------------------------------------------
+    |
+    | Per-user cache of the last computed KPI strip. Hardware workspace first
+    | paint reads this instead of showing an em dash. Clamped to 15–30 minutes.
+    |
+    */
+
+    'kpi_last_captured_ttl_seconds' => max(900, min(1800, (int) env('DASHBOARD_KPI_LAST_CAPTURED_TTL_SECONDS', 1200))),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Hardware workspace Ably / Reverb hint
+    |--------------------------------------------------------------------------
+    |
+    | Default on. Set false to stop HardwareWorkspaceUpdated. Fulfilment writes
+    | do not depend on this broadcast. Polling clients ignore the event.
+    |
+    */
+
+    'hardware_workspace_broadcast_enabled' => filter_var(
+        env('REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED', true),
+        FILTER_VALIDATE_BOOLEAN,
+    ),
+
 ];

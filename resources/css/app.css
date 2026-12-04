@@ -1024,6 +1024,38 @@ a.dashboard-u-hover-lift:focus-visible {
     box-shadow: none;
 }
 
+.dashboard-refresh-indicator {
+    position: sticky;
+    top: 0.5rem;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0 0.5rem auto;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.06);
+    color: #334155;
+    font-size: 0.75rem;
+    pointer-events: none;
+}
+
+.dashboard-refresh-indicator[hidden] {
+    display: none;
+}
+
+.dashboard-refresh-indicator__dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 999px;
+    background: #0f766e;
+    animation: dashboard-refresh-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes dashboard-refresh-pulse {
+    50% { opacity: 0.35; }
+}
+
 .dashboard-kpi-strip {
     display: flex;
     flex-wrap: nowrap;
