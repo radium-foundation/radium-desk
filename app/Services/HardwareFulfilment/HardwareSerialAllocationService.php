@@ -213,6 +213,7 @@ class HardwareSerialAllocationService
         User $actor,
         ?string $claimedBranchCode = null,
     ): HardwareFulfilment {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
         $this->assertNotFrozen($fulfilment);
 
         $allocated = DB::transaction(function () use ($fulfilment, $serialsByItemId, $actor, $claimedBranchCode): HardwareFulfilment {
@@ -394,6 +395,7 @@ class HardwareSerialAllocationService
         User $actor,
         ?string $branchCode = null,
     ): HardwareFulfilment {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
         $this->assertNotFrozen($fulfilment);
 
         $allocated = DB::transaction(function () use ($fulfilment, $actor, $branchCode): HardwareFulfilment {

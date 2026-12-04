@@ -120,12 +120,15 @@ final class HardwareFulfilmentWorkQueue
      */
     public function workspaceTotal(Carbon $fromIst, Carbon $toIst): int
     {
-        return HardwareFulfilment::query()
+        $activeFulfilments = HardwareFulfilment::query()
             ->whereNotIn('state', [
                 HardwareFulfilmentState::Shipped->value,
                 HardwareFulfilmentState::Synced->value,
-            ])
-            ->count()
+                HardwareFulfilmentState::CancelledPreShipment->value,
+            ]);
+        HardwareFulfilmentRefundGuard::excludeFulfilmentsWithBlockingRefund($activeFulfilments);
+
+        return $activeFulfilments->count()
             + $this->awaiting->workCandidateCount($fromIst, $toIst)
             + $this->windowedRinOrderCount($fromIst, $toIst);
     }

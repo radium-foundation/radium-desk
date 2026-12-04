@@ -6,7 +6,6 @@ use App\Enums\HardwareFulfilmentSerialStatus;
 use App\Enums\HardwareFulfilmentState;
 use App\Enums\HardwareWorkspaceFilter;
 use App\Enums\HardwareWorkspaceScope;
-use App\Enums\RefundStatus;
 use App\Enums\ShiprocketTrackNormalized;
 use App\Models\HardwareFulfilment;
 use App\Models\Order;
@@ -297,7 +296,9 @@ final class HardwareNeedsActionSqlQuery
                 HardwareFulfilmentState::Shipped->value,
                 HardwareFulfilmentState::Synced->value,
                 HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
+                HardwareFulfilmentState::CancelledPreShipment->value,
             ]);
+        $this->whereNotExcludedByBlockingRefund($query);
         $this->applyFulfilmentSearch($query, $search);
         $query->where(function (Builder $inner) use ($blocked): void {
             $inner->where(function (Builder $mapping): void {
@@ -334,6 +335,7 @@ final class HardwareNeedsActionSqlQuery
             HardwareFulfilmentState::Shipped->value,
             HardwareFulfilmentState::Synced->value,
             HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
+            HardwareFulfilmentState::CancelledPreShipment->value,
         ])->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
 
         $this->whereHasAllocatedSerial($query);
@@ -373,6 +375,7 @@ final class HardwareNeedsActionSqlQuery
         $query = HardwareFulfilment::query()
             ->where('hardware_fulfilments.state', HardwareFulfilmentState::Ingested->value)
             ->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
+        $this->whereNotExcludedByBlockingRefund($query);
         $this->applyFulfilmentSearch($query, $search);
 
         return $query;
@@ -474,9 +477,10 @@ final class HardwareNeedsActionSqlQuery
                 HardwareFulfilmentState::Shipped->value,
                 HardwareFulfilmentState::Synced->value,
                 HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
+                HardwareFulfilmentState::CancelledPreShipment->value,
             ])
             ->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
-        $this->whereNotExcludedByTerminalRefund($query);
+        $this->whereNotExcludedByBlockingRefund($query);
         $this->applyFulfilmentSearch($query, $search);
 
         return $query;
@@ -489,8 +493,10 @@ final class HardwareNeedsActionSqlQuery
                 HardwareFulfilmentState::Shipped->value,
                 HardwareFulfilmentState::Synced->value,
                 HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
+                HardwareFulfilmentState::CancelledPreShipment->value,
             ])
             ->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
+        $this->whereNotExcludedByBlockingRefund($query);
         $this->applyFulfilmentSearch($query, $search);
 
         return $query;
@@ -625,36 +631,9 @@ final class HardwareNeedsActionSqlQuery
         };
     }
 
-    /**
-     * @return list<string>
-     */
-    private function terminalSuccessRefundStatuses(): array
+    private function whereNotExcludedByBlockingRefund(Builder $query): void
     {
-        return array_values(array_unique(array_map(
-            static fn (RefundStatus $status): string => $status->value,
-            array_filter(
-                RefundStatus::cases(),
-                static fn (RefundStatus $status): bool => $status->isTerminalSuccess(),
-            ),
-        )));
-    }
-
-    private function whereNotExcludedByTerminalRefund(Builder $query): void
-    {
-        $statuses = $this->terminalSuccessRefundStatuses();
-        if ($statuses === []) {
-            return;
-        }
-
-        $query->where(function (Builder $outer) use ($statuses): void {
-            $outer->whereNull('hardware_fulfilments.support_order_id')
-                ->orWhereNotExists(function ($sub) use ($statuses): void {
-                    $sub->selectRaw('1')
-                        ->from('refund_requests as rr')
-                        ->whereColumn('rr.order_id', 'hardware_fulfilments.support_order_id')
-                        ->whereIn('rr.status', $statuses);
-                });
-        });
+        HardwareFulfilmentRefundGuard::excludeFulfilmentsWithBlockingRefund($query);
     }
 
     /**
@@ -684,6 +663,7 @@ final class HardwareNeedsActionSqlQuery
             HardwareFulfilmentState::Shipped->value,
             HardwareFulfilmentState::Synced->value,
             HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
+            HardwareFulfilmentState::CancelledPreShipment->value,
         ])->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
 
         $this->whereHasAllocatedSerial($query);

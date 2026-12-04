@@ -110,14 +110,14 @@ class HardwareNeedsActionClassificationRegressionTest extends TestCase
         $this->assertSame(0, $counts[HardwareWorkspaceFilter::NeedsAction->value]);
     }
 
-    public function test_pending_refund_remains_in_needs_action(): void
+    public function test_pending_refund_excludes_fulfilment_from_active_needs_action(): void
     {
         $this->serializedFulfilment('RBP762-REF', HardwareFulfilmentState::ReadyForFulfilment, serial: false);
         $order = Order::query()->where('order_id', 'RBP762-REF')->firstOrFail();
         $this->seedRefund($order, RefundStatus::Pending);
 
         $counts = $this->filterCounts();
-        $this->assertSame(1, $counts[HardwareWorkspaceFilter::NeedsAction->value]);
+        $this->assertSame(0, $counts[HardwareWorkspaceFilter::NeedsAction->value]);
     }
 
     public function test_closed_refund_takes_precedence_over_pending_duplicate(): void

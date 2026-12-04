@@ -38,6 +38,8 @@ class HardwareShipmentDocumentsService
 
     public function generateLabel(HardwareFulfilment $fulfilment, ?User $actor = null): Shipment
     {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
+
         return $this->mutateDocument($fulfilment, $actor, 'label', function (HardwareFulfilment $locked, Shipment $shipment) use ($actor): Shipment {
             if (filled($shipment->label_url)) {
                 return $shipment;
@@ -72,6 +74,7 @@ class HardwareShipmentDocumentsService
 
     public function requestPickup(HardwareFulfilment $fulfilment, ?User $actor = null): HardwarePickupRequestOutcome
     {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
         $alreadyLocal = false;
         $reconciled = false;
         $reconciledProviderAdvanced = false;
@@ -193,6 +196,8 @@ class HardwareShipmentDocumentsService
 
     public function generateManifest(HardwareFulfilment $fulfilment, ?User $actor = null): Shipment
     {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
+
         return $this->mutateDocument($fulfilment, $actor, 'manifest', function (HardwareFulfilment $locked, Shipment $shipment) use ($actor): Shipment {
             if (filled($shipment->manifest_url) || filled($shipment->manifest_id)) {
                 return $shipment;
@@ -254,6 +259,7 @@ class HardwareShipmentDocumentsService
 
     public function markReadyForPickup(HardwareFulfilment $fulfilment, ?User $actor = null): HardwareFulfilment
     {
+        HardwareFulfilmentRefundGuard::assertForwardActionAllowed($fulfilment);
         $this->assertNotFrozen($fulfilment);
 
         return DB::transaction(function () use ($fulfilment, $actor): HardwareFulfilment {
