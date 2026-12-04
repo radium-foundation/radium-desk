@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.44 — 2026-12-04 — Group performance message fits a phone and counts the night shift (P31 (2026-12-04) / RadiumDesk-P-04-28 / PR #499)
+
+- The daily group leaderboard shows rank, name, active time as hours and minutes, and logouts. Each line stays within 27 characters.
+- Closed and missed counts stay in the Super Admin message. The phone legend is "L Logouts".
+- The 18:30 IST daily report covers the previous 24 hours, so evening and night-shift hours after 18:30 are included once.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.43 / `1d9647d8b36829b22522135ee67d04ab002564d7`.
+- Merge commit (PR #499 squash): `724de1329becc62d8fc8cd8017b1df1f6496b9f6`.
+
 ## 4.2.43 — 2026-12-04 — Daily leave at 10:00 IST and a 30-minute no-login alert (P32 (2026-12-04) / RadiumDesk-P-04-27 / PR #498)
 
 - Daily leave Telegram runs at 10:00 IST, Monday through Saturday.
