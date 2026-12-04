@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Group alert for attendance-tracked staff still not logged in one hour
+ * Group alert for attendance-tracked staff still not logged in 30 minutes
  * after their own configured shift start. It reads sessions and leave, and
  * does not write attendance, leave, or payroll rows.
  */
@@ -193,7 +193,7 @@ final class ShiftNoLoginTelegramService
 
             $start = $this->calendar->expectedWorkStartAt($schedule, $workDate);
 
-            if ($now->lt($start->copy()->addHour())) {
+            if ($now->lt($start->copy()->addMinutes(30))) {
                 continue;
             }
 
@@ -239,12 +239,12 @@ final class ShiftNoLoginTelegramService
             $people,
         ));
         $lines = array_map(
-            static fn (array $person): string => '• '.($labels[$person['id']] ?? $person['name']),
+            static fn (array $person): string => '• '.($labels[$person['id']] ?? $person['name']).' - Not Logged in (may be on sick leave)',
             $people,
         );
         sort($lines);
 
-        return 'Not logged in (1h+ past shift start) · '.$workDate->format('j M Y')."\n\n".implode("\n", $lines);
+        return 'Not logged in · '.$workDate->format('j M Y')."\n\n".implode("\n", $lines);
     }
 
     /**

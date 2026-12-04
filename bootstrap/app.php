@@ -283,12 +283,13 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/agent-performance-telegram.log'));
 
-        // Monday 09:30 IST is also the weekly agent-performance report.
-        // These are separate commands with separate withoutOverlapping mutexes
-        // and separate receipt keys. One cannot suppress or duplicate the other.
-        // When both flags are on, Monday can send both messages to the same group.
+        // Daily leave is 10:00 IST Monday–Saturday. Weekly agent performance
+        // stays Monday 09:30. These are separate commands with separate
+        // withoutOverlapping mutexes and separate receipt keys. One cannot
+        // suppress or duplicate the other. When both flags are on, Monday can
+        // send both messages to the same group.
         $schedule->command('operations:send-daily-leave-telegram')
-            ->cron('30 9 * * 1-6')
+            ->cron('0 10 * * 1-6')
             ->timezone('Asia/Kolkata')
             ->when(fn (): bool => (bool) config('team_telegram_broadcasts.leave_enabled', false))
             ->withoutOverlapping()
@@ -302,7 +303,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->appendOutputTo(storage_path('logs/team-birthday-telegram.log'));
 
         // Every five minutes so 09:00, 10:00, and 18:00 shifts each become due
-        // one hour after their own start. The command string is its own mutex.
+        // 30 minutes after their own start. The command string is its own mutex.
         $schedule->command('operations:send-shift-no-login-telegram')
             ->cron('*/5 * * * *')
             ->timezone('Asia/Kolkata')
