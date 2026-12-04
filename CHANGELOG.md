@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.42 — 2026-12-04 — Hardware multi-item rows drop the browser button box (P28 (2026-12-04) / RadiumDesk-P-04-26 / PR #497)
+
+- A hardware order with more than one product no longer shows a browser button box around the product name.
+- Extra products appear as a small “+N more” pill. A partial serial allocation appears as a muted “Serials: N / N allocated” pill.
+- Keyboard focus on those controls stays visible.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. The no-login alert stays as deployed. Existing Telegram schedules stay as deployed. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.41 / `e98f5ae77debc19eb6f1b1fe77800dea3abd0f8e`.
+- Merge commit (PR #497 squash): `b03fd6a0ed2732673de824cf95a5777c8440115f`.
+
 ## 4.2.41 — 2026-12-04 — Customer 360 shipment actions and faster tracking refresh (P26 (2026-12-04) / RadiumDesk-P-04-24 / PR #496)
 
 - Shipment action buttons on Customer 360 sit together on the left, including Open Fulfilment, Download Label, and Download Manifest.
