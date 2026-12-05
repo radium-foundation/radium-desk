@@ -82,11 +82,22 @@ class HardwareConfigurableVariantDisplayTest extends TestCase
 
     public function test_replacement_cable_model_ids_use_verified_static_labels(): void
     {
-        $typeC = $this->item(1409, null, null, null, 'Biometric Replacement Cable');
-        $usb = $this->item(1410, null, null, null, 'Biometric Replacement Cable');
+        $labels = [
+            1409 => 'Mantra MFS110 Type-C',
+            1410 => 'Mantra MFS110 USB',
+            1419 => 'Morpho Type-C',
+            1420 => 'Morpho USB',
+            1421 => 'Access FM220 Type-C',
+            1422 => 'Access FM220 USB',
+        ];
 
-        $this->assertSame('Mantra MFS110 Type-C', HardwareConfigurableVariantDisplay::label($typeC));
-        $this->assertSame('Mantra MFS110 USB', HardwareConfigurableVariantDisplay::label($usb));
+        foreach ($labels as $modelId => $label) {
+            $item = $this->item($modelId, null, null, null, 'Biometric Replacement Cable');
+
+            $this->assertSame($label, HardwareConfigurableVariantDisplay::label($item), "model {$modelId}");
+            $this->assertSame($label.' Cable', HardwareConfigurableVariantDisplay::operatorLabel($item), "model {$modelId}");
+            $this->assertSame($label, HardwareConfigurableVariantDisplay::invoiceDescription($item), "model {$modelId}");
+        }
     }
 
     public function test_operator_label_appends_cable_designation_for_replacement_cables(): void

@@ -6,6 +6,7 @@ use App\Enums\CommerceOrderStatus;
 use App\Enums\HardwareAwaitingFulfilmentReason;
 use App\Enums\HardwareFulfilmentState;
 use App\Enums\StatutoryInvoiceChannel;
+use App\Models\ChannelSkuMap;
 use App\Models\CommerceOrder;
 use App\Models\CommerceOrderItem;
 use App\Models\HardwareFulfilment;
@@ -50,6 +51,36 @@ class RadiumboxHardwareSkuMapResolutionTest extends TestCase
 
         $this->assertSame('Allocate Serial', $row->nextAction);
         $this->assertNotSame('Product mapping required', $row->operatorStatus());
+    }
+
+    public function test_parent_1408_replacement_cables_resolve_to_exact_desk_skus(): void
+    {
+        $expected = [
+            1419 => ['desk_sku' => 'RBMSOTYPEC', 'catalog_sku' => 'PIDMORCCBL'],
+            1420 => ['desk_sku' => 'RBMSOUSBCB', 'catalog_sku' => 'PIDMORUCBL'],
+            1421 => ['desk_sku' => 'RBFMTYPECB', 'catalog_sku' => 'PACFMTCCBL'],
+            1422 => ['desk_sku' => 'RBFM220UCB', 'catalog_sku' => 'PACFMUCBLE'],
+            1409 => ['desk_sku' => 'RBMFSTYPEC', 'catalog_sku' => 'PMTMFSCCBL'],
+            1410 => ['desk_sku' => 'RBMFSUSBCB', 'catalog_sku' => 'PMTMFSUCBL'],
+        ];
+
+        foreach ($expected as $modelId => $row) {
+            $product = app(HardwareSkuMapService::class)->requireProduct(
+                StatutoryInvoiceChannel::RadiumBoxCom,
+                $modelId,
+            );
+
+            $this->assertSame($row['desk_sku'], $product->sku, "model {$modelId}");
+            $this->assertFalse($product->is_serialized, "model {$modelId}");
+
+            $map = ChannelSkuMap::query()->where('model_id', $modelId)->firstOrFail();
+            $this->assertSame($row['catalog_sku'], $map->catalog_sku, "model {$modelId}");
+            $this->assertSame((string) $modelId, $map->channel_sku, "model {$modelId}");
+
+            $classified = $this->classifyReadyFulfilment('RBC'.$modelId, $modelId, false);
+            $this->assertSame('Allocate Stock', $classified->nextAction, "model {$modelId}");
+            $this->assertNotSame('Product mapping required', $classified->operatorStatus(), "model {$modelId}");
+        }
     }
 
     public function test_rbp447_resolves_morpho_usb_model_id_to_rbmsousbcb(): void
