@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\PresenceActivityType;
-use App\Services\Auth\HumanInactivityService;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\PresenceEngineService;
 use App\Services\Performance\PerformanceRuntimeConfig;
@@ -16,7 +14,6 @@ class PresenceHeartbeatController extends Controller
         private readonly PresenceEngineService $presenceEngine,
         private readonly OperationsRoleService $roleService,
         private readonly PerformanceRuntimeConfig $performanceRuntime,
-        private readonly HumanInactivityService $humanInactivity,
     ) {}
 
     public function store(Request $request): JsonResponse
@@ -33,14 +30,6 @@ class PresenceHeartbeatController extends Controller
                 'message' => 'Your session ended due to inactivity.',
                 'logout' => true,
             ], 401);
-        }
-
-        if ($this->humanInactivity->hasFreshHumanInteraction($request)) {
-            $this->presenceEngine->recordActivity(
-                $user,
-                PresenceActivityType::Heartbeat,
-                createIfMissing: true,
-            );
         }
 
         $snapshot = $this->presenceEngine->snapshotFor($user);

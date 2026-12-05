@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Enums\PresenceActivityType;
+use App\Services\Auth\HumanInactivityService;
 use App\Services\Operations\IraAssignmentTelegramBatchService;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\PresenceEngineService;
@@ -18,12 +19,14 @@ class TrackTeamMemberActivity
         private readonly PresenceEngineService $presenceEngine,
         private readonly OperationsRoleService $roleService,
         private readonly IraAssignmentTelegramBatchService $iraAssignmentTelegramBatchService,
+        private readonly HumanInactivityService $humanInactivity,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
-        $skipPresenceSideEffects = $request->routeIs('session.status');
+        $skipPresenceSideEffects = $request->routeIs('logout')
+            || $this->humanInactivity->isBackgroundRoute($request);
 
         if ($user !== null && $this->roleService->isTeamMember($user)) {
             if (
@@ -47,7 +50,7 @@ class TrackTeamMemberActivity
 
         $response = $next($request);
 
-        if ($user !== null && $request->isMethodSafe() && ! $skipPresenceSideEffects) {
+        if ($user !== null && ! $skipPresenceSideEffects) {
             $this->activityService->recordSystemActivity($user);
             $this->presenceEngine->recordActivity(
                 $user,

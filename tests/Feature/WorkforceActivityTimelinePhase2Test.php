@@ -250,7 +250,7 @@ class WorkforceActivityTimelinePhase2Test extends TestCase
 
         $session->refresh();
 
-        $this->assertSame('09:41', $session->last_activity_at?->format('H:i'));
+        $this->assertSame('09:39', $session->last_activity_at?->format('H:i'));
         $this->assertSame('09:39', $session->last_business_action_at?->format('H:i'));
         $this->assertSame('communication.sent', $session->last_business_action);
         $this->assertSame(

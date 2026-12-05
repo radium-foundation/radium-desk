@@ -160,7 +160,7 @@ class PresenceSessionCreationPolicyTest extends TestCase
         $this->assertSame(TeamAvailabilityStatus::Available, $agent->fresh()->availability_status);
     }
 
-    public function test_browser_heartbeat_refreshes_work_session(): void
+    public function test_browser_heartbeat_does_not_refresh_work_session(): void
     {
         $agent = $this->createOfflineTrackedUser(
             'Heartbeat Agent',
@@ -169,9 +169,10 @@ class PresenceSessionCreationPolicyTest extends TestCase
         );
         $presence = app(PresenceEngineService::class);
         $session = $presence->startSession($agent);
+        $staleAt = now()->subMinutes(10);
         $session?->update([
-            'last_activity_at' => now()->subMinutes(10),
-            'last_tick_at' => now()->subMinutes(10),
+            'last_activity_at' => $staleAt,
+            'last_tick_at' => $staleAt,
         ]);
 
         session([HumanInactivityService::SESSION_KEY => now()->getTimestamp()]);
@@ -179,15 +180,15 @@ class PresenceSessionCreationPolicyTest extends TestCase
         $this->actingAs($agent)
             ->postJson(route('presence.heartbeat'))
             ->assertOk()
-            ->assertJsonPath('presence.status', PresenceStatus::Active->value);
+            ->assertJsonPath('presence.status', PresenceStatus::Idle->value);
 
         $session->refresh();
 
-        $this->assertSame('2026-07-27 10:00:00', $session->last_activity_at?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-07-27 09:50:00', $session->last_activity_at?->format('Y-m-d H:i:s'));
         $this->assertTrue($session->isOpen());
     }
 
-    public function test_browser_heartbeat_can_create_work_session_when_missing(): void
+    public function test_browser_heartbeat_does_not_create_work_session_when_missing(): void
     {
         $agent = $this->createOfflineTrackedUser(
             'Heartbeat Create Agent',
@@ -203,7 +204,7 @@ class PresenceSessionCreationPolicyTest extends TestCase
             ->postJson(route('presence.heartbeat'))
             ->assertOk();
 
-        $this->assertNotNull(
+        $this->assertNull(
             WorkSession::query()->where('user_id', $agent->id)->whereNull('logout_at')->first()
         );
     }
