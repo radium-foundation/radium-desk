@@ -48,8 +48,30 @@ export function initPosCustomerLookup(config) {
         if (fields.billing_pincode) {
             fields.billing_pincode.value = data?.billing_pincode ?? '';
         }
+        syncPlaceOfSupplyFromCustomer(data);
+    }
+
+    function syncPlaceOfSupplyFromCustomer(data) {
+        const place = String(data?.place_of_supply_state ?? '').trim();
+        const billing = String(data?.billing_state ?? '').trim();
+        const checkbox = fields.place_of_supply_same_as_billing;
+
+        if (!checkbox) {
+            if (fields.place_of_supply_state) {
+                fields.place_of_supply_state.value = data?.place_of_supply_state ?? '';
+            }
+
+            return;
+        }
+
+        const same = place === '' || place === billing;
+        checkbox.checked = same;
         if (fields.place_of_supply_state) {
-            fields.place_of_supply_state.value = data?.place_of_supply_state ?? '';
+            fields.place_of_supply_state.disabled = same;
+            fields.place_of_supply_state.value = same ? billing : place;
+        }
+        if (typeof checkbox.dispatchEvent === 'function') {
+            checkbox.dispatchEvent(new Event('change', { bubbles: true }));
         }
     }
 

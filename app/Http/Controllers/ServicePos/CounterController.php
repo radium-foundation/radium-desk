@@ -62,6 +62,7 @@ class CounterController extends Controller
                     'billing_state' => 'svc-billing-state',
                     'billing_pincode' => 'svc-billing-pincode',
                     'place_of_supply_state' => 'svc-place-of-supply',
+                    'place_of_supply_same_as_billing' => 'svc-place-same-as-billing',
                 ],
                 'searchInputIds' => ['svc-customer-phone', 'svc-customer-name', 'svc-customer-email'],
                 'selectedMessage' => 'Existing customer selected.',
@@ -117,6 +118,7 @@ class CounterController extends Controller
             'billing_state' => ['required', 'string', 'max:64', Rule::in(IndianStates::names())],
             'billing_pincode' => ['nullable', 'string', 'max:6'],
             'place_of_supply_state' => ['nullable', 'string', 'max:64', Rule::in(IndianStates::names())],
+            'place_of_supply_same_as_billing' => ['nullable', 'boolean'],
             'payment_reference' => ['nullable', 'string', 'max:128'],
             'discount' => ['nullable', 'numeric', 'min:0'],
             'idempotency_key' => ['nullable', 'string', 'max:120'],
@@ -129,6 +131,11 @@ class CounterController extends Controller
             'lines.*.sac_code' => ['nullable', 'string', 'max:16'],
             'lines.*.gst_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
+
+        $submittedPlace = isset($data['place_of_supply_state']) ? trim((string) $data['place_of_supply_state']) : '';
+        if ($request->boolean('place_of_supply_same_as_billing') || $submittedPlace === '') {
+            $data['place_of_supply_state'] = $data['billing_state'];
+        }
 
         $branch = InventoryBranchScope::requireBranchId($data['branch_id'], $request->user());
         $customer = $this->findOrCreateCustomer($data);

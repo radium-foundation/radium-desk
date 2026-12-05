@@ -20,6 +20,9 @@ if (root) {
             billing_state: fieldIds.billing_state ? document.getElementById(fieldIds.billing_state) : null,
             billing_pincode: fieldIds.billing_pincode ? document.getElementById(fieldIds.billing_pincode) : null,
             place_of_supply_state: fieldIds.place_of_supply_state ? document.getElementById(fieldIds.place_of_supply_state) : null,
+            place_of_supply_same_as_billing: fieldIds.place_of_supply_same_as_billing
+                ? document.getElementById(fieldIds.place_of_supply_same_as_billing)
+                : null,
         },
         resultsEl: config.resultsId ? document.getElementById(config.resultsId) : null,
         statusEl: config.statusId ? document.getElementById(config.statusId) : null,

@@ -137,4 +137,109 @@ describe('initPosCustomerLookup billing fields', () => {
         expect(fields.billing_pincode.value).toBe('');
         expect(fields.place_of_supply_state.value).toBe('');
     });
+
+    it('keeps place of supply same as billing unless the customer place differs', async () => {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = true;
+        fields.place_of_supply_same_as_billing = checkbox;
+
+        global.fetch = vi.fn((url) => {
+            const href = String(url);
+
+            if (href.includes('search')) {
+                const query = decodeURIComponent(href.split('q=')[1] || '');
+
+                const customers = {
+                    91: [{ id: 1, name: 'Same Place', phone: '9111111111' }],
+                    93: [{ id: 3, name: 'Other Place', phone: '9333333333' }],
+                    94: [{ id: 4, name: 'Empty Place', phone: '9444444444' }],
+                };
+
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({ customers: customers[query] || [] }),
+                });
+            }
+
+            if (href.endsWith('/1')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({
+                        found: true,
+                        id: 1,
+                        name: 'Same Place',
+                        phone: '9111111111',
+                        billing_state: 'Rajasthan',
+                        place_of_supply_state: 'Rajasthan',
+                    }),
+                });
+            }
+
+            if (href.endsWith('/3')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({
+                        found: true,
+                        id: 3,
+                        name: 'Other Place',
+                        phone: '9333333333',
+                        billing_state: 'Rajasthan',
+                        place_of_supply_state: 'Delhi',
+                    }),
+                });
+            }
+
+            return Promise.resolve({
+                ok: true,
+                json: async () => ({
+                    found: true,
+                    id: 4,
+                    name: 'Empty Place',
+                    phone: '9444444444',
+                    billing_state: 'Rajasthan',
+                    place_of_supply_state: null,
+                }),
+            });
+        });
+
+        initPosCustomerLookup({
+            searchUrl: '/pos/customers/search',
+            showUrlTemplate: '/pos/customers/__ID__',
+            fields,
+            resultsEl,
+            statusEl,
+            searchInputs: [searchInput],
+        });
+
+        searchInput.value = '91';
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(250);
+        resultsEl.querySelector('button')?.click();
+        await vi.waitFor(() => {
+            expect(fields.billing_state.value).toBe('Rajasthan');
+        });
+        expect(checkbox.checked).toBe(true);
+        expect(fields.place_of_supply_state.value).toBe('Rajasthan');
+
+        searchInput.value = '93';
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(250);
+        resultsEl.querySelector('button')?.click();
+        await vi.waitFor(() => {
+            expect(checkbox.checked).toBe(false);
+        });
+        expect(fields.place_of_supply_state.value).toBe('Delhi');
+        expect(fields.place_of_supply_state.disabled).toBe(false);
+
+        searchInput.value = '94';
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+        await vi.advanceTimersByTimeAsync(250);
+        resultsEl.querySelector('button')?.click();
+        await vi.waitFor(() => {
+            expect(checkbox.checked).toBe(true);
+        });
+        expect(fields.place_of_supply_state.value).toBe('Rajasthan');
+        expect(fields.place_of_supply_state.disabled).toBe(true);
+    });
 });
