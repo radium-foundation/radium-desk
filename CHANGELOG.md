@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.47 — 2026-12-05 — Background polls and channel re-auth no longer keep presence active (P14 (2026-12-05) / RadiumDesk-P-05-07 / PR #502)
+
+- Notification polls, dashboard live and hardware probes, presence heartbeats, and session status no longer refresh work-session activity, so idle time can accrue while a tab stays open.
+- `POST /broadcasting/auth` is a background route by name and by path, so silent channel re-authentication does not reset the 15-minute staff inactivity clock or the presence clock.
+- Page navigation, business actions, and `POST /session/human-activity` still keep the session Active.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.46 / `1e96673f6213c5ab0d4d172f1714dee05758c397`.
+- Merge commit (PR #502 squash): `b2aac295368e97bf6507da9b98eaae5f90310432`.
+
 ## 4.2.46 — 2026-12-05 — Replacement-cable variants map to their Desk SKUs (P5 (2026-12-05) / RadiumDesk-P-05-04 / PR #501)
 
 - Box parent 1408 variants 1419 (Morpho Type-C, PIDMORCCBL), 1421 (FM220 Type-C, PACFMTCCBL), and 1422 (FM220 USB, PACFMUCBLE) now map to Desk SKUs RBMSOTYPEC, RBFMTYPECB, and RBFM220UCB.
