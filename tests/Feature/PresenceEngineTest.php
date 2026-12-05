@@ -443,13 +443,15 @@ class PresenceEngineTest extends TestCase
         );
     }
 
-    public function test_heartbeat_records_presence_activity(): void
+    public function test_heartbeat_does_not_record_presence_activity(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-07-06 10:00:00', 'Asia/Kolkata'));
 
         $agent = $this->createAgentWithSchedule('Heartbeat Agent');
-        app(PresenceEngineService::class)->startSession($agent);
+        $session = app(PresenceEngineService::class)->startSession($agent);
+        $originalActivity = $session?->last_activity_at?->copy();
 
+        Carbon::setTestNow(now()->addMinutes(2));
         session([HumanInactivityService::SESSION_KEY => now()->getTimestamp()]);
 
         $this->actingAs($agent)
@@ -457,7 +459,8 @@ class PresenceEngineTest extends TestCase
             ->assertOk()
             ->assertJsonPath('presence.status', PresenceStatus::Active->value);
 
-        $this->assertNotNull(WorkSession::query()->where('user_id', $agent->id)->value('last_activity_at'));
+        $session?->refresh();
+        $this->assertTrue($originalActivity?->equalTo($session?->last_activity_at));
     }
 
     public function test_today_session_for_prefers_open_session_over_closed_duplicate_with_same_login_at(): void

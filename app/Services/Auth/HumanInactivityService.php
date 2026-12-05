@@ -23,6 +23,9 @@ class HumanInactivityService
     public const PRESENCE_HUMAN_FRESHNESS_MINUTES = 5;
 
     /**
+     * Polls, probes, and realtime auth. These must not advance the human
+     * inactivity clock or be recorded as desk presence.
+     *
      * @var list<string>
      */
     private const BACKGROUND_ROUTE_NAMES = [
@@ -39,6 +42,17 @@ class HumanInactivityService
         'dashboard.hardware.stuck-summary',
         'notifications.poll',
         'dashboard.realtime.connection-status',
+        'broadcasting.auth',
+    ];
+
+    /**
+     * Laravel registers broadcasting/auth with a generated route name, so the
+     * path is the stable check. Named matches above still apply when present.
+     *
+     * @var list<string>
+     */
+    private const BACKGROUND_PATHS = [
+        'broadcasting/auth',
     ];
 
     public function __construct(
@@ -114,9 +128,31 @@ class HumanInactivityService
         return $last->diffInMinutes($at) < max(1, $withinMinutes);
     }
 
-    public function isBackgroundInteractionRoute(Request $request): bool
+    /**
+     * Named polls/probes plus broadcasting/auth. Safe page navigations are not
+     * included: those still count as presence. The human clock treats every
+     * safe method as non-interactive via isBackgroundInteractionRoute().
+     */
+    public function isBackgroundRoute(Request $request): bool
     {
         if ($request->routeIs(self::BACKGROUND_ROUTE_NAMES)) {
+            return true;
+        }
+
+        foreach (self::BACKGROUND_PATHS as $path) {
+            if ($request->is($path)) {
+                return true;
+            }
+        }
+
+        $uri = $request->route()?->uri();
+
+        return is_string($uri) && in_array(trim($uri, '/'), self::BACKGROUND_PATHS, true);
+    }
+
+    public function isBackgroundInteractionRoute(Request $request): bool
+    {
+        if ($this->isBackgroundRoute($request)) {
             return true;
         }
 
