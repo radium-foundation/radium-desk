@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.2.46 — 2026-12-05 — Replacement-cable variants map to their Desk SKUs (P5 (2026-12-05) / RadiumDesk-P-05-04 / PR #501)
+
+- Box parent 1408 variants 1419 (Morpho Type-C, PIDMORCCBL), 1421 (FM220 Type-C, PACFMTCCBL), and 1422 (FM220 USB, PACFMUCBLE) now map to Desk SKUs RBMSOTYPEC, RBFMTYPECB, and RBFM220UCB.
+- Existing maps stay in place: 1420 → RBMSOUSBCB, 1409 → RBMFSTYPEC, and 1410 → RBMFSUSBCB.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. The seed command is not run by this release. Production `channel_sku_maps` are unchanged until an owner-approved seed.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.45 / `fd34f5386ddafafc27b059a85f7bb140232c8cea`.
+- Merge commit (PR #501 squash): `748524b74423aed5bd3a4fbfeb64de16fd1b76ad`.
+
 ## 4.2.45 — 2026-12-05 — Service POS keeps the cart when place of supply follows billing (P1 (2026-12-05) / RadiumDesk-P-05-01 / PR #500)
 
 - Sell Services starts with “Place of supply same as billing” checked. That choice stores the billing state, including a Rajasthan B2B sale, instead of failing with “Place of supply is required for B2B sales.”
