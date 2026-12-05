@@ -65,6 +65,27 @@ return [
                 'notes' => 'Morpho MSO USB replacement cable',
             ],
             [
+                'model_id' => 1419,
+                'channel_sku' => '1419',
+                'catalog_sku' => 'PIDMORCCBL',
+                'desk_sku' => 'RBMSOTYPEC',
+                'notes' => 'Morpho MSO Type-C replacement cable',
+            ],
+            [
+                'model_id' => 1421,
+                'channel_sku' => '1421',
+                'catalog_sku' => 'PACFMTCCBL',
+                'desk_sku' => 'RBFMTYPECB',
+                'notes' => 'Access FM220 Type-C replacement cable',
+            ],
+            [
+                'model_id' => 1422,
+                'channel_sku' => '1422',
+                'catalog_sku' => 'PACFMUCBLE',
+                'desk_sku' => 'RBFM220UCB',
+                'notes' => 'Access FM220 USB replacement cable',
+            ],
+            [
                 'model_id' => 625,
                 'channel_sku' => '625',
                 'catalog_sku' => 'PMTMFS500Z',
