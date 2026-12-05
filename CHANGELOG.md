@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.45 — 2026-12-05 — Service POS keeps the cart when place of supply follows billing (P1 (2026-12-05) / RadiumDesk-P-05-01 / PR #500)
+
+- Sell Services starts with “Place of supply same as billing” checked. That choice stores the billing state, including a Rajasthan B2B sale, instead of failing with “Place of supply is required for B2B sales.”
+- Clearing the checkbox shows the place-of-supply list. A B2C quote can use a different state. A B2B quote still requires that state to match billing, and billing must match the GSTIN.
+- If saving the proforma fails validation, the service lines stay on the form.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.44 / `5ad1942c9c152014614c1561c5a40701ab5f27df`.
+- Merge commit (PR #500 squash): `897071b5d324e9b3b17f01dcb4c009c7886aea66`.
+
 ## 4.2.44 — 2026-12-04 — Group performance message fits a phone and counts the night shift (P31 (2026-12-04) / RadiumDesk-P-04-28 / PR #499)
 
 - The daily group leaderboard shows rank, name, active time as hours and minutes, and logouts. Each line stays within 27 characters.
