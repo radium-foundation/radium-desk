@@ -64,6 +64,9 @@ final class PosStatutorySnapshot
         $structured = StatutoryBillingStructured::fromParts($line1, $city, $state, $pincodeRaw);
 
         if ($buyerGstin !== null) {
+            if ($place === null && $state !== null) {
+                $place = $state;
+            }
             if ($place === null) {
                 throw ValidationException::withMessages([
                     'place_of_supply_state' => 'Place of supply is required for B2B sales.',
@@ -111,6 +114,11 @@ final class PosStatutorySnapshot
             ]);
         }
 
+        // Product POS receipts store place_of_supply_state directly, while statutory
+        // mint prices GST from that field and then resolves the invoice place from
+        // the billing address. A divergent B2B place would split those snapshots.
+        // Existing Product POS tests keep place equal to billing, and billing must
+        // still match the GSTIN registered state below.
         if ($place !== null && $state !== null && $place !== $state) {
             throw ValidationException::withMessages([
                 'billing_state' => 'Billing state must match the selected place of supply.',
