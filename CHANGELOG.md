@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.48 — 2026-12-06 — Find Customer submits service requests to the real URL (P6 (2026-12-06) / RadiumDesk-P-06-09 / PR #503)
+
+- Find Customer posts `#customerIntakeForm` to `/service-requests/quick`. A hidden input named `action` no longer sends the browser to `POST /[object HTMLInputElement]`.
+- The hidden action field is unchanged, so legacy import and new contact still arrive as `action=legacy_import` or `action=new_contact`. One-click legacy confirm is unchanged.
+- Legacy order RD153045, with a blank product and model, creates a service case and stores those fields empty.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.47 / `e9edab2a6d10adf3f883eb342ce2a570b83dc1b9`.
+- Merge commit (PR #503 squash): `059c72896f6e175bcffc23c43397193e30cbad10`.
+
 ## 4.2.47 — 2026-12-05 — Background polls and channel re-auth no longer keep presence active (P14 (2026-12-05) / RadiumDesk-P-05-07 / PR #502)
 
 - Notification polls, dashboard live and hardware probes, presence heartbeats, and session status no longer refresh work-session activity, so idle time can accrue while a tab stays open.
