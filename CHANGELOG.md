@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.52 — 2026-12-06 — Transparent logo and a single compact login alert (P31 (2026-12-06) / PR #507)
+
+- The guest layout and statutory invoice PDFs use a transparent Radium wordmark at `public/brand/logo.png` (200×75 PNG).
+- The login page shows one compact alert: plain text when there is a single message, and a short list only when several distinct errors exist.
+- Duplicate field-level error text and red invalid borders are removed, including on the session-expiry notice.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.51 / `231c8166cfadf28a4a7cced98ddd949b3bf42fbc`.
+- Merge commit (PR #507 squash): `291792d9b37ce80216eac08e15b513fe03a7b4d0`.
+
 ## 4.2.51 — 2026-12-06 — Dashboard open and live refresh use last-known counts instead of synchronous scans (P13 (2026-12-06) / RadiumDesk-P-06-15 / PR #506)
 
 - `GET /dashboard` and `GET /dashboard/live` serve the Ready Queue hardware chip from the 24-hour last-known cache and refresh it in the background. They do not call `workspaceTotal()` on the request.
