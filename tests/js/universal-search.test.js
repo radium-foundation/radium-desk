@@ -128,6 +128,57 @@ describe('initUniversalSearch', () => {
         expect(assign).toHaveBeenCalledWith('/dashboard?q=RD3434509');
     });
 
+    it('routes a hardware workspace search to dashboard results without the workspace filter', () => {
+        const assign = vi.fn();
+        Object.defineProperty(window, 'location', {
+            configurable: true,
+            value: {
+                assign,
+                search: '?workspace=hardware',
+                href: 'http://localhost/dashboard?workspace=hardware',
+                origin: 'http://localhost',
+                pathname: '/dashboard',
+            },
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form data-search-url="/search" data-dashboard-url="/dashboard">
+                <span data-universal-search-control>
+                    <span data-universal-search-icon><i class="bi bi-search"></i></span>
+                </span>
+                <input id="global-search-input" type="search" value="">
+            </form>
+            <div id="dashboard-page">
+                <div class="dashboard-service-cases-card" data-operation-queue="hardware">
+                    <form>
+                        <input type="hidden" name="workspace" value="hardware">
+                        <input id="hardware-quick-filter-input" name="q" value="" data-hardware-quick-filter-input>
+                    </form>
+                </div>
+            </div>
+        `;
+
+        initUniversalSearch({
+            dashboardIntegration: {
+                pageRoot: document.getElementById('dashboard-page'),
+                searchRowsUrl: '/dashboard/service-cases/search-rows',
+                applyRows: vi.fn(),
+                restoreDashboard: vi.fn(),
+            },
+        });
+
+        document.getElementById('global-search-input').value = 'RD153045';
+        document.querySelector('[data-universal-search-form]')?.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+
+        expect(fetch).not.toHaveBeenCalled();
+        expect(assign).toHaveBeenCalledWith('/dashboard?q=RD153045');
+        expect(document.querySelector('[data-universal-search-icon] .spinner-border')).toBeNull();
+        expect(document.getElementById('hardware-quick-filter-input')).not.toBeNull();
+        expect(document.querySelector('input[name="workspace"]')?.value).toBe('hardware');
+    });
+
     it('runs search on Enter when dashboard integration is provided', async () => {
         document.body.innerHTML = `
             <form data-universal-search-form data-search-url="/search">

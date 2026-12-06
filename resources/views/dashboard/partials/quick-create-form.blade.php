@@ -88,6 +88,7 @@
 
                     <div id="intake-step-new-contact" class="intake-step d-none">
                         <input type="hidden" name="phone" id="intake_new_contact_phone" value="{{ old('phone') }}">
+                        <input type="hidden" name="email" id="intake_new_contact_email" value="{{ old('email') }}">
                         <input type="hidden" name="serial_number" id="intake_new_contact_serial_number" value="{{ old('serial_number') }}">
 
                         <div class="d-flex justify-content-between align-items-center mb-2">

@@ -23,11 +23,34 @@ export const formatIntakePreviewValue = (value) => {
     return String(value);
 };
 
+export const LEGACY_UNPAID_IMPORT_WARNING = 'Payment Failed / Unpaid — Do not assign Ref. No. until payment is received';
+
+const UNPAID_PAYMENT_VALUES = new Set(['unpaid', 'not paid', 'not_paid']);
+
+export const legacyPaymentBlocksPaidImport = (preview) => {
+    if (!preview || typeof preview !== 'object') {
+        return false;
+    }
+
+    if (preview.blocks_paid_legacy_import === true) {
+        return true;
+    }
+
+    const tone = preview.payment_status_presentation?.tone;
+
+    if (tone === 'failed' || tone === 'unpaid') {
+        return true;
+    }
+
+    return UNPAID_PAYMENT_VALUES.has(String(preview.payment_status ?? '').trim().toLowerCase());
+};
+
 export const isLegacyOneClickEligible = (intake) => (
     Boolean(
         intake?.requires_confirmation
         && intake?.legacy_preview
-        && intake?.legacy_preview_complete === true,
+        && intake?.legacy_preview_complete === true
+        && !legacyPaymentBlocksPaidImport(intake.legacy_preview),
     )
 );
 
@@ -77,16 +100,39 @@ export const renderLegacyPaymentStatusHtml = (presentation) => {
     const tone = presentation.tone ?? 'unknown';
     const label = presentation.label ?? 'STATUS UNKNOWN';
     const icon = PAYMENT_STATUS_ICONS[presentation.icon] ?? PAYMENT_STATUS_ICONS.question;
+    const prominent = tone === 'failed' || tone === 'unpaid' ? ' dashboard-payment-status--alert' : '';
 
     return `
-        <span class="dashboard-payment-status dashboard-payment-status--${tone}" role="status">
+        <span class="dashboard-payment-status dashboard-payment-status--${tone}${prominent}" role="status">
             <span class="dashboard-payment-status__icon" aria-hidden="true">${icon}</span>
             <span class="dashboard-payment-status__label">${label}</span>
         </span>
     `.trim();
 };
 
-const formatPreviewFieldValue = (label, value, preview = {}) => {
+const escapePreviewHtml = (value) => String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+export const renderOrderTypeBadgeHtml = (preview = {}) => {
+    const kind = preview.order_type === 'hardware' ? 'hardware' : 'service';
+    const label = preview.order_type_label
+        || (kind === 'hardware' ? 'Hardware Order' : 'Service Order');
+
+    if (!preview.order_type && !preview.order_type_label) {
+        return '';
+    }
+
+    return `<span class="dashboard-order-type dashboard-order-type--${kind}" data-legacy-order-type="${kind}">${escapePreviewHtml(label)}</span>`;
+};
+
+export const formatPreviewFieldValue = (label, value, preview = {}) => {
+    if (label === 'Order type') {
+        return renderOrderTypeBadgeHtml(preview);
+    }
+
     if (label === 'Payment status') {
         if (preview.payment_status_presentation) {
             return renderLegacyPaymentStatusHtml(preview.payment_status_presentation);
@@ -111,6 +157,9 @@ export const buildLegacyPreviewSections = (preview = {}) => {
         {
             title: 'Order',
             fields: [
+                ...(preview.order_type_label || preview.order_type
+                    ? [['Order type', preview.order_type_label ?? preview.order_type]]
+                    : []),
                 ['Order ID', preview.order_id],
                 ['Order date', preview.legacy_order_date],
                 ['Status', preview.legacy_order_status],
@@ -171,8 +220,11 @@ export const buildLegacyPreviewSections = (preview = {}) => {
 
 export const buildLegacyPreviewSummaryHtml = (preview) => {
     const sections = buildLegacyPreviewSections(preview);
+    const warning = legacyPaymentBlocksPaidImport(preview)
+        ? `<div class="alert alert-danger dashboard-legacy-payment-warning py-2 small mb-2" role="alert" data-legacy-payment-warning>${LEGACY_UNPAID_IMPORT_WARNING}</div>`
+        : '';
 
-    return sections.map((section) => `
+    return warning + sections.map((section) => `
         <div class="dashboard-legacy-preview-card__section mb-2">
             <div class="dashboard-legacy-preview-card__section-title small text-muted text-uppercase mb-1">${section.title}</div>
             <dl class="dashboard-legacy-preview-card__fields mb-0">
@@ -204,6 +256,12 @@ const createLegacyServiceRequest = async (
     } = {},
 ) => {
     if (submitButton?.disabled) {
+        return null;
+    }
+
+    if (legacyPaymentBlocksPaidImport(intake?.legacy_preview)) {
+        legacyConfirmContext.showToast?.(LEGACY_UNPAID_IMPORT_WARNING, 'danger');
+
         return null;
     }
 
@@ -391,6 +449,12 @@ export const initLegacySearchConfirmModal = ({
 };
 
 export const openLegacySearchConfirmModal = (intake, query = '', callbacks = {}) => {
+    if (legacyPaymentBlocksPaidImport(intake?.legacy_preview)) {
+        legacyConfirmContext.showToast?.(LEGACY_UNPAID_IMPORT_WARNING, 'danger');
+
+        return false;
+    }
+
     const legacyConfirmModal = document.getElementById('legacySearchConfirmModal');
 
     if (!legacyConfirmModal) {

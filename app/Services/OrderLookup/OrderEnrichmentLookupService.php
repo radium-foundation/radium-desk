@@ -21,6 +21,13 @@ class OrderEnrichmentLookupService
      */
     private array $spokeFetchesByOrderId = [];
 
+    /**
+     * Interactive lookups in one request share one spoke or admin fetch.
+     *
+     * @var array<string, RadiumBoxOrderEnrichment|null>
+     */
+    private array $interactiveEnrichmentByOrderId = [];
+
     public function __construct(
         private readonly RdServiceClient $rdServiceClient,
         private readonly RadiumBoxClient $radiumBoxClient,
@@ -35,6 +42,20 @@ class OrderEnrichmentLookupService
      * order. Admin is used only when RADIUMBOX_ADMIN_FALLBACK_ENABLED is true.
      */
     public function fetchInteractive(string $orderId): ?RadiumBoxOrderEnrichment
+    {
+        $key = trim($orderId);
+
+        if (array_key_exists($key, $this->interactiveEnrichmentByOrderId)) {
+            return $this->interactiveEnrichmentByOrderId[$key];
+        }
+
+        $enrichment = $this->fetchInteractiveUncached($orderId);
+        $this->interactiveEnrichmentByOrderId[$key] = $enrichment;
+
+        return $enrichment;
+    }
+
+    private function fetchInteractiveUncached(string $orderId): ?RadiumBoxOrderEnrichment
     {
         $spokeFetch = $this->fetchFromSpokes($orderId);
 

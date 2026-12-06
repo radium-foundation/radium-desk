@@ -363,4 +363,122 @@ class QuickServiceRequestTest extends TestCase
         $this->assertSame('Legacy service request — General', $incident->title);
         $this->assertSame('Import legacy order RD153045 with no product model.', $incident->description);
     }
+
+    public function test_unpaid_legacy_import_is_rejected_and_does_not_create_a_service_case(): void
+    {
+        $this->fakeLegacySpokeOrder('RD153099', 'unpaid');
+
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $this->actingAs($agent)
+            ->postJson(route('service-requests.quick.store'), [
+                'action' => 'legacy_import',
+                'legacy_order_id' => 'RD153099',
+                'source' => IncidentSource::Call->value,
+                'notes' => 'Do not assign a reference for this unpaid order.',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('legacy_order_id');
+
+        $this->assertNull(Order::query()->where('order_id', 'RD153099')->first());
+        $this->assertSame(0, Incident::query()->count());
+    }
+
+    public function test_failed_legacy_radiumbox_import_is_rejected(): void
+    {
+        $this->fakeLegacySpokeOrder('RD153100', 'Failed');
+
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $this->actingAs($agent)
+            ->postJson(route('service-requests.quick.store'), [
+                'action' => 'legacy_radiumbox',
+                'legacy_order_id' => 'RD153100',
+                'source' => IncidentSource::Call->value,
+                'notes' => 'Payment failed, so this must stay out of Assign Ref. No.',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('legacy_order_id');
+
+        $this->assertNull(Order::query()->where('order_id', 'RD153100')->first());
+        $this->assertSame(0, Incident::query()->count());
+    }
+
+    public function test_unpaid_order_can_be_saved_as_an_inquiry_without_importing_it(): void
+    {
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $this->actingAs($agent)
+            ->postJson(route('service-requests.quick.store'), [
+                'action' => 'new_contact',
+                'intent' => NewContactIntent::GeneralSupport->value,
+                'customer_name' => 'Unpaid Customer',
+                'phone' => '9876543210',
+                'email' => 'unpaid@example.com',
+                'source' => IncidentSource::Call->value,
+                'notes' => 'Failed/unpaid order RD153099',
+            ])
+            ->assertOk();
+
+        $this->assertNull(Order::query()->where('order_id', 'RD153099')->first());
+
+        $order = Order::query()->first();
+        $this->assertNotNull($order);
+        $this->assertTrue(Order::isInquiryOrderId((string) $order->order_id));
+        $this->assertSame('Unpaid Customer', $order->customer_name);
+        $this->assertSame('9876543210', $order->customer_phone);
+        $this->assertSame('unpaid@example.com', $order->customer_email);
+
+        $incident = Incident::query()->where('order_id', $order->id)->first();
+        $this->assertNotNull($incident);
+        $this->assertSame('Failed/unpaid order RD153099', $incident->description);
+        $this->assertSame('General support inquiry', $incident->title);
+    }
+
+    private function fakeLegacySpokeOrder(string $orderId, string $paymentStatus): void
+    {
+        config([
+            'radiumbox.enabled' => true,
+            'radiumbox.base_url' => 'https://admin.radiumbox.com',
+            'radiumbox.admin_fallback_enabled' => true,
+            'radiumbox.timeout_seconds' => 5,
+            'radiumbox.connect_timeout_seconds' => 3,
+        ]);
+
+        Http::fake([
+            'admin.radiumbox.com/api/search/order*' => Http::response([
+                'status' => 200,
+                'data' => [
+                    'order' => [
+                        'invoicecode' => 'INS0139815',
+                        'orderdate' => '2025-12-01 00:00:00',
+                        'status' => 'Completed',
+                        'payment_status' => $paymentStatus,
+                        'payment_method' => 'Cashfree',
+                        'userdetails' => json_encode([
+                            'name' => 'Unpaid Customer',
+                            'phone' => '9876543210',
+                            'email' => 'unpaid@example.com',
+                        ]),
+                    ],
+                    'rd_order' => [
+                        'rdorderid' => $orderId,
+                        'product_name' => 'MFS 110',
+                        'serial_no' => '',
+                        'status' => 'Completed',
+                        'payment_status' => $paymentStatus,
+                        'created_at' => '2025-12-01 00:00:00',
+                        'userdetails' => json_encode([
+                            'name' => 'Unpaid Customer',
+                            'phone' => '9876543210',
+                            'email' => 'unpaid@example.com',
+                        ]),
+                    ],
+                ],
+            ]),
+        ]);
+    }
 }

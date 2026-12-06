@@ -124,8 +124,29 @@ class LegacyOrderPaymentStatusPresentationTest extends TestCase
     {
         $result = $this->presenter->present('unpaid', 'Shipped');
 
-        $this->assertSame('pending', $result['tone']);
+        $this->assertSame('UNPAID', $result['label']);
+        $this->assertSame('unpaid', $result['tone']);
+        $this->assertSame('x', $result['icon']);
         $this->assertNotSame('PAID', $result['label']);
+    }
+
+    public function test_not_paid_renders_red_unpaid_tone(): void
+    {
+        $result = $this->presenter->present('NOT PAID', 'Shipped');
+
+        $this->assertSame('NOT PAID', $result['label']);
+        $this->assertSame('unpaid', $result['tone']);
+    }
+
+    public function test_failed_and_unpaid_block_paid_legacy_import(): void
+    {
+        $this->assertTrue($this->presenter->blocksPaidLegacyImport('failed', 'Shipped'));
+        $this->assertTrue($this->presenter->blocksPaidLegacyImport('unpaid', 'Completed'));
+        $this->assertTrue($this->presenter->blocksPaidLegacyImport('not paid', 'Completed'));
+        $this->assertTrue($this->presenter->blocksPaidLegacyImport(null, 'reject'));
+        $this->assertFalse($this->presenter->blocksPaidLegacyImport('Paid', 'Shipped'));
+        $this->assertFalse($this->presenter->blocksPaidLegacyImport('SUCCESS', 'Completed'));
+        $this->assertFalse($this->presenter->blocksPaidLegacyImport('pending', 'Shipped'));
     }
 
     public function test_shipped_with_pending_payment_stays_pending(): void

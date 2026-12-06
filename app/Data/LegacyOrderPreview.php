@@ -4,12 +4,15 @@ namespace App\Data;
 
 use App\Services\RadiumBox\RadiumBoxOrderEnrichment;
 use App\Support\AppDateFormatter;
+use App\Support\BusinessOrderId;
 use App\Support\LegacyOrderDisplay;
 use App\Support\LegacyOrderPaymentStatusPresentation;
 use Illuminate\Support\Carbon;
 
 class LegacyOrderPreview
 {
+    public const PAID_IMPORT_BLOCKED_MESSAGE = LegacyOrderPaymentStatusPresentation::PAID_IMPORT_BLOCKED_MESSAGE;
+
     /**
      * @param  array<int, mixed>|null  $serviceHistory
      * @param  array<string, mixed>|null  $amcDetails
@@ -101,18 +104,43 @@ class LegacyOrderPreview
         return $missing;
     }
 
+    public function blocksPaidLegacyImport(): bool
+    {
+        return (new LegacyOrderPaymentStatusPresentation)->blocksPaidLegacyImport(
+            $this->paymentStatus,
+            $this->legacyOrderStatus,
+        );
+    }
+
+    /**
+     * @return array{key: string, label: string}
+     */
+    public function orderType(): array
+    {
+        $hardware = BusinessOrderId::isHardwareByPrefix($this->orderId);
+
+        return [
+            'key' => $hardware ? 'hardware' : 'service',
+            'label' => $hardware ? 'Hardware Order' : 'Service Order',
+        ];
+    }
+
     /**
      * @return array<string, mixed>
      */
     public function toArray(): array
     {
-        $paymentStatusPresentation = (new LegacyOrderPaymentStatusPresentation)->present(
+        $presenter = new LegacyOrderPaymentStatusPresentation;
+        $paymentStatusPresentation = $presenter->present(
             $this->paymentStatus,
             $this->legacyOrderStatus,
         );
+        $orderType = $this->orderType();
 
         return [
             'order_id' => $this->orderId,
+            'order_type' => $orderType['key'],
+            'order_type_label' => $orderType['label'],
             'customer_name' => $this->customerName,
             'mobile' => $this->mobile,
             'email' => $this->email,
@@ -133,6 +161,10 @@ class LegacyOrderPreview
             'legacy_order_date' => AppDateFormatter::datetime($this->legacyOrderDate),
             'payment_status' => $this->paymentStatus,
             'payment_status_presentation' => $paymentStatusPresentation,
+            'blocks_paid_legacy_import' => $presenter->blocksPaidLegacyImport(
+                $this->paymentStatus,
+                $this->legacyOrderStatus,
+            ),
             'payment_method' => $this->paymentMethod,
             'payment_amount' => $this->paymentAmount,
             'payment_amount_display' => LegacyOrderDisplay::formatInrAmount($this->paymentAmount),
