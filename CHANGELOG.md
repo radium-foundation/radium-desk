@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.51 — 2026-12-06 — Dashboard open and live refresh use last-known counts instead of synchronous scans (P13 (2026-12-06) / RadiumDesk-P-06-15 / PR #506)
+
+- `GET /dashboard` and `GET /dashboard/live` serve the Ready Queue hardware chip from the 24-hour last-known cache and refresh it in the background. They do not call `workspaceTotal()` on the request.
+- Email Intake, including a stale 14,972, is served stale-while-revalidate from cache with an async refresh. The request does not load the needs-review population.
+- Dashboard render no longer runs `COUNT(*)` on `audit_logs`. It uses the last-known slow scalar and refreshes that count in the background.
+- Service-case chip classification loads `service_case_close_outcomes` with one `whereIn`. Dashboard row fulfilment links are primed once per page.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` for `2026_12_06_120000_add_notifications_notifiable_created_at_index` only. The index is `(notifiable_type, notifiable_id, created_at)` and is skipped when an equivalent index already exists. It is reversible.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.50 / `aede394db50f4ac280c0da1c8674c873d856de21`.
+- Merge commit (PR #506 squash): `726f7d21cc36411ad988b2dbbd04733f99baffb3`.
+
 ## 4.2.50 — 2026-12-06 — Hardware-workspace universal search opens dashboard results, and unpaid legacy orders stay out of Assign Ref. No. (P10 (2026-12-06) / RadiumDesk-P-06-12 / PR #505)
 
 - Universal Search from `/dashboard?workspace=hardware` navigates to `/dashboard?q=<query>` and drops `workspace=hardware`, so a legacy order such as RD153045, a service case, or a customer renders immediately. The in-page "Search hardware..." box still filters hardware only.
