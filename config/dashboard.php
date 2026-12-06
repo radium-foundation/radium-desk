@@ -123,6 +123,13 @@ return [
     'hardware_counts_last_known_ttl_seconds' => (int) env('DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS', 86400),
 
     /*
+    | Ordered Needs Action identifier list. Short TTL, with a last-known copy
+    | used when the short key expires and no fulfilment change has invalidated it.
+    | Unset env keeps the 90 second default. No production .env edit is required.
+    */
+    'hardware_needs_action_ids_ttl_seconds' => (int) env('DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS', 90),
+
+    /*
     |--------------------------------------------------------------------------
     | Hardware stuck orders KPI snapshot (stale-while-revalidate)
     |--------------------------------------------------------------------------

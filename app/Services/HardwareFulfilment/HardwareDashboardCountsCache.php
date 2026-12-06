@@ -3,8 +3,13 @@
 namespace App\Services\HardwareFulfilment;
 
 use App\Enums\HardwareFulfilmentState;
+use App\Enums\HardwareWorkspaceFilter;
+use App\Enums\HardwareWorkspaceScope;
 use App\Jobs\HardwareFulfilment\RefreshHardwareDashboardNavCountsJob;
 use App\Models\HardwareFulfilment;
+use App\Models\HardwareFulfilmentSerial;
+use App\Models\RefundRequest;
+use App\Models\Shipment;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
@@ -116,6 +121,135 @@ final class HardwareDashboardCountsCache
         ];
     }
 
+    /**
+     * Redis tab total for a progressive Shipping or All Active slice.
+     * Null when search would apply, or when no cached tab count exists.
+     */
+    public function progressiveQueueTotal(
+        HardwareWorkspaceScope $scope,
+        HardwareWorkspaceFilter $filter,
+        Carbon $fromIst,
+        Carbon $toIst,
+    ): ?int {
+        $cached = $this->cachedTabCounts($fromIst, $toIst, '');
+        if ($cached === null) {
+            return null;
+        }
+
+        if ($filter === HardwareWorkspaceFilter::All && $scope === HardwareWorkspaceScope::Active) {
+            return (int) $cached['scope_counts']['active'];
+        }
+
+        if ($filter->isShipping() && array_key_exists($filter->value, $cached['filter_counts'])) {
+            return (int) $cached['filter_counts'][$filter->value];
+        }
+
+        return null;
+    }
+
+    /**
+     * Ordered Needs Action identifiers. Short TTL, then the last-known list.
+     *
+     * @param  callable(): array{
+     *     entries: list<array{kind: string, id: int}>,
+     *     fulfilment_ids: list<int>,
+     *     order_ids: list<int>,
+     *     total: int
+     * }  $resolver
+     * @return array{
+     *     entries: list<array{kind: string, id: int}>,
+     *     fulfilment_ids: list<int>,
+     *     order_ids: list<int>,
+     *     total: int
+     * }
+     */
+    public function rememberNeedsActionIdentifiers(Carbon $fromIst, Carbon $toIst, callable $resolver): array
+    {
+        $version = $this->needsActionIdentifierVersion();
+        $key = $this->needsActionIdsCacheKey($fromIst, $toIst, $version);
+        $cached = Cache::get($key);
+        if ($this->isNeedsActionIdentifierPayload($cached)) {
+            return $cached;
+        }
+
+        $lastKnown = Cache::get($this->needsActionIdsLastKnownKey());
+        if ($this->isNeedsActionIdentifierPayload($lastKnown)) {
+            Cache::put($key, $lastKnown, $this->needsActionIdsTtlSeconds());
+
+            return $lastKnown;
+        }
+
+        $fresh = $resolver();
+        if (! $this->isNeedsActionIdentifierPayload($fresh)) {
+            return [
+                'entries' => [],
+                'fulfilment_ids' => [],
+                'order_ids' => [],
+                'total' => 0,
+            ];
+        }
+
+        if ($this->needsActionIdentifierVersion() === $version) {
+            $this->storeNeedsActionIdentifiers($fromIst, $toIst, $fresh);
+        }
+
+        return $fresh;
+    }
+
+    /**
+     * @param  array{
+     *     entries: list<array{kind: string, id: int}>,
+     *     fulfilment_ids: list<int>,
+     *     order_ids: list<int>,
+     *     total: int
+     * }  $payload
+     */
+    public function storeNeedsActionIdentifiers(Carbon $fromIst, Carbon $toIst, array $payload): void
+    {
+        $version = $this->needsActionIdentifierVersion();
+        Cache::put(
+            $this->needsActionIdsCacheKey($fromIst, $toIst, $version),
+            $payload,
+            $this->needsActionIdsTtlSeconds(),
+        );
+        Cache::put($this->needsActionIdsLastKnownKey(), $payload, $this->lastKnownTtlSeconds());
+    }
+
+    public function refreshNeedsActionIdentifiers(Carbon $fromIst, Carbon $toIst): void
+    {
+        $this->storeNeedsActionIdentifiers(
+            $fromIst,
+            $toIst,
+            $this->needsActionSql->orderedNeedsActionIdentifiers($fromIst, $toIst, ''),
+        );
+    }
+
+    /**
+     * Drop the current Needs Action id list and its last-known copy.
+     * The version bump orphans any short-TTL key still inside its window.
+     */
+    public function forgetNeedsActionIdentifiers(): void
+    {
+        Cache::increment(self::NEEDS_ACTION_IDS_VERSION_KEY);
+        Cache::forget($this->needsActionIdsLastKnownKey());
+    }
+
+    public static function registerModelInvalidation(): void
+    {
+        $forget = static function (): void {
+            app(self::class)->forgetNeedsActionIdentifiers();
+        };
+
+        HardwareFulfilment::saved($forget);
+        HardwareFulfilment::deleted($forget);
+        HardwareFulfilmentSerial::saved($forget);
+        HardwareFulfilmentSerial::deleted($forget);
+        Shipment::saved($forget);
+        Shipment::deleted($forget);
+        RefundRequest::saved($forget);
+        RefundRequest::deleted($forget);
+    }
+
     public function queueBackgroundRefresh(Carbon $fromIst, Carbon $toIst, string $search = ''): void
     {
         RefreshHardwareDashboardNavCountsJob::dispatch(
@@ -132,6 +266,9 @@ final class HardwareDashboardCountsCache
     {
         $this->filterCounts($fromIst, $toIst, $search);
         $this->scopeCounts($fromIst, $toIst);
+        if (trim($search) === '') {
+            $this->refreshNeedsActionIdentifiers($fromIst, $toIst);
+        }
     }
 
     /**
@@ -186,6 +323,37 @@ final class HardwareDashboardCountsCache
         Cache::put($this->scopeCountsLastKnownKey(), $counts, $this->lastKnownTtlSeconds());
 
         return $this->requestScopeCounts[$memoKey] = $counts;
+    }
+
+    private const NEEDS_ACTION_IDS_VERSION_KEY = 'hardware.dashboard.needs_action_ids.version';
+
+    private function needsActionIdentifierVersion(): int
+    {
+        return (int) Cache::get(self::NEEDS_ACTION_IDS_VERSION_KEY, 0);
+    }
+
+    private function needsActionIdsCacheKey(Carbon $fromIst, Carbon $toIst, int $version): string
+    {
+        return 'hardware.dashboard.needs_action_ids.'.$version.'.'.sha1($this->rangeCacheIdentity($fromIst, $toIst));
+    }
+
+    private function needsActionIdsLastKnownKey(): string
+    {
+        return 'hardware.dashboard.needs_action_ids.last_known';
+    }
+
+    private function needsActionIdsTtlSeconds(): int
+    {
+        return max(60, min(120, (int) config('dashboard.hardware_needs_action_ids_ttl_seconds', 90)));
+    }
+
+    private function isNeedsActionIdentifierPayload(mixed $value): bool
+    {
+        return is_array($value)
+            && isset($value['entries'], $value['fulfilment_ids'], $value['order_ids'], $value['total'])
+            && is_array($value['entries'])
+            && is_array($value['fulfilment_ids'])
+            && is_array($value['order_ids']);
     }
 
     private function filterCountsLastKnownKey(string $search): string

@@ -1,6 +1,7 @@
 import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { initTooltips } from './tooltips';
 import { buildHardwareRowsUrl, parsePositiveInt } from './hardware-dashboard-progressive';
+import { syncHardwareSelectionScope } from './hardware-dashboard-selection';
 import {
     syncHardwareQueueEmptyState,
     visibleHardwareDataRowCount,
@@ -108,7 +109,31 @@ const refreshHardwareNavCounts = async (workspace) => {
     }
 };
 
-const applyRowsPayload = (workspace, tbody, paginationHost, payload, { appendRows = false } = {}) => {
+const syncLoadMoreButton = (workspace, payload) => {
+    const host = workspace.querySelector('[data-hardware-load-more-host]');
+    const button = workspace.querySelector('[data-hardware-load-more]');
+    if (!host && !button) {
+        return;
+    }
+
+    const chunk = payload?.chunk ?? {};
+    const chunkPending = chunk.enabled === true && chunk.complete === false;
+    const total = Number(payload?.unfiltered_total ?? workspace.dataset.hardwareUnfilteredTotal ?? 0);
+    const loaded = visibleHardwareDataRowCount(workspace.querySelector('#dashboard-hardware-body'));
+    const page = Number(payload?.page ?? workspace.dataset.hardwarePage ?? 1);
+    const lastPage = Number(payload?.last_page ?? workspace.dataset.hardwareLastPage ?? 1);
+    const more = !chunkPending && (loaded < total || page < lastPage);
+    if (host) {
+        host.hidden = !more;
+        host.classList.toggle('d-none', !more);
+    }
+    if (button) {
+        button.hidden = !more;
+        button.disabled = rowsInFlight;
+    }
+};
+
+const applyRowsPayload = (workspace, tbody, paginationHost, payload, { appendRows = false, refreshPagination = false } = {}) => {
     if (tbody && typeof payload.rows_html === 'string') {
         if (appendRows) {
             tbody.insertAdjacentHTML('beforeend', payload.rows_html);
@@ -117,17 +142,24 @@ const applyRowsPayload = (workspace, tbody, paginationHost, payload, { appendRow
         }
         syncHardwareQueueEmptyState(tbody);
     }
-    if (paginationHost && typeof payload.pagination_html === 'string' && !appendRows) {
+    if (paginationHost && typeof payload.pagination_html === 'string' && (!appendRows || refreshPagination)) {
         paginationHost.innerHTML = payload.pagination_html;
     }
 
-    if (payload.page !== undefined) {
+    if (payload.page !== undefined && !appendRows) {
         workspace.dataset.hardwarePage = String(payload.page);
+    }
+    if (payload.last_page !== undefined) {
+        workspace.dataset.hardwareLastPage = String(payload.last_page);
+    }
+    if (payload.unfiltered_total !== undefined) {
+        workspace.dataset.hardwareUnfilteredTotal = String(payload.unfiltered_total);
     }
 
     workspace.dataset.hardwareInspectedCount = String(payload.inspected_fulfilment_count ?? '');
     workspace.dataset.hardwareRowsLoaded = '1';
     updateCounts(workspace, payload.scope_counts ?? {}, payload.filter_counts ?? {});
+    syncLoadMoreButton(workspace, payload);
 };
 
 const syncLocationQuery = (workspace) => {
@@ -417,7 +449,73 @@ export const initHardwareDashboardAsync = (root = document) => {
         return mergedPayload;
     };
 
+    const loadMore = async () => {
+        if (rowsInFlight) {
+            return;
+        }
+
+        const currentPage = parsePositiveInt(workspace.dataset.hardwarePage, 1);
+        const lastPage = parsePositiveInt(workspace.dataset.hardwareLastPage, 1);
+        const loaded = visibleHardwareDataRowCount(tbody);
+        const total = Number(workspace.dataset.hardwareUnfilteredTotal ?? 0);
+        if (loaded >= total && currentPage >= lastPage) {
+            return;
+        }
+
+        const requestGeneration = ++rowsRequestGeneration;
+        cancelScheduledPrefetch();
+        rowsAbortController?.abort();
+        rowsAbortController = new AbortController();
+        rowsInFlight = true;
+        showError(workspace, '', false);
+        setPageLoading(workspace, true);
+        setStatus(workspace, 'Loading more hardware orders.');
+
+        try {
+            const payload = await fetchRowsPayload(workspace, {
+                page: String(currentPage + 1),
+                skipCounts: true,
+                origin: window.location.origin,
+            }, rowsAbortController.signal);
+
+            if (requestGeneration !== rowsRequestGeneration || !payload) {
+                return;
+            }
+
+            applyRowsPayload(workspace, tbody, paginationHost, payload, {
+                appendRows: true,
+                refreshPagination: true,
+            });
+            workspace.dataset.hardwarePage = String(payload.page ?? (currentPage + 1));
+            bindPagination(workspace, loadRows);
+            initTooltips(workspace);
+            workspace.dispatchEvent(new CustomEvent('hardware:rows-loaded', { bubbles: true, detail: payload }));
+
+            const rendered = visibleHardwareDataRowCount(tbody);
+            const matching = Number(payload.unfiltered_total ?? rendered);
+            setStatus(workspace, `Loaded ${rendered} of ${matching > 0 ? matching : rendered} hardware orders.`);
+        } catch (error) {
+            if (error?.name === 'AbortError' || requestGeneration !== rowsRequestGeneration) {
+                return;
+            }
+            showError(workspace, 'More hardware orders could not be loaded. Please retry.', true);
+            setStatus(workspace, 'Hardware queue failed to load more orders.');
+        } finally {
+            if (requestGeneration === rowsRequestGeneration) {
+                setPageLoading(workspace, false);
+                rowsInFlight = false;
+                syncLoadMoreButton(workspace, {
+                    unfiltered_total: Number(workspace.dataset.hardwareUnfilteredTotal ?? 0),
+                    page: Number(workspace.dataset.hardwarePage ?? 1),
+                    last_page: Number(workspace.dataset.hardwareLastPage ?? 1),
+                    chunk: { enabled: true, complete: true },
+                });
+            }
+        }
+    };
+
     const loadRows = async ({ page, subsequent = false, searchChanged = false } = {}) => {
+        syncHardwareSelectionScope(workspace);
         cancelScheduledPrefetch();
         const requestGeneration = ++rowsRequestGeneration;
         const pageNum = String(page ?? workspace.dataset.hardwarePage ?? '1');
@@ -516,6 +614,14 @@ export const initHardwareDashboardAsync = (root = document) => {
 
     bindPagination(workspace, loadRows);
     bindDebouncedSearch(workspace, loadRows);
+    workspace.addEventListener('click', (event) => {
+        const button = event.target.closest?.('[data-hardware-load-more]');
+        if (!button || !workspace.contains(button)) {
+            return;
+        }
+        event.preventDefault();
+        void loadMore();
+    });
 
     workspace.addEventListener('hardware:request-reload', () => {
         clearHardwarePageCache(workspace);

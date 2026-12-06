@@ -175,6 +175,7 @@ final class HardwareFulfilmentWorkQueue
         $scopeCounts = $navCounts['scope_counts'];
         $filterCounts = $navCounts['filter_counts'];
         $countsMeta = $navCounts['counts_meta'];
+        $progressiveTotal = $this->progressiveKnownTotal($request, $scope, $filter, $fromIst, $toIst, $search);
 
         if ($filter === HardwareWorkspaceFilter::Exceptions) {
             $pageSet = $this->needsActionSql->exceptionsPage($fromIst, $toIst, $search, $page, $perPage, $sqlOffset, $sqlLimit);
@@ -227,7 +228,17 @@ final class HardwareFulfilmentWorkQueue
         }
 
         if ($filter === HardwareWorkspaceFilter::All && $scope === HardwareWorkspaceScope::Active) {
-            $pageSet = $this->needsActionSql->allActivePage($fromIst, $toIst, $search, $page, $perPage, $sqlOffset, $sqlLimit);
+            $pageSet = $this->needsActionSql->allActivePage(
+                $fromIst,
+                $toIst,
+                $search,
+                $page,
+                $perPage,
+                $sqlOffset,
+                $sqlLimit,
+                $progressiveTotal !== null,
+                $progressiveTotal,
+            );
             $timer = $request->attributes->get('hardware_rows_timer');
             $timer?->mark('page_sql');
             $rows = $this->hydratePage($pageSet['fulfilment_ids'], $pageSet['order_ids']);
@@ -305,7 +316,23 @@ final class HardwareFulfilmentWorkQueue
             );
         }
 
-        $pageSet = $this->needsActionSql->page($scope, $filter, $fromIst, $toIst, $search, $page, $perPage, $sqlOffset, $sqlLimit);
+        if ($filter === HardwareWorkspaceFilter::NeedsAction && $search === '') {
+            $pageSet = $this->needsActionPageFromIdentifierCache($fromIst, $toIst, $sqlOffset, $sqlLimit);
+        } else {
+            $pageSet = $this->needsActionSql->page(
+                $scope,
+                $filter,
+                $fromIst,
+                $toIst,
+                $search,
+                $page,
+                $perPage,
+                $sqlOffset,
+                $sqlLimit,
+                $progressiveTotal !== null && $filter->isShipping(),
+                $progressiveTotal,
+            );
+        }
         $timer = $request->attributes->get('hardware_rows_timer');
         $timer?->mark('page_sql');
         $rows = $this->hydratePage($pageSet['fulfilment_ids'], $pageSet['order_ids']);
@@ -459,6 +486,66 @@ final class HardwareFulfilmentWorkQueue
             $sizer->progressiveEnabled($request),
             $countsMeta,
         );
+    }
+
+    /**
+     * Redis tab count for progressive Shipping / All Active slices.
+     * Null keeps the exact COUNT(*) path (non-empty search, or no cached total).
+     */
+    private function progressiveKnownTotal(
+        Request $request,
+        HardwareWorkspaceScope $scope,
+        HardwareWorkspaceFilter $filter,
+        Carbon $fromIst,
+        Carbon $toIst,
+        string $search,
+    ): ?int {
+        if (trim($search) !== '') {
+            return null;
+        }
+
+        if (! $request->boolean('hw_progressive') && ! $request->boolean('hw_skip_counts')) {
+            return null;
+        }
+
+        if (! ($filter === HardwareWorkspaceFilter::All && $scope === HardwareWorkspaceScope::Active) && ! $filter->isShipping()) {
+            return null;
+        }
+
+        return app(HardwareDashboardCountsCache::class)->progressiveQueueTotal($scope, $filter, $fromIst, $toIst);
+    }
+
+    /**
+     * @return array{fulfilment_ids: list<int>, order_ids: list<int>, total: int}
+     */
+    private function needsActionPageFromIdentifierCache(Carbon $fromIst, Carbon $toIst, int $offset, int $limit): array
+    {
+        $list = app(HardwareDashboardCountsCache::class)->rememberNeedsActionIdentifiers(
+            $fromIst,
+            $toIst,
+            fn (): array => $this->needsActionSql->orderedNeedsActionIdentifiers($fromIst, $toIst, ''),
+        );
+
+        $entries = array_slice($list['entries'], max(0, $offset), max(0, $limit));
+        $fulfilmentIds = [];
+        $orderIds = [];
+        foreach ($entries as $entry) {
+            $id = (int) ($entry['id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            if (($entry['kind'] ?? '') === 'hf') {
+                $fulfilmentIds[] = $id;
+            } else {
+                $orderIds[] = $id;
+            }
+        }
+
+        return [
+            'fulfilment_ids' => $fulfilmentIds,
+            'order_ids' => $orderIds,
+            'total' => (int) $list['total'],
+        ];
     }
 
     /**
