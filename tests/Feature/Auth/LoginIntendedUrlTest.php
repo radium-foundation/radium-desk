@@ -89,6 +89,9 @@ class LoginIntendedUrlTest extends TestCase
     {
         $this->get(route('login', ['expired' => 1]))
             ->assertOk()
-            ->assertSee('Your session expired. Please sign in again.', false);
+            ->assertSee('Your session expired. Please sign in again.', false)
+            ->assertDontSee('is-invalid', false)
+            ->assertDontSee('alert-danger', false)
+            ->assertDontSee('invalid-feedback', false);
     }
 }

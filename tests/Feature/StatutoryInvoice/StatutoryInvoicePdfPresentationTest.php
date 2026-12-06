@@ -657,27 +657,43 @@ class StatutoryInvoicePdfPresentationTest extends TestCase
         $this->assertLessThan(64, $darkest);
     }
 
-    public function test_configured_logo_png_preserves_rounded_icon_border_ring(): void
+    public function test_configured_logo_png_is_valid_and_preserves_transparent_background(): void
     {
-        if (! extension_loaded('imagick') || ! class_exists(\Imagick::class)) {
-            $this->markTestSkipped('Imagick unavailable for logo border verification.');
-        }
-
         $logoPath = public_path((string) config('branding.logo'));
-        $image = new \Imagick($logoPath);
-        $image->setImageBackgroundColor(new \ImagickPixel('white'));
-        $image = $image->mergeImageLayers(\Imagick::LAYERMETHOD_FLATTEN);
-        $width = $image->getImageWidth();
-        $height = $image->getImageHeight();
-        $iconWidth = (int) floor($width * 0.42);
+        $info = getimagesize($logoPath);
 
+        $this->assertIsArray($info);
+        $this->assertSame(IMAGETYPE_PNG, $info[2]);
+        $this->assertSame(200, $info[0]);
+        $this->assertSame(75, $info[1]);
+
+        $image = imagecreatefrompng($logoPath);
+        $this->assertNotFalse($image);
+        imagesavealpha($image, true);
+
+        $transparent = 0;
         $ringDark = 0;
+        $width = imagesx($image);
+        $height = imagesy($image);
+        $iconWidth = (int) floor($width * 0.42);
         for ($y = 0; $y < $height; $y++) {
-            for ($x = 0; $x < $iconWidth; $x++) {
-                $color = $image->getImagePixelColor($x, $y)->getColor();
-                $red = (int) ($color['r'] ?? 255);
-                $green = (int) ($color['g'] ?? 255);
-                $blue = (int) ($color['b'] ?? 255);
+            for ($x = 0; $x < $width; $x++) {
+                $pixel = imagecolorat($image, $x, $y);
+                $alpha = ($pixel >> 24) & 0x7F;
+                if ($alpha >= 100) {
+                    $transparent++;
+                }
+
+                if ($x >= $iconWidth) {
+                    continue;
+                }
+
+                $red = ($pixel >> 16) & 0xFF;
+                $green = ($pixel >> 8) & 0xFF;
+                $blue = $pixel & 0xFF;
+                if ($alpha >= 100) {
+                    $red = $green = $blue = 255;
+                }
                 $luminance = ($red + $green + $blue) / 3;
                 $edgeDistance = min($x, $y, $iconWidth - 1 - $x, $height - 1 - $y);
                 if ($edgeDistance >= 6 && $edgeDistance <= 32 && $luminance < 80) {
@@ -685,17 +701,16 @@ class StatutoryInvoicePdfPresentationTest extends TestCase
                 }
             }
         }
-        $image->destroy();
+        imagedestroy($image);
 
-        $this->assertSame(480, $width);
-        $this->assertSame(179, $height);
-        $this->assertGreaterThanOrEqual(1200, $ringDark, 'Expected the rounded Ra icon border to rasterize as a dark ring.');
+        $this->assertGreaterThanOrEqual(8000, $transparent, 'Expected the Radium wordmark PNG to keep a transparent background.');
+        $this->assertGreaterThanOrEqual(800, $ringDark, 'Expected the rounded Ra icon border to rasterize as a dark ring.');
     }
 
-    public function test_pdf_embedded_logo_preserves_rounded_icon_border_ring(): void
+    public function test_pdf_embedded_logo_keeps_dark_wordmark(): void
     {
         if (! extension_loaded('imagick') || ! class_exists(\Imagick::class)) {
-            $this->markTestSkipped('Imagick unavailable for embedded logo border verification.');
+            $this->markTestSkipped('Imagick unavailable for embedded logo verification.');
         }
 
         $binary = (new SimplePdfRenderer)->render($this->payload());
@@ -713,17 +728,24 @@ class StatutoryInvoicePdfPresentationTest extends TestCase
 
         $image = new \Imagick;
         $image->readImageBlob($jpeg);
-        $image->setImageBackgroundColor(new \ImagickPixel('white'));
-        $image = $image->mergeImageLayers(\Imagick::LAYERMETHOD_FLATTEN);
         $width = $image->getImageWidth();
         $height = $image->getImageHeight();
-        $iconWidth = (int) floor($width * 0.42);
+        $this->assertSame(200, $width);
+        $this->assertSame(75, $height);
 
+        $dark = 0;
         $ringDark = 0;
+        $iconWidth = (int) floor($width * 0.42);
         for ($y = 0; $y < $height; $y++) {
-            for ($x = 0; $x < $iconWidth; $x++) {
+            for ($x = 0; $x < $width; $x++) {
                 $color = $image->getImagePixelColor($x, $y)->getColor();
                 $luminance = (((int) ($color['r'] ?? 255)) + ((int) ($color['g'] ?? 255)) + ((int) ($color['b'] ?? 255))) / 3;
+                if ($luminance < 80) {
+                    $dark++;
+                }
+                if ($x >= $iconWidth) {
+                    continue;
+                }
                 $edgeDistance = min($x, $y, $iconWidth - 1 - $x, $height - 1 - $y);
                 if ($edgeDistance >= 6 && $edgeDistance <= 32 && $luminance < 80) {
                     $ringDark++;
@@ -732,7 +754,8 @@ class StatutoryInvoicePdfPresentationTest extends TestCase
         }
         $image->destroy();
 
-        $this->assertGreaterThanOrEqual(1200, $ringDark, 'Expected the rounded Ra icon border to survive JPEG embedding.');
+        $this->assertGreaterThanOrEqual(1000, $dark, 'Expected the Radium wordmark to survive JPEG embedding on white.');
+        $this->assertGreaterThanOrEqual(800, $ringDark, 'Expected the rounded Ra icon border to survive JPEG embedding.');
     }
 
     public function test_pdf_embeds_authoritative_stamp_and_signatory_block(): void
