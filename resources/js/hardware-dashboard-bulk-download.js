@@ -1,3 +1,4 @@
+import { hardwareSelectedFulfilmentIds } from './hardware-dashboard-selection';
 import { csrfToken } from './workspace/http';
 
 const DOWNLOAD_BUTTONS = '[data-hardware-download-labels], [data-hardware-download-manifests], [data-hardware-download-package], [data-hardware-print-consolidated-manifest]';
@@ -92,6 +93,11 @@ export const initHardwareDashboardBulkDownload = (root = document) => {
     });
 
     const collectFulfilmentIds = () => {
+        const persisted = hardwareSelectedFulfilmentIds(workspace);
+        if (persisted.length > 0) {
+            return persisted;
+        }
+
         const ids = new Set();
         workspace.querySelectorAll('[data-hardware-select]:checked').forEach((input) => {
             const id = input.getAttribute('data-hardware-fulfilment-id')
@@ -120,7 +126,7 @@ export const initHardwareDashboardBulkDownload = (root = document) => {
                     fulfilment_id: 0,
                     source_id: '—',
                     result: 'excluded',
-                    exclusion_reason: 'Select rows with a hardware fulfilment on this page.',
+                    exclusion_reason: 'Select hardware orders before downloading.',
                 }],
             });
             return;

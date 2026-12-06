@@ -79,10 +79,12 @@ final class HardwareNeedsActionSqlQuery
         int $perPage,
         ?int $offsetOverride = null,
         ?int $limitOverride = null,
+        bool $fastSlice = false,
+        ?int $knownTotal = null,
     ): array {
         if ($scope === HardwareWorkspaceScope::Shipped
             || in_array($filter, [HardwareWorkspaceFilter::Completed, HardwareWorkspaceFilter::Delivered], true)) {
-            return $this->fulfilmentPage($this->completedQuery($search), $page, $perPage, $offsetOverride, $limitOverride);
+            return $this->fulfilmentPage($this->completedQuery($search), $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
         }
 
         if ($filter->isShipping()) {
@@ -94,7 +96,7 @@ final class HardwareNeedsActionSqlQuery
                 default => $this->shippingQuery($search),
             };
 
-            return $this->fulfilmentPage($shippingQuery, $page, $perPage, $offsetOverride, $limitOverride);
+            return $this->fulfilmentPage($shippingQuery, $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
         }
 
         $hfQuery = match ($filter) {
@@ -117,10 +119,10 @@ final class HardwareNeedsActionSqlQuery
         }
 
         if ($orderQueries === []) {
-            return $this->fulfilmentPage($hfQuery, $page, $perPage, $offsetOverride, $limitOverride);
+            return $this->fulfilmentPage($hfQuery, $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
         }
 
-        return $this->unionIdentifierPage($hfQuery, $orderQueries, $page, $perPage, $offsetOverride, $limitOverride);
+        return $this->unionIdentifierPage($hfQuery, $orderQueries, $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
     }
 
     /**
@@ -165,6 +167,8 @@ final class HardwareNeedsActionSqlQuery
         int $perPage,
         ?int $offsetOverride = null,
         ?int $limitOverride = null,
+        bool $fastSlice = false,
+        ?int $knownTotal = null,
     ): array {
         return $this->unionIdentifierPage(
             $this->allActiveFulfilmentQuery($search),
@@ -176,6 +180,30 @@ final class HardwareNeedsActionSqlQuery
             $perPage,
             $offsetOverride,
             $limitOverride,
+            $fastSlice,
+            $knownTotal,
+        );
+    }
+
+    /**
+     * Full ordered Needs Action identifier list. One sort, no separate COUNT(*).
+     * Cached by {@see HardwareDashboardCountsCache} and sliced per request.
+     *
+     * @return array{
+     *     entries: list<array{kind: string, id: int}>,
+     *     fulfilment_ids: list<int>,
+     *     order_ids: list<int>,
+     *     total: int
+     * }
+     */
+    public function orderedNeedsActionIdentifiers(Carbon $fromIst, Carbon $toIst, string $search = ''): array
+    {
+        return $this->orderedUnionIdentifiers(
+            $this->activeNeedsActionFulfilmentQuery($search),
+            [
+                $this->awaitingMappingOrderQuery($fromIst, $toIst, $search),
+                $this->windowedRinQuery($fromIst, $toIst, $search),
+            ],
         );
     }
 
@@ -997,8 +1025,9 @@ final class HardwareNeedsActionSqlQuery
         int $perPage,
         ?int $offsetOverride = null,
         ?int $limitOverride = null,
+        bool $fastSlice = false,
+        ?int $knownTotal = null,
     ): array {
-        $total = (clone $query)->count();
         $offset = $offsetOverride ?? max(0, ($page - 1) * $perPage);
         $limit = $limitOverride ?? $perPage;
         $ids = (clone $query)
@@ -1008,6 +1037,10 @@ final class HardwareNeedsActionSqlQuery
             ->pluck('hardware_fulfilments.id')
             ->map(static fn ($id): int => (int) $id)
             ->all();
+
+        $total = $fastSlice && $knownTotal !== null
+            ? $knownTotal
+            : (clone $query)->count();
 
         return [
             'fulfilment_ids' => $ids,
@@ -1029,16 +1062,22 @@ final class HardwareNeedsActionSqlQuery
         int $perPage,
         ?int $offsetOverride = null,
         ?int $limitOverride = null,
+        bool $fastSlice = false,
+        ?int $knownTotal = null,
     ): array {
-        $union = (clone $hfQuery)
-            ->leftJoin('commerce_orders as hw_sort_co', 'hw_sort_co.id', '=', 'hardware_fulfilments.commerce_order_id')
-            ->selectRaw("'hf' as kind, hardware_fulfilments.id as id, COALESCE(hw_sort_co.ordered_at, hardware_fulfilments.ingested_at) as sort_at");
-
-        foreach ($orderQueries as $orderQuery) {
-            $union = $union->unionAll(
-                (clone $orderQuery)->selectRaw("'order' as kind, orders.id as id, orders.created_at as sort_at")
+        if ($fastSlice && $knownTotal !== null) {
+            return $this->fastLimitUnionIdentifierPage(
+                $hfQuery,
+                $orderQueries,
+                $page,
+                $perPage,
+                $offsetOverride,
+                $limitOverride,
+                $knownTotal,
             );
         }
+
+        $union = $this->identifierUnion($hfQuery, $orderQueries);
 
         $total = DB::query()->fromSub($union, 'hardware_identifier_page')->count();
         $offset = $offsetOverride ?? max(0, ($page - 1) * $perPage);
@@ -1049,6 +1088,124 @@ final class HardwareNeedsActionSqlQuery
             ->limit($limit)
             ->get();
 
+        return $this->identifierSliceResult($slice, $total);
+    }
+
+    /**
+     * Progressive Shipping / All Active slice. Each arm stops at LIMIT instead of
+     * materialising the union for COUNT(*) and a full derived-table sort.
+     *
+     * @param  list<Builder>  $orderQueries
+     * @return array{fulfilment_ids: list<int>, order_ids: list<int>, total: int}
+     */
+    private function fastLimitUnionIdentifierPage(
+        Builder $hfQuery,
+        array $orderQueries,
+        int $page,
+        int $perPage,
+        ?int $offsetOverride,
+        ?int $limitOverride,
+        int $knownTotal,
+    ): array {
+        $offset = max(0, $offsetOverride ?? max(0, ($page - 1) * $perPage));
+        $limit = $limitOverride ?? $perPage;
+        $window = $offset + $limit;
+        $candidates = [];
+
+        $fulfilmentRows = (clone $hfQuery)
+            ->leftJoin('commerce_orders as hw_sort_co', 'hw_sort_co.id', '=', 'hardware_fulfilments.commerce_order_id')
+            ->selectRaw("'hf' as kind, hardware_fulfilments.id as id, COALESCE(hw_sort_co.ordered_at, hardware_fulfilments.ingested_at) as sort_at")
+            ->orderByDesc('hardware_fulfilments.id')
+            ->limit($window)
+            ->get();
+        foreach ($fulfilmentRows as $row) {
+            $candidates[] = $row;
+        }
+
+        foreach ($orderQueries as $orderQuery) {
+            $orderRows = (clone $orderQuery)
+                ->selectRaw("'order' as kind, orders.id as id, orders.created_at as sort_at")
+                ->orderByDesc('orders.id')
+                ->limit($window)
+                ->get();
+            foreach ($orderRows as $row) {
+                $candidates[] = $row;
+            }
+        }
+
+        usort($candidates, static function (object $left, object $right): int {
+            $bySort = strcmp((string) $right->sort_at, (string) $left->sort_at);
+            if ($bySort !== 0) {
+                return $bySort;
+            }
+
+            return ((int) $right->id) <=> ((int) $left->id);
+        });
+
+        return $this->identifierSliceResult(array_slice($candidates, $offset, $limit), $knownTotal);
+    }
+
+    /**
+     * @param  list<Builder>  $orderQueries
+     * @return array{
+     *     entries: list<array{kind: string, id: int}>,
+     *     fulfilment_ids: list<int>,
+     *     order_ids: list<int>,
+     *     total: int
+     * }
+     */
+    private function orderedUnionIdentifiers(Builder $hfQuery, array $orderQueries): array
+    {
+        $rows = DB::query()->fromSub($this->identifierUnion($hfQuery, $orderQueries), 'hardware_identifier_page')
+            ->orderByDesc('sort_at')
+            ->get();
+
+        $entries = [];
+        $fulfilmentIds = [];
+        $orderIds = [];
+        foreach ($rows as $row) {
+            $id = (int) $row->id;
+            if ((string) $row->kind === 'hf') {
+                $entries[] = ['kind' => 'hf', 'id' => $id];
+                $fulfilmentIds[] = $id;
+            } else {
+                $entries[] = ['kind' => 'order', 'id' => $id];
+                $orderIds[] = $id;
+            }
+        }
+
+        return [
+            'entries' => $entries,
+            'fulfilment_ids' => $fulfilmentIds,
+            'order_ids' => $orderIds,
+            'total' => count($entries),
+        ];
+    }
+
+    /**
+     * @param  list<Builder>  $orderQueries
+     */
+    private function identifierUnion(Builder $hfQuery, array $orderQueries): Builder
+    {
+        $union = (clone $hfQuery)
+            ->leftJoin('commerce_orders as hw_sort_co', 'hw_sort_co.id', '=', 'hardware_fulfilments.commerce_order_id')
+            ->selectRaw("'hf' as kind, hardware_fulfilments.id as id, COALESCE(hw_sort_co.ordered_at, hardware_fulfilments.ingested_at) as sort_at");
+
+        foreach ($orderQueries as $orderQuery) {
+            $union = $union->unionAll(
+                (clone $orderQuery)->selectRaw("'order' as kind, orders.id as id, orders.created_at as sort_at")
+            );
+        }
+
+        return $union;
+    }
+
+    /**
+     * @param  iterable<int, object>  $slice
+     * @return array{fulfilment_ids: list<int>, order_ids: list<int>, total: int}
+     */
+    private function identifierSliceResult(iterable $slice, int $total): array
+    {
         $fulfilmentIds = [];
         $orderIds = [];
         foreach ($slice as $row) {

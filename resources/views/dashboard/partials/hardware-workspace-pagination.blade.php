@@ -8,6 +8,7 @@
     $matching = max(0, (int) ($hardwareWorkspace['unfilteredTotal'] ?? $hardwareWorkspace['unfiltered_total'] ?? $rows->count()));
     $lastPage = max(1, (int) ($hardwareWorkspace['last_page'] ?? (int) ceil($matching / $perPage)));
     $progressive = (bool) ($hardwareWorkspace['progressive'] ?? false);
+    $showLoadMore = $progressive && $page < $lastPage;
     $pageQuery = static function (int $pageNum) use ($hardwareWorkspace, $search): string {
         return route('dashboard', array_filter([
             'workspace' => 'hardware',
@@ -18,6 +19,15 @@
         ], static fn ($value) => $value !== null && $value !== ''));
     };
 @endphp
+@if($showLoadMore)
+    <div class="dashboard-hardware-load-more" data-hardware-load-more-host>
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary"
+                data-hardware-load-more>
+            Load more
+        </button>
+    </div>
+@endif
 @if($matching > 0 && ($matching > $perPage || $lastPage > 1))
     <nav class="dashboard-hardware-pagination" aria-label="Hardware queue pages" data-hardware-pagination>
         @if($page > 1)

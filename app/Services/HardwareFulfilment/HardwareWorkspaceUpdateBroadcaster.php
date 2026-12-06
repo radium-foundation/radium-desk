@@ -33,6 +33,8 @@ final class HardwareWorkspaceUpdateBroadcaster
 
     public function afterStateChange(HardwareFulfilment $fulfilment, string $reason): void
     {
+        app(HardwareDashboardCountsCache::class)->forgetNeedsActionIdentifiers();
+
         if (! (bool) config('dashboard.hardware_workspace_broadcast_enabled', true)) {
             return;
         }

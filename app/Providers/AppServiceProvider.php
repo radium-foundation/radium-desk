@@ -71,6 +71,7 @@ use App\Services\GlobalSearch\StatutoryInvoiceGlobalSearchProvider;
 use App\Services\GlobalSearchService;
 use App\Services\HardwareFulfilment\HardwareCarrierDocumentFetcher;
 use App\Services\HardwareFulfilment\HardwareCarrierProviderDocumentArchiver;
+use App\Services\HardwareFulfilment\HardwareDashboardCountsCache;
 use App\Services\HardwareFulfilment\HardwareDashboardRowChunkResolver;
 use App\Services\HardwareFulfilment\HardwareFulfilmentWorkQueue;
 use App\Services\HardwareFulfilment\HardwareNeedsActionSqlQuery;
@@ -383,6 +384,7 @@ class AppServiceProvider extends ServiceProvider
         $this->applyApplicationTimezone();
         $this->applySupportContactConfiguration();
         $this->validateInteraktTemplateConfiguration();
+        HardwareDashboardCountsCache::registerModelInvalidation();
 
         Event::listen(NotificationSent::class, BroadcastNotificationCreated::class);
         // Ira operational Telegram (assignments, risks, briefings) is owned by

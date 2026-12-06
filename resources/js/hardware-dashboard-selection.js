@@ -1,10 +1,48 @@
 const selectedLabel = (count) => (count === 1 ? '1 selected' : `${count} selected`);
 
+const selectionSets = new WeakMap();
+const selectionScopes = new WeakMap();
+
+export const hardwareSelectedFulfilmentIdSet = (workspace) => {
+    let selected = selectionSets.get(workspace);
+    if (!selected) {
+        selected = new Set();
+        selectionSets.set(workspace, selected);
+    }
+
+    return selected;
+};
+
+export const hardwareSelectedFulfilmentIds = (workspace) => [...hardwareSelectedFulfilmentIdSet(workspace)];
+
+export const clearHardwareSelectedFulfilmentIds = (workspace) => {
+    hardwareSelectedFulfilmentIdSet(workspace).clear();
+};
+
+const selectionScopeKey = (workspace) => [
+    workspace.dataset.hardwareScope || 'active',
+    workspace.dataset.hardwareFilter || 'needs_action',
+    workspace.dataset.hardwareSearch || '',
+].join('|');
+
+export const syncHardwareSelectionScope = (workspace) => {
+    const next = selectionScopeKey(workspace);
+    const previous = selectionScopes.get(workspace);
+    if (previous !== undefined && previous !== next) {
+        clearHardwareSelectedFulfilmentIds(workspace);
+    }
+    selectionScopes.set(workspace, next);
+};
+
 export const initHardwareDashboardSelection = (root = document) => {
     const workspace = root.querySelector('[data-hardware-workspace]');
-    if (!workspace) {
+    if (!workspace || workspace.dataset.hardwareSelectionBound === '1') {
         return;
     }
+    workspace.dataset.hardwareSelectionBound = '1';
+
+    const selectedIds = hardwareSelectedFulfilmentIdSet(workspace);
+    syncHardwareSelectionScope(workspace);
 
     const bar = workspace.querySelector('[data-hardware-selection-bar]');
     const countLabel = workspace.querySelector('[data-hardware-selection-count]');
@@ -29,42 +67,50 @@ export const initHardwareDashboardSelection = (root = document) => {
         return fromRow ? Number(fromRow) : null;
     };
 
-    const selectedFulfilmentIds = (checked) => {
-        const ids = new Set();
-        checked.forEach((input) => {
+    const rememberBox = (input) => {
+        const id = fulfilmentIdFromInput(input);
+        if (!id) {
+            return;
+        }
+        if (input.checked) {
+            selectedIds.add(id);
+        } else {
+            selectedIds.delete(id);
+        }
+    };
+
+    const reapplySelection = () => {
+        visibleBoxes().forEach((input) => {
             const id = fulfilmentIdFromInput(input);
-            if (id) {
-                ids.add(id);
-            }
+            input.checked = id !== null && selectedIds.has(id);
         });
-        return [...ids];
+        update();
     };
 
     const update = () => {
         const boxes = visibleBoxes();
-        const checked = boxes.filter((input) => input.checked);
-        const fulfilmentIds = selectedFulfilmentIds(checked);
         boxes.forEach((input) => {
             input.closest('tr')?.classList.toggle('dashboard-case-row--selected', input.checked);
         });
+        const checked = boxes.filter((input) => input.checked);
+        const selectedCount = selectedIds.size;
         if (selectAll) {
             selectAll.checked = boxes.length > 0 && checked.length === boxes.length;
             selectAll.indeterminate = checked.length > 0 && checked.length < boxes.length;
         }
         if (bar) {
-            const active = checked.length > 0;
+            const active = selectedCount > 0;
             bar.classList.toggle('d-none', !active);
             bar.hidden = !active;
         }
         if (countLabel) {
-            countLabel.textContent = selectedLabel(checked.length);
+            countLabel.textContent = selectedLabel(selectedCount);
         }
         if (eligibleLabel) {
-            const eligible = fulfilmentIds.length;
-            if (eligible > 0) {
-                eligibleLabel.textContent = eligible === 1
-                    ? '1 eligible for download on this page'
-                    : `${eligible} eligible for download on this page`;
+            if (selectedCount > 0) {
+                eligibleLabel.textContent = selectedCount === 1
+                    ? '1 eligible for download'
+                    : `${selectedCount} eligible for download`;
                 eligibleLabel.classList.remove('d-none');
             } else {
                 eligibleLabel.textContent = '';
@@ -74,7 +120,7 @@ export const initHardwareDashboardSelection = (root = document) => {
         if (openSelected) {
             openSelected.disabled = checked.length === 0;
         }
-        const downloadReady = fulfilmentIds.length > 0;
+        const downloadReady = selectedCount > 0;
         if (downloadLabels) {
             downloadLabels.disabled = !downloadReady;
         }
@@ -92,11 +138,16 @@ export const initHardwareDashboardSelection = (root = document) => {
 
     workspace.addEventListener('change', (event) => {
         if (event.target.matches('[data-hardware-select-all]')) {
+            const checked = event.target.checked;
             visibleBoxes().forEach((input) => {
-                input.checked = event.target.checked;
+                input.checked = checked;
+                rememberBox(input);
             });
+            update();
+            return;
         }
-        if (event.target.matches('[data-hardware-select], [data-hardware-select-all]')) {
+        if (event.target.matches('[data-hardware-select]')) {
+            rememberBox(event.target);
             update();
         }
     });
@@ -111,6 +162,7 @@ export const initHardwareDashboardSelection = (root = document) => {
     });
 
     clearSelected?.addEventListener('click', () => {
+        clearHardwareSelectedFulfilmentIds(workspace);
         visibleBoxes().forEach((input) => {
             input.checked = false;
         });
@@ -144,8 +196,13 @@ export const initHardwareDashboardSelection = (root = document) => {
         if (!workspace.contains(event.target) && event.target !== workspace) {
             return;
         }
-        update();
+        reapplySelection();
     });
 
+    visibleBoxes().forEach((input) => {
+        if (input.checked) {
+            rememberBox(input);
+        }
+    });
     update();
 };

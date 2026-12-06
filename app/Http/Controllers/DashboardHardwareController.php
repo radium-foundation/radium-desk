@@ -39,7 +39,8 @@ class DashboardHardwareController extends Controller
             'canOperateHardware' => $payload['canOperateHardware'],
             'isShippedScope' => ($payload['scope'] ?? '') === 'shipped',
             'search' => $payload['search'] ?? '',
-            'suppressEmptyState' => max(0, (int) $request->integer('hw_chunk_offset', 0)) > 0,
+            'suppressEmptyState' => max(0, (int) $request->integer('hw_chunk_offset', 0)) > 0
+                || ($request->boolean('hw_skip_counts') && max(1, (int) $request->integer('hw_page', 1)) > 1),
         ])->render();
 
         $paginationHtml = view('dashboard.partials.hardware-workspace-pagination', [
