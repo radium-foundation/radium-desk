@@ -108,6 +108,10 @@ return [
 
     'slow_scalars_cache_ttl_seconds' => (int) env('DASHBOARD_SLOW_SCALARS_CACHE_TTL_SECONDS', 30),
 
+    'audit_log_count_last_known_ttl_seconds' => (int) env('DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS', 86400),
+
+    'audit_log_count_refresh_lock_seconds' => (int) env('DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS', 120),
+
     /*
     |--------------------------------------------------------------------------
     | Hardware dashboard async counts cache
@@ -121,6 +125,8 @@ return [
     'hardware_counts_ttl_seconds' => (int) env('DASHBOARD_HARDWARE_COUNTS_TTL_SECONDS', 30),
 
     'hardware_counts_last_known_ttl_seconds' => (int) env('DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS', 86400),
+
+    'hardware_chip_refresh_lock_seconds' => (int) env('DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS', 120),
 
     /*
     | Ordered Needs Action identifier list. Short TTL, with a last-known copy

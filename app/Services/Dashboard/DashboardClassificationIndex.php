@@ -7,6 +7,7 @@ use App\Enums\OperationQueue;
 use App\Enums\ServiceCaseSlaStatus;
 use App\Models\Incident;
 use App\Models\User;
+use App\Services\Commercial\CommercialStateResolver;
 use App\Services\Operations\OperationsQueueClassifier;
 use App\Services\ServiceCaseAssignmentService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -176,6 +177,8 @@ class DashboardClassificationIndex
 
         $slaService = ['overdue_cases' => 0, 'warning_cases' => 0];
         $slaHardware = ['overdue_cases' => 0, 'warning_cases' => 0];
+
+        app(CommercialStateResolver::class)->primeCloseOutcomes($incidents);
 
         foreach ($incidents as $incident) {
             $queue = $classifier->classify($incident);

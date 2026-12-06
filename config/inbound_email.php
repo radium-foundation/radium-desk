@@ -123,6 +123,10 @@ return [
         min(60, (int) env('INBOUND_EMAIL_DASHBOARD_WIDGET_CACHE_SECONDS', 45)),
     ),
 
+    'dashboard_widget_last_known_seconds' => (int) env('INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS', 86400),
+
+    'dashboard_widget_refresh_lock_seconds' => (int) env('INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS', 120),
+
     'preview_max_chars' => (int) env('INBOUND_EMAIL_PREVIEW_MAX_CHARS', 500),
 
     /*

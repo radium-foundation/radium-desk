@@ -207,7 +207,7 @@ class DashboardService
         }
 
         $stats['email_intake_widget'] = app(IncomingEmailIntakeCounterService::class)
-            ->dashboardWidget($user);
+            ->dashboardWidgetForPage($user);
 
         if ($roles->usesSupportQueues($user)) {
             $stats = [
@@ -442,6 +442,10 @@ class DashboardService
             ->get()
             ->keyBy('id');
 
+        HardwareFulfilmentNavigation::preloadForOrders(
+            $incidents->map(fn (Incident $incident): mixed => $incident->order)->filter(),
+        );
+
         return collect($incidentIds)
             ->map(fn (int $incidentId): ?Incident => $incidents->get($incidentId))
             ->filter(fn (?Incident $incident): bool => $incident instanceof Incident && $user->can('view', $incident))
@@ -620,6 +624,7 @@ class DashboardService
             ->filter(fn (mixed $order): bool => $order instanceof Order);
 
         app(RadiumBoxOrderEnrichmentSyncStore::class)->warmFromOrders($orders);
+        HardwareFulfilmentNavigation::preloadForOrders($orders);
 
         return $cases
             ->map(fn (Incident $serviceCase): array => [

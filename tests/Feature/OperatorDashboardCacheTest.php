@@ -13,9 +13,12 @@ use App\Services\Dashboard\DashboardSnapshotStore;
 use App\Services\Dashboard\OperatorDashboardCache;
 use App\Services\DashboardService;
 use App\Services\IncidentReferenceService;
+use App\Services\Operations\OperationsQueueClassifier;
 use App\Services\ServiceCaseStatusService;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +51,7 @@ class OperatorDashboardCacheTest extends TestCase
 
         // Simulate a new HTTP request: drop request-scoped store, keep Cache.
         app()->forgetInstance(DashboardSnapshotStore::class);
-        app(\App\Services\Operations\OperationsQueueClassifier::class)->forgetClassifications();
+        app(OperationsQueueClassifier::class)->forgetClassifications();
 
         DB::flushQueryLog();
         DB::enableQueryLog();
@@ -104,7 +107,7 @@ class OperatorDashboardCacheTest extends TestCase
         $freshSlaCounts = $fresh->slaCounts();
 
         app()->forgetInstance(DashboardSnapshotStore::class);
-        $classifier = app(\App\Services\Operations\OperationsQueueClassifier::class);
+        $classifier = app(OperationsQueueClassifier::class);
         $classifier->forgetClassifications();
 
         $cached = app(DashboardSnapshotStore::class)->get();
@@ -162,13 +165,13 @@ class OperatorDashboardCacheTest extends TestCase
 
         app()->forgetInstance(DashboardSnapshotStore::class);
         app()->forgetInstance(OperatorDashboardCache::class);
-        app(\App\Services\Operations\OperationsQueueClassifier::class)->forgetClassifications();
+        app(OperationsQueueClassifier::class)->forgetClassifications();
 
         $snapshot = app(DashboardSnapshotStore::class)->get();
         $snapshot->queueCounts();
         $this->assertGreaterThan(
             0,
-            app(\App\Services\Operations\OperationsQueueClassifier::class)->classificationComputeCount(),
+            app(OperationsQueueClassifier::class)->classificationComputeCount(),
         );
         $this->assertNotEmpty($snapshot->queueCounts());
     }
@@ -207,7 +210,7 @@ class OperatorDashboardCacheTest extends TestCase
         $this->assertSame(ActiveIncidentSnapshotPayload::VERSION, $raw['v'] ?? null);
 
         app()->forgetInstance(DashboardSnapshotStore::class);
-        app(\App\Services\Operations\OperationsQueueClassifier::class)->forgetClassifications();
+        app(OperationsQueueClassifier::class)->forgetClassifications();
 
         DB::flushQueryLog();
         DB::enableQueryLog();
@@ -247,7 +250,8 @@ class OperatorDashboardCacheTest extends TestCase
         $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
         $this->createOpenIncident($admin);
 
-        $repository = new class(new \Illuminate\Cache\ArrayStore) extends \Illuminate\Cache\Repository {
+        $repository = new class(new ArrayStore) extends Repository
+        {
             public function put($key, $value, $ttl = null): bool
             {
                 if ($key === OperatorDashboardCache::SNAPSHOT_CACHE_KEY) {
@@ -362,14 +366,27 @@ class OperatorDashboardCacheTest extends TestCase
         ]);
 
         $expectedUsers = User::query()->count();
-        $expectedAuditLogs = AuditLog::query()->count();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
 
         $stats = app(DashboardService::class)->statsFor($superAdmin);
 
+        $auditCountQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $query): bool => str_contains(strtolower($query['query']), 'audit_logs')
+                && str_contains(strtolower($query['query']), 'count('))
+            ->count();
+        DB::disableQueryLog();
+
         $this->assertSame(2, $stats['total_orders']);
         $this->assertSame($expectedUsers, $stats['total_users']);
-        $this->assertSame($expectedAuditLogs, $stats['audit_log_count']);
+        $this->assertSame(0, $stats['audit_log_count']);
+        $this->assertSame(0, $auditCountQueries, 'Dashboard stats must not COUNT audit_logs on the request.');
         $this->assertTrue(Cache::has(OperatorDashboardCache::SLOW_SCALARS_CACHE_KEY));
+
+        $refreshedAuditLogs = app(OperatorDashboardCache::class)->refreshAuditLogCount();
+        $this->assertSame(AuditLog::query()->count(), $refreshedAuditLogs);
+        $this->assertSame($refreshedAuditLogs, app(DashboardService::class)->statsFor($superAdmin)['audit_log_count']);
 
         DB::flushQueryLog();
         DB::enableQueryLog();
