@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.50 — 2026-12-06 — Hardware-workspace universal search opens dashboard results, and unpaid legacy orders stay out of Assign Ref. No. (P10 (2026-12-06) / RadiumDesk-P-06-12 / PR #505)
+
+- Universal Search from `/dashboard?workspace=hardware` navigates to `/dashboard?q=<query>` and drops `workspace=hardware`, so a legacy order such as RD153045, a service case, or a customer renders immediately. The in-page "Search hardware..." box still filters hardware only.
+- The legacy preview shows an Order Type badge: Hardware Order or Service Order, from the order prefix.
+- Failed and unpaid payment status is shown in red, with the warning "Payment Failed / Unpaid — Do not assign Ref. No. until payment is received". Paid import and one-click confirm are hidden, and the server rejects those actions. Create New Inquiry Case opens a normal support case prefilled with the customer and "Failed/unpaid order <OrderID>".
+- Paid legacy import, including RD153045 paid through Cashfree, is unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.49 / `56d14627235e1b1700a77a94830253e15c288a72`.
+- Merge commit (PR #505 squash): `f13d798df700be41f28059e40a0872dad7f1826b`.
+
 ## 4.2.49 — 2026-12-06 — Hardware Workspace first rows load from a fast slice, and Load More keeps a bulk selection (P4 (2026-12-06) / RadiumDesk-P-06-02 / PR #504)
 
 - Shipping and All Active progressive rows, and Load More slices, use a bounded `LIMIT` identifier query and the Redis tab total. They skip the full `COUNT(*)` and derived-table sort when search is empty and that total is already cached.
