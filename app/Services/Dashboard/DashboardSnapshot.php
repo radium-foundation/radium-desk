@@ -8,6 +8,7 @@ use App\Enums\ServiceCaseSlaStatus;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\Commercial\CommercialStateResolver;
 use App\Services\Operations\OperationsQueueClassifier;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\ServiceCaseAssignmentService;
@@ -393,6 +394,8 @@ class DashboardSnapshot
                     ->all();
             }
         } else {
+            app(CommercialStateResolver::class)->primeCloseOutcomes($this->activeIncidents);
+
             foreach ($queues as $queue) {
                 $buckets[$queue->value] = [];
             }

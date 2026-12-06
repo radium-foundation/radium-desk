@@ -5,6 +5,7 @@ namespace App\Services\HardwareFulfilment;
 use App\Enums\HardwareFulfilmentState;
 use App\Enums\HardwareWorkspaceFilter;
 use App\Enums\HardwareWorkspaceScope;
+use App\Jobs\HardwareFulfilment\RefreshHardwareDashboardChipCountJob;
 use App\Jobs\HardwareFulfilment\RefreshHardwareDashboardNavCountsJob;
 use App\Models\HardwareFulfilment;
 use App\Models\HardwareFulfilmentSerial;
@@ -18,6 +19,10 @@ use Illuminate\Support\Facades\Cache;
  */
 final class HardwareDashboardCountsCache
 {
+    public const SCOPE_COUNTS_LAST_KNOWN_KEY = 'hardware.dashboard.scope_counts.last_known';
+
+    public const SCOPE_COUNTS_REFRESH_LOCK_KEY = 'hardware.dashboard.scope_counts.refresh_lock';
+
     /** @var array<string, array<string, int>> */
     private array $requestFilterCounts = [];
 
@@ -297,6 +302,48 @@ final class HardwareDashboardCountsCache
     }
 
     /**
+     * Ready Queue / live chip. Never calls workspaceTotal() on the request.
+     * A fresh short-TTL value is returned as-is. A stale bucket serves the 24h
+     * last-known total and refreshes behind a non-blocking lock.
+     */
+    public function activeChipCount(Carbon $fromIst, Carbon $toIst): int
+    {
+        $fresh = Cache::get($this->scopeCountsCacheKey($fromIst, $toIst));
+        if (is_array($fresh) && array_key_exists('active', $fresh)) {
+            return (int) $fresh['active'];
+        }
+
+        $lastKnown = Cache::get(self::SCOPE_COUNTS_LAST_KNOWN_KEY);
+        $active = is_array($lastKnown) ? (int) ($lastKnown['active'] ?? 0) : 0;
+
+        $this->queueChipScopeRefresh($fromIst, $toIst);
+
+        return $active;
+    }
+
+    public function queueChipScopeRefresh(Carbon $fromIst, Carbon $toIst): void
+    {
+        $lockSeconds = max(30, (int) config('dashboard.hardware_chip_refresh_lock_seconds', 120));
+        if (! Cache::add(self::SCOPE_COUNTS_REFRESH_LOCK_KEY, 1, $lockSeconds)) {
+            return;
+        }
+
+        RefreshHardwareDashboardChipCountJob::dispatch(
+            $fromIst->toIso8601String(),
+            $toIst->toIso8601String(),
+        )->afterResponse();
+    }
+
+    public function refreshChipScopeCounts(Carbon $fromIst, Carbon $toIst): array
+    {
+        try {
+            return $this->scopeCounts($fromIst, $toIst);
+        } finally {
+            Cache::forget(self::SCOPE_COUNTS_REFRESH_LOCK_KEY);
+        }
+    }
+
+    /**
      * @return array{active: int, shipped: int}
      */
     public function scopeCounts(Carbon $fromIst, Carbon $toIst): array
@@ -363,7 +410,7 @@ final class HardwareDashboardCountsCache
 
     private function scopeCountsLastKnownKey(): string
     {
-        return 'hardware.dashboard.scope_counts.last_known';
+        return self::SCOPE_COUNTS_LAST_KNOWN_KEY;
     }
 
     private function filterCountsCacheKey(Carbon $fromIst, Carbon $toIst, string $search): string

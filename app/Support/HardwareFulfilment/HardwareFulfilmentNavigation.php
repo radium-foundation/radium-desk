@@ -14,10 +14,23 @@ use App\Support\Inventory\InventoryBranchScope;
  */
 final class HardwareFulfilmentNavigation
 {
+    /**
+     * @param  iterable<int, mixed>  $orders
+     */
+    public static function preloadForOrders(iterable $orders): void
+    {
+        app(HardwareFulfilmentLinkIndex::class)->prime($orders);
+    }
+
     public static function resolveForOrder(?Order $order): ?HardwareFulfilment
     {
         if ($order === null || $order->id === null) {
             return null;
+        }
+
+        $index = app(HardwareFulfilmentLinkIndex::class);
+        if ($index->contains($order)) {
+            return $index->get($order);
         }
 
         $bySupportOrder = HardwareFulfilment::query()
@@ -60,7 +73,9 @@ final class HardwareFulfilmentNavigation
             return true;
         }
 
-        $branch = InventoryBranch::query()->find($fulfilment->fulfilment_branch_id);
+        $branch = $fulfilment->relationLoaded('fulfilmentBranch')
+            ? $fulfilment->fulfilmentBranch
+            : InventoryBranch::query()->find($fulfilment->fulfilment_branch_id);
         if ($branch === null) {
             return false;
         }

@@ -205,7 +205,7 @@ final class HardwareDashboardWorkspace
         $from = HardwareFulfilmentEligibility::cutoffInstant();
         $to = Carbon::now($timezone);
 
-        return $this->countsCache->scopeCounts($from, $to)['active'];
+        return $this->countsCache->activeChipCount($from, $to);
     }
 
     /**

@@ -15,6 +15,7 @@ use App\Models\Order;
 use App\Models\RefundRequest;
 use App\Models\ServiceCaseCloseOutcome;
 use App\Support\AppDateFormatter;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -68,6 +69,49 @@ class CommercialStateResolver
         ]);
 
         return $this->resolve($incident, $incident->order);
+    }
+
+    /**
+     * One close-outcome lookup for a classification pass.
+     * Per-incident loadMissing() otherwise issues where incident_id in (?) once per case.
+     *
+     * @param  iterable<int, mixed>  $incidents
+     */
+    public function primeCloseOutcomes(iterable $incidents): void
+    {
+        /** @var array<int, Incident> $pending */
+        $pending = [];
+
+        foreach ($incidents as $incident) {
+            if (! $incident instanceof Incident || $incident->relationLoaded('closeOutcomes')) {
+                continue;
+            }
+
+            $id = (int) $incident->getKey();
+            if ($id <= 0) {
+                continue;
+            }
+
+            $pending[$id] = $incident;
+        }
+
+        if ($pending === []) {
+            return;
+        }
+
+        $grouped = ServiceCaseCloseOutcome::query()
+            ->with('closer')
+            ->whereIn('incident_id', array_keys($pending))
+            ->get()
+            ->groupBy(fn (ServiceCaseCloseOutcome $outcome): int => (int) $outcome->incident_id);
+
+        foreach ($pending as $id => $incident) {
+            $rows = $grouped->get($id, new EloquentCollection);
+            $incident->setRelation(
+                'closeOutcomes',
+                $rows instanceof EloquentCollection ? $rows : new EloquentCollection($rows->all()),
+            );
+        }
     }
 
     public function forIncidentAndOrder(Incident $incident, ?Order $order): CommercialStateSnapshot

@@ -158,6 +158,7 @@ use App\Support\Administration\PerformanceIntelligenceAccess;
 use App\Support\Administration\PlatformConfigurationAccess;
 use App\Support\Dashboard\Contracts\DashboardAttentionScoreCalculator;
 use App\Support\Dashboard\NullDashboardAttentionScoreCalculator;
+use App\Support\HardwareFulfilment\HardwareFulfilmentLinkIndex;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
@@ -205,6 +206,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(DashboardSnapshotStore::class);
         $this->app->singleton(HardwareSkuMapService::class);
         $this->app->scoped(HardwareFulfilmentWorkQueue::class);
+        $this->app->scoped(HardwareFulfilmentLinkIndex::class);
         $this->app->scoped(HardwareNeedsActionSqlQuery::class);
         $this->app->singleton(HardwareStuckOrdersSnapshotStore::class);
         $this->app->singleton(HardwareStuckOrdersSnapshotRefresher::class);
