@@ -7,9 +7,12 @@ use App\Enums\NewContactIntent;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\DashboardService;
+use App\Services\SettingService;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class QuickServiceRequestTest extends TestCase
@@ -29,7 +32,7 @@ class QuickServiceRequestTest extends TestCase
         $nightAdmin = User::factory()->create(['email' => 'night-admin@test.com']);
         $nightAdmin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
 
-        app(\App\Services\SettingService::class)->setMany([
+        app(SettingService::class)->setMany([
             'assignment.timezone' => config('app.timezone'),
             'assignment.day_shift_start' => '09:00',
             'assignment.day_shift_end' => '18:30',
@@ -230,7 +233,7 @@ class QuickServiceRequestTest extends TestCase
 
         $rowHtml = view(
             'dashboard.partials.service-case-row',
-            app(\App\Services\DashboardService::class)->serviceCaseRowViewData($incident->fresh(['order', 'creator', 'assignee']), $admin),
+            app(DashboardService::class)->serviceCaseRowViewData($incident->fresh(['order', 'creator', 'assignee']), $admin),
         )->render();
 
         $this->assertStringNotContainsString('service-case-select', $rowHtml);
@@ -293,5 +296,71 @@ class QuickServiceRequestTest extends TestCase
 
         $this->assertSame(1, Order::query()->count());
         $this->assertSame(0, Incident::query()->where('order_id', $order->id)->count());
+    }
+
+    public function test_legacy_import_with_blank_product_model_creates_service_case_for_rd153045(): void
+    {
+        config([
+            'radiumbox.enabled' => true,
+            'radiumbox.base_url' => 'https://admin.radiumbox.com',
+            'radiumbox.admin_fallback_enabled' => true,
+            'radiumbox.timeout_seconds' => 5,
+            'radiumbox.connect_timeout_seconds' => 3,
+        ]);
+
+        Http::fake([
+            'admin.radiumbox.com/api/search/order*' => Http::response([
+                'status' => 200,
+                'data' => [
+                    'order' => [
+                        'invoicecode' => 'INS0139815',
+                        'orderdate' => '2025-12-01 00:00:00',
+                        'status' => 'Completed',
+                        'payment_status' => 'Paid',
+                        'payment_method' => 'Cashfree',
+                        'userdetails' => json_encode([
+                            'name' => 'RD153045 Customer',
+                            'phone' => '9876543210',
+                        ]),
+                    ],
+                    'rd_order' => [
+                        'rdorderid' => 'RD153045',
+                        'product_name' => '',
+                        'serial_no' => '',
+                        'status' => 'Completed',
+                        'created_at' => '2025-12-01 00:00:00',
+                        'userdetails' => json_encode([
+                            'name' => 'RD153045 Customer',
+                            'phone' => '9876543210',
+                        ]),
+                    ],
+                ],
+            ]),
+        ]);
+
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $this->actingAs($agent)
+            ->postJson(route('service-requests.quick.store'), [
+                'action' => 'legacy_import',
+                'legacy_order_id' => 'RD153045',
+                'source' => IncidentSource::Call->value,
+                'notes' => 'Import legacy order RD153045 with no product model.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('display_reference', 'SC00001');
+
+        $order = Order::query()->where('order_id', 'RD153045')->first();
+        $this->assertNotNull($order);
+        $this->assertNull($order->product_name);
+        $this->assertNull($order->device_model);
+        $this->assertSame('INS0139815', $order->invoice_number);
+        $this->assertSame('Completed', $order->legacy_order_status);
+
+        $incident = Incident::query()->where('order_id', $order->id)->first();
+        $this->assertNotNull($incident);
+        $this->assertSame('Legacy service request — General', $incident->title);
+        $this->assertSame('Import legacy order RD153045 with no product model.', $incident->description);
     }
 }
