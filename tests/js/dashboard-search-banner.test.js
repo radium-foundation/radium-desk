@@ -119,6 +119,24 @@ describe('dashboard search banner', () => {
             .toBe('Legacy order found — create service request');
     });
 
+    it('warns that an unpaid legacy order should become an inquiry instead of a service request', () => {
+        expect(resolveSearchBannerMessage({
+            matchCount: 0,
+            query: 'RD153099',
+            intake: {
+                classification: 'legacy',
+                requires_confirmation: true,
+                legacy_preview: {
+                    order_id: 'RD153099',
+                    order_type_label: 'Service Order',
+                    payment_status: 'unpaid',
+                    payment_status_presentation: { label: 'UNPAID', tone: 'unpaid', icon: 'x' },
+                    blocks_paid_legacy_import: true,
+                },
+            },
+        })).toBe('Payment Failed / Unpaid — create a new inquiry case. Do not assign Ref. No. until payment is received');
+    });
+
     it('shows new contact intake banner message', () => {
         const card = document.querySelector('.dashboard-service-cases-card');
 

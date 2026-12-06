@@ -8,7 +8,10 @@ import { csrfToken } from './workspace/http';
 import { getWorkspaceSession } from './workspace';
 import {
     buildLegacyPreviewSections,
+    formatPreviewFieldValue,
     initLegacySearchConfirmModal,
+    LEGACY_UNPAID_IMPORT_WARNING,
+    legacyPaymentBlocksPaidImport,
     openLegacySearchConfirmModal,
     resolveIntakeOutcome,
 } from './intake-search-flow';
@@ -100,6 +103,7 @@ export const syncNewContactSearchedDisplay = (form, parsedQuery = null) => {
     const values = resolveSearchedContactValues(form, parsedQuery);
     const container = form.querySelector('[data-intake-searched-contact]');
     const hiddenPhone = form.querySelector('#intake_new_contact_phone');
+    const hiddenEmail = form.querySelector('#intake_new_contact_email');
     const hiddenSerial = form.querySelector('#intake_new_contact_serial_number');
     const fieldMap = {
         phone: values.phone,
@@ -110,6 +114,10 @@ export const syncNewContactSearchedDisplay = (form, parsedQuery = null) => {
 
     if (hiddenPhone) {
         hiddenPhone.value = values.phone;
+    }
+
+    if (hiddenEmail) {
+        hiddenEmail.value = values.email;
     }
 
     if (hiddenSerial) {
@@ -263,6 +271,65 @@ export const advanceQuickCreateToNewContact = (modalElement, form, parsedQuery =
     submitButton?.classList.remove('d-none');
 };
 
+export const openUnpaidLegacyInquiry = (modalElement, form, preview = {}, query = '') => {
+    if (!modalElement || !form) {
+        return;
+    }
+
+    const orderId = String(preview?.order_id ?? query ?? '').trim();
+    const phone = String(preview?.mobile ?? '').trim();
+    const email = String(preview?.email ?? '').trim();
+    const customerName = String(preview?.customer_name ?? '').trim();
+
+    resetQuickCreateStepForDashboardFlow(modalElement, form);
+
+    const phoneField = form.querySelector('#intake_phone');
+
+    if (phoneField) {
+        phoneField.value = phone;
+    }
+
+    const nameField = form.querySelector('#intake_customer_name');
+
+    if (nameField) {
+        nameField.value = customerName;
+    }
+
+    const notesField = form.querySelector('#intake_notes');
+
+    if (notesField) {
+        notesField.value = orderId !== ''
+            ? `Failed/unpaid order ${orderId}`
+            : 'Failed/unpaid order';
+    }
+
+    form.querySelectorAll('input[name="intent"]').forEach((input) => {
+        input.checked = input.value === 'general_support';
+    });
+
+    const actionField = form.querySelector('#intake_action');
+
+    if (actionField) {
+        actionField.value = 'new_contact';
+    }
+
+    const legacyOrderField = form.querySelector('#intake_legacy_order_id');
+
+    if (legacyOrderField) {
+        legacyOrderField.value = '';
+    }
+
+    advanceQuickCreateToNewContact(modalElement, form, {
+        phone: phone || null,
+        email: email || null,
+        order_id: orderId || null,
+        serial_number: null,
+    });
+
+    modalElement.dataset.resetOnShow = 'false';
+    bootstrap.Modal.getOrCreateInstance(modalElement).show();
+};
+
 const resetIntakeForm = (modal, form) => {
     if (!form) {
         return;
@@ -370,8 +437,16 @@ const renderLegacyPreview = (modal, form, data) => {
     const legacyOrderField = form.querySelector('#intake_legacy_order_id');
     const matchedOrderField = form.querySelector('#intake_matched_order_id');
 
+    const blocked = legacyPaymentBlocksPaidImport(preview);
+
     if (message) {
-        message.textContent = data.legacy_preview_message ?? 'Legacy order found. Create service case?';
+        if (blocked) {
+            message.className = 'alert alert-danger py-2 small mb-3';
+            message.textContent = LEGACY_UNPAID_IMPORT_WARNING;
+        } else {
+            message.className = 'alert alert-info py-2 small mb-3';
+            message.textContent = data.legacy_preview_message ?? 'Legacy order found. Create service case?';
+        }
     }
 
     if (fields) {
@@ -382,7 +457,9 @@ const renderLegacyPreview = (modal, form, data) => {
                     ${section.fields.map(([label, value]) => {
                         const formattedValue = label === 'AMC details'
                             ? formatAmcDetails(value)
-                            : formatPreviewValue(value).replace(/\n/g, '<br>');
+                            : (label === 'Payment status' || label === 'Order type')
+                                ? formatPreviewFieldValue(label, value, preview)
+                                : formatPreviewValue(value).replace(/\n/g, '<br>');
 
                         return `
                             <dt class="col-sm-4 text-muted">${label}</dt>
@@ -394,12 +471,22 @@ const renderLegacyPreview = (modal, form, data) => {
         `).join('');
     }
 
-    if (actionField) {
-        actionField.value = 'legacy_import';
-    }
+    if (blocked) {
+        if (actionField) {
+            actionField.value = 'new_contact';
+        }
 
-    if (legacyOrderField) {
-        legacyOrderField.value = preview.order_id ?? '';
+        if (legacyOrderField) {
+            legacyOrderField.value = '';
+        }
+    } else {
+        if (actionField) {
+            actionField.value = 'legacy_import';
+        }
+
+        if (legacyOrderField) {
+            legacyOrderField.value = preview.order_id ?? '';
+        }
     }
 
     if (matchedOrderField) {
@@ -412,11 +499,24 @@ const renderLegacyPreview = (modal, form, data) => {
     searchButton?.classList.add('d-none');
     submitButton?.classList.add('d-none');
 
-    modal.querySelector('#intake-legacy-confirm-button')?.replaceWith(
-        modal.querySelector('#intake-legacy-confirm-button').cloneNode(true),
-    );
+    const existingConfirm = modal.querySelector('#intake-legacy-confirm-button');
+
+    if (existingConfirm) {
+        const replacement = existingConfirm.cloneNode(true);
+        replacement.textContent = blocked ? 'Create New Inquiry Case' : 'Confirm & Continue';
+        replacement.classList.toggle('btn-primary', !blocked);
+        replacement.classList.toggle('btn-outline-danger', blocked);
+        replacement.disabled = false;
+        existingConfirm.replaceWith(replacement);
+    }
 
     modal.querySelector('#intake-legacy-confirm-button')?.addEventListener('click', () => {
+        if (blocked) {
+            openUnpaidLegacyInquiry(modal, form, preview, preview.order_id ?? '');
+
+            return;
+        }
+
         showStep(modal, 'intake-step-details');
         searchButton?.classList.add('d-none');
         submitButton?.classList.remove('d-none');

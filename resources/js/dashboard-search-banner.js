@@ -1,3 +1,5 @@
+import { legacyPaymentBlocksPaidImport } from './intake-search-flow';
+
 const getSearchBanner = (card) => card?.querySelector('[data-dashboard-search-banner]') ?? null;
 
 export const resolveSearchBannerMessage = ({
@@ -20,6 +22,10 @@ export const resolveSearchBannerMessage = ({
     }
 
     if (intake?.requires_confirmation && intake?.legacy_preview) {
+        if (legacyPaymentBlocksPaidImport(intake.legacy_preview)) {
+            return 'Payment Failed / Unpaid — create a new inquiry case. Do not assign Ref. No. until payment is received';
+        }
+
         return 'Legacy order found — create service request';
     }
 

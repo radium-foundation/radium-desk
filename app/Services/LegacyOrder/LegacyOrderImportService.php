@@ -2,19 +2,20 @@
 
 namespace App\Services\LegacyOrder;
 
+use App\Data\LegacyOrderPreview;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use App\Enums\OrderStatus;
+use App\Jobs\Cashfree\ProcessLegacyCashfreePaymentReconciliationJob;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
 use App\Notifications\HighPriorityServiceCaseNotification;
 use App\Services\AuditLogService;
+use App\Services\Cashfree\LegacyCashfreePaymentReconciliationService;
 use App\Services\DashboardBroadcastService;
 use App\Services\IncidentReferenceService;
 use App\Services\Interakt\InteraktCustomerMatcher;
-use App\Jobs\Cashfree\ProcessLegacyCashfreePaymentReconciliationJob;
-use App\Services\Cashfree\LegacyCashfreePaymentReconciliationService;
 use App\Services\OrderIdentityLifecycleService;
 use App\Services\OrderLookup\OrderEnrichmentLookupService;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichment;
@@ -58,6 +59,14 @@ class LegacyOrderImportService
             if ($enrichment === null || ! $enrichment->hasLegacyPreviewData()) {
                 throw ValidationException::withMessages([
                     'legacy_order_id' => 'Legacy order could not be found for import.',
+                ]);
+            }
+
+            $preview = LegacyOrderPreview::fromEnrichment($orderId, $enrichment);
+
+            if ($preview->blocksPaidLegacyImport()) {
+                throw ValidationException::withMessages([
+                    'legacy_order_id' => LegacyOrderPreview::PAID_IMPORT_BLOCKED_MESSAGE,
                 ]);
             }
 

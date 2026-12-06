@@ -41,6 +41,9 @@ class LegacyOrderPreviewRdeMappingTest extends TestCase
         $this->assertSame('Paid', $preview->paymentStatus);
         $this->assertSame('PAID', $array['payment_status_presentation']['label'] ?? null);
         $this->assertSame('paid', $array['payment_status_presentation']['tone'] ?? null);
+        $this->assertSame('hardware', $array['order_type'] ?? null);
+        $this->assertSame('Hardware Order', $array['order_type_label'] ?? null);
+        $this->assertFalse($array['blocks_paid_legacy_import'] ?? true);
         $this->assertSame('cashfree', $preview->paymentMethod);
         $this->assertSame('2735', $preview->paymentAmount);
         $this->assertSame('₹2735', $array['payment_amount_display']);
@@ -55,6 +58,37 @@ class LegacyOrderPreviewRdeMappingTest extends TestCase
         $this->assertNull($array['payment_reference'] ?? null);
         $this->assertInstanceOf(Carbon::class, $preview->legacyOrderDate);
         $this->assertInstanceOf(Carbon::class, $preview->invoiceDate);
+    }
+
+    public function test_service_prefix_and_unpaid_payment_are_exposed_on_the_preview(): void
+    {
+        $paid = LegacyOrderPreview::fromEnrichment(
+            'RD153045',
+            new RadiumBoxOrderEnrichment(
+                customerName: 'RD153045 Customer',
+                radiumboxPaymentStatus: 'Paid',
+                legacyOrderStatus: 'Completed',
+            ),
+        );
+        $paidArray = $paid->toArray();
+
+        $this->assertSame('service', $paidArray['order_type']);
+        $this->assertSame('Service Order', $paidArray['order_type_label']);
+        $this->assertFalse($paid->blocksPaidLegacyImport());
+
+        $unpaid = LegacyOrderPreview::fromEnrichment(
+            'RD153099',
+            new RadiumBoxOrderEnrichment(
+                customerName: 'Unpaid Customer',
+                radiumboxPaymentStatus: 'unpaid',
+                legacyOrderStatus: 'Completed',
+            ),
+        );
+
+        $this->assertSame('Service Order', $unpaid->toArray()['order_type_label']);
+        $this->assertSame('UNPAID', $unpaid->toArray()['payment_status_presentation']['label']);
+        $this->assertTrue($unpaid->blocksPaidLegacyImport());
+        $this->assertTrue($unpaid->toArray()['blocks_paid_legacy_import']);
     }
 
     public function test_rde_spoke_without_payment_reference_does_not_fabricate_values(): void

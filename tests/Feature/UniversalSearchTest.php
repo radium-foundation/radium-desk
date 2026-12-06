@@ -510,6 +510,25 @@ class UniversalSearchTest extends TestCase
             ->assertSee('data-dashboard-url', false);
     }
 
+    public function test_hardware_workspace_does_not_mount_desk_search_results(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+        $this->withoutVite();
+
+        $this->actingAs($admin)
+            ->get('/dashboard?workspace=hardware')
+            ->assertOk()
+            ->assertSee('data-universal-search-form', false)
+            ->assertSee('id="global-search-input"', false)
+            ->assertSee('data-dashboard-url', false)
+            ->assertSee('Search hardware...', false)
+            ->assertSee('id="hardware-quick-filter-input"', false)
+            ->assertSee('value="hardware"', false)
+            ->assertDontSee('data-dashboard-search-banner', false)
+            ->assertDontSee('id="dashboard-service-cases-body"', false);
+    }
+
     public function test_search_result_includes_required_display_fields(): void
     {
         $agent = User::factory()->create(['name' => 'Search Agent']);

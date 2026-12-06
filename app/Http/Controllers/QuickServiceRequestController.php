@@ -52,6 +52,12 @@ class QuickServiceRequestController extends Controller
         $highPriority = $request->boolean('high_priority');
         $action = $request->string('action')->toString();
 
+        if ($action === 'legacy_import' || $action === 'legacy_radiumbox') {
+            $this->customerIntakeService->assertPaidLegacyImportAllowed(
+                $request->string('legacy_order_id')->trim()->toString(),
+            );
+        }
+
         if ($action === 'existing_order') {
             $order = Order::query()->findOrFail($request->integer('matched_order_id'));
 
@@ -131,6 +137,7 @@ class QuickServiceRequestController extends Controller
             product: $request->string('product')->trim()->toString() ?: null,
             notes: $notes,
             highPriority: $highPriority,
+            email: $request->string('email')->trim()->toString() ?: null,
         );
 
         return $this->respondCreated($request, $incident);

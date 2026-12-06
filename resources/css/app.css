@@ -2053,10 +2053,46 @@ a:focus-visible .stat-card {
     color: #8d6e00;
 }
 
-.dashboard-payment-status--failed {
-    background-color: #ffebee;
-    border-color: #ef9a9a;
+.dashboard-payment-status--failed,
+.dashboard-payment-status--unpaid {
+    background-color: #ffcdd2;
+    border-color: #c62828;
     color: #b71c1c;
+}
+
+.dashboard-payment-status--alert {
+    font-size: 0.8125rem;
+    letter-spacing: 0.04em;
+    padding: 0.35rem 0.65rem;
+}
+
+.dashboard-legacy-payment-warning {
+    border-width: 2px;
+    font-weight: 700;
+}
+
+.dashboard-order-type {
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    display: inline-flex;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    padding: 0.2rem 0.65rem;
+}
+
+.dashboard-order-type--hardware {
+    background-color: #e3f2fd;
+    border-color: #90caf9;
+    color: #0d47a1;
+}
+
+.dashboard-order-type--service {
+    background-color: #e8f5e9;
+    border-color: #a5d6a7;
+    color: #1b5e20;
 }
 
 .dashboard-payment-status--cancelled {

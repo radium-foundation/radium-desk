@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Data\LegacyOrderPreview;
 use App\Enums\CustomerIdentityType;
 use App\Enums\IncidentSource;
 use App\Enums\NewContactIntent;
@@ -57,6 +58,31 @@ class CustomerIntakeService
         );
     }
 
+    public function assertPaidLegacyImportAllowed(string $orderId): void
+    {
+        $orderId = trim($orderId);
+
+        if ($orderId === '') {
+            return;
+        }
+
+        $enrichment = $this->orderEnrichmentLookup->fetchInteractive($orderId);
+
+        if ($enrichment === null || ! $enrichment->hasLegacyPreviewData()) {
+            return;
+        }
+
+        $preview = LegacyOrderPreview::fromEnrichment($orderId, $enrichment);
+
+        if (! $preview->blocksPaidLegacyImport()) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'legacy_order_id' => LegacyOrderPreview::PAID_IMPORT_BLOCKED_MESSAGE,
+        ]);
+    }
+
     public function createLegacyFromRadiumBox(
         User $user,
         string $orderId,
@@ -65,6 +91,8 @@ class CustomerIntakeService
         bool $highPriority = false,
         ?string $phone = null,
     ): Incident {
+        $this->assertPaidLegacyImportAllowed($orderId);
+
         return DB::transaction(function () use ($user, $orderId, $source, $notes, $highPriority, $phone): Incident {
             $existingOrder = Order::query()->where('order_id', $orderId)->first();
 
@@ -134,6 +162,8 @@ class CustomerIntakeService
         bool $highPriority = false,
         ?string $phone = null,
     ): Incident {
+        $this->assertPaidLegacyImportAllowed($orderId);
+
         return $this->legacyOrderImportService->import(
             user: $user,
             orderId: $orderId,
@@ -155,6 +185,7 @@ class CustomerIntakeService
         ?string $notes,
         bool $highPriority = false,
         bool $assignOnCreate = true,
+        ?string $email = null,
     ): Incident {
         $normalizedSerial = null;
 
@@ -190,11 +221,13 @@ class CustomerIntakeService
         // FOR UPDATE is not held across order/incident creation.
         $reference = $this->incidentReferenceService->generate();
         $inquiryOrderId = Order::inquiryOrderIdFromReference($reference);
+        $customerEmail = is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
 
-        return DB::transaction(function () use ($user, $intent, $source, $customerName, $phone, $normalizedSerial, $product, $notes, $highPriority, $assignOnCreate, $reference, $inquiryOrderId): Incident {
+        return DB::transaction(function () use ($user, $intent, $source, $customerName, $phone, $customerEmail, $normalizedSerial, $product, $notes, $highPriority, $assignOnCreate, $reference, $inquiryOrderId): Incident {
             $order = Order::query()->create([
                 'order_id' => $inquiryOrderId,
                 'customer_name' => $customerName,
+                'customer_email' => $customerEmail,
                 'customer_phone' => $phone,
                 'serial_number' => $normalizedSerial,
                 'product_name' => $intent->requiresProduct() ? $product : null,

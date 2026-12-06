@@ -37,6 +37,7 @@ class StoreCustomerIntakeRequest extends FormRequest
                 Rule::enum(NewContactIntent::class),
             ],
             'customer_name' => ['nullable', 'string', 'max:255'],
+            'email' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
             'serial_number' => ['nullable', 'string', 'max:100'],
             'product' => ['nullable', 'string', Rule::in($settingService->enabledProductNames())],

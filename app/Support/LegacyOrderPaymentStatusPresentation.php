@@ -2,10 +2,12 @@
 
 namespace App\Support;
 
+use App\Data\LegacyOrderPreview;
+
 /**
  * Dashboard legacy-order preview payment status (display only).
  *
- * Source of truth: RadiumBox spoke {@see \App\Data\LegacyOrderPreview} payment_status
+ * Source of truth: RadiumBox spoke {@see LegacyOrderPreview} payment_status
  * (mapped from rd_order / billing order payment_status). When that field is empty, RadiumBox
  * commerce documents unpaid checkout failure as billing {@code orders.status} {@code reject}
  * with null {@code payment_status} (Desk order lookup / ecom payment result). Shipment and
@@ -13,6 +15,8 @@ namespace App\Support;
  */
 final class LegacyOrderPaymentStatusPresentation
 {
+    public const PAID_IMPORT_BLOCKED_MESSAGE = 'Payment Failed / Unpaid — Do not assign Ref. No. until payment is received';
+
     /**
      * @return array{label: string, tone: string, icon: string}
      */
@@ -39,10 +43,18 @@ final class LegacyOrderPaymentStatusPresentation
         return match ($category) {
             'paid' => $this->paid(),
             'pending' => $this->pending($normalized),
+            'unpaid' => $this->unpaid($normalized),
             'failed' => $this->failed(),
             'cancelled' => $this->cancelled(),
             default => $this->unknown(),
         };
+    }
+
+    public function blocksPaidLegacyImport(?string $paymentStatus, ?string $orderStatus = null): bool
+    {
+        $tone = $this->present($paymentStatus, $orderStatus)['tone'];
+
+        return $tone === 'failed' || $tone === 'unpaid';
     }
 
     /**
@@ -73,6 +85,22 @@ final class LegacyOrderPaymentStatusPresentation
             'label' => $label,
             'tone' => 'pending',
             'icon' => 'clock',
+        ];
+    }
+
+    /**
+     * @return array{label: string, tone: string, icon: string}
+     */
+    private function unpaid(string $normalized): array
+    {
+        $label = str_starts_with($normalized, 'not paid') || $normalized === 'not_paid'
+            ? 'NOT PAID'
+            : 'UNPAID';
+
+        return [
+            'label' => $label,
+            'tone' => 'unpaid',
+            'icon' => 'x',
         ];
     }
 
@@ -116,6 +144,10 @@ final class LegacyOrderPaymentStatusPresentation
     {
         if ($this->isCancelled($normalized)) {
             return 'cancelled';
+        }
+
+        if ($this->isExplicitlyUnpaid($normalized)) {
+            return 'unpaid';
         }
 
         if ($this->isFailed($normalized)) {
@@ -162,9 +194,6 @@ final class LegacyOrderPaymentStatusPresentation
     {
         return in_array($normalized, [
             'pending',
-            'unpaid',
-            'not paid',
-            'not_paid',
             'processing',
             'initiated',
             'awaiting_payment',

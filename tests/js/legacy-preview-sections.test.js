@@ -19,6 +19,8 @@ describe('legacy preview sections', () => {
         serial_number: '10024774',
         product_variant: 'MFS 110',
         product_sku: 'PMTMFS110Z',
+        order_type: 'hardware',
+        order_type_label: 'Hardware Order',
         payment_status: 'Paid',
         payment_status_presentation: {
             label: 'PAID',
@@ -60,6 +62,8 @@ describe('legacy preview sections', () => {
     it('renders grouped html for dashboard legacy preview card', () => {
         const html = buildLegacyPreviewSummaryHtml(preview);
 
+        expect(html).toContain('dashboard-order-type--hardware');
+        expect(html).toContain('Hardware Order');
         expect(html).toContain('dashboard-payment-status--paid');
         expect(html).toContain('PAID');
         expect(html).toContain('role="status"');
@@ -92,5 +96,29 @@ describe('legacy preview sections', () => {
 
         expect(unknownHtml).toContain('STATUS UNKNOWN');
         expect(unknownHtml).not.toContain('dashboard-payment-status--paid');
+    });
+
+    it('renders a service order badge and a red unpaid warning', () => {
+        const html = buildLegacyPreviewSummaryHtml({
+            ...preview,
+            order_id: 'RD153099',
+            order_type: 'service',
+            order_type_label: 'Service Order',
+            payment_status: 'unpaid',
+            payment_status_presentation: {
+                label: 'UNPAID',
+                tone: 'unpaid',
+                icon: 'x',
+            },
+            blocks_paid_legacy_import: true,
+        });
+
+        expect(html).toContain('dashboard-order-type--service');
+        expect(html).toContain('Service Order');
+        expect(html).toContain('dashboard-payment-status--unpaid');
+        expect(html).toContain('dashboard-payment-status--alert');
+        expect(html).toContain('data-legacy-payment-warning');
+        expect(html).toContain('Payment Failed / Unpaid — Do not assign Ref. No. until payment is received');
+        expect(html).not.toContain('dashboard-payment-status--paid');
     });
 });

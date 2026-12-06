@@ -1,5 +1,5 @@
 import * as bootstrap from 'bootstrap';
-import { advanceQuickCreateToNewContact, resetQuickCreateStepForDashboardFlow } from './customer-intake';
+import { advanceQuickCreateToNewContact, openUnpaidLegacyInquiry, resetQuickCreateStepForDashboardFlow } from './customer-intake';
 import { isDashboardSearchActive, setDashboardSearchActive } from './dashboard-search-mode';
 import { hideSearchBanner, showSearchBanner } from './dashboard-search-banner';
 import {
@@ -13,6 +13,7 @@ import {
     buildLegacyPreviewSummaryHtml,
     initLegacySearchConfirmModal,
     isLegacyOneClickEligible,
+    legacyPaymentBlocksPaidImport,
     openLegacySearchConfirmModal,
 } from './intake-search-flow';
 import { handleHttpAuthStatus } from './core/session-lifecycle';
@@ -26,6 +27,8 @@ const INTAKE_FALLBACK_SELECTOR = '[data-dashboard-search-intake-fallback]';
 const HISTORICAL_FALLBACK_SELECTOR = '[data-dashboard-search-historical-fallback]';
 const SEARCH_RESULT_ACTIONS_SELECTOR = '[data-dashboard-search-result-actions]';
 const SEARCH_ORDER_HISTORY_PANEL_SELECTOR = '[data-dashboard-search-order-history-panel]';
+
+let liveSearchTimer = null;
 
 const prefillIntakeSearchFields = (form, parsedQuery = {}, query = '') => {
     const phoneField = form.querySelector('#intake_phone');
@@ -175,6 +178,14 @@ const buildSearchRowsUrl = (baseUrl, incidentIds) => {
     return `${baseUrl}?${params.toString()}`;
 };
 
+const isHardwareWorkspaceSearch = () => (
+    new URLSearchParams(window.location.search).get('workspace') === 'hardware'
+);
+
+const deskSearchResultsMounted = () => Boolean(
+    document.querySelector('#dashboard-service-cases-content [data-dashboard-search-banner], #dashboard-service-cases-body')
+);
+
 const buildDashboardSearchUrl = (dashboardUrl, query) => {
     const params = new URLSearchParams({ q: query.trim() });
 
@@ -261,6 +272,18 @@ export const initUniversalSearch = ({
         window.location.assign(buildDashboardSearchUrl(dashboardUrl, query));
     };
 
+    const shouldLeaveInPageUniversalSearch = () => {
+        if (isHardwareWorkspaceSearch()) {
+            return true;
+        }
+
+        if (!dashboardIntegration) {
+            return false;
+        }
+
+        return !deskSearchResultsMounted();
+    };
+
     const hideIntakeFallback = (card) => {
         card?.querySelector(INTAKE_FALLBACK_SELECTOR)?.remove();
     };
@@ -313,16 +336,23 @@ export const initUniversalSearch = ({
         panel.className = 'dashboard-search-intake-fallback border-top px-3 py-2';
         panel.dataset.dashboardSearchIntakeFallback = '';
 
+        const blocksPaidImport = legacyPaymentBlocksPaidImport(intake.legacy_preview);
         const previewHtml = intake.requires_confirmation && intake.legacy_preview
             ? `
                 <div class="dashboard-legacy-preview-card">
                     ${buildLegacyPreviewSummaryHtml(intake.legacy_preview)}
                     <div class="dashboard-legacy-preview-card__actions">
-                        <button type="button"
-                                class="btn btn-sm btn-primary"
-                                data-dashboard-search-intake-action>
-                            Create Service Request
-                        </button>
+                        ${blocksPaidImport
+                            ? `<button type="button"
+                                       class="btn btn-sm btn-outline-danger"
+                                       data-dashboard-search-inquiry-action>
+                                Create New Inquiry Case
+                            </button>`
+                            : `<button type="button"
+                                       class="btn btn-sm btn-primary"
+                                       data-dashboard-search-intake-action>
+                                Create Service Request
+                            </button>`}
                     </div>
                 </div>
             `
@@ -342,6 +372,18 @@ export const initUniversalSearch = ({
         );
 
         const actionButton = panel.querySelector('[data-dashboard-search-intake-action]');
+        const inquiryButton = panel.querySelector('[data-dashboard-search-inquiry-action]');
+
+        inquiryButton?.addEventListener('click', () => {
+            const modalElement = document.getElementById('quickCreateModal');
+            const form = modalElement?.querySelector('#customerIntakeForm');
+
+            if (!modalElement || !form) {
+                return;
+            }
+
+            openUnpaidLegacyInquiry(modalElement, form, intake.legacy_preview ?? {}, query);
+        });
 
         actionButton?.addEventListener('click', () => {
             if (isLegacyOneClickEligible(intake)) {
@@ -488,7 +530,8 @@ export const initUniversalSearch = ({
             return;
         }
 
-        if (!dashboardIntegration) {
+        if (!dashboardIntegration || shouldLeaveInPageUniversalSearch()) {
+            setSearchLoading(false);
             redirectToDashboardSearch(trimmedQuery);
 
             return;
@@ -673,7 +716,7 @@ export const initUniversalSearch = ({
 
     const searchDebounceMs = parseDebounceMs(form?.dataset.universalSearchDebounceMs, 350);
     const searchMinLength = parseDebounceMs(form?.dataset.universalSearchMinLength, 3);
-    let liveSearchTimer = null;
+    window.clearTimeout(liveSearchTimer);
 
     globalInput?.addEventListener('input', () => {
         const trimmed = (globalInput.value ?? '').trim();
@@ -697,7 +740,7 @@ export const initUniversalSearch = ({
 
     const pendingQuery = new URLSearchParams(window.location.search).get('q')?.trim() ?? '';
 
-    if (pendingQuery !== '' && globalInput) {
+    if (pendingQuery !== '' && globalInput && !isHardwareWorkspaceSearch()) {
         globalInput.value = pendingQuery;
 
         if (dashboardIntegration) {
