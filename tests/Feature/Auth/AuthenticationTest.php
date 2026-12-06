@@ -77,4 +77,66 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
         $response->assertRedirect(route('login'));
     }
+
+    public function test_failed_login_shows_one_plain_text_alert_without_field_errors(): void
+    {
+        $user = User::factory()->create();
+
+        $this->from('/login')->post('/login', [
+            'email' => $user->email,
+            'password' => 'wrong-password',
+        ])->assertRedirect('/login');
+
+        $response = $this->get('/login');
+        $html = $response->getContent();
+
+        $response->assertOk();
+        $this->assertIsString($html);
+        $this->assertSame(1, substr_count($html, 'These credentials do not match our records.'));
+        $response->assertSee('alert alert-danger py-2 px-3 small mb-3', false);
+        $response->assertDontSee('invalid-feedback', false);
+        $response->assertDontSee('is-invalid', false);
+        $response->assertDontSee('<ul', false);
+    }
+
+    public function test_login_lists_multiple_distinct_errors_once(): void
+    {
+        $this->from('/login')->post('/login', [
+            'email' => '',
+            'password' => '',
+        ])->assertRedirect('/login');
+
+        $response = $this->get('/login');
+
+        $response->assertOk();
+        $response->assertSee('The email field is required.', false);
+        $response->assertSee('The password field is required.', false);
+        $response->assertSee('<ul class="mb-0 ps-3">', false);
+        $response->assertSee('alert alert-danger py-2 px-3 small mb-3', false);
+        $response->assertDontSee('invalid-feedback', false);
+        $response->assertDontSee('is-invalid', false);
+    }
+
+    public function test_duplicate_login_error_messages_collapse_to_plain_text(): void
+    {
+        $response = $this->withSession([
+            'errors' => [
+                'default' => [
+                    'format' => ':message',
+                    'messages' => [
+                        'email' => ['These credentials do not match our records.'],
+                        'password' => ['These credentials do not match our records.'],
+                    ],
+                ],
+            ],
+        ])->get('/login');
+        $html = $response->getContent();
+
+        $response->assertOk();
+        $this->assertIsString($html);
+        $this->assertSame(1, substr_count($html, 'These credentials do not match our records.'));
+        $response->assertDontSee('<ul', false);
+        $response->assertDontSee('invalid-feedback', false);
+        $response->assertDontSee('is-invalid', false);
+    }
 }

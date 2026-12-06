@@ -10,12 +10,23 @@
             @endif
 
             @if($errors->any())
-                <div class="alert alert-danger">
-                    <ul class="mb-0 ps-3">
-                        @foreach($errors->all() as $error)
-                            <li>{{ $error }}</li>
-                        @endforeach
-                    </ul>
+                @php
+                    $loginErrors = collect($errors->all())
+                        ->map(static fn (mixed $error): string => trim((string) $error))
+                        ->filter()
+                        ->unique()
+                        ->values();
+                @endphp
+                <div class="alert alert-danger py-2 px-3 small mb-3">
+                    @if($loginErrors->count() > 1)
+                        <ul class="mb-0 ps-3">
+                            @foreach($loginErrors as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    @else
+                        {{ $loginErrors->first() }}
+                    @endif
                 </div>
             @endif
 
@@ -26,7 +37,7 @@
                     <label for="email" class="form-label">Email address</label>
                     <input
                         type="email"
-                        class="form-control @error('email') is-invalid @enderror"
+                        class="form-control"
                         id="email"
                         name="email"
                         value="{{ old('email') }}"
@@ -34,24 +45,18 @@
                         autofocus
                         autocomplete="username"
                     >
-                    @error('email')
-                        <div class="invalid-feedback">{{ $message }}</div>
-                    @enderror
                 </div>
 
                 <div class="mb-3">
                     <label for="password" class="form-label">Password</label>
                     <input
                         type="password"
-                        class="form-control @error('password') is-invalid @enderror"
+                        class="form-control"
                         id="password"
                         name="password"
                         required
                         autocomplete="current-password"
                     >
-                    @error('password')
-                        <div class="invalid-feedback">{{ $message }}</div>
-                    @enderror
                 </div>
 
                 <div class="mb-4 form-check">
