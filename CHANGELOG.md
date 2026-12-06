@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.49 — 2026-12-06 — Hardware Workspace first rows load from a fast slice, and Load More keeps a bulk selection (P4 (2026-12-06) / RadiumDesk-P-06-02 / PR #504)
+
+- Shipping and All Active progressive rows, and Load More slices, use a bounded `LIMIT` identifier query and the Redis tab total. They skip the full `COUNT(*)` and derived-table sort when search is empty and that total is already cached.
+- Needs Action with an empty search reads an ordered identifier list from Redis (90 seconds, with a last-known fallback) and hydrates only the requested slice. The list is dropped when a hardware fulfilment, serial allocation, shipment, refund, or pre-shipment cancellation changes.
+- The first paint stays at 4 rows, then 10. Load More appends the next page so a selection of fulfilment ids survives across more than 10 orders for bulk Manifest and Labels.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.48 / `a5b6d3d602d8737932da5257edd433935b32ee01`.
+- Merge commit (PR #504 squash): `026d85aa195363d6ef19d8239f9365dc8f55e039`.
+
 ## 4.2.48 — 2026-12-06 — Find Customer submits service requests to the real URL (P6 (2026-12-06) / RadiumDesk-P-06-09 / PR #503)
 
 - Find Customer posts `#customerIntakeForm` to `/service-requests/quick`. A hidden input named `action` no longer sends the browser to `POST /[object HTMLInputElement]`.
