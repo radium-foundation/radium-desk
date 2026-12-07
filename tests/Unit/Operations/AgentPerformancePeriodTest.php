@@ -2,11 +2,19 @@
 
 namespace Tests\Unit\Operations;
 
+use App\Services\Operations\AgentPerformance\AgentPerformanceGroupFormatter;
 use App\Services\Operations\AgentPerformance\AgentPerformanceMessageChunker;
+use App\Services\Operations\AgentPerformance\AgentPerformanceReport;
 use App\Services\Operations\AgentPerformance\AgentPerformanceSessionClip;
+use App\Services\Operations\AgentPerformance\AgentPerformanceStaffRow;
 use App\Services\Operations\AgentPerformance\AgentPerformanceWindow;
 use App\Services\Operations\AgentPerformance\AgentPerformanceWindowResolver;
+use App\Services\Operations\AgentPerformance\TeamCallChampionRanker;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Artisan;
 use Tests\TestCase;
 
 class AgentPerformancePeriodTest extends TestCase
@@ -100,6 +108,124 @@ class AgentPerformancePeriodTest extends TestCase
         $this->assertSame('<=', $window->endComparison());
         $this->assertSame(Carbon::MONDAY, $window->startsAt->dayOfWeek);
         $this->assertSame(Carbon::SUNDAY, $window->endsAt->dayOfWeek);
+
+        $moved = app(AgentPerformanceWindowResolver::class)->resolve(
+            'weekly',
+            null,
+            Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'),
+        );
+        $this->assertTrue($window->startsAt->equalTo($moved->startsAt));
+        $this->assertTrue($window->endsAt->equalTo($moved->endsAt));
+    }
+
+    public function test_weekly_group_leaderboard_is_scheduled_monday_at_1005_ist(): void
+    {
+        Artisan::call('list');
+        $events = collect(app(Schedule::class)->events());
+        $weekly = $this->scheduled($events, 'operations:send-agent-performance-telegram --period=weekly');
+
+        $this->assertSame('5 10 * * 1', $weekly->getExpression());
+        $this->assertSame('Asia/Kolkata', $weekly->timezone);
+
+        Carbon::setTestNow(Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'));
+        $this->assertTrue($weekly->isDue(app()));
+
+        Carbon::setTestNow(Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'));
+        $this->assertFalse($weekly->isDue(app()));
+
+        Carbon::setTestNow(Carbon::parse('2026-12-08 10:05:00', 'Asia/Kolkata'));
+        $this->assertFalse($weekly->isDue(app()));
+
+        $this->assertSame('30 18 * * 1-6', $this->scheduled($events, 'operations:send-agent-performance-telegram --period=daily')->getExpression());
+        $this->assertSame('0 10 1 * *', $this->scheduled($events, 'operations:send-agent-performance-telegram --period=monthly')->getExpression());
+        $this->assertSame('15 10 1 4 *', $this->scheduled($events, 'operations:send-agent-performance-telegram --period=fy')->getExpression());
+        $this->assertSame('30 9 * * 1', $this->scheduled($events, 'operations:send-weekly-mobile-usage-telegram')->getExpression());
+        $this->assertSame('50 9 * * 1-6', $this->scheduled($events, 'operations:send-daily-leave-telegram')->getExpression());
+    }
+
+    public function test_weekly_monthly_and_fy_rendering_uses_active_percent_of_shift(): void
+    {
+        $formatter = new AgentPerformanceGroupFormatter(
+            new AgentPerformanceMessageChunker,
+            new TeamCallChampionRanker,
+        );
+        $staff = [
+            new AgentPerformanceStaffRow(1, 'Ada', 43200, 0, 43200, 0, 0, 0, 0, 9, 86400),
+            new AgentPerformanceStaffRow(2, 'Bea', 10000, 0, 10000, 0, 0, 0, 0, 4, 144000),
+            new AgentPerformanceStaffRow(3, 'Cara', 3600, 0, 3600, 0, 0, 0, 0, 1, 0),
+        ];
+        $day = Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata');
+
+        foreach (['weekly', 'monthly', 'fy'] as $period) {
+            $group = $formatter->render(new AgentPerformanceReport(
+                window: new AgentPerformanceWindow(
+                    period: $period,
+                    label: strtoupper($period),
+                    startsAt: $day->copy()->subWeek(),
+                    endsAt: $day,
+                    snapshotAt: $day,
+                    windowKey: $period,
+                    sessionsCovered: true,
+                    sessionsPartial: false,
+                    attributionsCovered: true,
+                    attributionsPartial: false,
+                ),
+                staff: $staff,
+                unassignedMiss: 0,
+                customerInactive: 0,
+                totalStaffAutoLogouts: 0,
+            ));
+
+            $this->assertSame(50, (int) round((43200 / 86400) * 100));
+            $this->assertSame(7, (int) round((10000 / 144000) * 100));
+            $this->assertStringContainsString("#  Name         Act       %\n1  Ada          12:00   50%\n2  Bea          2:46     7%\n3  Cara         1:00      —\n</pre>", $group);
+            $this->assertStringContainsString('% Active of shift', $group);
+            $this->assertStringNotContainsString('L Logouts', $group);
+        }
+
+        $daily = $formatter->render(new AgentPerformanceReport(
+            window: new AgentPerformanceWindow(
+                period: 'daily',
+                label: 'Daily',
+                startsAt: $day->copy()->subDay(),
+                endsAt: $day,
+                snapshotAt: $day,
+                windowKey: '2026-12-07',
+                sessionsCovered: true,
+                sessionsPartial: false,
+                attributionsCovered: true,
+                attributionsPartial: false,
+            ),
+            staff: [new AgentPerformanceStaffRow(1, 'Ada', 3600, 0, 3600, 0, 0, 0, 0, 4, 28800)],
+            unassignedMiss: 0,
+            customerInactive: 0,
+            totalStaffAutoLogouts: 4,
+        ));
+        $sunday = $formatter->render(new AgentPerformanceReport(
+            window: new AgentPerformanceWindow(
+                period: 'daily',
+                label: 'Daily',
+                startsAt: $day->copy()->subDays(2),
+                endsAt: $day->copy()->subDay(),
+                snapshotAt: Carbon::parse('2026-12-06 18:30:00', 'Asia/Kolkata'),
+                windowKey: '2026-12-06',
+                sessionsCovered: true,
+                sessionsPartial: false,
+                attributionsCovered: true,
+                attributionsPartial: false,
+            ),
+            staff: [new AgentPerformanceStaffRow(1, 'Sentry', 7200, 0, 7200, 0, 0, 0, 0, 0)],
+            unassignedMiss: null,
+            customerInactive: null,
+            totalStaffAutoLogouts: null,
+        ), null, 'Sunday Duty · 6 Dec 2026');
+
+        $this->assertStringContainsString("#  Name         Act      L\n1  Ada          1:00     4\n</pre>", $daily);
+        $this->assertStringContainsString('L Logouts', $daily);
+        $this->assertStringContainsString("#  Name         Act      L\n1  Sentry       2:00     0\n</pre>", $sunday);
+        $this->assertStringContainsString('L Logouts', $sunday);
+        $this->assertStringNotContainsString('% Active of shift', $daily);
+        $this->assertStringNotContainsString('% Active of shift', $sunday);
     }
 
     public function test_weekly_window_crosses_the_year_boundary(): void
@@ -206,6 +332,19 @@ class AgentPerformancePeriodTest extends TestCase
         $pieces = $chunker->chunk($long, 20);
         $this->assertSame($long, implode('', $pieces));
         $this->assertTrue(collect($pieces)->every(fn (string $piece): bool => mb_strlen($piece) <= 20));
+    }
+
+    /**
+     * @param  Collection<int, Event>  $events
+     */
+    private function scheduled($events, string $command): Event
+    {
+        $event = $events->first(
+            fn (Event $event): bool => str_contains((string) $event->command, $command),
+        );
+        $this->assertInstanceOf(Event::class, $event);
+
+        return $event;
     }
 
     public function test_coverage_flags_distinguish_missing_and_partial_telemetry(): void

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Operations;
 
+use App\Enums\CompanyHolidayType;
 use App\Enums\LeaveDuration;
 use App\Enums\LeaveRequestStatus;
 use App\Enums\ServiceCaseAutoCloseRule;
@@ -11,8 +12,10 @@ use App\Enums\WorkSessionEndReason;
 use App\Enums\WorkSessionOrigin;
 use App\Models\AgentPerformanceTelegramReceipt;
 use App\Models\BonvoiceCallEvent;
+use App\Models\CompanyHoliday;
 use App\Models\LeaveRequest;
 use App\Models\ServiceCaseClosureAttribution;
+use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WorkSession;
 use App\Models\WorkSessionTimeoutEvent;
@@ -857,6 +860,101 @@ class AgentPerformanceTelegramTest extends TestCase
         );
     }
 
+    public function test_weekly_board_active_percent_excludes_weekly_off_holiday_and_approved_leave(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'));
+        $ada = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Ada');
+        $cara = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Cara');
+        $bea = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Bea');
+        $this->shift($ada);
+        $this->shift($cara);
+        CompanyHoliday::query()->create([
+            'holiday_date' => '2026-12-02',
+            'name' => 'Foundation Day',
+            'type' => CompanyHolidayType::Company,
+        ]);
+        $this->leaveOn($ada, '2026-12-03', '2026-12-03');
+        $this->leaveOn($ada, '2026-12-04', '2026-12-04', LeaveDuration::HalfDay);
+        $this->leaveOn($cara, '2026-11-30', '2026-11-30', LeaveDuration::FullDay, LeaveRequestStatus::Pending);
+        $this->workSession($ada, intdiv(3 * 8 * 3600, 2), '2026-11-30 10:00:00', '2026-12-05 18:00:00', 0, true);
+        $this->workSession($cara, 10000, '2026-11-30 10:00:00', '2026-12-05 18:00:00', 0, true);
+        $this->workSession($bea, 100, '2026-11-30 10:00:00', '2026-11-30 12:00:00', 0, true);
+
+        $report = app(AgentPerformanceAggregator::class)->aggregate(
+            app(AgentPerformanceWindowResolver::class)->resolve('weekly', null, now()),
+        );
+        $rows = $this->byName($report);
+        $group = app(AgentPerformanceGroupFormatter::class)->render($report);
+
+        $this->assertSame(3 * 8 * 3600, $rows['Ada']->scheduledShiftSeconds);
+        $this->assertSame(intdiv(3 * 8 * 3600, 2), $rows['Ada']->activeSeconds);
+        $this->assertSame(5 * 8 * 3600, $rows['Cara']->scheduledShiftSeconds);
+        $this->assertSame(10000, $rows['Cara']->activeSeconds);
+        $this->assertSame(0, $rows['Bea']->scheduledShiftSeconds);
+        $this->assertStringContainsString("#  Name         Act       %\n1  Ada          12:00   50%\n2  Cara         2:46     7%\n3  Bea          0:01      —\n</pre>", $group);
+        $this->assertStringContainsString('% Active of shift', $group);
+        $this->assertStringNotContainsString('L Logouts', $group);
+
+        $daily = app(AgentPerformanceGroupFormatter::class)->render(
+            app(AgentPerformanceAggregator::class)->aggregate(
+                app(AgentPerformanceWindowResolver::class)->resolve('daily', null, now()),
+            ),
+        );
+        $this->assertStringContainsString('#  Name         Act      L', $daily);
+        $this->assertStringContainsString('L Logouts', $daily);
+        $this->assertStringNotContainsString('% Active of shift', $daily);
+    }
+
+    public function test_monthly_board_active_percent_uses_scheduled_shift_hours(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-01 10:00:00', 'Asia/Kolkata'));
+        $monthly = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Monthly');
+        $this->shift($monthly);
+        $scheduled = 25 * 8 * 3600;
+        $this->workSession($monthly, intdiv($scheduled, 2), '2026-11-02 10:00:00', '2026-11-20 10:00:00', 0, true);
+
+        $report = app(AgentPerformanceAggregator::class)->aggregate(
+            app(AgentPerformanceWindowResolver::class)->resolve('monthly', '2026-12-01'),
+        );
+        $group = app(AgentPerformanceGroupFormatter::class)->render($report);
+
+        $this->assertSame($scheduled, $report->staff[0]->scheduledShiftSeconds);
+        $this->assertSame(intdiv($scheduled, 2), $report->staff[0]->activeSeconds);
+        $this->assertStringContainsString("#  Name         Act       %\n1  Monthly      100:00  50%\n</pre>", $group);
+        $this->assertStringContainsString('% Active of shift', $group);
+        $this->assertStringNotContainsString('L Logouts', $group);
+    }
+
+    public function test_fy_board_active_percent_uses_scheduled_shift_hours(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2027-04-01 10:15:00', 'Asia/Kolkata'));
+        $year = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Year');
+        $this->shift($year);
+        CompanyHoliday::query()->create([
+            'holiday_date' => '2026-08-15',
+            'name' => 'Independence Day',
+            'type' => CompanyHolidayType::National,
+        ]);
+        $this->leaveOn($year, '2026-09-01', '2026-09-01');
+        $scheduled = $this->weekdayShiftSeconds('2026-04-01', '2027-03-31', ['2026-08-15', '2026-09-01']);
+        $active = 30 * 24 * 3600;
+        $this->workSession($year, $active, '2026-08-16 00:00:00', '2026-09-15 00:00:00', 0, true);
+
+        $report = app(AgentPerformanceAggregator::class)->aggregate(
+            app(AgentPerformanceWindowResolver::class)->resolve('fy', '2027-04-01'),
+        );
+        $group = app(AgentPerformanceGroupFormatter::class)->render($report);
+        $row = $report->staff[0];
+
+        $this->assertSame($scheduled, $row->scheduledShiftSeconds);
+        $this->assertSame($active, $row->activeSeconds);
+        $this->assertGreaterThan($active, $scheduled);
+        $this->assertStringContainsString('#  Name         Act       %', $group);
+        $this->assertStringContainsString(((int) round(($active / $scheduled) * 100)).'%', $group);
+        $this->assertStringContainsString('% Active of shift', $group);
+        $this->assertStringNotContainsString('L Logouts', $group);
+    }
+
     public function test_schedules_use_ist_and_the_master_flag_and_leave_auto_close_unchanged(): void
     {
         /** @var Schedule $schedule */
@@ -870,7 +968,7 @@ class AgentPerformanceTelegramTest extends TestCase
 
         $expectations = [
             'period=daily' => '30 18 * * 1-6',
-            'period=weekly' => '30 9 * * 1',
+            'period=weekly' => '5 10 * * 1',
             'period=monthly' => '0 10 1 * *',
             'period=fy' => '15 10 1 4 *',
         ];
@@ -898,9 +996,11 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertFalse($this->performanceEvent('period=daily')->isDue(app()));
 
         Carbon::setTestNow(Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'));
+        $this->assertFalse($this->performanceEvent('period=weekly')->isDue(app()));
+        Carbon::setTestNow(Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'));
         $this->assertTrue($this->performanceEvent('period=weekly')->isDue(app()));
         $this->assertTrue($this->performanceEvent('period=weekly')->filtersPass(app()));
-        Carbon::setTestNow(Carbon::parse('2026-12-08 09:30:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-08 10:05:00', 'Asia/Kolkata'));
         $this->assertFalse($this->performanceEvent('period=weekly')->isDue(app()));
 
         Carbon::setTestNow(Carbon::parse('2026-12-01 10:00:00', 'Asia/Kolkata'));
@@ -916,7 +1016,7 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertFalse($this->performanceEvent('period=fy')->isDue(app()));
 
         config(['agent_performance_telegram.enabled' => false]);
-        Carbon::setTestNow(Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'));
         $this->assertFalse($this->performanceEvent('period=weekly')->filtersPass(app()));
         Carbon::setTestNow(Carbon::parse('2026-12-01 10:00:00', 'Asia/Kolkata'));
         $this->assertFalse($this->performanceEvent('period=monthly')->filtersPass(app()));
@@ -975,16 +1075,54 @@ class AgentPerformanceTelegramTest extends TestCase
         return $rows;
     }
 
-    private function leaveOn(User $user, string $start, string $end): void
-    {
+    private function leaveOn(
+        User $user,
+        string $start,
+        string $end,
+        LeaveDuration $duration = LeaveDuration::FullDay,
+        LeaveRequestStatus $status = LeaveRequestStatus::Approved,
+    ): void {
         LeaveRequest::query()->create([
             'user_id' => $user->id,
             'start_date' => $start,
             'end_date' => $end,
             'reason' => 'Leave',
-            'duration' => LeaveDuration::FullDay,
-            'status' => LeaveRequestStatus::Approved,
+            'duration' => $duration,
+            'status' => $status,
         ]);
+    }
+
+    private function shift(User $user): void
+    {
+        TeamMemberWorkSchedule::query()->create([
+            'user_id' => $user->id,
+            'work_start_time' => '10:00:00',
+            'work_end_time' => '18:00:00',
+            'short_break_count' => 0,
+            'short_break_minutes' => 0,
+            'weekly_off_days' => [Carbon::SUNDAY],
+        ]);
+    }
+
+    /**
+     * @param  list<string>  $excludedDates
+     */
+    private function weekdayShiftSeconds(string $start, string $end, array $excludedDates): int
+    {
+        $excluded = array_flip($excludedDates);
+        $cursor = Carbon::parse($start, 'Asia/Kolkata')->startOfDay();
+        $last = Carbon::parse($end, 'Asia/Kolkata')->startOfDay();
+        $days = 0;
+
+        while ($cursor->lte($last)) {
+            if ($cursor->dayOfWeek !== Carbon::SUNDAY && ! isset($excluded[$cursor->toDateString()])) {
+                $days++;
+            }
+
+            $cursor->addDay();
+        }
+
+        return $days * 8 * 3600;
     }
 
     private function timeoutAt(User $user, string $at): void
