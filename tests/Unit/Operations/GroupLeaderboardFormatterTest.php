@@ -283,9 +283,76 @@ class GroupLeaderboardFormatterTest extends TestCase
         $group = $this->formatter()->render($report);
 
         $this->assertStringContainsString('Weekly', $group);
+        $this->assertStringContainsString('#  Name         Act       %', $group);
+        $this->assertStringContainsString('% Active of shift', $group);
+        $this->assertStringNotContainsString('L Logouts', $group);
         $this->assertStringNotContainsString('Leave:', $group);
         $this->assertStringNotContainsString('Not logged in:', $group);
         $this->assertStringNotContainsString('★ Calls:', $group);
+    }
+
+    public function test_weekly_monthly_and_fy_boards_show_active_percent_of_shift(): void
+    {
+        $staff = [
+            $this->row(1, 'Ada', 43200, 0, 0, 9, 86400),
+            $this->row(2, 'Bea', 10000, 0, 0, 4, 144000),
+            $this->row(3, 'Cara', 3600, 0, 0, 1, 0),
+            $this->row(4, 'Dee', null, 0, 0, 0, 28800),
+            $this->row(5, 'Eve', 2, 0, 0, 0, 3),
+        ];
+
+        foreach ([
+            'weekly' => 'Weekly · 30 Nov–6 Dec 2026',
+            'monthly' => 'Monthly · November 2026',
+            'fy' => 'FY 2026-27',
+        ] as $period => $label) {
+            $group = $this->formatter()->render($this->periodReport($period, $label, $staff));
+
+            $this->assertStringContainsString($label, $group);
+            $this->assertStringContainsString("#  Name         Act       %\n1  Ada          12:00   50%\n2  Bea          2:46     7%\n3  Cara         1:00      —\n4  Dee          —         —\n5  Eve          0:00    67%\n</pre>", $group);
+            $this->assertStringContainsString('% Active of shift', $group);
+            $this->assertStringNotContainsString('L Logouts', $group);
+            $this->assertStringNotContainsString('Act      L', $group);
+
+            preg_match('/<pre>\n(.*)\n<\/pre>/s', $group, $matches);
+            $this->assertArrayHasKey(1, $matches);
+
+            foreach (explode("\n", $matches[1]) as $line) {
+                $this->assertLessThanOrEqual(27, mb_strlen($line), $line);
+            }
+        }
+    }
+
+    public function test_daily_board_keeps_logouts_when_scheduled_seconds_are_present(): void
+    {
+        $group = $this->formatter()->render($this->report([
+            $this->row(1, 'Ada', 3600, 0, 0, 4, 28800),
+        ]));
+
+        $this->assertStringContainsString("#  Name         Act      L\n1  Ada          1:00     4\n</pre>", $group);
+        $this->assertStringContainsString('L Logouts', $group);
+        $this->assertStringNotContainsString('% Active of shift', $group);
+        $this->assertStringNotContainsString('50%', $group);
+    }
+
+    public function test_percent_board_chunks_repeat_the_active_percent_legend(): void
+    {
+        $staff = [];
+
+        for ($id = 1; $id <= 200; $id++) {
+            $staff[] = $this->row($id, 'Agent '.$id, 3600 - $id, 0, 0, 0, 28800);
+        }
+
+        $chunks = $this->formatter()->chunks($this->periodReport('weekly', 'Weekly · 30 Nov–6 Dec 2026', $staff));
+
+        $this->assertGreaterThan(1, count($chunks));
+
+        foreach ($chunks as $chunk) {
+            $this->assertLessThanOrEqual(4096, mb_strlen($chunk));
+            $this->assertStringContainsString('#  Name         Act       %', $chunk);
+            $this->assertStringContainsString('% Active of shift', $chunk);
+            $this->assertStringNotContainsString('L Logouts', $chunk);
+        }
     }
 
     public function test_an_oversized_table_fails_closed_instead_of_splitting_a_pre_block(): void
@@ -344,8 +411,35 @@ class GroupLeaderboardFormatterTest extends TestCase
         );
     }
 
-    private function row(int $id, string $name, ?int $active, int $manual, int $miss, int $logouts): AgentPerformanceStaffRow
+    /**
+     * @param  list<AgentPerformanceStaffRow>  $staff
+     */
+    private function periodReport(string $period, string $label, array $staff): AgentPerformanceReport
     {
-        return new AgentPerformanceStaffRow($id, $name, $active, 0, $active, $manual, $miss, 0, 0, $logouts);
+        $day = Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata');
+
+        return new AgentPerformanceReport(
+            window: new AgentPerformanceWindow(
+                period: $period,
+                label: $label,
+                startsAt: $day->copy()->subWeek()->startOfDay(),
+                endsAt: $day,
+                snapshotAt: $day,
+                windowKey: $period,
+                sessionsCovered: true,
+                sessionsPartial: false,
+                attributionsCovered: true,
+                attributionsPartial: false,
+            ),
+            staff: $staff,
+            unassignedMiss: 0,
+            customerInactive: 0,
+            totalStaffAutoLogouts: 0,
+        );
+    }
+
+    private function row(int $id, string $name, ?int $active, int $manual, int $miss, int $logouts, ?int $scheduledShiftSeconds = null): AgentPerformanceStaffRow
+    {
+        return new AgentPerformanceStaffRow($id, $name, $active, 0, $active, $manual, $miss, 0, 0, $logouts, $scheduledShiftSeconds);
     }
 }

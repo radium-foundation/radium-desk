@@ -338,7 +338,7 @@ class TeamTelegramBroadcastTest extends TestCase
 
         $this->assertSame('50 9 * * 1-6', $leave->getExpression());
         $this->assertSame('0 0 * * *', $birthday->getExpression());
-        $this->assertSame('30 9 * * 1', $weekly->getExpression());
+        $this->assertSame('5 10 * * 1', $weekly->getExpression());
         $this->assertSame('Asia/Kolkata', $leave->timezone);
         $this->assertSame('Asia/Kolkata', $birthday->timezone);
         $this->assertTrue($leave->withoutOverlapping);
@@ -364,6 +364,10 @@ class TeamTelegramBroadcastTest extends TestCase
         ]);
         $this->assertFalse($leave->isDue(app()));
         $this->assertTrue($leave->filtersPass(app()));
+        $this->assertFalse($weekly->isDue(app()));
+        $this->assertTrue($weekly->filtersPass(app()));
+
+        Carbon::setTestNow(Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'));
         $this->assertTrue($weekly->isDue(app()));
         $this->assertTrue($weekly->filtersPass(app()));
 

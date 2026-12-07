@@ -33,6 +33,15 @@ final class AgentPerformanceWindow
         return $this->period === 'daily' ? '<' : '<=';
     }
 
+    /**
+     * Weekly, monthly, and FY group boards show active time as a percent of
+     * scheduled shift hours. Daily and Sunday Duty keep the logout count.
+     */
+    public function showsActiveShiftPercent(): bool
+    {
+        return in_array($this->period, ['weekly', 'monthly', 'fy'], true);
+    }
+
     public function sessionsQueryStart(): Carbon
     {
         $available = self::availabilityStart(self::SESSIONS_AVAILABLE_FROM);

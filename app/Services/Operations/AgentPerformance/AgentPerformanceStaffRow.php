@@ -15,6 +15,7 @@ final class AgentPerformanceStaffRow
         public readonly ?int $overdueMiss,
         public readonly ?int $idleMiss,
         public readonly ?int $autoLogouts,
+        public readonly ?int $scheduledShiftSeconds = null,
     ) {}
 
     /**

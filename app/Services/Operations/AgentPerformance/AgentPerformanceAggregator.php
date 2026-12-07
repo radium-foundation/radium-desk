@@ -6,17 +6,21 @@ use App\Enums\ServiceCaseAutoCloseRule;
 use App\Enums\ServiceCaseClosureSource;
 use App\Enums\WorkSessionEndReason;
 use App\Models\ServiceCaseClosureAttribution;
+use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WorkSession;
 use App\Models\WorkSessionTimeoutEvent;
 use App\Services\Operations\OperationsRoleService;
+use App\Services\Operations\WorkCalendarService;
 use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Support\Carbon;
 
 final class AgentPerformanceAggregator
 {
     public function __construct(
         private readonly OperationsRoleService $roles,
         private readonly AgentPerformanceSessionClip $clip,
+        private readonly WorkCalendarService $calendar,
     ) {}
 
     public function aggregate(AgentPerformanceWindow $window): AgentPerformanceReport
@@ -42,6 +46,10 @@ final class AgentPerformanceAggregator
             $this->addTimeouts($window, $metrics);
         }
 
+        $scheduledShiftSeconds = $window->showsActiveShiftPercent()
+            ? $this->scheduledShiftSecondsByUser($window, $staff)
+            : [];
+
         $unassigned = null;
         $customerInactive = null;
 
@@ -64,6 +72,7 @@ final class AgentPerformanceAggregator
                 overdueMiss: $row['overdue'],
                 idleMiss: $row['idle_miss'],
                 autoLogouts: $row['logouts'],
+                scheduledShiftSeconds: $scheduledShiftSeconds[$user->id] ?? null,
             );
         }
 
@@ -120,6 +129,67 @@ final class AgentPerformanceAggregator
             $report->staff,
             fn (AgentPerformanceStaffRow $row): bool => $row->qualifiesForSundayDuty(),
         ));
+    }
+
+    /**
+     * Scheduled working-shift seconds in the window. Weekly offs, company
+     * holidays, and approved leave days (including half-days) contribute
+     * nothing. A day with no schedule contributes nothing.
+     *
+     * @param  list<User>  $staff
+     * @return array<int, int>
+     */
+    private function scheduledShiftSecondsByUser(AgentPerformanceWindow $window, array $staff): array
+    {
+        $seconds = [];
+        $this->calendar->beginReadBatch();
+
+        try {
+            foreach ($staff as $user) {
+                $seconds[$user->id] = $this->scheduledShiftSeconds($user, $window);
+            }
+        } finally {
+            $this->calendar->endReadBatch();
+        }
+
+        return $seconds;
+    }
+
+    private function scheduledShiftSeconds(User $user, AgentPerformanceWindow $window): int
+    {
+        if (! TeamMemberWorkSchedule::query()->where('user_id', $user->id)->exists()) {
+            return 0;
+        }
+
+        $day = $window->startsAt->copy()->timezone(AgentPerformanceWindow::TIMEZONE)->startOfDay();
+        $last = $window->endsAt->copy()->timezone(AgentPerformanceWindow::TIMEZONE)->startOfDay();
+        $seconds = 0;
+
+        while ($day->lte($last)) {
+            $seconds += $this->scheduledShiftSecondsOn($user, $day);
+            $day->addDay();
+        }
+
+        return $seconds;
+    }
+
+    private function scheduledShiftSecondsOn(User $user, Carbon $day): int
+    {
+        if ($this->calendar->isCompanyHoliday($day)) {
+            return 0;
+        }
+
+        $schedule = $this->calendar->scheduleFor($user, $day);
+
+        if ($schedule === null || ! $this->calendar->isWorkingDay($schedule, $day)) {
+            return 0;
+        }
+
+        if ($this->calendar->hasApprovedLeave($user, $day)) {
+            return 0;
+        }
+
+        return $this->calendar->expectedWorkingMinutes($schedule) * 60;
     }
 
     /**

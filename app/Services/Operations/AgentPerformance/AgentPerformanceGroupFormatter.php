@@ -10,11 +10,17 @@ class AgentPerformanceGroupFormatter
 
     private const LEGEND = 'L Logouts';
 
+    private const ACTIVE_PERCENT_LEGEND = '% Active of shift';
+
     private const LINE_WIDTH = 27;
 
     private const NAME_WIDTH = 12;
 
     private const ACTIVE_WIDTH = 6;
+
+    private const LOGOUT_WIDTH = 3;
+
+    private const PERCENT_WIDTH = 4;
 
     public function __construct(
         private readonly AgentPerformanceMessageChunker $chunker,
@@ -29,7 +35,7 @@ class AgentPerformanceGroupFormatter
     {
         $this->chunkError = null;
         $composed = $this->compose($report, $context, $title);
-        $chunks = $this->pack($composed['header'], $composed['table'], $composed['footer'], $limit);
+        $chunks = $this->pack($composed['header'], $composed['table'], $composed['footer'], $composed['legend'], $limit);
 
         if ($chunks === []) {
             $this->chunkError = 'The leaderboard table could not be split into valid HTML messages.';
@@ -56,7 +62,7 @@ class AgentPerformanceGroupFormatter
     }
 
     /**
-     * @return array{header: string, table: list<string>, footer: string}
+     * @return array{header: string, table: list<string>, footer: string, legend: string}
      */
     private function compose(AgentPerformanceReport $report, ?AgentPerformanceGroupContext $context, ?string $title = null): array
     {
@@ -96,10 +102,13 @@ class AgentPerformanceGroupFormatter
             $ranked[] = $row;
         }
 
-        $table = [$this->line('#', 'Name', 'Act', 'L')];
+        $activePercent = $report->window->showsActiveShiftPercent();
+        $fourthWidth = $activePercent ? self::PERCENT_WIDTH : self::LOGOUT_WIDTH;
+        $legend = $activePercent ? self::ACTIVE_PERCENT_LEGEND : self::LEGEND;
+        $table = [$this->line('#', 'Name', 'Act', $activePercent ? '%' : 'L', $fourthWidth)];
 
         if ($ranked === [] && $report->staff === []) {
-            $table[] = $this->line('-', 'None', '—', '—');
+            $table[] = $this->line('-', 'None', '—', '—', $fourthWidth);
         }
 
         foreach ($ranked as $index => $row) {
@@ -107,7 +116,8 @@ class AgentPerformanceGroupFormatter
                 (string) ($index + 1),
                 $labels[$row->userId] ?? $row->name,
                 $this->active($row->activeSeconds),
-                $this->count($row->autoLogouts),
+                $activePercent ? $this->activePercent($row) : $this->count($row->autoLogouts),
+                $fourthWidth,
             );
         }
 
@@ -139,12 +149,13 @@ class AgentPerformanceGroupFormatter
             }
         }
 
-        $footer[] = self::LEGEND;
+        $footer[] = $legend;
 
         return [
             'header' => $title ?? $this->header($report),
             'table' => $table,
             'footer' => implode("\n", $footer),
+            'legend' => $legend,
         ];
     }
 
@@ -152,7 +163,7 @@ class AgentPerformanceGroupFormatter
      * @param  list<string>  $table
      * @return list<string>
      */
-    private function pack(string $header, array $table, string $footer, int $limit): array
+    private function pack(string $header, array $table, string $footer, string $legend, int $limit): array
     {
         $whole = $this->message($header, $table, $footer);
 
@@ -165,8 +176,8 @@ class AgentPerformanceGroupFormatter
         $chunks = [];
         $batch = [];
 
-        $flush = function (array $batch, bool $withFooter) use (&$chunks, $header, $headerRow, $footer, $limit): bool {
-            $text = $this->message($header, array_merge([$headerRow], $batch), $withFooter ? $footer : self::LEGEND);
+        $flush = function (array $batch, bool $withFooter) use (&$chunks, $header, $headerRow, $footer, $legend, $limit): bool {
+            $text = $this->message($header, array_merge([$headerRow], $batch), $withFooter ? $footer : $legend);
 
             if (mb_strlen($text) > $limit) {
                 return false;
@@ -226,19 +237,32 @@ class AgentPerformanceGroupFormatter
         return 'Daily · '.$at->format('j M').' · '.$at->format('H:i').' IST';
     }
 
-    private function line(string $rank, string $name, string $active, string $logouts): string
+    private function line(string $rank, string $name, string $active, string $fourth, int $fourthWidth): string
     {
         $rankText = $this->pad($rank, 2);
         $activeText = $this->pad($active, self::ACTIVE_WIDTH);
-        $logoutText = $this->padLeft($logouts, 3);
-        $nameWidth = self::LINE_WIDTH - mb_strlen($rankText) - mb_strlen($activeText) - mb_strlen($logoutText) - 3;
+        $fourthText = $this->padLeft($fourth, $fourthWidth);
+        $nameWidth = self::LINE_WIDTH - mb_strlen($rankText) - mb_strlen($activeText) - mb_strlen($fourthText) - 3;
         $nameWidth = max(1, min(self::NAME_WIDTH, $nameWidth));
         $nameText = $this->pad($this->clip($name, $nameWidth), $nameWidth);
 
         return $rankText
             .' '.$this->escape($nameText)
             .' '.$this->escape($activeText)
-            .' '.$logoutText;
+            .' '.$fourthText;
+    }
+
+    private function activePercent(AgentPerformanceStaffRow $row): string
+    {
+        $scheduled = $row->scheduledShiftSeconds;
+
+        if ($scheduled === null || $scheduled <= 0 || $row->activeSeconds === null) {
+            return '—';
+        }
+
+        $active = max(0, $row->activeSeconds);
+
+        return ((int) round(($active / $scheduled) * 100)).'%';
     }
 
     private function active(?int $seconds): string
