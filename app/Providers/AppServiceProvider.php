@@ -122,6 +122,7 @@ use App\Services\Timeline\Sources\CorrectSerialRequestTimelineEventSource;
 use App\Services\Timeline\Sources\CustomerDataCorrectionTimelineEventSource;
 use App\Services\Timeline\Sources\CustomerIdentityProtectionTimelineEventSource;
 use App\Services\Timeline\Sources\CustomerWaitingLifecycleTimelineEventSource;
+use App\Services\Timeline\Sources\ExternalCustomerCommunicationTimelineEventSource;
 use App\Services\Timeline\Sources\HardwareTrackingShareTimelineEventSource;
 use App\Services\Timeline\Sources\IncomingEmailTimelineEventSource;
 use App\Services\Timeline\Sources\NotificationTimelineEventSource;
@@ -196,6 +197,7 @@ class AppServiceProvider extends ServiceProvider
                 new ClassTimelineSourceFactory($app, BonVoiceCallTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, IncomingEmailTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, OutgoingEmailTimelineEventSource::class),
+                new ClassTimelineSourceFactory($app, ExternalCustomerCommunicationTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, StatutoryInvoiceShareTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, HardwareTrackingShareTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CustomerDataCorrectionTimelineEventSource::class),

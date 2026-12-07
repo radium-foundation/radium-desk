@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\HardwareFulfilmentStatusController;
+use App\Http\Controllers\Api\Integrations\CustomerCommunicationIngestController;
 use App\Http\Controllers\Api\V1\ChannelOrderIngestController;
 use App\Http\Controllers\Webhooks\BonvoiceWebhookController;
 use App\Http\Controllers\Webhooks\CashfreeWebhookController;
@@ -29,3 +30,10 @@ Route::get('/v1/channel-orders/{sourceType}/{sourceId}/document', [ChannelOrderI
 
 Route::post('/desk/fulfilment-status', [HardwareFulfilmentStatusController::class, 'store'])
     ->name('api.desk.fulfilment-status');
+
+Route::middleware('spoke.integration')
+    ->prefix('integrations/v1')
+    ->group(function (): void {
+        Route::post('customer-communications', [CustomerCommunicationIngestController::class, 'store'])
+            ->name('api.integrations.v1.customer-communications.store');
+    });

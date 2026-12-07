@@ -5,6 +5,7 @@ namespace App\Services\Timeline;
 use App\Data\TimelineEvent;
 use App\Enums\TimelineEventType;
 use App\Models\Order;
+use App\Support\Timeline\ExternalCustomerCommunicationPresenter;
 use App\Support\Timeline\TimelineActorPresenter;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -116,6 +117,10 @@ class Customer360OperatorTimelinePresentation
 
     private function shouldHideDuplicateCommunication(TimelineEvent $event): bool
     {
+        if (str_starts_with($event->dedupeKey, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX)) {
+            return false;
+        }
+
         if ($event->type === TimelineEventType::Email
             && str_starts_with($event->dedupeKey, 'incoming_email:')) {
             return false;

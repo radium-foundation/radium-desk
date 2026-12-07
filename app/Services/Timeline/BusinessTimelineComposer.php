@@ -12,6 +12,7 @@ use App\Enums\TimelineEventType;
 use App\Support\AppDateFormatter;
 use App\Support\Timeline\BusinessMilestoneClassifier;
 use App\Support\Timeline\BusinessTimelineTitlePresenter;
+use App\Support\Timeline\ExternalCustomerCommunicationPresenter;
 use App\Support\Timeline\TimelineGroupResolver;
 use Illuminate\Support\Collection;
 
@@ -359,7 +360,8 @@ class BusinessTimelineComposer
 
                 $unified = $event->storyKey === IncomingEmailReopenTimelinePresenter::STORY_KEY
                     || ($event->type === TimelineEventType::WhatsApp
-                        && str_starts_with($event->dedupeKey, 'whatsapp:summary:'));
+                        && str_starts_with($event->dedupeKey, 'whatsapp:summary:'))
+                    || str_starts_with($event->dedupeKey, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX);
 
                 return new BusinessTimelineItem(
                     id: 'm:'.$event->dedupeKey,
@@ -378,6 +380,9 @@ class BusinessTimelineComposer
                     unifiedPresentation: $unified,
                     iconClass: match (true) {
                         str_starts_with($event->dedupeKey, 'incoming_email:') => 'bi-envelope',
+                        str_starts_with($event->dedupeKey, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX)
+                            && $event->type === TimelineEventType::WhatsApp => 'bi-whatsapp',
+                        str_starts_with($event->dedupeKey, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX) => 'bi-envelope',
                         $event->type === TimelineEventType::IvrCall => 'bi-telephone',
                         default => null,
                     },
@@ -523,7 +528,8 @@ class BusinessTimelineComposer
     {
         foreach ($item->rawEvents as $event) {
             if (str_starts_with($event->dedupeKey, 'statutory-invoice-whatsapp:')
-                || str_starts_with($event->dedupeKey, 'hardware-tracking-whatsapp:')) {
+                || str_starts_with($event->dedupeKey, 'hardware-tracking-whatsapp:')
+                || str_starts_with($event->dedupeKey, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX)) {
                 return true;
             }
         }

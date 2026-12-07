@@ -13,6 +13,12 @@ final class BusinessMilestoneClassifier
     public function classify(TimelineEvent $event): BusinessMilestoneType
     {
         $key = strtolower($event->dedupeKey);
+
+        if (str_starts_with($key, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX)) {
+            return $event->type === TimelineEventType::WhatsApp
+                ? BusinessMilestoneType::OutboundWhatsApp
+                : BusinessMilestoneType::OutboundEmail;
+        }
         $story = strtolower((string) $event->storyKey);
         $title = strtolower($event->title);
         $context = strtolower((string) $event->contextLine);
@@ -138,6 +144,12 @@ final class BusinessMilestoneClassifier
      */
     public function clusterFamily(TimelineEvent $event, BusinessMilestoneType $type): string
     {
+        $key = strtolower($event->dedupeKey);
+
+        if (str_starts_with($key, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX)) {
+            return $key;
+        }
+
         if ($type === BusinessMilestoneType::OutboundCall || $type === BusinessMilestoneType::CustomerContact) {
             return 'call:'.Str::lower(trim($event->actor->displayName));
         }

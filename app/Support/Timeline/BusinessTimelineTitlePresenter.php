@@ -22,6 +22,13 @@ final class BusinessTimelineTitlePresenter
             return ['title' => $type->label().'.', 'summary' => ''];
         }
 
+        if (str_starts_with($primary->dedupeKey, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX)) {
+            return [
+                'title' => trim($primary->title),
+                'summary' => trim((string) ($primary->contextLine ?: $primary->summary)),
+            ];
+        }
+
         if (str_starts_with($primary->dedupeKey, 'statutory-invoice-whatsapp:')) {
             return [
                 'title' => $this->actorPrefixedTitle($primary, 'Statutory invoice sent on WhatsApp'),
