@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.59 — 2026-12-07 — POS admin swap serial without GST or finance changes (P23 (2026-12-07) / PR #515)
+
+- Admin and superadmin can swap one sold serial on a completed POS sale for an available, unreserved serial of the same branch, product, and variant. Agents are forbidden and do not see the control.
+- The returned unit can go back to available stock (net available change 0) or be quarantined as damaged (available stock drops by 1). The issued GST invoice and posted finance journal are left unchanged.
+- Access stays the existing `admin` / `superadmin` role plus POS view, so production does not need a `RolePermissionSeeder` run.
+- **Migration:** `2026_12_07_120000_add_returned_unit_condition_to_pos_serial_exchanges` adds nullable `pos_customer_requested_serial_exchanges.returned_unit_condition` (`DEPLOY_RUN_MIGRATIONS=1`).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave on a monthly grace of 35, 25, 15, then 5 minutes after shift start. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.58 / `b37ad0c321b9b6bd6500a8698b8493d3de1109c5`.
+- Merge commit (PR #515 squash): `357bcc483326b07f86eee0fa9d0ab5e31512faa8`.
+
 ## 4.2.58 — 2026-12-07 — Legacy Indian state and UT alias normalizer (P19 (2026-12-07) / PR #513)
 
 - `IndianStates::canonical()` maps former official names onto the current registry: Orissa → Odisha, Pondicherry → Puducherry, Uttaranchal → Uttarakhand, Daman and Diu and Dadra and Nagar Haveli → Dadra and Nagar Haveli and Daman and Diu, NCT of Delhi, Delhi NCR, and New Delhi → Delhi, and Andaman and Nicobar → Andaman and Nicobar Islands. Matching is case-insensitive, extra whitespace is collapsed, and "&" and "and" are interchangeable. Free-text address lines are not parsed. Blank and unrecognised values stay fail-closed.
