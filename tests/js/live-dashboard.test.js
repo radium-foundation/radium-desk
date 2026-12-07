@@ -11,6 +11,7 @@ import {
     stopPolling,
 } from '../../resources/js/live-dashboard';
 import { getWorkspaceSession, resetWorkspaceSession } from '../../resources/js/workspace/session';
+import { resetDashboardSearchMode, setDashboardSearchActive } from '../../resources/js/dashboard-search-mode';
 
 const multiRowDashboardHtml = `
     <div id="dashboard-page" data-live-url="/dashboard/live" data-live-filter="action_required" data-live-queue="action_required"></div>
@@ -60,7 +61,56 @@ describe('live dashboard refresh session integration', () => {
         stopPolling();
         resetLiveDashboardRefreshStateForTests();
         resetWorkspaceSession();
+        resetDashboardSearchMode();
         vi.unstubAllGlobals();
+    });
+
+    it('keeps the KPI strip when Customer 360 closes during a search', async () => {
+        document.getElementById('dashboard-kpi-strip').innerHTML = `
+            <div class="dashboard-kpi-strip">
+                <a class="dashboard-kpi-item">Open</a>
+                <a class="dashboard-kpi-item">Hardware Orders</a>
+            </div>
+        `;
+
+        const session = getWorkspaceSession();
+        session.acquire('customer-360-drawer');
+        queueDashboardRefresh({
+            kpi_strip_html: '',
+            rows: [],
+            service_cases_empty: true,
+            service_cases_empty_html: '<tr><td>empty</td></tr>',
+            authoritative: true,
+        });
+        setDashboardSearchActive(true);
+        session.release('customer-360-drawer');
+        await flushPendingDashboardRefresh();
+
+        const host = document.getElementById('dashboard-kpi-strip');
+        expect(host?.querySelectorAll('.dashboard-kpi-item')).toHaveLength(2);
+        expect(host?.textContent).toContain('Hardware Orders');
+        expect(document.querySelector('#service-case-row-10')).not.toBeNull();
+    });
+
+    it('does not replace KPI cards with an empty strip payload', async () => {
+        document.getElementById('dashboard-kpi-strip').innerHTML = `
+            <div class="dashboard-kpi-strip">
+                <a class="dashboard-kpi-item">Open</a>
+            </div>
+        `;
+
+        await applyDashboardRefresh({
+            kpi_strip_html: '',
+            rows: [{
+                incident_id: 10,
+                html: '<tr id="service-case-row-10"><td>kept</td></tr>',
+            }],
+            service_cases_empty: false,
+            authoritative: true,
+        });
+
+        expect(document.querySelectorAll('#dashboard-kpi-strip .dashboard-kpi-item')).toHaveLength(1);
+        expect(document.querySelector('#service-case-row-10')?.textContent).toContain('kept');
     });
 
     it('queues refresh payloads while a workspace session is active', async () => {

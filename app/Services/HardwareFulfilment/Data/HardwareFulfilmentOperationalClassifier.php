@@ -300,7 +300,16 @@ final class HardwareFulfilmentOperationalClassifier
         }
 
         if (in_array($fulfilment->state, [HardwareFulfilmentState::Shipped, HardwareFulfilmentState::Synced], true)) {
-            return [HardwareFulfilmentOperationalStage::Completed, 'Ready', null, 'Completed'];
+            $track = $this->resolvedCourierTrack($ready);
+
+            return [
+                HardwareFulfilmentOperationalStage::Completed,
+                'Ready',
+                null,
+                ($track !== null && $track->overridesReadyForPickup())
+                    ? $track->workspaceStatusLabel()
+                    : 'Completed',
+            ];
         }
 
         if (! $this->allocationReady($ready)) {
@@ -348,13 +357,13 @@ final class HardwareFulfilmentOperationalClassifier
             return [HardwareFulfilmentOperationalStage::AwbPending, 'Assign AWB', 'hardware-awb', 'AWB Pending'];
         }
 
-        $track = ShiprocketTrackNormalized::tryFrom((string) ($ready->providerTrackNormalized ?? ''));
-        if (filled($ready->awb) && $track?->overridesReadyForPickup()) {
+        $track = $this->resolvedCourierTrack($ready);
+        if ($track?->overridesReadyForPickup()) {
             return [
                 $track->operationalStage(),
                 'View',
                 null,
-                $track->dashboardStatusLabel(),
+                $track->workspaceStatusLabel(),
             ];
         }
 
@@ -445,6 +454,19 @@ final class HardwareFulfilmentOperationalClassifier
             'hardware-external-shipment',
             'External — Awaiting Shipment',
         ];
+    }
+
+    private function resolvedCourierTrack(HardwareShipmentReadiness $ready): ?ShiprocketTrackNormalized
+    {
+        if (! filled($ready->awb)) {
+            return null;
+        }
+
+        return ShiprocketTrackingNormalizer::freshest(
+            $ready->providerTrackNormalized,
+            $ready->providerTrackStatus,
+            $ready->lastScanActivity,
+        );
     }
 
     private function shipmentPrepAction(HardwareShipmentReadiness $ready): array

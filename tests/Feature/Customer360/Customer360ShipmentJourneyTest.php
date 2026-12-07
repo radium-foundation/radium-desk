@@ -49,13 +49,13 @@ class Customer360ShipmentJourneyTest extends TestCase
             deliveredAt: $deliveredAt,
         );
 
-        $this->actingAs($agent)
+        $html = $this->actingAs($agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
             ->assertSeeInOrder([
-                'Shipment Journey',
+                'Shipment details',
                 'Ordered',
-                'Serial Allocated',
+                'Serial',
                 'SN360JOURNEY',
                 'Shipped',
                 'Delhivery',
@@ -68,7 +68,11 @@ class Customer360ShipmentJourneyTest extends TestCase
             ])
             ->assertSee('data-c360-shipment-journey', false)
             ->assertSee('data-c360-shipment-step="delivered"', false)
-            ->assertSee('data-c360-shipment-state="current"', false);
+            ->assertSee('data-c360-shipment-state="current"', false)
+            ->assertDontSee('Shipment Journey', false)
+            ->getContent();
+
+        $this->assertSame(1, substr_count($html, 'data-c360-shipment-journey'));
     }
 
     public function test_customer_360_omits_shipment_journey_on_a_service_case_without_hardware(): void

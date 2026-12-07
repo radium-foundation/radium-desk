@@ -447,7 +447,13 @@ final class HardwareNeedsActionSqlQuery
     private function inTransitQuery(string $search): Builder
     {
         $query = $this->shippingQuery($search);
-        $this->whereShipmentTrackIn($query, [ShiprocketTrackNormalized::InTransit->value]);
+        $query->where(function (Builder $movement): void {
+            $movement->where(function (Builder $normalized): void {
+                $this->whereShipmentTrackIn($normalized, $this->inTransitTrackValues());
+            })->orWhere(function (Builder $scan): void {
+                $this->whereCourierScanText($scan, $this->inTransitScanNeedles());
+            });
+        });
 
         return $query;
     }
@@ -456,14 +462,105 @@ final class HardwareNeedsActionSqlQuery
     {
         $query = $this->shippingQuery($search);
         $query->whereNotNull('hardware_fulfilments.ready_for_pickup_at');
-        $this->whereShipmentTrackNotIn($query, [
+        $this->whereShipmentTrackNotIn($query, $this->tracksPastReadyForPickup());
+        $query->where(function (Builder $scan): void {
+            $this->whereNoCourierScanText($scan, $this->tracksPastReadyScanNeedles());
+        });
+
+        return $query;
+    }
+
+    /**
+     * Courier movement that must leave the Ready for Pickup bucket.
+     *
+     * @return list<string>
+     */
+    private function tracksPastReadyForPickup(): array
+    {
+        return [
             ShiprocketTrackNormalized::OutForPickup->value,
             ShiprocketTrackNormalized::PickedUp->value,
             ShiprocketTrackNormalized::InTransit->value,
+            ShiprocketTrackNormalized::OutForDelivery->value,
             ShiprocketTrackNormalized::Delivered->value,
-        ]);
+            ShiprocketTrackNormalized::Ndr->value,
+            ShiprocketTrackNormalized::Rto->value,
+        ];
+    }
 
-        return $query;
+    /**
+     * In Transit tab includes later scans that are not their own tab.
+     *
+     * @return list<string>
+     */
+    private function inTransitTrackValues(): array
+    {
+        return [
+            ShiprocketTrackNormalized::InTransit->value,
+            ShiprocketTrackNormalized::OutForDelivery->value,
+            ShiprocketTrackNormalized::Ndr->value,
+            ShiprocketTrackNormalized::Rto->value,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function inTransitScanNeedles(): array
+    {
+        return ['in transit', 'out for delivery', 'ndr', 'non-delivery', 'non delivery', 'rto'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function tracksPastReadyScanNeedles(): array
+    {
+        return [
+            'out for pickup',
+            'picked up',
+            'in transit',
+            'out for delivery',
+            'delivered',
+            'ndr',
+            'non-delivery',
+            'non delivery',
+            'rto',
+        ];
+    }
+
+    /**
+     * @param  list<string>  $needles
+     */
+    private function whereCourierScanText(Builder $query, array $needles): void
+    {
+        $query->whereExists(function ($sub) use ($needles): void {
+            $this->constrainBoundShipment($sub);
+            $sub->where(function ($scan) use ($needles): void {
+                foreach ($needles as $needle) {
+                    $like = '%'.$needle.'%';
+                    $scan->orWhereRaw('LOWER(COALESCE(shipments.last_scan_activity, \'\')) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(COALESCE(shipments.provider_track_status, \'\')) LIKE ?', [$like]);
+                }
+            });
+        });
+    }
+
+    /**
+     * @param  list<string>  $needles
+     */
+    private function whereNoCourierScanText(Builder $query, array $needles): void
+    {
+        $query->whereNotExists(function ($sub) use ($needles): void {
+            $this->constrainBoundShipment($sub);
+            $sub->where(function ($scan) use ($needles): void {
+                foreach ($needles as $needle) {
+                    $like = '%'.$needle.'%';
+                    $scan->orWhereRaw('LOWER(COALESCE(shipments.last_scan_activity, \'\')) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(COALESCE(shipments.provider_track_status, \'\')) LIKE ?', [$like]);
+                }
+            });
+        });
     }
 
     /**
@@ -745,18 +842,22 @@ final class HardwareNeedsActionSqlQuery
                 $this->whereShipmentTrackIn($query, [ShiprocketTrackNormalized::PickedUp->value]);
             },
             'track_in_transit' => function (Builder $query): void {
-                $this->whereShipmentTrackIn($query, [ShiprocketTrackNormalized::InTransit->value]);
+                $query->where(function (Builder $movement): void {
+                    $movement->where(function (Builder $normalized): void {
+                        $this->whereShipmentTrackIn($normalized, $this->inTransitTrackValues());
+                    })->orWhere(function (Builder $scan): void {
+                        $this->whereCourierScanText($scan, $this->inTransitScanNeedles());
+                    });
+                });
             },
             'ready_marked' => function (Builder $query): void {
                 $query->whereNotNull('hardware_fulfilments.ready_for_pickup_at');
             },
             'track_not_ready_block' => function (Builder $query): void {
-                $this->whereShipmentTrackNotIn($query, [
-                    ShiprocketTrackNormalized::OutForPickup->value,
-                    ShiprocketTrackNormalized::PickedUp->value,
-                    ShiprocketTrackNormalized::InTransit->value,
-                    ShiprocketTrackNormalized::Delivered->value,
-                ]);
+                $this->whereShipmentTrackNotIn($query, $this->tracksPastReadyForPickup());
+                $query->where(function (Builder $scan): void {
+                    $this->whereNoCourierScanText($scan, $this->tracksPastReadyScanNeedles());
+                });
             },
         ];
 

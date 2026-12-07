@@ -299,7 +299,7 @@ final class HardwareReviewFollowupService
     /**
      * @return list<array{id: int, name: string}>
      */
-    private function assigneeOptions(): array
+    public function assigneeOptions(): array
     {
         return User::query()
             ->where('is_active', true)

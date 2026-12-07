@@ -86,11 +86,15 @@ class HardwareReviewFollowupTest extends TestCase
             ->json('rows_html');
 
         $this->assertStringContainsString('data-hardware-review-owner', $html);
+        $this->assertStringContainsString('Claimed · Agent Priya', $html);
         $this->assertStringContainsString('title="Claimed by Agent Priya"', $html);
-        $this->assertStringContainsString('data-hardware-view', $html);
-        $this->assertStringContainsString('>View<', $html);
+        $this->assertStringNotContainsString('data-hardware-view', $html);
+        $this->assertStringNotContainsString('>View<', $html);
         $this->assertStringNotContainsString('data-hardware-review-claim', $html);
         $this->assertStringNotContainsString('data-hardware-review-dismiss', $html);
+        $this->assertStringNotContainsString('name="outcome"', $html);
+        $this->assertStringNotContainsString('data-hardware-review-release', $html);
+        $this->assertStringNotContainsString('data-hardware-review-reassign', $html);
     }
 
     public function test_admin_can_dismiss_release_and_reassign_while_agents_are_forbidden(): void
@@ -137,9 +141,12 @@ class HardwareReviewFollowupTest extends TestCase
             ->assertOk()
             ->json('rows_html');
         $this->assertStringContainsString('title="Claimed by Agent Arun"', $reassigned);
-        $this->assertStringContainsString('data-hardware-review-dismiss', $reassigned);
-        $this->assertStringContainsString('data-hardware-review-release', $reassigned);
-        $this->assertStringContainsString('5★ Review Taken', $reassigned);
+        $this->assertStringContainsString('Claimed · Agent Arun', $reassigned);
+        $this->assertStringNotContainsString('data-hardware-review-dismiss', $reassigned);
+        $this->assertStringNotContainsString('data-hardware-review-release', $reassigned);
+        $this->assertStringNotContainsString('data-hardware-review-reassign', $reassigned);
+        $this->assertStringNotContainsString('5★ Review Taken', $reassigned);
+        $this->assertStringNotContainsString('name="outcome"', $reassigned);
 
         $this->actingAs($superadmin)
             ->postJson(route('dashboard.hardware.review.release', $fulfilment))
@@ -191,8 +198,15 @@ class HardwareReviewFollowupTest extends TestCase
             ->assertOk()
             ->assertSee('data-c360-review-owner', false)
             ->assertSee('Review Owner: Unclaimed', false)
+            ->assertSee('data-hardware-review-claim', false)
             ->assertSee('data-c360-shipment-journey', false)
+            ->assertSee('Shipment details', false)
             ->assertSee('data-customer-360-timeline-tab', false)
+            ->assertDontSee('Shipment Journey', false)
+            ->assertDontSee('data-c360-review-done', false)
+            ->assertDontSee('data-hardware-review-dismiss', false)
+            ->assertDontSee('data-hardware-review-release', false)
+            ->assertDontSee('data-hardware-review-reassign', false)
             ->assertDontSee('data-c360-review-notes', false)
             ->assertDontSee('name="review_notes"', false);
 
@@ -204,12 +218,84 @@ class HardwareReviewFollowupTest extends TestCase
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
             ->assertSee('Review Owner: Claimed by Agent Priya', false)
-            ->assertSee('Shipment Journey', false)
+            ->assertSee('Shipment details', false)
+            ->assertSeeInOrder(['Ordered', 'Serial', 'Shipped', 'Out for Delivery', 'Delivered'], false)
+            ->assertDontSee('Shipment Journey', false)
             ->assertSee('data-customer-360-timeline-tab', false)
+            ->assertDontSee('data-c360-review-done', false)
+            ->assertDontSee('data-hardware-review-dismiss', false)
             ->assertDontSee('data-c360-review-notes', false)
             ->assertDontSee('name="review_notes"', false);
 
         $this->assertSame(1, substr_count($claimed->getContent(), 'data-c360-review-owner'));
+    }
+
+    public function test_customer_360_admin_review_controls_stay_inside_shipment_details(): void
+    {
+        $agent = $this->user('Agent Priya', RolePermissionSeeder::ROLE_AGENT);
+        $other = $this->user('Agent Arun', RolePermissionSeeder::ROLE_AGENT);
+        $admin = $this->user('Admin Meera', RolePermissionSeeder::ROLE_ADMIN);
+        $superadmin = $this->user('Super Admin', RolePermissionSeeder::ROLE_SUPERADMIN);
+        $operations = $this->user('Ops Lead', RolePermissionSeeder::ROLE_OPERATIONS_ADMIN);
+        [$fulfilment, $incident] = $this->hardwareIncident($agent, 'RDE400311');
+
+        $this->actingAs($agent)
+            ->postJson(route('dashboard.hardware.review.claim', $fulfilment))
+            ->assertOk();
+
+        $adminHtml = $this->actingAs($admin)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->assertSee('Shipment details', false)
+            ->assertSee('data-c360-shipment-journey', false)
+            ->assertSee('Review Owner: Claimed by Agent Priya', false)
+            ->assertSee('data-c360-review-done', false)
+            ->assertSee('Mark Review Done', false)
+            ->assertSee('Confirm review done', false)
+            ->assertSee('5★ Review Taken', false)
+            ->assertSee('name="outcome"', false)
+            ->assertSee('name="notes"', false)
+            ->assertSee('data-hardware-review-release', false)
+            ->assertSee('data-hardware-review-reassign', false)
+            ->assertSee('Agent Arun', false)
+            ->assertDontSee('Shipment Journey', false)
+            ->getContent();
+
+        $this->assertSame(1, substr_count($adminHtml, 'data-c360-shipment-journey'));
+        $this->assertSame(1, substr_count($adminHtml, 'Shipment details'));
+
+        $superHtml = $this->actingAs($superadmin)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('data-c360-review-done', $superHtml);
+        $this->assertStringContainsString('data-hardware-review-release', $superHtml);
+        $this->assertStringContainsString('data-hardware-review-reassign', $superHtml);
+
+        foreach ([$agent, $operations] as $forbidden) {
+            $html = $this->actingAs($forbidden)
+                ->get(route('dashboard.service-cases.customer-360', $incident))
+                ->assertOk()
+                ->getContent();
+            $this->assertStringNotContainsString('data-c360-review-done', $html);
+            $this->assertStringNotContainsString('data-hardware-review-dismiss', $html);
+            $this->assertStringNotContainsString('data-hardware-review-release', $html);
+            $this->assertStringNotContainsString('data-hardware-review-reassign', $html);
+
+            $this->actingAs($forbidden)
+                ->postJson(route('dashboard.hardware.review.dismiss', $fulfilment), [
+                    'outcome' => HardwareReviewOutcome::ReviewTaken->value,
+                ])
+                ->assertForbidden();
+            $this->actingAs($forbidden)
+                ->postJson(route('dashboard.hardware.review.release', $fulfilment))
+                ->assertForbidden();
+            $this->actingAs($forbidden)
+                ->postJson(route('dashboard.hardware.review.reassign', $fulfilment), [
+                    'assignee_id' => $other->id,
+                ])
+                ->assertForbidden();
+        }
     }
 
     public function test_hardware_orders_kpi_counts_todays_hardware_orders(): void

@@ -252,7 +252,17 @@ const adjustFilterCount = (filterKey, delta) => {
 };
 
 const applyKpis = (kpiStripHtml) => {
-    if (kpiStripHtml === undefined) {
+    if (kpiStripHtml === undefined || kpiStripHtml === null) {
+        return;
+    }
+
+    if (typeof kpiStripHtml === 'string' && kpiStripHtml.trim() === '') {
+        return;
+    }
+
+    // Search results stay on screen while Customer 360 opens and closes.
+    // A queued live payload must not replace or collapse the top KPI cards.
+    if (isDashboardSearchActive()) {
         return;
     }
 

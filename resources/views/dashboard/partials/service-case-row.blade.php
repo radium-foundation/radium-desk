@@ -107,12 +107,9 @@
                 @endif
             </div>
             @if(filled($hardwareFulfilmentUrl))
-                <a href="{{ $hardwareFulfilmentUrl }}"
-                   class="dashboard-hardware-fulfilment-link"
-                   data-hardware-fulfilment-link
-                   title="Open fulfilment and shipment workflow">
-                    Fulfilment / Shipment
-                </a>
+                <span class="dashboard-hardware-badge"
+                      data-hardware-order-badge
+                      title="Hardware order">Hardware</span>
             @endif
         </div>
     </td>
