@@ -53,6 +53,27 @@ final class AgentPerformanceWindowResolver
     }
 
     /**
+     * Sunday duty is the explicit daily window for the day before a Monday report:
+     * [Saturday 18:30:00 IST, Sunday 18:30:00 IST). Other periods and Tue–Sat dailies
+     * have no Sunday duty window. The Monday board stays whatever resolve() already
+     * returned, so an on-time 18:30 Monday run meets this window at one instant.
+     */
+    public function sundayDutyWindow(AgentPerformanceWindow $daily): ?AgentPerformanceWindow
+    {
+        if ($daily->period !== 'daily') {
+            return null;
+        }
+
+        $reportDay = Carbon::createFromFormat('Y-m-d', $daily->windowKey, AgentPerformanceWindow::TIMEZONE);
+
+        if ($reportDay === false || $reportDay->dayOfWeek !== Carbon::MONDAY) {
+            return null;
+        }
+
+        return $this->resolve('daily', $reportDay->copy()->subDay()->toDateString());
+    }
+
+    /**
      * Daily windows are half-open [startsAt, endsAt). Counts use `< endsAt`, so the
      * ending instant belongs to the next window. Weekly, monthly, and FY stay inclusive.
      *

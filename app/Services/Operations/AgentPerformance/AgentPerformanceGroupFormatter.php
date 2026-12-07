@@ -25,10 +25,10 @@ class AgentPerformanceGroupFormatter
     /**
      * @return list<string>
      */
-    public function chunks(AgentPerformanceReport $report, ?AgentPerformanceGroupContext $context = null, int $limit = AgentPerformanceMessageChunker::TELEGRAM_LIMIT): array
+    public function chunks(AgentPerformanceReport $report, ?AgentPerformanceGroupContext $context = null, int $limit = AgentPerformanceMessageChunker::TELEGRAM_LIMIT, ?string $title = null): array
     {
         $this->chunkError = null;
-        $composed = $this->compose($report, $context);
+        $composed = $this->compose($report, $context, $title);
         $chunks = $this->pack($composed['header'], $composed['table'], $composed['footer'], $limit);
 
         if ($chunks === []) {
@@ -38,9 +38,9 @@ class AgentPerformanceGroupFormatter
         return $chunks;
     }
 
-    public function render(AgentPerformanceReport $report, ?AgentPerformanceGroupContext $context = null): string
+    public function render(AgentPerformanceReport $report, ?AgentPerformanceGroupContext $context = null, ?string $title = null): string
     {
-        $chunks = $this->chunks($report, $context);
+        $chunks = $this->chunks($report, $context, AgentPerformanceMessageChunker::TELEGRAM_LIMIT, $title);
 
         return implode("\n\n", $chunks);
     }
@@ -58,7 +58,7 @@ class AgentPerformanceGroupFormatter
     /**
      * @return array{header: string, table: list<string>, footer: string}
      */
-    private function compose(AgentPerformanceReport $report, ?AgentPerformanceGroupContext $context): array
+    private function compose(AgentPerformanceReport $report, ?AgentPerformanceGroupContext $context, ?string $title = null): array
     {
         $labels = $this->names->labels(array_map(
             static fn (AgentPerformanceStaffRow $row): array => ['id' => $row->userId, 'name' => $row->name],
@@ -142,7 +142,7 @@ class AgentPerformanceGroupFormatter
         $footer[] = self::LEGEND;
 
         return [
-            'header' => $this->header($report),
+            'header' => $title ?? $this->header($report),
             'table' => $table,
             'footer' => implode("\n", $footer),
         ];

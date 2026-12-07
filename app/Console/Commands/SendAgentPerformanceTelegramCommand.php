@@ -46,6 +46,7 @@ class SendAgentPerformanceTelegramCommand extends Command
         }
 
         if ($dryRun) {
+            $this->printChunks('Sunday Duty', $result['sunday_duty_messages'] ?? []);
             $this->printChunks('Common Group Leaderboard', $result['group_messages']);
             $this->printChunks('Super Admin Detailed Report', $result['superadmin_messages']);
             $this->info('Dry-run only. No Telegram messages were sent and no receipts were written.');
