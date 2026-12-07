@@ -8,6 +8,8 @@
     $canOperateHardware = (bool) ($hardwareWorkspace['canOperateHardware'] ?? false);
     $canDownloadDocuments = (bool) ($hardwareWorkspace['canDownloadDocuments'] ?? false);
     $canPreshipCancel = (bool) ($hardwareWorkspace['canPreshipCancel'] ?? false);
+    $showBulkSelection = $canOperateHardware;
+    $hardwareColumnCount = $showBulkSelection ? 8 : 7;
     $search = $hardwareWorkspace['search'] ?? '';
     $isShippedScope = ($hardwareWorkspace['scope'] ?? HardwareWorkspaceScope::Active->value) === HardwareWorkspaceScope::Shipped->value;
     $skeletonCount = (int) ($hardwareWorkspace['skeleton_row_count'] ?? $hardwareWorkspace['initial_per_page'] ?? 10);
@@ -39,7 +41,9 @@
          data-hardware-download-package-url="{{ route('inventory.hardware-fulfilments.bulk.download.package') }}"
      @endif
      @if($search !== '') data-hardware-search="{{ $search }}" @endif
-     @if($canPreshipCancel) data-hardware-preship-cancel-enabled="1" @endif>
+     @if($canPreshipCancel) data-hardware-preship-cancel-enabled="1" @endif
+     @unless($canOperateHardware) data-hardware-read-only="1" @endunless>
+    @if($canOperateHardware || $canDownloadDocuments || $canPreshipCancel)
     <div class="dashboard-hardware-selection d-none" data-hardware-selection-bar hidden>
         <span class="dashboard-hardware-selection__count" data-hardware-selection-count>0 selected</span>
         <span class="dashboard-hardware-selection__eligible text-muted small d-none" data-hardware-selection-eligible></span>
@@ -94,6 +98,7 @@
             Clear
         </button>
     </div>
+    @endif
 
     @if($canDownloadDocuments)
         <div class="dashboard-hardware-bulk-download-dialog card shadow-sm d-none"
@@ -151,13 +156,15 @@
         <table class="table table-sm table-hover align-middle mb-0 dashboard-cases-table dashboard-hardware-table">
             <thead class="table-light">
                 <tr>
-                    <th class="dashboard-select-cell">
-                        <input type="checkbox"
-                               class="form-check-input"
-                               data-hardware-select-all
-                               @if($deferRows) disabled @endif
-                               aria-label="Select visible hardware orders">
-                    </th>
+                    @if($showBulkSelection)
+                        <th class="dashboard-select-cell">
+                            <input type="checkbox"
+                                   class="form-check-input"
+                                   data-hardware-select-all
+                                   @if($deferRows) disabled @endif
+                                   aria-label="Select visible hardware orders">
+                        </th>
+                    @endif
                     <th>Order</th>
                     <th>Customer</th>
                     <th class="d-none d-lg-table-cell dashboard-hardware-datetime-header">Date</th>
@@ -171,7 +178,7 @@
                 @if($deferRows)
                     @for($i = 0; $i < $skeletonCount; $i++)
                         <tr class="dashboard-hardware-skeleton-row" aria-hidden="true">
-                            <td colspan="8">
+                            <td colspan="{{ $hardwareColumnCount }}">
                                 <span class="dashboard-hardware-skeleton-row__bar"></span>
                             </td>
                         </tr>
@@ -182,6 +189,8 @@
                         'incidentIds' => $incidentIds,
                         'operableFulfilmentIds' => $operableFulfilmentIds,
                         'canOperateHardware' => $canOperateHardware,
+                        'showBulkSelection' => $showBulkSelection,
+                        'hardwareColumnCount' => $hardwareColumnCount,
                         'isShippedScope' => $isShippedScope,
                         'search' => $search,
                     ])

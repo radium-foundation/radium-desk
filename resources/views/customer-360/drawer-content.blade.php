@@ -145,6 +145,12 @@
             </section>
         @endif
 
+        @if(is_array($shipmentJourney ?? null) && ($shipmentJourney['steps'] ?? []) !== [])
+            @include('customer-360.partials.shipment-journey', [
+                'journey' => $shipmentJourney,
+            ])
+        @endif
+
         <section class="c360-stitch-card" data-c360-stitch-card="conversations" data-customer-360-section="conversations">
             <h3 class="c360-stitch-card-title">Recent conversations</h3>
             @include('customer-360.partials.conversation-feed', [

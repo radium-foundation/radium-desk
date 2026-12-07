@@ -114,11 +114,17 @@ class DashboardPersonalizationService
             ];
         }
 
-        return [
+        $queues = [
             self::QUEUE_MY_WORK,
             self::QUEUE_SCHEDULED,
             self::QUEUE_WAITING_CUSTOMER,
         ];
+
+        if ($this->canViewHardwareOrders($user)) {
+            $queues[] = self::QUEUE_HARDWARE;
+        }
+
+        return $queues;
     }
 
     /**
@@ -365,7 +371,14 @@ class DashboardPersonalizationService
 
     public function canViewHardwareOrders(User $user): bool
     {
-        return $user->can(self::PERMISSION_HARDWARE_VIEW);
+        if ($user->can(self::PERMISSION_HARDWARE_VIEW)) {
+            return true;
+        }
+
+        // Role check so production agents can open the read-only workspace
+        // without a RolePermissionSeeder run on deploy.
+        return $user->hasRole(RolePermissionSeeder::ROLE_AGENT)
+            && $user->can('incidents.view');
     }
 
     public function defaultViewFor(?User $user): string

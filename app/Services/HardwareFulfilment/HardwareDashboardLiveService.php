@@ -79,7 +79,11 @@ final class HardwareDashboardLiveService
 
             $row = $this->classifier->fromFulfilment($fulfilment, $this->eligibility->inspect($fulfilment));
 
-            if (! $this->rowMatchesView($row, $scope, $filter)) {
+            $matches = $filter === HardwareWorkspaceFilter::DeliveredRecent
+                ? app(HardwareNeedsActionSqlQuery::class)->shipmentDeliveredWithinRecentWindow($fulfilment->shipment)
+                : $this->rowMatchesView($row, $scope, $filter);
+
+            if (! $matches) {
                 $remove[] = $id;
 
                 continue;

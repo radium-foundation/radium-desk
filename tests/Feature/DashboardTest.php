@@ -76,19 +76,18 @@ class DashboardTest extends TestCase
             ->assertSee('aria-selected="true"', false);
     }
 
-    public function test_agent_is_redirected_from_unauthorized_hardware_queue(): void
+    public function test_agent_can_open_hardware_queue(): void
     {
         $agent = User::factory()->create();
         $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
 
         $this->actingAs($agent)
             ->get(route('dashboard', ['queue' => 'hardware']))
-            ->assertRedirect(route('dashboard'))
-            ->assertSessionHasNoErrors();
+            ->assertRedirect(route('dashboard', ['workspace' => 'hardware']));
 
         $this->actingAs($agent)
             ->get(route('dashboard', ['view' => 'hardware_orders']))
-            ->assertRedirect(route('dashboard'));
+            ->assertRedirect(route('dashboard', ['queue' => 'hardware']));
     }
 
     public function test_admin_dashboard_defaults_to_ready_queue(): void

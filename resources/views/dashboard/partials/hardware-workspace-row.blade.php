@@ -6,6 +6,7 @@
     $incidentId = $incidentId ?? null;
     $operableFulfilmentIds = $operableFulfilmentIds ?? [];
     $canOperateHardware = (bool) ($canOperateHardware ?? false);
+    $showBulkSelection = (bool) ($showBulkSelection ?? $canOperateHardware);
     $isShippedScope = (bool) ($isShippedScope ?? false);
     $searchText = strtolower(trim(implode(' ', array_filter([
         $row->sourceId,
@@ -46,15 +47,17 @@
     @if($row->fulfilmentId) data-hardware-fulfilment-id="{{ $row->fulfilmentId }}" @endif
     data-hardware-queue="{{ $row->dashboardQueue()->value }}"
     data-hardware-next-action="{{ $row->nextAction }}">
-    <td class="dashboard-select-cell">
-        <input type="checkbox"
-               class="form-check-input"
-               data-hardware-select
-               value="{{ $row->fulfilmentId ?? $row->sourceId }}"
-               @if($row->fulfilmentId) data-hardware-fulfilment-id="{{ $row->fulfilmentId }}" @endif
-               @if($row->supportOrderId) data-hardware-support-order-id="{{ $row->supportOrderId }}" @endif
-               aria-label="Select {{ $row->sourceId }}">
-    </td>
+    @if($showBulkSelection)
+        <td class="dashboard-select-cell">
+            <input type="checkbox"
+                   class="form-check-input"
+                   data-hardware-select
+                   value="{{ $row->fulfilmentId ?? $row->sourceId }}"
+                   @if($row->fulfilmentId) data-hardware-fulfilment-id="{{ $row->fulfilmentId }}" @endif
+                   @if($row->supportOrderId) data-hardware-support-order-id="{{ $row->supportOrderId }}" @endif
+                   aria-label="Select {{ $row->sourceId }}">
+        </td>
+    @endif
     <td class="case-order-cell">
         <div class="fw-semibold">{{ $row->sourceId }}</div>
     </td>
@@ -111,7 +114,12 @@
               aria-label="{{ $statusTitle }}">{{ $operatorStatus }}</span>
     </td>
     <td class="dashboard-hardware-action-cell">
-        @if($canMutate && $actionDialogUrl)
+        @if(! $canOperateHardware)
+            <span class="btn btn-sm btn-outline-primary dashboard-btn-compact dashboard-hardware-action-btn"
+                  data-hardware-view
+                  title="View customer"
+                  aria-label="View {{ $row->sourceId }}">View</span>
+        @elseif($canMutate && $actionDialogUrl)
             <button type="button"
                     class="btn btn-sm btn-primary dashboard-btn-compact dashboard-hardware-action-btn"
                     data-hardware-action-dialog="{{ $actionDialogUrl }}"

@@ -66,6 +66,7 @@ use App\Support\DeviceModelFormatter;
 use App\Support\Finance\FinanceAccess;
 use App\Support\Finance\WalletLedgerAccess;
 use App\Support\HardwareFulfilment\HardwareFulfilmentCustomer360Presenter;
+use App\Support\HardwareFulfilment\HardwareShipmentJourneyPresenter;
 use App\Support\RadiumBox\RadiumBoxSyncErrorFormatter;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Carbon;
@@ -267,8 +268,13 @@ class Customer360Service
             'correctSerialRequestState' => $correctSerialRequestState,
             'waitingStateCard' => $waitingStateCard,
             'supportAppointments' => $supportAppointments,
-            'hardwareFulfilment' => app(HardwareFulfilmentCustomer360Presenter::class)
+            'hardwareFulfilment' => $hardwareFulfilment = app(HardwareFulfilmentCustomer360Presenter::class)
                 ->present($order, auth()->user(), $incident),
+            'shipmentJourney' => is_array($hardwareFulfilment)
+                ? ($hardwareFulfilment['journey'] ?? null)
+                : ($order->isProductOrder()
+                    ? app(HardwareShipmentJourneyPresenter::class)->fromOrder($order)
+                    : null),
             'isProductOrder' => $order->isProductOrder(),
             'isHardwareOrder' => $order->isProductOrder(),
             'timelineTabUrl' => route('dashboard.service-cases.customer-360.timeline', $incident).'?tab=1',
@@ -1271,6 +1277,7 @@ class Customer360Service
             'waitingStateCard' => null,
             'supportAppointments' => collect(),
             'hardwareFulfilment' => null,
+            'shipmentJourney' => null,
             'isProductOrder' => false,
             'isHardwareOrder' => false,
             'statutoryInvoices' => [],
