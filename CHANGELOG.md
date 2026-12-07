@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.61 — 2026-12-07 — Permanent serial replacement addendum PDF and internal POS receipt footnote (P27 (2026-12-07) / PR #516)
+
+- Authenticated staff with POS view can download a one-page Serial Replacement Addendum PDF for an executed POS serial swap (`pos.sales.serial-exchanges.pdf`). The slip uses the tax-invoice letterhead, logo, GSTIN, CIN, and Phil Technologies signature/stamp, and records the original invoice number and date, returned serial, replacement serial, active serial list, actor, and a statutory footnote. It does not write statutory invoice rows, snapshots, or tax-invoice PDFs.
+- The POS sale page shows a Replacement Slip (PDF) link beside each executed swap. A cross-sale exchange id returns 404, and a user without POS view receives 403.
+- The internal receipt `/pos/sales/{sale}/invoice` shows the current active serials and `Serial Replacement Note: Replaced <old> → <new> on <date>`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave on a monthly grace of 35, 25, 15, then 5 minutes after shift start. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.60 / `0f0ebfe3b34f88e965c30d9db2e9db7a4d476c5e`.
+- Merge commit (PR #516 squash): `13ce442c61062ca2d6ddb5deb49983818616424b`.
+
 ## 4.2.60 — 2026-12-07 — POS auto-branch, inventory live search, and finance live KPIs (P24 (2026-12-07) / PR #514)
 
 - POS `/pos/counter` opens on the last-used session branch, or the active Delhi branch (otherwise the staff member's first active branch). The branch control is a one-click header switcher.
