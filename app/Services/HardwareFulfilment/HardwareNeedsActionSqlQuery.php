@@ -112,17 +112,10 @@ final class HardwareNeedsActionSqlQuery
             HardwareWorkspaceFilter::NeedsAction,
             HardwareWorkspaceFilter::MappingRequired,
         ], true)) {
-            $orderQueries = [
-                $this->awaitingMappingOrderQuery($fromIst, $toIst, $search),
-                $this->windowedRinQuery($fromIst, $toIst, $search),
-            ];
+            $orderQueries = $this->orderArms($fromIst, $toIst, $search, workCandidates: false, awaitingMapping: true, rin: true);
         }
 
-        if ($orderQueries === []) {
-            return $this->fulfilmentPage($hfQuery, $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
-        }
-
-        return $this->unionIdentifierPage($hfQuery, $orderQueries, $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
+        return $this->identifierPageOrFulfilment($hfQuery, $orderQueries, $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
     }
 
     /**
@@ -141,12 +134,9 @@ final class HardwareNeedsActionSqlQuery
         ?int $offsetOverride = null,
         ?int $limitOverride = null,
     ): array {
-        return $this->unionIdentifierPage(
+        return $this->identifierPageOrFulfilment(
             $this->activeFulfilmentQuery($search),
-            [
-                $this->workCandidateOrderQuery($fromIst, $toIst, $search),
-                $this->windowedRinQuery($fromIst, $toIst, $search),
-            ],
+            $this->orderArms($fromIst, $toIst, $search, workCandidates: true, awaitingMapping: false, rin: true),
             $page,
             $perPage,
             $offsetOverride,
@@ -170,12 +160,9 @@ final class HardwareNeedsActionSqlQuery
         bool $fastSlice = false,
         ?int $knownTotal = null,
     ): array {
-        return $this->unionIdentifierPage(
+        return $this->identifierPageOrFulfilment(
             $this->allActiveFulfilmentQuery($search),
-            [
-                $this->workCandidateOrderQuery($fromIst, $toIst, $search),
-                $this->windowedRinQuery($fromIst, $toIst, $search),
-            ],
+            $this->orderArms($fromIst, $toIst, $search, workCandidates: true, awaitingMapping: false, rin: true),
             $page,
             $perPage,
             $offsetOverride,
@@ -221,11 +208,9 @@ final class HardwareNeedsActionSqlQuery
         ?int $offsetOverride = null,
         ?int $limitOverride = null,
     ): array {
-        return $this->unionIdentifierPage(
+        return $this->identifierPageOrFulfilment(
             $this->exceptionsFulfilmentQuery($search),
-            [
-                $this->windowedRinQuery($fromIst, $toIst, $search),
-            ],
+            $this->orderArms($fromIst, $toIst, $search, workCandidates: false, awaitingMapping: false, rin: true),
             $page,
             $perPage,
             $offsetOverride,
@@ -247,11 +232,9 @@ final class HardwareNeedsActionSqlQuery
         ?int $offsetOverride = null,
         ?int $limitOverride = null,
     ): array {
-        return $this->unionIdentifierPage(
+        return $this->identifierPageOrFulfilment(
             $this->scheduledFulfilmentQuery($search),
-            [
-                $this->workCandidateOrderQuery($fromIst, $toIst, $search),
-            ],
+            $this->orderArms($fromIst, $toIst, $search, workCandidates: true, awaitingMapping: false, rin: false),
             $page,
             $perPage,
             $offsetOverride,
@@ -964,12 +947,44 @@ final class HardwareNeedsActionSqlQuery
 
     private function applyFulfilmentSearch(Builder $query, string $search): void
     {
-        $needle = trim($search);
-        if ($needle === '') {
+        $lookup = HardwareWorkspaceSearchLookup::classify($search);
+        if ($lookup['kind'] === 'none') {
             return;
         }
 
-        $like = '%'.$needle.'%';
+        if ($lookup['kind'] === 'order_id') {
+            $query->where('hardware_fulfilments.source_id', 'like', $lookup['prefix']);
+
+            return;
+        }
+
+        if ($lookup['kind'] === 'serial') {
+            $prefix = $lookup['prefix'];
+            $query->where(function (Builder $inner) use ($prefix): void {
+                $inner->where('hardware_fulfilments.source_id', 'like', $prefix)
+                    ->orWhereIn('hardware_fulfilments.id', function ($sub) use ($prefix): void {
+                        $sub->select('hardware_fulfilment_serials.hardware_fulfilment_id')
+                            ->from('hardware_fulfilment_serials')
+                            ->where('hardware_fulfilment_serials.serial_number', 'like', $prefix);
+                    });
+            });
+
+            return;
+        }
+
+        if ($lookup['kind'] === 'phone') {
+            $prefix = $lookup['prefix'];
+            $query->whereExists(function ($sub) use ($prefix): void {
+                $sub->selectRaw('1')
+                    ->from('orders')
+                    ->whereColumn('orders.order_id', 'hardware_fulfilments.source_id')
+                    ->where('orders.customer_phone', 'like', $prefix);
+            });
+
+            return;
+        }
+
+        $like = $lookup['prefix'];
         $query->where(function (Builder $inner) use ($like): void {
             $inner->where('hardware_fulfilments.source_id', 'like', $like)
                 ->orWhereExists(function ($sub) use ($like): void {
@@ -999,16 +1014,81 @@ final class HardwareNeedsActionSqlQuery
 
     private function applyOrderSearch(Builder $query, string $search): void
     {
-        $needle = trim($search);
-        if ($needle === '') {
+        $lookup = HardwareWorkspaceSearchLookup::classify($search);
+        if ($lookup['kind'] === 'none') {
             return;
         }
 
-        $like = '%'.$needle.'%';
+        if ($lookup['kind'] === 'order_id' || $lookup['kind'] === 'serial') {
+            $query->where('orders.order_id', 'like', $lookup['prefix']);
+
+            return;
+        }
+
+        if ($lookup['kind'] === 'phone') {
+            $query->where('orders.customer_phone', 'like', $lookup['prefix']);
+
+            return;
+        }
+
+        $like = $lookup['prefix'];
         $query->where(function (Builder $inner) use ($like): void {
             $inner->where('orders.order_id', 'like', $like)
                 ->orWhere('orders.customer_name', 'like', $like);
         });
+    }
+
+    /**
+     * Order-id and serial searches skip arms that cannot match the token, so a
+     * prefix lookup does not also scan awaiting-mapping / RIN windows.
+     *
+     * @return list<Builder>
+     */
+    private function orderArms(
+        Carbon $fromIst,
+        Carbon $toIst,
+        string $search,
+        bool $workCandidates,
+        bool $awaitingMapping,
+        bool $rin,
+    ): array {
+        $lookup = HardwareWorkspaceSearchLookup::classify($search);
+        $arms = [];
+
+        if ($workCandidates && HardwareWorkspaceSearchLookup::includesHardwareSourceOrders($lookup)) {
+            $arms[] = $this->workCandidateOrderQuery($fromIst, $toIst, $search);
+        }
+
+        if ($awaitingMapping && HardwareWorkspaceSearchLookup::includesHardwareSourceOrders($lookup)) {
+            $arms[] = $this->awaitingMappingOrderQuery($fromIst, $toIst, $search);
+        }
+
+        if ($rin && HardwareWorkspaceSearchLookup::includesRinOrders($lookup)) {
+            $arms[] = $this->windowedRinQuery($fromIst, $toIst, $search);
+        }
+
+        return $arms;
+    }
+
+    /**
+     * @param  list<Builder>  $orderQueries
+     * @return array{fulfilment_ids: list<int>, order_ids: list<int>, total: int}
+     */
+    private function identifierPageOrFulfilment(
+        Builder $hfQuery,
+        array $orderQueries,
+        int $page,
+        int $perPage,
+        ?int $offsetOverride,
+        ?int $limitOverride,
+        bool $fastSlice = false,
+        ?int $knownTotal = null,
+    ): array {
+        if ($orderQueries === []) {
+            return $this->fulfilmentPage($hfQuery, $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
+        }
+
+        return $this->unionIdentifierPage($hfQuery, $orderQueries, $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
     }
 
     private function fulfilmentCount(Builder $query): int
@@ -1077,6 +1157,17 @@ final class HardwareNeedsActionSqlQuery
             );
         }
 
+        if ($this->progressiveTextSearchSkipsCount()) {
+            return $this->progressiveTextChunkWithoutCount(
+                $hfQuery,
+                $orderQueries,
+                $page,
+                $perPage,
+                $offsetOverride,
+                $limitOverride,
+            );
+        }
+
         $union = $this->identifierUnion($hfQuery, $orderQueries);
 
         $total = DB::query()->fromSub($union, 'hardware_identifier_page')->count();
@@ -1089,6 +1180,49 @@ final class HardwareNeedsActionSqlQuery
             ->get();
 
         return $this->identifierSliceResult($slice, $total);
+    }
+
+    /**
+     * Name search on a progressive chunk must not COUNT(*) the union. Indexed
+     * order-id / serial / phone searches never reach this path.
+     */
+    private function progressiveTextSearchSkipsCount(): bool
+    {
+        $request = request();
+        if ($request === null || ! $request->boolean('hw_progressive') || ! $request->filled('hw_chunk_limit')) {
+            return false;
+        }
+
+        return HardwareWorkspaceSearchLookup::classify((string) $request->query('q', ''))['kind'] === 'text';
+    }
+
+    /**
+     * @param  list<Builder>  $orderQueries
+     * @return array{fulfilment_ids: list<int>, order_ids: list<int>, total: int}
+     */
+    private function progressiveTextChunkWithoutCount(
+        Builder $hfQuery,
+        array $orderQueries,
+        int $page,
+        int $perPage,
+        ?int $offsetOverride,
+        ?int $limitOverride,
+    ): array {
+        $offset = max(0, $offsetOverride ?? max(0, ($page - 1) * $perPage));
+        $limit = $limitOverride ?? $perPage;
+        $pageSet = $this->fastLimitUnionIdentifierPage(
+            $hfQuery,
+            $orderQueries,
+            $page,
+            $perPage,
+            $offsetOverride,
+            $limitOverride,
+            0,
+        );
+        $returned = count($pageSet['fulfilment_ids']) + count($pageSet['order_ids']);
+        $pageSet['total'] = $returned < $limit ? $offset + $returned : $offset + $returned + 1;
+
+        return $pageSet;
     }
 
     /**

@@ -12,6 +12,7 @@ use App\Http\Middleware\EnsurePreShipmentCancellationEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\MarkSessionStatusProbe;
 use App\Http\Middleware\SetAuthenticatedHtmlCacheControl;
+use App\Http\Middleware\ThrottleHardwareDashboardRows;
 use App\Http\Middleware\TrackTeamMemberActivity;
 use App\Infrastructure\Queue\QueueRouting;
 use App\Services\Platform\PlatformHealthCache;
@@ -45,6 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'central_wallet.auth' => AuthenticateCentralWalletIntegration::class,
             'central_wallet.correlation' => AssignCentralWalletCorrelationId::class,
             'preship_cancellation.enabled' => EnsurePreShipmentCancellationEnabled::class,
+            'hardware.rows.guard' => ThrottleHardwareDashboardRows::class,
         ]);
 
         $middleware->appendToGroup('web', EnforceHumanInactivityTimeout::class);

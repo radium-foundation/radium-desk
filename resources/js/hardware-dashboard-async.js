@@ -12,12 +12,17 @@ import {
     writeHardwarePageCache,
 } from './hardware-dashboard-page-cache';
 import { hydrateHardwareTabCounts, persistHardwareTabCounts } from './dashboard-last-captured';
+import { HARDWARE_WORKSPACE_REFRESH_DEBOUNCE_MS } from './dashboard-staggered-refresh';
 
 let rowsAbortController = null;
 let rowsInFlight = false;
 let rowsRequestGeneration = 0;
 let prefetchIdleHandle = null;
 let prefetchGeneration = 0;
+let trailingRealtimeRefresh = false;
+let trailingUserLoad = null;
+let lastRowsStartedAt = 0;
+let realtimeTrailTimer = null;
 
 const formatCount = (value) => `(${Math.max(0, Number(value) || 0)})`;
 
@@ -386,6 +391,11 @@ export const initHardwareDashboardAsync = (root = document) => {
         return;
     }
 
+    if (workspace.dataset.hardwareAsyncBound === '1') {
+        return;
+    }
+    workspace.dataset.hardwareAsyncBound = '1';
+
     const tbody = workspace.querySelector('#dashboard-hardware-body');
     const paginationHost = workspace.querySelector('[data-hardware-pagination-host]');
     const tableWrap = workspace.querySelector('.dashboard-cases-table-wrap');
@@ -449,8 +459,57 @@ export const initHardwareDashboardAsync = (root = document) => {
         return mergedPayload;
     };
 
+    function drainHardwareRowsTrail() {
+        if (trailingUserLoad) {
+            const next = trailingUserLoad;
+            trailingUserLoad = null;
+            trailingRealtimeRefresh = false;
+            if (next.loadMore) {
+                void loadMore();
+
+                return;
+            }
+            void loadRows(next);
+
+            return;
+        }
+
+        if (!trailingRealtimeRefresh) {
+            return;
+        }
+
+        trailingRealtimeRefresh = false;
+        if ((workspace.dataset.hardwareSearch || '').trim() !== '') {
+            return;
+        }
+
+        if (realtimeTrailTimer !== null) {
+            return;
+        }
+
+        const elapsed = lastRowsStartedAt > 0 ? Date.now() - lastRowsStartedAt : HARDWARE_WORKSPACE_REFRESH_DEBOUNCE_MS;
+        const wait = Math.max(0, HARDWARE_WORKSPACE_REFRESH_DEBOUNCE_MS - elapsed);
+        realtimeTrailTimer = window.setTimeout(() => {
+            realtimeTrailTimer = null;
+            if ((workspace.dataset.hardwareSearch || '').trim() !== '' || rowsInFlight) {
+                if (rowsInFlight) {
+                    trailingRealtimeRefresh = true;
+                }
+
+                return;
+            }
+            void loadRows({
+                page: workspace.dataset.hardwarePage || '1',
+                realtime: true,
+                fromTrail: true,
+            });
+        }, wait);
+    }
+
     const loadMore = async () => {
         if (rowsInFlight) {
+            trailingUserLoad = { loadMore: true };
+
             return;
         }
 
@@ -464,9 +523,9 @@ export const initHardwareDashboardAsync = (root = document) => {
 
         const requestGeneration = ++rowsRequestGeneration;
         cancelScheduledPrefetch();
-        rowsAbortController?.abort();
         rowsAbortController = new AbortController();
         rowsInFlight = true;
+        lastRowsStartedAt = Date.now();
         showError(workspace, '', false);
         setPageLoading(workspace, true);
         setStatus(workspace, 'Loading more hardware orders.');
@@ -510,22 +569,48 @@ export const initHardwareDashboardAsync = (root = document) => {
                     last_page: Number(workspace.dataset.hardwareLastPage ?? 1),
                     chunk: { enabled: true, complete: true },
                 });
+                drainHardwareRowsTrail();
             }
         }
     };
 
-    const loadRows = async ({ page, subsequent = false, searchChanged = false } = {}) => {
+    const loadRows = async ({ page, subsequent = false, searchChanged = false, realtime = false, fromTrail = false } = {}) => {
+        if (realtime && (workspace.dataset.hardwareSearch || '').trim() !== '') {
+            trailingRealtimeRefresh = false;
+
+            return;
+        }
+
+        if (rowsInFlight) {
+            if (realtime) {
+                trailingRealtimeRefresh = true;
+            } else {
+                trailingUserLoad = { page, subsequent, searchChanged };
+            }
+
+            return;
+        }
+
+        if (realtime && !fromTrail && lastRowsStartedAt > 0 && (Date.now() - lastRowsStartedAt) < HARDWARE_WORKSPACE_REFRESH_DEBOUNCE_MS) {
+            trailingRealtimeRefresh = true;
+            drainHardwareRowsTrail();
+
+            return;
+        }
+
         syncHardwareSelectionScope(workspace);
         cancelScheduledPrefetch();
         const requestGeneration = ++rowsRequestGeneration;
         const pageNum = String(page ?? workspace.dataset.hardwarePage ?? '1');
 
-        rowsAbortController?.abort();
         rowsAbortController = new AbortController();
         rowsInFlight = true;
+        lastRowsStartedAt = Date.now();
         showError(workspace, '', false);
 
-        const cached = !searchChanged ? readHardwarePageCache(workspace, pageNum) : null;
+        // Realtime trails must hit the server. The page cache would turn the
+        // single follow-up refresh into a no-op after the in-flight response.
+        const cached = !searchChanged && !realtime ? readHardwarePageCache(workspace, pageNum) : null;
         if (cached) {
             applyRowsPayload(workspace, tbody, paginationHost, cached.payload);
             tableWrap?.classList.remove('dashboard-hardware-table-wrap--loading');
@@ -602,7 +687,10 @@ export const initHardwareDashboardAsync = (root = document) => {
             tableWrap?.classList.remove('dashboard-hardware-table-wrap--loading');
             setPageLoading(workspace, false);
             setChunkLoading(workspace, false);
-            rowsInFlight = false;
+            if (requestGeneration === rowsRequestGeneration) {
+                rowsInFlight = false;
+                drainHardwareRowsTrail();
+            }
         }
     };
 
@@ -677,7 +765,11 @@ export const refreshHardwareWorkspacePreservingOperatorState = async (root = doc
         return { refreshed: 'counts', preservedDialog: true, selected };
     }
 
-    await workspace.__loadHardwareRows({ page: workspace.dataset.hardwarePage || '1' });
+    if ((workspace.dataset.hardwareSearch || '').trim() !== '') {
+        return { refreshed: false, pausedForSearch: true, selected };
+    }
+
+    await workspace.__loadHardwareRows({ page: workspace.dataset.hardwarePage || '1', realtime: true });
     selected.forEach((id) => {
         const box = workspace.querySelector(`[data-hardware-fulfilment-id="${id}"]`);
         if (box) {
@@ -689,5 +781,19 @@ export const refreshHardwareWorkspacePreservingOperatorState = async (root = doc
 };
 
 export const resetHardwareDashboardPrefetchForTests = () => {
+    cancelScheduledPrefetch();
+};
+
+export const resetHardwareRowsFlightForTests = () => {
+    trailingRealtimeRefresh = false;
+    trailingUserLoad = null;
+    lastRowsStartedAt = 0;
+    rowsInFlight = false;
+    rowsRequestGeneration += 1;
+    if (realtimeTrailTimer !== null) {
+        window.clearTimeout(realtimeTrailTimer);
+        realtimeTrailTimer = null;
+    }
+    rowsAbortController = null;
     cancelScheduledPrefetch();
 };

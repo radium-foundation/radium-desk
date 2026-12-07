@@ -167,6 +167,15 @@ return [
     'hardware_skeleton_row_count' => max(1, (int) env('DASHBOARD_HARDWARE_SKELETON_ROW_COUNT', 10)),
     'hardware_search_debounce_ms' => max(0, (int) env('DASHBOARD_HARDWARE_SEARCH_DEBOUNCE_MS', 300)),
 
+    /*
+    | Per-user ceiling for GET /dashboard/hardware/rows. Progressive refresh is
+    | two sequential calls, and realtime refresh is at most once per 5s, so 20/min
+    | would throttle a normal open workspace. The in-flight lock is what stops one
+    | tab from stacking queries on the PHP workers; this cap stops a tight loop.
+    */
+    'hardware_rows_rate_limit_per_minute' => max(1, (int) env('DASHBOARD_HARDWARE_ROWS_RATE_LIMIT_PER_MINUTE', 40)),
+    'hardware_rows_inflight_ttl_seconds' => max(5, (int) env('DASHBOARD_HARDWARE_ROWS_INFLIGHT_TTL_SECONDS', 30)),
+
     'universal_search_debounce_ms' => max(0, (int) env('DASHBOARD_UNIVERSAL_SEARCH_DEBOUNCE_MS', 350)),
     'universal_search_min_length' => max(1, (int) env('DASHBOARD_UNIVERSAL_SEARCH_MIN_LENGTH', 3)),
 
