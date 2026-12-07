@@ -102,9 +102,19 @@ final class HardwareDashboardWorkspace
 
         $range = $this->range($request);
         $dashboard = $this->workQueue->dashboard($range['from'], $range['to'], $search, $scope, $filter);
+        $review = $filter === HardwareWorkspaceFilter::Review
+            ? app(HardwareReviewFollowupService::class)->rowContextForRows($request->user(), $dashboard['rows'])
+            : [
+                'review_claims' => [],
+                'can_administer_review' => false,
+                'review_assignees' => [],
+            ];
 
         return [
             'rows' => $dashboard['rows'],
+            'review_claims' => $review['review_claims'],
+            'can_administer_review' => $review['can_administer_review'],
+            'review_assignees' => $review['review_assignees'],
             'scope_counts' => $dashboard['scope_counts'],
             'filter_counts' => $dashboard['filter_counts'],
             'scope' => $scope->value,
@@ -240,6 +250,7 @@ final class HardwareDashboardWorkspace
 
         return [
             'needs_action_total' => (int) ($filterCounts[HardwareWorkspaceFilter::NeedsAction->value] ?? 0),
+            'today_total' => app(HardwareReviewFollowupService::class)->todayHardwareOrderCount(),
             'breakdown' => $breakdown,
         ];
     }
@@ -260,10 +271,11 @@ final class HardwareDashboardWorkspace
     {
         $legacyQueue = trim((string) $request->query('hw_queue', ''));
         $rawFilter = trim((string) $request->query('hw_filter', ''));
-        $filter = HardwareWorkspaceFilter::tryFrom($rawFilter);
-        if ($filter === HardwareWorkspaceFilter::DeliveredRecent) {
-            return $filter;
+        if ($rawFilter === 'delivered_7d' || $rawFilter === HardwareWorkspaceFilter::Review->value) {
+            return HardwareWorkspaceFilter::Review;
         }
+
+        $filter = HardwareWorkspaceFilter::tryFrom($rawFilter);
 
         if ($scope === HardwareWorkspaceScope::Shipped) {
             return HardwareWorkspaceFilter::Completed;

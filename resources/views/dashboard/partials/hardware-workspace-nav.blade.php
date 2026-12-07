@@ -30,7 +30,7 @@
     $shippingSubNavOpen = $activeScope === HardwareWorkspaceScope::Active->value && $activeFilterEnum->showsShippingLifecycleSubNav();
     $completedOpen = $activeScope === HardwareWorkspaceScope::Shipped->value
         || in_array($activeFilterEnum, [HardwareWorkspaceFilter::Completed, HardwareWorkspaceFilter::Delivered], true);
-    $deliveredRecentOpen = $activeFilterEnum === HardwareWorkspaceFilter::DeliveredRecent;
+    $reviewOpen = $activeFilterEnum === HardwareWorkspaceFilter::Review;
 
     $hardwareUrl = static function (array $params = []) use ($search): string {
         return route('dashboard', array_filter([
@@ -82,13 +82,13 @@
             <span class="dashboard-case-filter-chip__label">Completed</span>
             <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="completed"{!! $countAttrs('completed', $filterCounts['completed'] ?? $scopeCounts['shipped'] ?? null) !!}>{{ $countLabel($filterCounts['completed'] ?? $scopeCounts['shipped'] ?? null) }}</span>
         </a>
-        <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::DeliveredRecent->value]) }}"
-           @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--primary', 'is-active' => $deliveredRecentOpen])
+        <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::Review->value]) }}"
+           @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--primary', 'is-active' => $reviewOpen])
            role="tab"
-           title="Hardware orders delivered in the last 7 days"
-           @if($deliveredRecentOpen) aria-selected="true" aria-current="page" @else aria-selected="false" @endif>
-            <span class="dashboard-case-filter-chip__label">Delivered (7d)</span>
-            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="delivered_7d"{!! $countAttrs('delivered_7d', $filterCounts['delivered_7d'] ?? null) !!}>{{ $countLabel($filterCounts['delivered_7d'] ?? null) }}</span>
+           title="Paid hardware orders since 7 Dec 2026"
+           @if($reviewOpen) aria-selected="true" aria-current="page" @else aria-selected="false" @endif>
+            <span class="dashboard-case-filter-chip__label">Review</span>
+            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="review"{!! $countAttrs('review', $filterCounts['review'] ?? null) !!}>{{ $countLabel($filterCounts['review'] ?? null) }}</span>
         </a>
         <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::All->value]) }}"
            @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--secondary', 'dashboard-case-filter-chip--subtle', 'is-active' => $activeFilter === HardwareWorkspaceFilter::All->value && $activeScope === HardwareWorkspaceScope::Active->value])>

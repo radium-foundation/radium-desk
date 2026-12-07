@@ -3,8 +3,10 @@
 namespace App\Support\HardwareFulfilment;
 
 use App\Enums\HardwareFulfilmentState;
+use App\Enums\HardwareReviewFollowupStatus;
 use App\Enums\ShiprocketTrackNormalized;
 use App\Models\HardwareFulfilment;
+use App\Models\HardwareReviewFollowup;
 use App\Models\Order;
 use App\Models\Shipment;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalRow;
@@ -31,6 +33,7 @@ final class HardwareShipmentJourneyPresenter
             outForDelivery: false,
             delivered: false,
             deliveredDetail: 'Pending',
+            reviewOwner: 'Unclaimed',
         );
     }
 
@@ -89,12 +92,13 @@ final class HardwareShipmentJourneyPresenter
             deliveredDetail: $isDelivered
                 ? (AppDateFormatter::datetime($deliveredAt) ?? 'Delivered')
                 : 'Pending',
+            reviewOwner: $this->reviewOwnerLabel($fulfilment),
         );
     }
 
     /**
      * @param  list<string>  $serials
-     * @return array{steps: list<array<string, mixed>>}
+     * @return array{steps: list<array<string, mixed>>, review_owner: string}
      */
     private function compose(
         string $orderedDetail,
@@ -106,6 +110,7 @@ final class HardwareShipmentJourneyPresenter
         bool $outForDelivery,
         bool $delivered,
         string $deliveredDetail,
+        string $reviewOwner = 'Unclaimed',
     ): array {
         $serialDone = $serials !== [];
         $reached = 0;
@@ -179,7 +184,27 @@ final class HardwareShipmentJourneyPresenter
             };
         }
 
-        return ['steps' => $steps];
+        return [
+            'steps' => $steps,
+            'review_owner' => $reviewOwner,
+        ];
+    }
+
+    private function reviewOwnerLabel(?HardwareFulfilment $fulfilment): string
+    {
+        if ($fulfilment === null) {
+            return 'Unclaimed';
+        }
+
+        $followup = HardwareReviewFollowup::query()
+            ->with('claimer:id,name')
+            ->where('hardware_fulfilment_id', $fulfilment->id)
+            ->where('status', HardwareReviewFollowupStatus::Claimed)
+            ->first();
+
+        $name = trim((string) ($followup?->claimer?->name ?? ''));
+
+        return $name !== '' ? 'Claimed by '.$name : 'Unclaimed';
     }
 
     private function trackingUrl(?Shipment $shipment, string $awb): ?string

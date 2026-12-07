@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
- * Cross-request stale-while-revalidate snapshot for admin Hardware Stuck Orders KPI.
+ * Cross-request stale-while-revalidate snapshot for the admin Hardware Orders KPI.
  * Read-only reporting — never mutates fulfilment data.
  */
 final class HardwareStuckOrdersSnapshotStore

@@ -15,7 +15,7 @@ enum HardwareWorkspaceFilter: string
     case PickedUp = 'picked_up';
     case Completed = 'completed';
     case Delivered = 'delivered';
-    case DeliveredRecent = 'delivered_7d';
+    case Review = 'review';
     case All = 'all';
     case Ready = 'ready';
     case Exceptions = 'exceptions';
@@ -36,7 +36,7 @@ enum HardwareWorkspaceFilter: string
             self::PickedUp => 'Picked Up',
             self::Completed => 'Completed',
             self::Delivered => 'Delivered',
-            self::DeliveredRecent => 'Delivered (7d)',
+            self::Review => 'Review',
             self::All => 'All',
             self::Ready => 'Ready',
             self::Exceptions => 'Exceptions',
@@ -50,7 +50,7 @@ enum HardwareWorkspaceFilter: string
         return match ($this) {
             self::NeedsAction, self::MappingRequired, self::AwaitingSerial, self::AwbPending => 'danger',
             self::Shipping, self::OutForPickup, self::ReadyForPickup, self::InTransit, self::PickedUp => 'warning',
-            self::Completed, self::Delivered, self::DeliveredRecent => 'primary',
+            self::Completed, self::Delivered, self::Review => 'primary',
             self::All => 'secondary',
             self::Ready => 'info',
             self::Exceptions => 'danger',
@@ -121,8 +121,13 @@ enum HardwareWorkspaceFilter: string
         return $this->isShipping();
     }
 
+    public function isReview(): bool
+    {
+        return $this === self::Review;
+    }
+
     public function isDeliveredRecent(): bool
     {
-        return $this === self::DeliveredRecent;
+        return $this->isReview();
     }
 }

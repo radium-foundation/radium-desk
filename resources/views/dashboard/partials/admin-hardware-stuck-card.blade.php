@@ -7,7 +7,7 @@
     use App\Enums\HardwareWorkspaceFilter;
     use App\Enums\HardwareWorkspaceScope;
 
-    $total = (int) ($summary['needs_action_total'] ?? 0);
+    $total = (int) ($summary['today_total'] ?? 0);
     $breakdown = $summary['breakdown'] ?? [];
     $refreshMs = max(5000, (int) config('dashboard.hardware_counts_ttl_seconds', 30) * 1000);
     $capturedAt = (int) ($stuckMeta['captured_at'] ?? 0);
@@ -26,7 +26,7 @@
 
 <div class="dashboard-kpi-item dashboard-u-surface-card admin-hardware-stuck-kpi @if($stale) admin-hardware-stuck-kpi--stale @endif"
      role="group"
-     aria-label="Hardware stuck orders"
+     aria-label="Hardware orders today"
      data-hardware-stuck-loaded="1"
      data-hardware-stuck-url="{{ route('dashboard.hardware.stuck-summary') }}"
      data-hardware-stuck-refresh-ms="{{ $refreshMs }}"
@@ -42,7 +42,7 @@
             <i class="bi bi-cpu" aria-hidden="true"></i>
         </div>
         <div class="dashboard-kpi-content">
-            <div class="dashboard-kpi-label">Hardware Stuck Orders</div>
+            <div class="dashboard-kpi-label">Hardware Orders<span class="visually-hidden"> today</span></div>
             <div class="admin-hardware-stuck-kpi__value-row">
                 <span class="dashboard-kpi-value">{{ number_format($total) }}</span>
                 @if($breakdown !== [])

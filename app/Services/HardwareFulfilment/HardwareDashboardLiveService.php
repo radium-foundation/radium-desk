@@ -65,6 +65,13 @@ final class HardwareDashboardLiveService
         $remove = [];
         $operable = $this->workspaceOperableMap($user, $wanted);
         $incidentIds = $this->incidentIdsForFulfilments($wanted);
+        $review = $filter === HardwareWorkspaceFilter::Review
+            ? app(HardwareReviewFollowupService::class)->rowContext($user, $wanted)
+            : [
+                'review_claims' => [],
+                'can_administer_review' => false,
+                'review_assignees' => [],
+            ];
 
         foreach ($wanted as $id) {
             $fulfilment = HardwareFulfilment::query()
@@ -79,8 +86,8 @@ final class HardwareDashboardLiveService
 
             $row = $this->classifier->fromFulfilment($fulfilment, $this->eligibility->inspect($fulfilment));
 
-            $matches = $filter === HardwareWorkspaceFilter::DeliveredRecent
-                ? app(HardwareNeedsActionSqlQuery::class)->shipmentDeliveredWithinRecentWindow($fulfilment->shipment)
+            $matches = $filter === HardwareWorkspaceFilter::Review
+                ? app(HardwareNeedsActionSqlQuery::class)->fulfilmentInReviewCohort($fulfilment)
                 : $this->rowMatchesView($row, $scope, $filter);
 
             if (! $matches) {
@@ -110,6 +117,10 @@ final class HardwareDashboardLiveService
                     'operableFulfilmentIds' => $operable,
                     'canOperateHardware' => HardwareFulfilmentAccess::allows($user),
                     'isShippedScope' => $scope === HardwareWorkspaceScope::Shipped,
+                    'isReviewFilter' => $filter === HardwareWorkspaceFilter::Review,
+                    'reviewClaims' => $review['review_claims'],
+                    'canAdministerReview' => $review['can_administer_review'],
+                    'reviewAssignees' => $review['review_assignees'],
                 ])->render(),
             ];
         }

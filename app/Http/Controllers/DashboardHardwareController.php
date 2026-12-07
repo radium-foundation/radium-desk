@@ -41,6 +41,10 @@ class DashboardHardwareController extends Controller
             'showBulkSelection' => $showBulkSelection,
             'hardwareColumnCount' => $showBulkSelection ? 8 : 7,
             'isShippedScope' => ($payload['scope'] ?? '') === 'shipped',
+            'isReviewFilter' => ($payload['filter'] ?? '') === 'review',
+            'reviewClaims' => $payload['review_claims'] ?? [],
+            'canAdministerReview' => (bool) ($payload['can_administer_review'] ?? false),
+            'reviewAssignees' => $payload['review_assignees'] ?? [],
             'search' => $payload['search'] ?? '',
             'suppressEmptyState' => max(0, (int) $request->integer('hw_chunk_offset', 0)) > 0
                 || ($request->boolean('hw_skip_counts') && max(1, (int) $request->integer('hw_page', 1)) > 1),

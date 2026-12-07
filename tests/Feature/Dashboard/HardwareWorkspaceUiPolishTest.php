@@ -40,7 +40,7 @@ class HardwareWorkspaceUiPolishTest extends TestCase
             ->assertSee('dashboard-kpi-label">Customer Waiting<', false)
             ->assertSee('dashboard-kpi-label">Total Active Cases<', false)
             ->assertSee('dashboard-kpi-label">Refunds<', false)
-            ->assertSee('Hardware Stuck Orders', false)
+            ->assertSee('Hardware Orders', false)
             ->assertSee('dashboard-kpi-label">Email Intake<', false)
             ->assertSee('dashboard-kpi-label">To-Do<', false)
             ->assertSee('dashboard-kpi-value--pending', false);

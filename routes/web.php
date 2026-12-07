@@ -52,6 +52,7 @@ use App\Http\Controllers\Finance\StatutoryInvoiceIssueController;
 use App\Http\Controllers\Finance\StatutoryInvoicePaymentBackfillController;
 use App\Http\Controllers\Finance\VendorPaymentController;
 use App\Http\Controllers\GmailAdminActionsController;
+use App\Http\Controllers\HardwareReviewFollowupController;
 use App\Http\Controllers\HistoricalOrderController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\IncomingEmailAdminController;
@@ -203,6 +204,14 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/dashboard/hardware/counts', [DashboardHardwareController::class, 'navCounts'])->name('dashboard.hardware.counts');
     Route::get('/dashboard/hardware/shiprocket-balance', [DashboardHardwareController::class, 'shiprocketBalance'])->name('dashboard.hardware.shiprocket-balance');
     Route::get('/dashboard/hardware/stuck-summary', [DashboardHardwareController::class, 'stuckSummary'])->name('dashboard.hardware.stuck-summary');
+    Route::post('/dashboard/hardware/review/{fulfilment}/claim', [HardwareReviewFollowupController::class, 'claim'])
+        ->name('dashboard.hardware.review.claim');
+    Route::post('/dashboard/hardware/review/{fulfilment}/dismiss', [HardwareReviewFollowupController::class, 'dismiss'])
+        ->name('dashboard.hardware.review.dismiss');
+    Route::post('/dashboard/hardware/review/{fulfilment}/release', [HardwareReviewFollowupController::class, 'release'])
+        ->name('dashboard.hardware.review.release');
+    Route::post('/dashboard/hardware/review/{fulfilment}/reassign', [HardwareReviewFollowupController::class, 'reassign'])
+        ->name('dashboard.hardware.review.reassign');
     Route::get('/dashboard/workspace', [OperationsWorkspaceController::class, 'show'])
         ->name('dashboard.workspace');
     Route::get('/dashboard/activity', [DashboardActivityController::class, 'refresh'])->name('dashboard.activity');

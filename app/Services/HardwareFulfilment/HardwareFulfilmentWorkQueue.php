@@ -286,7 +286,7 @@ final class HardwareFulfilmentWorkQueue
         $searchAcrossActive = $search !== ''
             && $scope === HardwareWorkspaceScope::Active
             && ! $filter->isShipping()
-            && ! $filter->isDeliveredRecent()
+            && ! $filter->isReview()
             && ! in_array($filter, [
                 HardwareWorkspaceFilter::Completed,
                 HardwareWorkspaceFilter::Delivered,
@@ -337,7 +337,7 @@ final class HardwareFulfilmentWorkQueue
         $timer = $request->attributes->get('hardware_rows_timer');
         $timer?->mark('page_sql');
         $rows = $this->hydratePage($pageSet['fulfilment_ids'], $pageSet['order_ids']);
-        if ($filter === HardwareWorkspaceFilter::DeliveredRecent) {
+        if ($filter === HardwareWorkspaceFilter::Review) {
             $rows = $this->orderRowsByFulfilmentIds($rows, $pageSet['fulfilment_ids']);
         }
         $timer?->mark('hydrate');
