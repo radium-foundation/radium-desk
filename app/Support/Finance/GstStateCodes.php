@@ -67,8 +67,8 @@ final class GstStateCodes
 
     public static function codeForName(?string $name): ?string
     {
-        $name = is_string($name) ? trim($name) : '';
-        if ($name === '' || ! IndianStates::contains($name)) {
+        $name = IndianStates::canonical(is_string($name) ? $name : null);
+        if ($name === null || ! IndianStates::contains($name)) {
             return null;
         }
 
@@ -95,7 +95,7 @@ final class GstStateCodes
 
     public static function isMaharashtraName(?string $name): bool
     {
-        return is_string($name) && trim($name) === 'Maharashtra';
+        return IndianStates::canonical($name) === 'Maharashtra';
     }
 
     private static function normalizeCode(?string $code): ?string

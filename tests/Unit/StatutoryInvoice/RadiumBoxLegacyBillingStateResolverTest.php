@@ -19,4 +19,19 @@ class RadiumBoxLegacyBillingStateResolverTest extends TestCase
     {
         $this->assertSame('Karnataka', RadiumBoxLegacyBillingStateResolver::resolve('Karnataka'));
     }
+
+    public function test_other_legacy_names_map_and_unknown_text_is_not_guessed(): void
+    {
+        $this->assertSame('Odisha', RadiumBoxLegacyBillingStateResolver::resolve('  Orissa  '));
+        $this->assertSame('Puducherry', RadiumBoxLegacyBillingStateResolver::resolve('Pondicherry'));
+        $this->assertSame('Uttarakhand', RadiumBoxLegacyBillingStateResolver::resolve('Uttaranchal'));
+        $this->assertSame(
+            'Dadra and Nagar Haveli and Daman and Diu',
+            RadiumBoxLegacyBillingStateResolver::resolve('Daman & Diu'),
+        );
+        $this->assertSame('Narnia', RadiumBoxLegacyBillingStateResolver::resolve('Narnia'));
+        $this->assertSame('12 Street, Orissa', RadiumBoxLegacyBillingStateResolver::resolve('12 Street, Orissa'));
+        $this->assertNull(RadiumBoxLegacyBillingStateResolver::resolve('   '));
+        $this->assertNull(RadiumBoxLegacyBillingStateResolver::resolve(null));
+    }
 }
