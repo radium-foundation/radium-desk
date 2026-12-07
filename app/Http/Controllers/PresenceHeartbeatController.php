@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Operations\MobileDeskUsageService;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\PresenceEngineService;
 use App\Services\Performance\PerformanceRuntimeConfig;
+use App\Support\Device\DeviceClassResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,6 +16,8 @@ class PresenceHeartbeatController extends Controller
         private readonly PresenceEngineService $presenceEngine,
         private readonly OperationsRoleService $roleService,
         private readonly PerformanceRuntimeConfig $performanceRuntime,
+        private readonly DeviceClassResolver $deviceClassResolver,
+        private readonly MobileDeskUsageService $mobileUsage,
     ) {}
 
     public function store(Request $request): JsonResponse
@@ -23,13 +27,19 @@ class PresenceHeartbeatController extends Controller
         abort_unless($user !== null, 401);
         abort_unless($this->roleService->isTeamMember($user), 403);
 
-        if ($this->presenceEngine->shouldForceLogout($user)) {
+        $mobile = $this->deviceClassResolver->isMobile($request);
+
+        if (! $mobile && $this->presenceEngine->shouldForceLogout($user)) {
             $this->presenceEngine->forceLogoutUser($user, $request);
 
             return response()->json([
                 'message' => 'Your session ended due to inactivity.',
                 'logout' => true,
             ], 401);
+        }
+
+        if ($mobile) {
+            $this->mobileUsage->recordHeartbeat($user);
         }
 
         $snapshot = $this->presenceEngine->snapshotFor($user);

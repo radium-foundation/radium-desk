@@ -11,6 +11,7 @@ use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WorkSession;
 use App\Services\Assignment\ReadyQueueAdminAssignmentService;
+use App\Support\Device\DeviceClassResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -29,6 +30,7 @@ class PresenceEngineService
         private readonly OperationsRoleService $roleService,
         private readonly TeamAvailabilityService $availabilityService,
         private readonly WorkSessionTimeoutTelemetry $timeoutTelemetry,
+        private readonly DeviceClassResolver $deviceClassResolver,
     ) {}
 
     public function startSession(
@@ -36,7 +38,7 @@ class PresenceEngineService
         ?Carbon $at = null,
         WorkSessionOrigin $origin = WorkSessionOrigin::Login,
     ): ?WorkSession {
-        if (! $this->tracksPresence($user)) {
+        if ($this->currentRequestIsMobile() || ! $this->tracksPresence($user)) {
             return null;
         }
 
@@ -182,7 +184,7 @@ class PresenceEngineService
         ?Carbon $at = null,
         bool $createIfMissing = false,
     ): ?WorkSession {
-        if (! $this->tracksPresence($user)) {
+        if ($this->currentRequestIsMobile() || ! $this->tracksPresence($user)) {
             return null;
         }
 
@@ -808,6 +810,25 @@ class PresenceEngineService
     private function tracksPresence(User $user): bool
     {
         return $this->roleService->isAttendanceTracked($user);
+    }
+
+    /**
+     * Mobile browsers must not open or tick a desk work session, including
+     * when "Request Desktop Site" has already been classified on this session.
+     */
+    private function currentRequestIsMobile(): bool
+    {
+        if (! app()->bound('request')) {
+            return false;
+        }
+
+        $request = request();
+
+        if (! $request->hasSession()) {
+            return false;
+        }
+
+        return $this->deviceClassResolver->isMobile($request);
     }
 
     private function activeThresholdMinutes(): int

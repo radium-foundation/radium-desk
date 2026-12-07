@@ -269,6 +269,16 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/agent-performance-telegram.log'));
 
+        // Private owner DM of the previous Mon–Sun mobile usage. Same Monday
+        // 09:30 IST clock as the weekly group leaderboard, but a different
+        // command, mutex, and receipt (weekly_mobile_usage + week start).
+        // It never posts to the team group.
+        $schedule->command('operations:send-weekly-mobile-usage-telegram')
+            ->cron('30 9 * * 1')
+            ->timezone('Asia/Kolkata')
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/weekly-mobile-usage-telegram.log'));
+
         $schedule->command('operations:send-agent-performance-telegram --period=monthly')
             ->cron('0 10 1 * *')
             ->timezone('Asia/Kolkata')
