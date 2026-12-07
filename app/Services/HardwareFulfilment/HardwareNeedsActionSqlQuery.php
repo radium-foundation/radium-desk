@@ -24,19 +24,28 @@ final class HardwareNeedsActionSqlQuery
     private ?bool $hasProviderTrackColumn = null;
 
     /**
+     * Tab totals for the hardware workspace.
+     *
+     * Active buckets share one pass over hardware_fulfilments. Stock, invoice,
+     * and shipment predicates — including JSON metadata — are projected once
+     * per row and summed, instead of eight separate COUNT(*) scans.
+     *
      * @return array<string, int>
      */
     public function filterCounts(Carbon $fromIst, Carbon $toIst, string $search = ''): array
     {
-        $mapping = $this->mappingRequiredCount($fromIst, $toIst, $search);
-        $awaitingSerial = $this->fulfilmentCount($this->awaitingSerialQuery($search));
-        $awbPending = $this->fulfilmentCount($this->awbPendingQuery($search));
-        $shipping = $this->fulfilmentCount($this->shippingQuery($search));
+        $buckets = $this->activeFulfilmentBucketCounts($search);
+        $mapping = $buckets['mapping']
+            + $this->awaitingMappingOrderQuery($fromIst, $toIst, $search)->count()
+            + $this->windowedRinQuery($fromIst, $toIst, $search)->count();
+        $awaitingSerial = $buckets['awaiting_serial'];
+        $awbPending = $buckets['awb_pending'];
+        $shipping = $buckets['shipping'];
         $completed = $this->fulfilmentCount($this->completedQuery($search));
-        $outForPickup = $this->fulfilmentCount($this->outForPickupQuery($search));
-        $pickedUp = $this->fulfilmentCount($this->pickedUpQuery($search));
-        $inTransit = $this->fulfilmentCount($this->inTransitQuery($search));
-        $readyForPickup = $this->fulfilmentCount($this->readyForPickupQuery($search));
+        $outForPickup = $buckets['out_for_pickup'];
+        $pickedUp = $buckets['picked_up'];
+        $inTransit = $buckets['in_transit'];
+        $readyForPickup = $buckets['ready_for_pickup'];
 
         $needsAction = $mapping + $awaitingSerial + $awbPending;
 
@@ -271,13 +280,6 @@ final class HardwareNeedsActionSqlQuery
             HardwareWorkspaceFilter::NeedsAction => $this->activeNeedsActionFulfilmentQuery($search),
             default => throw new InvalidArgumentException('Unsupported hardware waiting reason filter: '.$filter->value),
         };
-    }
-
-    private function mappingRequiredCount(Carbon $fromIst, Carbon $toIst, string $search): int
-    {
-        return $this->fulfilmentCount($this->mappingRequiredFulfilmentQuery($search))
-            + $this->awaitingMappingOrderQuery($fromIst, $toIst, $search)->count()
-            + $this->windowedRinQuery($fromIst, $toIst, $search)->count();
     }
 
     private function activeNeedsActionFulfilmentQuery(string $search): Builder
@@ -682,9 +684,140 @@ final class HardwareNeedsActionSqlQuery
             })
             ->where('ip.is_serialized', false)
             ->where(function ($qty): void {
-                $qty->whereNull(DB::raw($this->metadataQuantityCommittedAtSql()))
-                    ->orWhereRaw($this->metadataQuantityBelowLineSql());
+                // NULL metadata is unmet without parsing JSON. JSON_EXTRACT runs
+                // only for rows that actually store a metadata document.
+                $qty->whereNull('hardware_fulfilments.metadata')
+                    ->orWhere(function ($json): void {
+                        $json->whereNotNull('hardware_fulfilments.metadata')
+                            ->where(function ($unmet): void {
+                                $unmet->whereNull(DB::raw($this->metadataQuantityCommittedAtSql()))
+                                    ->orWhereRaw($this->metadataQuantityBelowLineSql());
+                            });
+                    });
             });
+    }
+
+    /**
+     * One grouped pass for every active-fulfilment tab that used to COUNT(*) separately.
+     *
+     * @return array{
+     *     mapping: int,
+     *     awaiting_serial: int,
+     *     awb_pending: int,
+     *     shipping: int,
+     *     out_for_pickup: int,
+     *     picked_up: int,
+     *     in_transit: int,
+     *     ready_for_pickup: int
+     * }
+     */
+    private function activeFulfilmentBucketCounts(string $search): array
+    {
+        $flags = [
+            'unmet' => function (Builder $query): void {
+                $this->whereUnmetPhysicalStockAllocation($query);
+            },
+            'missing_sku' => function (Builder $query): void {
+                $this->whereMissingSkuMap($query);
+            },
+            'has_invoice' => function (Builder $query): void {
+                $this->whereHasInvoice($query);
+            },
+            'has_bound_shipment' => function (Builder $query): void {
+                $this->whereBoundShipment($query);
+            },
+            'awb_empty' => function (Builder $query): void {
+                $this->whereAwbEmpty($query);
+            },
+            'awb_filled' => function (Builder $query): void {
+                $this->whereAwbFilled($query);
+            },
+            'not_provider_rejected' => function (Builder $query): void {
+                $this->whereNotProviderRejectedAwbBlocked($query);
+            },
+            'track_not_delivered' => function (Builder $query): void {
+                $this->whereShipmentTrackNotIn($query, [ShiprocketTrackNormalized::Delivered->value]);
+            },
+            'track_out_for_pickup' => function (Builder $query): void {
+                $this->whereShipmentTrackIn($query, [ShiprocketTrackNormalized::OutForPickup->value]);
+            },
+            'track_picked_up' => function (Builder $query): void {
+                $this->whereShipmentTrackIn($query, [ShiprocketTrackNormalized::PickedUp->value]);
+            },
+            'track_in_transit' => function (Builder $query): void {
+                $this->whereShipmentTrackIn($query, [ShiprocketTrackNormalized::InTransit->value]);
+            },
+            'ready_marked' => function (Builder $query): void {
+                $query->whereNotNull('hardware_fulfilments.ready_for_pickup_at');
+            },
+            'track_not_ready_block' => function (Builder $query): void {
+                $this->whereShipmentTrackNotIn($query, [
+                    ShiprocketTrackNormalized::OutForPickup->value,
+                    ShiprocketTrackNormalized::PickedUp->value,
+                    ShiprocketTrackNormalized::InTransit->value,
+                    ShiprocketTrackNormalized::Delivered->value,
+                ]);
+            },
+        ];
+
+        $inner = $this->activeFulfilmentQuery($search);
+        $selects = [];
+        $selectBindings = [];
+        foreach ($flags as $alias => $constrain) {
+            $predicate = $this->compiledBooleanPredicate($constrain);
+            $selects[] = 'CASE WHEN ('.$predicate['sql'].') THEN 1 ELSE 0 END as '.$alias;
+            array_push($selectBindings, ...$predicate['bindings']);
+        }
+        $inner->selectRaw(implode(', ', $selects), $selectBindings);
+
+        $row = DB::query()
+            ->fromSub($inner, 'hf_flags')
+            ->selectRaw(<<<'SQL'
+                SUM(CASE WHEN unmet = 1 AND missing_sku = 1 THEN 1 ELSE 0 END) as mapping,
+                SUM(CASE WHEN unmet = 1 AND missing_sku = 0 THEN 1 ELSE 0 END) as awaiting_serial,
+                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_empty = 1 AND not_provider_rejected = 1 THEN 1 ELSE 0 END) as awb_pending,
+                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_filled = 1 AND track_not_delivered = 1 THEN 1 ELSE 0 END) as shipping,
+                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_filled = 1 AND track_not_delivered = 1 AND track_out_for_pickup = 1 THEN 1 ELSE 0 END) as out_for_pickup,
+                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_filled = 1 AND track_not_delivered = 1 AND track_picked_up = 1 THEN 1 ELSE 0 END) as picked_up,
+                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_filled = 1 AND track_not_delivered = 1 AND track_in_transit = 1 THEN 1 ELSE 0 END) as in_transit,
+                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_filled = 1 AND track_not_delivered = 1 AND ready_marked = 1 AND track_not_ready_block = 1 THEN 1 ELSE 0 END) as ready_for_pickup
+            SQL)
+            ->first();
+
+        return [
+            'mapping' => (int) ($row->mapping ?? 0),
+            'awaiting_serial' => (int) ($row->awaiting_serial ?? 0),
+            'awb_pending' => (int) ($row->awb_pending ?? 0),
+            'shipping' => (int) ($row->shipping ?? 0),
+            'out_for_pickup' => (int) ($row->out_for_pickup ?? 0),
+            'picked_up' => (int) ($row->picked_up ?? 0),
+            'in_transit' => (int) ($row->in_transit ?? 0),
+            'ready_for_pickup' => (int) ($row->ready_for_pickup ?? 0),
+        ];
+    }
+
+    /**
+     * Compile a fulfilment constraint into a boolean SQL fragment and its bindings.
+     * An empty constraint matches every row, matching callers that add no WHERE.
+     *
+     * @param  \Closure(Builder): void  $constrain
+     * @return array{sql: string, bindings: list<mixed>}
+     */
+    private function compiledBooleanPredicate(\Closure $constrain): array
+    {
+        $probe = HardwareFulfilment::query();
+        $constrain($probe);
+        $query = $probe->getQuery();
+        $compiled = trim((string) preg_replace(
+            '/^where\s+/i',
+            '',
+            $query->getGrammar()->compileWheres($query),
+        ));
+
+        return [
+            'sql' => $compiled !== '' ? $compiled : '1 = 1',
+            'bindings' => $query->getBindings(),
+        ];
     }
 
     private function metadataQuantityCommittedAtSql(): string
