@@ -14,6 +14,7 @@ use App\Support\Finance\FinanceAccess;
 use App\Support\Finance\IndianStates;
 use App\Support\Inventory\InventoryBranchScope;
 use App\Support\Inventory\PosAccess;
+use App\Support\Inventory\PosSerialSwapAccess;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -92,6 +93,12 @@ class SaleController extends Controller
             'pendingPlaceOfSupplyTaxReview' => $canCorrectPlaceOfSupply
                 && $this->placeOfSupplyCorrections->pendingTaxReviewBlocksIssuance($sale),
             'statutoryPresentation' => $this->statutoryPresentation->forSale($sale, $request->user()),
+            'canSwapSerial' => PosSerialSwapAccess::allows($request->user()),
+            'serialSwaps' => $sale->serialExchanges()
+                ->whereNotNull('executed_at')
+                ->with(['originalSerial', 'replacementSerial', 'performedBy'])
+                ->orderBy('executed_at')
+                ->get(),
         ]);
     }
 

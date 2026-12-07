@@ -146,7 +146,24 @@
                             <td>{{ number_format((float) $line->line_total, 2) }}</td>
                             <td>
                                 @foreach($line->serials as $assignment)
-                                    <div><a href="{{ route('inventory.serials.show', $assignment->serial) }}">{{ $assignment->serial?->serial_number }}</a></div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                        <a href="{{ route('inventory.serials.show', $assignment->serial) }}">{{ $assignment->serial?->serial_number }}</a>
+                                        @if(($canSwapSerial ?? false) && $sale->status === \App\Enums\InventorySaleStatus::Completed && $assignment->serial?->status === \App\Enums\InventorySerialStatus::Sold)
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-outline-primary"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#swap-serial-modal"
+                                                data-sale-serial-id="{{ $assignment->id }}"
+                                                data-serial-number="{{ $assignment->serial?->serial_number }}"
+                                                data-product="{{ $line->catalogLabel() }}"
+                                                data-branch="{{ $sale->branch?->name }}"
+                                            >Swap Serial</button>
+                                        @endif
+                                    </div>
+                                    @foreach(($serialSwaps ?? collect())->where('replacement_inventory_serial_id', $assignment->serial_id) as $swap)
+                                        <div class="small text-muted mb-2"><span class="badge text-bg-light border">Swapped from {{ $swap->originalSerial?->serial_number }} → {{ $swap->replacementSerial?->serial_number }} by {{ $swap->performedBy?->name ?: 'Admin' }} · {{ $swap->executed_at?->timezone(config('app.timezone'))->format('d M Y, H:i') }}</span></div>
+                                    @endforeach
                                 @endforeach
                             </td>
                         </tr>
@@ -179,6 +196,66 @@
             </div>
         </div>
     @endif
+
+    @if($canSwapSerial ?? false)
+        <div class="modal fade" id="swap-serial-modal" tabindex="-1" aria-labelledby="swap-serial-modal-label" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <form method="POST" action="{{ route('pos.sales.swap-serials.store', $sale) }}" class="modal-content" id="swap-serial-form" data-once-submit>
+                    @csrf
+                    <div class="modal-header">
+                        <h2 class="modal-title h5" id="swap-serial-modal-label">Swap Serial</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted">1-for-1 same SKU swap. The GST invoice and finance journal stay as they are.</p>
+                        <input type="hidden" name="inventory_sale_serial_id" id="swap-sale-serial-id" value="{{ old('inventory_sale_serial_id') }}">
+                        <input type="hidden" name="idempotency_key" id="swap-idempotency-key" value="{{ old('idempotency_key') }}">
+                        <input type="hidden" name="replacement_serial_number" id="swap-replacement-serial" value="{{ old('replacement_serial_number') }}" required>
+                        <div class="mb-3">
+                            <div class="text-muted text-uppercase small fw-semibold">Returned serial</div>
+                            <div class="fw-semibold" id="swap-returned-serial">{{ old('inventory_sale_serial_id') ? 'Selected serial' : '—' }}</div>
+                            <div class="small text-muted" id="swap-returned-product"></div>
+                            <div class="small text-muted" id="swap-returned-branch"></div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="swap-replacement-search">Replacement serial</label>
+                            <input type="text" class="form-control" id="swap-replacement-search" autocomplete="off" placeholder="Search available serials" value="{{ old('replacement_serial_number') }}">
+                            <div class="list-group mt-2 d-none" id="swap-replacement-results"></div>
+                            <div class="form-text">Same branch, product, and variant. Available and unreserved only.</div>
+                            @error('replacement_serial_number')<div class="text-danger small">{{ $message }}</div>@enderror
+                        </div>
+                        <fieldset class="mb-3">
+                            <legend class="form-label fs-6">Returned unit condition</legend>
+                            @foreach(\App\Enums\PosSerialSwapReturnedCondition::cases() as $condition)
+                                <div class="form-check">
+                                    <input
+                                        class="form-check-input"
+                                        type="radio"
+                                        name="returned_unit_condition"
+                                        id="swap-condition-{{ $condition->value }}"
+                                        value="{{ $condition->value }}"
+                                        @checked(old('returned_unit_condition') === $condition->value)
+                                        required
+                                    >
+                                    <label class="form-check-label" for="swap-condition-{{ $condition->value }}">{{ $condition->label() }}</label>
+                                </div>
+                            @endforeach
+                            @error('returned_unit_condition')<div class="text-danger small">{{ $message }}</div>@enderror
+                        </fieldset>
+                        <div>
+                            <label class="form-label" for="swap-reason">Reason / note</label>
+                            <textarea name="reason" id="swap-reason" class="form-control" rows="3" required maxlength="2000">{{ old('reason') }}</textarea>
+                            @error('reason')<div class="text-danger small">{{ $message }}</div>@enderror
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="swap-serial-submit">Swap Serial</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 @endsection
 
 @push('scripts')
@@ -197,4 +274,134 @@
             });
         });
     </script>
+    @if($canSwapSerial ?? false)
+        <script>
+            (function () {
+                const modal = document.getElementById('swap-serial-modal');
+                const form = document.getElementById('swap-serial-form');
+                if (!modal || !form) {
+                    return;
+                }
+
+                const searchUrl = @json(route('pos.sales.swap-serials.search', $sale));
+                const saleSerialId = document.getElementById('swap-sale-serial-id');
+                const idempotencyKey = document.getElementById('swap-idempotency-key');
+                const replacement = document.getElementById('swap-replacement-serial');
+                const search = document.getElementById('swap-replacement-search');
+                const results = document.getElementById('swap-replacement-results');
+                const returnedSerial = document.getElementById('swap-returned-serial');
+                const returnedProduct = document.getElementById('swap-returned-product');
+                const returnedBranch = document.getElementById('swap-returned-branch');
+                const submit = document.getElementById('swap-serial-submit');
+                let timer = null;
+
+                function newKey() {
+                    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                        return window.crypto.randomUUID();
+                    }
+
+                    return 'swap-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2);
+                }
+
+                function resetSubmitLock() {
+                    form.dataset.submitting = '0';
+                    if (submit) {
+                        submit.disabled = false;
+                        submit.removeAttribute('aria-busy');
+                    }
+                }
+
+                function renderResults(serials) {
+                    results.innerHTML = '';
+                    if (!serials.length) {
+                        results.classList.remove('d-none');
+                        const empty = document.createElement('div');
+                        empty.className = 'list-group-item small text-muted';
+                        empty.textContent = 'No matching available serials.';
+                        results.appendChild(empty);
+                        return;
+                    }
+
+                    results.classList.remove('d-none');
+                    serials.forEach(function (serial) {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = 'list-group-item list-group-item-action';
+                        button.textContent = serial.serial_number;
+                        button.addEventListener('click', function () {
+                            replacement.value = serial.serial_number;
+                            search.value = serial.serial_number;
+                            results.classList.add('d-none');
+                        });
+                        results.appendChild(button);
+                    });
+                }
+
+                async function runSearch() {
+                    const params = new URLSearchParams();
+                    params.set('sale_serial_id', saleSerialId.value);
+                    params.set('q', search.value.trim());
+                    const response = await fetch(searchUrl + '?' + params.toString(), {
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    });
+                    if (!response.ok) {
+                        renderResults([]);
+                        return;
+                    }
+                    const body = await response.json();
+                    renderResults(body.serials || []);
+                }
+
+                modal.addEventListener('show.bs.modal', function (event) {
+                    const button = event.relatedTarget;
+                    if (!button) {
+                        return;
+                    }
+                    saleSerialId.value = button.getAttribute('data-sale-serial-id') || '';
+                    returnedSerial.textContent = button.getAttribute('data-serial-number') || '—';
+                    returnedProduct.textContent = button.getAttribute('data-product') || '';
+                    returnedBranch.textContent = button.getAttribute('data-branch') || '';
+                    replacement.value = '';
+                    search.value = '';
+                    results.innerHTML = '';
+                    results.classList.add('d-none');
+                    idempotencyKey.value = newKey();
+                    resetSubmitLock();
+                    runSearch();
+                });
+
+                search.addEventListener('input', function () {
+                    replacement.value = '';
+                    window.clearTimeout(timer);
+                    timer = window.setTimeout(runSearch, 200);
+                });
+
+                form.addEventListener('submit', function (event) {
+                    if (!replacement.value) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        form.dataset.submitting = '0';
+                        if (submit) {
+                            submit.disabled = false;
+                            submit.removeAttribute('aria-busy');
+                        }
+                        search.focus();
+                    }
+                }, true);
+
+                @if($errors->any() && old('inventory_sale_serial_id'))
+                    const reopenButton = document.querySelector('[data-sale-serial-id="{{ (int) old('inventory_sale_serial_id') }}"]');
+                    if (reopenButton && window.bootstrap) {
+                        returnedSerial.textContent = reopenButton.getAttribute('data-serial-number') || 'Selected serial';
+                        returnedProduct.textContent = reopenButton.getAttribute('data-product') || '';
+                        returnedBranch.textContent = reopenButton.getAttribute('data-branch') || '';
+                        window.bootstrap.Modal.getOrCreateInstance(modal).show();
+                    }
+                @endif
+            })();
+        </script>
+    @endif
 @endpush

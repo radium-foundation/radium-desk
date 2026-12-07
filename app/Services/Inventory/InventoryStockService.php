@@ -979,6 +979,24 @@ class InventoryStockService
         $this->adjustBalance($serial->product, $serial->variant, $branch, availableDelta: 1);
     }
 
+    /**
+     * A sold unit is already outside available stock. Quarantining it as damaged
+     * must not add it back to the sellable balance.
+     */
+    public function quarantineSoldSerialAsDamaged(InventorySerial $serial): void
+    {
+        if ($serial->status !== InventorySerialStatus::Sold) {
+            throw ValidationException::withMessages([
+                'original_serial_number' => 'Only a sold serial can be quarantined as damaged.',
+            ]);
+        }
+
+        $serial->update([
+            'status' => InventorySerialStatus::Damaged,
+            'reserved_reservation_id' => null,
+        ]);
+    }
+
     public function deductQuantity(
         InventoryProduct $product,
         InventoryBranch $branch,
