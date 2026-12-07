@@ -26,6 +26,10 @@
             'canOperateHardware' => $canOperateHardware,
             'showBulkSelection' => $showBulkSelection ?? $canOperateHardware,
             'isShippedScope' => $isShippedScope,
+            'isReviewFilter' => $isReviewFilter ?? false,
+            'reviewClaims' => $reviewClaims ?? [],
+            'canAdministerReview' => $canAdministerReview ?? false,
+            'reviewAssignees' => $reviewAssignees ?? [],
         ])
     @endforeach
 @endif

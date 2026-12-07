@@ -192,6 +192,10 @@
                         'showBulkSelection' => $showBulkSelection,
                         'hardwareColumnCount' => $hardwareColumnCount,
                         'isShippedScope' => $isShippedScope,
+                        'isReviewFilter' => ($hardwareWorkspace['filter'] ?? '') === 'review',
+                        'reviewClaims' => $hardwareWorkspace['review_claims'] ?? [],
+                        'canAdministerReview' => (bool) ($hardwareWorkspace['can_administer_review'] ?? false),
+                        'reviewAssignees' => $hardwareWorkspace['review_assignees'] ?? [],
                         'search' => $search,
                     ])
                 @endif

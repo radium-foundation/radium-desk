@@ -47,7 +47,7 @@ class AdminHardwareStuckOrderNavigationTest extends TestCase
         $this->actingAs($admin)
             ->get(route('dashboard', ['workspace' => 'action_required']))
             ->assertOk()
-            ->assertSee('Hardware Stuck Orders', false)
+            ->assertSee('Hardware Orders', false)
             ->assertSee('data-hardware-stuck-summary', false);
 
         $response = $this->actingAs($admin)
@@ -85,7 +85,7 @@ class AdminHardwareStuckOrderNavigationTest extends TestCase
         $this->actingAs($agent)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertDontSee('Hardware Stuck Orders', false)
+            ->assertDontSee('Hardware Orders', false)
             ->assertDontSee('admin-hardware-stuck-kpi', false);
     }
 
@@ -105,7 +105,7 @@ class AdminHardwareStuckOrderNavigationTest extends TestCase
         $this->actingAs($admin)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee('Hardware Stuck Orders', false)
+            ->assertSee('Hardware Orders', false)
             ->assertSee('Loading counts', false);
 
         $this->actingAs($admin)

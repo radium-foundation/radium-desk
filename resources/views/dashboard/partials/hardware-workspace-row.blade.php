@@ -35,6 +35,13 @@
     $workspaceSerialSingleDisplay = count($workspaceSerials) === 1
         ? $workspaceSerialGrid
         : null;
+    $isReviewFilter = (bool) ($isReviewFilter ?? false);
+    $reviewClaims = $reviewClaims ?? [];
+    $canAdministerReview = (bool) ($canAdministerReview ?? false);
+    $reviewAssignees = $reviewAssignees ?? [];
+    $reviewClaim = $isReviewFilter && $row->fulfilmentId
+        ? ($reviewClaims[$row->fulfilmentId] ?? null)
+        : null;
 @endphp
 <tr @class([
         'dashboard-case-row--clickable',
@@ -114,7 +121,53 @@
               aria-label="{{ $statusTitle }}">{{ $operatorStatus }}</span>
     </td>
     <td class="dashboard-hardware-action-cell">
-        @if(! $canOperateHardware)
+        @if($isReviewFilter && $row->fulfilmentId)
+            <div class="d-flex flex-wrap gap-1 align-items-center">
+                @if(is_array($reviewClaim) && ($reviewClaim['status'] ?? '') === 'claimed')
+                    <span class="dashboard-hardware-status-pill dashboard-hardware-status-pill--neutral"
+                          data-hardware-review-owner
+                          title="Claimed by {{ $reviewClaim['name'] }}">Claimed by {{ $reviewClaim['name'] }}</span>
+                    <span class="btn btn-sm btn-outline-primary dashboard-btn-compact dashboard-hardware-action-btn"
+                          data-hardware-view
+                          title="View customer"
+                          aria-label="View {{ $row->sourceId }}">View</span>
+                    @if($canAdministerReview)
+                        <form method="POST" action="{{ route('dashboard.hardware.review.release', $row->fulfilmentId) }}" class="d-inline">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-outline-secondary dashboard-btn-compact" data-hardware-review-release>Release</button>
+                        </form>
+                        <form method="POST" action="{{ route('dashboard.hardware.review.reassign', $row->fulfilmentId) }}" class="d-inline-flex gap-1 align-items-center">
+                            @csrf
+                            <select name="assignee_id" class="form-select form-select-sm" aria-label="Reassign {{ $row->sourceId }}" required>
+                                <option value="">Agent</option>
+                                @foreach($reviewAssignees as $assignee)
+                                    <option value="{{ $assignee['id'] }}">{{ $assignee['name'] }}</option>
+                                @endforeach
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-outline-secondary dashboard-btn-compact" data-hardware-review-reassign>Reassign</button>
+                        </form>
+                    @endif
+                @else
+                    <form method="POST" action="{{ route('dashboard.hardware.review.claim', $row->fulfilmentId) }}" class="d-inline">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-primary dashboard-btn-compact" data-hardware-review-claim>Claim</button>
+                    </form>
+                @endif
+                @if($canAdministerReview)
+                    <form method="POST" action="{{ route('dashboard.hardware.review.dismiss', $row->fulfilmentId) }}" class="d-inline-flex gap-1 align-items-center">
+                        @csrf
+                        <select name="outcome" class="form-select form-select-sm" aria-label="Review outcome for {{ $row->sourceId }}" required>
+                            <option value="review_taken">5★ Review Taken</option>
+                            <option value="declined">Customer Declined</option>
+                            <option value="unreachable">Unreachable</option>
+                            <option value="other">Other</option>
+                        </select>
+                        <input type="text" name="notes" class="form-control form-control-sm" placeholder="Note" maxlength="1000" aria-label="Optional review note for {{ $row->sourceId }}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger dashboard-btn-compact" data-hardware-review-dismiss>Review Done</button>
+                    </form>
+                @endif
+            </div>
+        @elseif(! $canOperateHardware)
             <span class="btn btn-sm btn-outline-primary dashboard-btn-compact dashboard-hardware-action-btn"
                   data-hardware-view
                   title="View customer"

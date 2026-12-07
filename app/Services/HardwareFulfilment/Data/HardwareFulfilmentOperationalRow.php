@@ -95,7 +95,7 @@ final class HardwareFulfilmentOperationalRow
             HardwareWorkspaceFilter::InTransit => $this->stage === HardwareFulfilmentOperationalStage::InTransit,
             HardwareWorkspaceFilter::PickedUp => $this->stage === HardwareFulfilmentOperationalStage::PickedUp,
             HardwareWorkspaceFilter::Completed, HardwareWorkspaceFilter::Delivered => $this->isCompletedPresentation(),
-            HardwareWorkspaceFilter::DeliveredRecent => false,
+            HardwareWorkspaceFilter::Review => false,
             HardwareWorkspaceFilter::Ready => $this->dashboardQueue() === HardwareDashboardQueue::Ready
                 && $this->stage !== HardwareFulfilmentOperationalStage::AwaitingFulfilment,
             HardwareWorkspaceFilter::Exceptions => $this->dashboardQueue() === HardwareDashboardQueue::Exceptions,

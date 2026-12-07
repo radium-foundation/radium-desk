@@ -93,6 +93,6 @@ class DashboardUiPolishTest extends TestCase
 
         $this->assertStringContainsString('data-hardware-stuck-updated', $partial);
         $this->assertStringContainsString('dashboard-kpi-updated visually-hidden', $partial);
-        $this->assertStringContainsString('Hardware Stuck Orders', $partial);
+        $this->assertStringContainsString('Hardware Orders', $partial);
     }
 }

@@ -4,7 +4,7 @@
 
 <div class="dashboard-kpi-item dashboard-u-surface-card admin-hardware-stuck-kpi admin-hardware-stuck-kpi--deferred"
      role="group"
-     aria-label="Hardware stuck orders"
+     aria-label="Hardware orders today"
      aria-busy="false"
      data-hardware-stuck-summary
      data-hardware-stuck-url="{{ route('dashboard.hardware.stuck-summary') }}"
@@ -14,7 +14,7 @@
             <i class="bi bi-cpu" aria-hidden="true"></i>
         </div>
         <div class="dashboard-kpi-content">
-            <div class="dashboard-kpi-label">Hardware Stuck Orders</div>
+            <div class="dashboard-kpi-label">Hardware Orders<span class="visually-hidden"> today</span></div>
             <div class="dashboard-kpi-value">
                 <span class="admin-hardware-stuck-kpi__loading text-secondary" data-hardware-stuck-loading>
                     —
@@ -26,6 +26,6 @@
         </div>
     </div>
     <p class="admin-hardware-stuck-kpi__error small text-danger mb-0 d-none" data-hardware-stuck-error hidden>
-        Unable to load stuck order counts. This does not block other dashboard metrics.
+        Unable to load hardware order counts. This does not block other dashboard metrics.
     </p>
 </div>
