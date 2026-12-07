@@ -23,12 +23,15 @@ final class HardwareNeedsActionSqlQuery
 {
     private ?bool $hasProviderTrackColumn = null;
 
+    /** @var array<string, true>|null */
+    private ?array $shipmentColumnMap = null;
+
     /**
      * Tab totals for the hardware workspace.
      *
-     * Active buckets share one pass over hardware_fulfilments. Stock, invoice,
-     * and shipment predicates — including JSON metadata — are projected once
-     * per row and summed, instead of eight separate COUNT(*) scans.
+     * Active buckets read the active fulfilment rows once, then resolve stock,
+     * invoice, and shipment flags with indexed WHERE IN lookups. Flags are
+     * folded in PHP so MariaDB does not nest-loop correlated EXISTS predicates.
      *
      * @return array<string, int>
      */
@@ -41,7 +44,7 @@ final class HardwareNeedsActionSqlQuery
         $awaitingSerial = $buckets['awaiting_serial'];
         $awbPending = $buckets['awb_pending'];
         $shipping = $buckets['shipping'];
-        $completed = $this->fulfilmentCount($this->completedQuery($search));
+        $completed = $this->completedCount($search);
         $outForPickup = $buckets['out_for_pickup'];
         $pickedUp = $buckets['picked_up'];
         $inTransit = $buckets['in_transit'];
@@ -621,14 +624,26 @@ final class HardwareNeedsActionSqlQuery
 
     private function completedQuery(string $search): Builder
     {
-        $query = HardwareFulfilment::query()
-            ->whereIn('state', [
-                HardwareFulfilmentState::Shipped->value,
-                HardwareFulfilmentState::Synced->value,
-            ]);
+        $query = HardwareFulfilment::query();
+        if (trim($search) === '') {
+            $this->forceMysqlIndex($query, 'hardware_fulfilments_state_index');
+        }
+        $query->whereIn('hardware_fulfilments.state', [
+            HardwareFulfilmentState::Shipped->value,
+            HardwareFulfilmentState::Synced->value,
+        ]);
         $this->applyFulfilmentSearch($query, $search);
 
         return $query;
+    }
+
+    /**
+     * Shipped + synced total. Same predicate as {@see completedQuery()} with an
+     * empty search, including the state-index hint on MariaDB.
+     */
+    public function completedCount(string $search = ''): int
+    {
+        return $this->fulfilmentCount($this->completedQuery($search));
     }
 
     private function constrainAwbPending(Builder $query): void
@@ -795,7 +810,12 @@ final class HardwareNeedsActionSqlQuery
     }
 
     /**
-     * One grouped pass for every active-fulfilment tab that used to COUNT(*) separately.
+     * Active-fulfilment tab totals.
+     *
+     * The previous shape projected thirteen correlated EXISTS predicates inside
+     * SELECT CASE. MariaDB nested-looped those and examined ~144M rows per call.
+     * This reads the active id set once (state index on MariaDB), then four
+     * indexed WHERE IN lookups, and folds the same booleans in PHP.
      *
      * @return array{
      *     mapping: int,
@@ -810,115 +830,510 @@ final class HardwareNeedsActionSqlQuery
      */
     private function activeFulfilmentBucketCounts(string $search): array
     {
-        $flags = [
-            'unmet' => function (Builder $query): void {
-                $this->whereUnmetPhysicalStockAllocation($query);
-            },
-            'missing_sku' => function (Builder $query): void {
-                $this->whereMissingSkuMap($query);
-            },
-            'has_invoice' => function (Builder $query): void {
-                $this->whereHasInvoice($query);
-            },
-            'has_bound_shipment' => function (Builder $query): void {
-                $this->whereBoundShipment($query);
-            },
-            'awb_empty' => function (Builder $query): void {
-                $this->whereAwbEmpty($query);
-            },
-            'awb_filled' => function (Builder $query): void {
-                $this->whereAwbFilled($query);
-            },
-            'not_provider_rejected' => function (Builder $query): void {
-                $this->whereNotProviderRejectedAwbBlocked($query);
-            },
-            'track_not_delivered' => function (Builder $query): void {
-                $this->whereShipmentTrackNotIn($query, [ShiprocketTrackNormalized::Delivered->value]);
-            },
-            'track_out_for_pickup' => function (Builder $query): void {
-                $this->whereShipmentTrackIn($query, [ShiprocketTrackNormalized::OutForPickup->value]);
-            },
-            'track_picked_up' => function (Builder $query): void {
-                $this->whereShipmentTrackIn($query, [ShiprocketTrackNormalized::PickedUp->value]);
-            },
-            'track_in_transit' => function (Builder $query): void {
-                $query->where(function (Builder $movement): void {
-                    $movement->where(function (Builder $normalized): void {
-                        $this->whereShipmentTrackIn($normalized, $this->inTransitTrackValues());
-                    })->orWhere(function (Builder $scan): void {
-                        $this->whereCourierScanText($scan, $this->inTransitScanNeedles());
-                    });
-                });
-            },
-            'ready_marked' => function (Builder $query): void {
-                $query->whereNotNull('hardware_fulfilments.ready_for_pickup_at');
-            },
-            'track_not_ready_block' => function (Builder $query): void {
-                $this->whereShipmentTrackNotIn($query, $this->tracksPastReadyForPickup());
-                $query->where(function (Builder $scan): void {
-                    $this->whereNoCourierScanText($scan, $this->tracksPastReadyScanNeedles());
-                });
-            },
+        $counts = [
+            'mapping' => 0,
+            'awaiting_serial' => 0,
+            'awb_pending' => 0,
+            'shipping' => 0,
+            'out_for_pickup' => 0,
+            'picked_up' => 0,
+            'in_transit' => 0,
+            'ready_for_pickup' => 0,
         ];
 
-        $inner = $this->activeFulfilmentQuery($search);
-        $selects = [];
-        $selectBindings = [];
-        foreach ($flags as $alias => $constrain) {
-            $predicate = $this->compiledBooleanPredicate($constrain);
-            $selects[] = 'CASE WHEN ('.$predicate['sql'].') THEN 1 ELSE 0 END as '.$alias;
-            array_push($selectBindings, ...$predicate['bindings']);
+        $base = $this->activeFulfilmentQuery($search);
+        if (trim($search) === '') {
+            $this->forceMysqlIndex($base, 'hardware_fulfilments_state_index');
         }
-        $inner->selectRaw(implode(', ', $selects), $selectBindings);
 
-        $row = DB::query()
-            ->fromSub($inner, 'hf_flags')
-            ->selectRaw(<<<'SQL'
-                SUM(CASE WHEN unmet = 1 AND missing_sku = 1 THEN 1 ELSE 0 END) as mapping,
-                SUM(CASE WHEN unmet = 1 AND missing_sku = 0 THEN 1 ELSE 0 END) as awaiting_serial,
-                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_empty = 1 AND not_provider_rejected = 1 THEN 1 ELSE 0 END) as awb_pending,
-                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_filled = 1 AND track_not_delivered = 1 THEN 1 ELSE 0 END) as shipping,
-                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_filled = 1 AND track_not_delivered = 1 AND track_out_for_pickup = 1 THEN 1 ELSE 0 END) as out_for_pickup,
-                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_filled = 1 AND track_not_delivered = 1 AND track_picked_up = 1 THEN 1 ELSE 0 END) as picked_up,
-                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_filled = 1 AND track_not_delivered = 1 AND track_in_transit = 1 THEN 1 ELSE 0 END) as in_transit,
-                SUM(CASE WHEN unmet = 0 AND has_invoice = 1 AND has_bound_shipment = 1 AND awb_filled = 1 AND track_not_delivered = 1 AND ready_marked = 1 AND track_not_ready_block = 1 THEN 1 ELSE 0 END) as ready_for_pickup
-            SQL)
-            ->first();
+        $rows = $base
+            ->leftJoin('commerce_orders as hf_bucket_co', 'hf_bucket_co.id', '=', 'hardware_fulfilments.commerce_order_id')
+            ->select([
+                'hardware_fulfilments.id',
+                'hardware_fulfilments.shipment_id',
+                'hardware_fulfilments.awb',
+                'hardware_fulfilments.statutory_invoice_id',
+                'hardware_fulfilments.ready_for_pickup_at',
+                'hardware_fulfilments.metadata',
+            ])
+            ->addSelect('hf_bucket_co.statutory_invoice_id as order_statutory_invoice_id')
+            ->toBase()
+            ->get();
+
+        if ($rows->isEmpty()) {
+            return $counts;
+        }
+
+        $fulfilments = [];
+        $fulfilmentIds = [];
+        $shipmentIds = [];
+        foreach ($rows as $row) {
+            $id = (int) $row->id;
+            $fulfilments[$id] = $row;
+            $fulfilmentIds[] = $id;
+            $shipmentId = (int) ($row->shipment_id ?? 0);
+            if ($shipmentId > 0) {
+                $shipmentIds[$shipmentId] = $shipmentId;
+            }
+        }
+        $fulfilmentIds = array_values(array_unique($fulfilmentIds));
+
+        $linesByFulfilment = $this->physicalLinesByFulfilment($fulfilmentIds);
+        $serialsByFulfilment = $this->allocatedSerialCounts($fulfilmentIds);
+        $validInvoiceIds = $this->filledInvoiceIds($fulfilments);
+        $shipmentsByFulfilment = $this->linkedShipmentsByFulfilment($fulfilments, $fulfilmentIds, array_values($shipmentIds));
+        $tracksProvider = $this->shipmentsHaveProviderTrack();
+
+        foreach ($fulfilments as $id => $row) {
+            $bucket = $this->bucketForFulfilment(
+                $row,
+                $linesByFulfilment[$id] ?? [],
+                $serialsByFulfilment[$id] ?? [],
+                $validInvoiceIds,
+                $shipmentsByFulfilment[$id] ?? [],
+                $tracksProvider,
+            );
+            foreach ($bucket as $key => $increment) {
+                if ($increment) {
+                    $counts[$key]++;
+                }
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param  list<int>  $fulfilmentIds
+     * @return array<int, list<object>>
+     */
+    private function physicalLinesByFulfilment(array $fulfilmentIds): array
+    {
+        $grouped = [];
+        foreach (array_chunk($fulfilmentIds, 400) as $chunk) {
+            $lines = DB::query()
+                ->from('hardware_fulfilments as hf')
+                ->join('commerce_order_items as coi', 'coi.commerce_order_id', '=', 'hf.commerce_order_id')
+                ->leftJoin('channel_sku_maps as csm', function ($join): void {
+                    $join->on('csm.channel', '=', 'hf.channel')
+                        ->on('csm.model_id', '=', 'coi.model_id');
+                })
+                ->leftJoin('inventory_products as ip', function ($join): void {
+                    $join->on('ip.id', '=', 'csm.inventory_product_id')
+                        ->where('ip.is_active', true);
+                })
+                ->whereIn('hf.id', $chunk)
+                ->where(function ($physical): void {
+                    $physical->where('coi.shipping_line_kind', HardwareFulfilmentEligibility::PHYSICAL_LINE_KIND)
+                        ->orWhereNotNull('coi.model_id');
+                })
+                ->get([
+                    'hf.id as fulfilment_id',
+                    'coi.id as item_id',
+                    'coi.qty',
+                    'coi.model_id',
+                    'ip.id as product_id',
+                    'ip.is_serialized',
+                ]);
+
+            foreach ($lines as $line) {
+                $grouped[(int) $line->fulfilment_id][] = $line;
+            }
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * @param  list<int>  $fulfilmentIds
+     * @return array<int, array<int, int>>
+     */
+    private function allocatedSerialCounts(array $fulfilmentIds): array
+    {
+        $counts = [];
+        foreach (array_chunk($fulfilmentIds, 400) as $chunk) {
+            $rows = DB::table('hardware_fulfilment_serials')
+                ->select('hardware_fulfilment_id', 'commerce_order_item_id')
+                ->selectRaw('COUNT(*) as allocated')
+                ->whereIn('hardware_fulfilment_id', $chunk)
+                ->where('status', HardwareFulfilmentSerialStatus::Allocated->value)
+                ->whereNotNull('serial_number')
+                ->where('serial_number', '!=', '')
+                ->groupBy('hardware_fulfilment_id', 'commerce_order_item_id')
+                ->get();
+
+            foreach ($rows as $row) {
+                $counts[(int) $row->hardware_fulfilment_id][(int) $row->commerce_order_item_id] = (int) $row->allocated;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param  array<int, object>  $fulfilments
+     * @return array<int, true>
+     */
+    private function filledInvoiceIds(array $fulfilments): array
+    {
+        $ids = [];
+        foreach ($fulfilments as $row) {
+            foreach ([$row->statutory_invoice_id ?? null, $row->order_statutory_invoice_id ?? null] as $id) {
+                $int = (int) $id;
+                if ($int > 0) {
+                    $ids[$int] = $int;
+                }
+            }
+        }
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $valid = [];
+        foreach (array_chunk(array_values($ids), 400) as $chunk) {
+            $found = DB::table('statutory_invoices')
+                ->whereIn('id', $chunk)
+                ->whereNotNull('invoice_number')
+                ->where('invoice_number', '!=', '')
+                ->pluck('id');
+            foreach ($found as $id) {
+                $valid[(int) $id] = true;
+            }
+        }
+
+        return $valid;
+    }
+
+    /**
+     * Shipments linked the same way as constrainBoundShipment: shipments.id =
+     * hardware_fulfilments.shipment_id OR shipments.hardware_fulfilment_id =
+     * hardware_fulfilments.id. Both columns are unique.
+     *
+     * @param  array<int, object>  $fulfilments
+     * @param  list<int>  $fulfilmentIds
+     * @param  list<int>  $shipmentIds
+     * @return array<int, list<object>>
+     */
+    private function linkedShipmentsByFulfilment(array $fulfilments, array $fulfilmentIds, array $shipmentIds): array
+    {
+        $columns = [
+            'id',
+            'hardware_fulfilment_id',
+            'awb',
+            'external_order_id',
+            'external_shipment_id',
+            'failure_class',
+            'last_error',
+        ];
+        if ($this->shipmentsHaveProviderTrack()) {
+            $columns[] = 'provider_track_normalized';
+        }
+        if ($this->shipmentHasColumn('last_scan_activity')) {
+            $columns[] = 'last_scan_activity';
+        }
+        if ($this->shipmentHasColumn('provider_track_status')) {
+            $columns[] = 'provider_track_status';
+        }
+
+        $byId = [];
+        foreach (array_chunk($shipmentIds, 400) as $chunk) {
+            foreach (DB::table('shipments')->whereIn('id', $chunk)->get($columns) as $shipment) {
+                $byId[(int) $shipment->id] = $shipment;
+            }
+        }
+
+        $byFulfilment = [];
+        foreach (array_chunk($fulfilmentIds, 400) as $chunk) {
+            foreach (DB::table('shipments')->whereIn('hardware_fulfilment_id', $chunk)->get($columns) as $shipment) {
+                $shipmentId = (int) $shipment->id;
+                $byId[$shipmentId] = $shipment;
+                $ownerId = (int) ($shipment->hardware_fulfilment_id ?? 0);
+                if ($ownerId > 0) {
+                    $byFulfilment[$ownerId][$shipmentId] = $shipment;
+                }
+            }
+        }
+
+        $linked = [];
+        foreach ($fulfilmentIds as $fulfilmentId) {
+            $rows = $byFulfilment[$fulfilmentId] ?? [];
+            $shipmentId = (int) ($fulfilments[$fulfilmentId]->shipment_id ?? 0);
+            if ($shipmentId > 0 && isset($byId[$shipmentId])) {
+                $rows[$shipmentId] = $byId[$shipmentId];
+            }
+            $linked[$fulfilmentId] = array_values($rows);
+        }
+
+        return $linked;
+    }
+
+    /**
+     * @param  list<object>  $lines
+     * @param  array<int, int>  $serials
+     * @param  array<int, true>  $validInvoiceIds
+     * @param  list<object>  $shipments
+     * @return array<string, bool>
+     */
+    private function bucketForFulfilment(
+        object $row,
+        array $lines,
+        array $serials,
+        array $validInvoiceIds,
+        array $shipments,
+        bool $tracksProvider,
+    ): array {
+        $unmet = $lines === [];
+        $missingSku = false;
+        $metadata = $this->decodeFulfilmentMetadata($row->metadata ?? null);
+
+        foreach ($lines as $line) {
+            $modelId = $line->model_id === null ? null : (int) $line->model_id;
+            $productId = $line->product_id === null ? 0 : (int) $line->product_id;
+            if ($modelId === null || $modelId < 1 || $productId < 1) {
+                $missingSku = true;
+                $unmet = true;
+
+                continue;
+            }
+
+            $qty = (int) $line->qty;
+            if ((int) $line->is_serialized === 1) {
+                $allocated = (int) ($serials[(int) $line->item_id] ?? 0);
+                if ($allocated < $qty) {
+                    $unmet = true;
+                }
+
+                continue;
+            }
+
+            if ($this->quantityCommittedIsBelowLine($metadata, (int) $line->item_id, $qty)) {
+                $unmet = true;
+            }
+        }
+
+        $movement = $this->shipmentMovementFlags($shipments, $tracksProvider);
+        $awbFilled = $this->sqlTextFilled($row->awb ?? null) || $movement['shipment_awb'];
+        $stocked = ! $unmet;
+        $hasInvoice = $this->invoiceIdIsFilled($row->statutory_invoice_id ?? null, $validInvoiceIds)
+            || $this->invoiceIdIsFilled($row->order_statutory_invoice_id ?? null, $validInvoiceIds);
+        $shipping = $stocked && $hasInvoice && $movement['bound'] && $awbFilled && $movement['track_not_delivered'];
+        $awbEmpty = ! $awbFilled;
+        $readyMarked = $row->ready_for_pickup_at !== null && $row->ready_for_pickup_at !== '';
 
         return [
-            'mapping' => (int) ($row->mapping ?? 0),
-            'awaiting_serial' => (int) ($row->awaiting_serial ?? 0),
-            'awb_pending' => (int) ($row->awb_pending ?? 0),
-            'shipping' => (int) ($row->shipping ?? 0),
-            'out_for_pickup' => (int) ($row->out_for_pickup ?? 0),
-            'picked_up' => (int) ($row->picked_up ?? 0),
-            'in_transit' => (int) ($row->in_transit ?? 0),
-            'ready_for_pickup' => (int) ($row->ready_for_pickup ?? 0),
+            'mapping' => $unmet && $missingSku,
+            'awaiting_serial' => $unmet && ! $missingSku,
+            'awb_pending' => $stocked && $hasInvoice && $movement['bound'] && $awbEmpty && ! $movement['provider_rejected'],
+            'shipping' => $shipping,
+            'out_for_pickup' => $shipping && $movement['out_for_pickup'],
+            'picked_up' => $shipping && $movement['picked_up'],
+            'in_transit' => $shipping && $movement['in_transit'],
+            'ready_for_pickup' => $shipping && $readyMarked && $movement['track_allows_ready'],
         ];
     }
 
     /**
-     * Compile a fulfilment constraint into a boolean SQL fragment and its bindings.
-     * An empty constraint matches every row, matching callers that add no WHERE.
-     *
-     * @param  \Closure(Builder): void  $constrain
-     * @return array{sql: string, bindings: list<mixed>}
+     * @param  list<object>  $shipments
+     * @return array{
+     *     bound: bool,
+     *     shipment_awb: bool,
+     *     provider_rejected: bool,
+     *     track_not_delivered: bool,
+     *     out_for_pickup: bool,
+     *     picked_up: bool,
+     *     in_transit: bool,
+     *     track_allows_ready: bool
+     * }
      */
-    private function compiledBooleanPredicate(\Closure $constrain): array
+    private function shipmentMovementFlags(array $shipments, bool $tracksProvider): array
     {
-        $probe = HardwareFulfilment::query();
-        $constrain($probe);
-        $query = $probe->getQuery();
-        $compiled = trim((string) preg_replace(
-            '/^where\s+/i',
-            '',
-            $query->getGrammar()->compileWheres($query),
-        ));
-
-        return [
-            'sql' => $compiled !== '' ? $compiled : '1 = 1',
-            'bindings' => $query->getBindings(),
+        $flags = [
+            'bound' => false,
+            'shipment_awb' => false,
+            'provider_rejected' => false,
+            'track_not_delivered' => ! $tracksProvider,
+            'out_for_pickup' => false,
+            'picked_up' => false,
+            'in_transit' => false,
+            'track_allows_ready' => ! $tracksProvider,
         ];
+
+        $delivered = ShiprocketTrackNormalized::Delivered->value;
+        $pastReady = $this->tracksPastReadyForPickup();
+        $inTransitTracks = $this->inTransitTrackValues();
+
+        foreach ($shipments as $shipment) {
+            if ($this->sqlTextFilled($shipment->external_order_id ?? null) && $this->sqlTextFilled($shipment->external_shipment_id ?? null)) {
+                $flags['bound'] = true;
+            }
+            if ($this->sqlTextFilled($shipment->awb ?? null)) {
+                $flags['shipment_awb'] = true;
+            }
+            if (($shipment->failure_class ?? null) === 'provider_rejected' && $this->sqlTextFilled($shipment->last_error ?? null)) {
+                $flags['provider_rejected'] = true;
+            }
+            if ($this->courierScanMatches($shipment, $this->inTransitScanNeedles())) {
+                $flags['in_transit'] = true;
+            }
+
+            if (! $tracksProvider) {
+                continue;
+            }
+
+            $track = $shipment->provider_track_normalized ?? null;
+            $track = $track === null || $track === '' ? null : (string) $track;
+            if ($track === null || $track !== $delivered) {
+                $flags['track_not_delivered'] = true;
+            }
+            if ($track === ShiprocketTrackNormalized::OutForPickup->value) {
+                $flags['out_for_pickup'] = true;
+            }
+            if ($track === ShiprocketTrackNormalized::PickedUp->value) {
+                $flags['picked_up'] = true;
+            }
+            if ($track !== null && in_array($track, $inTransitTracks, true)) {
+                $flags['in_transit'] = true;
+            }
+        }
+
+        if ($tracksProvider) {
+            $normalizedAllowsReady = false;
+            foreach ($shipments as $shipment) {
+                $track = $shipment->provider_track_normalized ?? null;
+                $track = $track === null || $track === '' ? null : (string) $track;
+                if ($track === null || ! in_array($track, $pastReady, true)) {
+                    $normalizedAllowsReady = true;
+                    break;
+                }
+            }
+            $scanBlocksReady = false;
+            foreach ($shipments as $shipment) {
+                if ($this->courierScanMatches($shipment, $this->tracksPastReadyScanNeedles())) {
+                    $scanBlocksReady = true;
+                    break;
+                }
+            }
+            $flags['track_allows_ready'] = $normalizedAllowsReady && ! $scanBlocksReady;
+        } else {
+            $scanBlocksReady = false;
+            foreach ($shipments as $shipment) {
+                if ($this->courierScanMatches($shipment, $this->tracksPastReadyScanNeedles())) {
+                    $scanBlocksReady = true;
+                    break;
+                }
+            }
+            $flags['track_allows_ready'] = ! $scanBlocksReady;
+        }
+
+        return $flags;
+    }
+
+    /**
+     * @param  list<string>  $needles
+     */
+    private function courierScanMatches(object $shipment, array $needles): bool
+    {
+        $activity = strtolower((string) ($shipment->last_scan_activity ?? ''));
+        $status = strtolower((string) ($shipment->provider_track_status ?? ''));
+        foreach ($needles as $needle) {
+            if ($needle !== '' && (str_contains($activity, $needle) || str_contains($status, $needle))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function decodeFulfilmentMetadata(mixed $metadata): ?array
+    {
+        if ($metadata === null) {
+            return null;
+        }
+        if (is_array($metadata)) {
+            return $metadata;
+        }
+        if (! is_string($metadata) || trim($metadata) === '') {
+            return null;
+        }
+
+        $decoded = json_decode($metadata, true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    /**
+     * Same result as constrainUnmetQuantityStock for one non-serialized line.
+     * NULL metadata, a missing commit timestamp, or a committed qty below the
+     * line qty is unmet. Over-commit is met, matching the SQL `<` comparison.
+     */
+    private function quantityCommittedIsBelowLine(?array $metadata, int $itemId, int $qty): bool
+    {
+        if ($metadata === null || ! array_key_exists('quantity_stock_committed_at', $metadata) || $metadata['quantity_stock_committed_at'] === null) {
+            return true;
+        }
+
+        $stock = $metadata['quantity_stock'] ?? null;
+        $raw = 0;
+        if (is_array($stock)) {
+            if (array_key_exists((string) $itemId, $stock)) {
+                $raw = $stock[(string) $itemId];
+            } elseif (array_key_exists($itemId, $stock)) {
+                $raw = $stock[$itemId];
+            }
+        }
+
+        return $this->jsonNumeric($raw) < $qty;
+    }
+
+    private function jsonNumeric(mixed $raw): int
+    {
+        if ($raw === null || $raw === false || $raw === '') {
+            return 0;
+        }
+
+        if (is_bool($raw)) {
+            $number = $raw ? 1 : 0;
+        } elseif (is_int($raw) || is_float($raw)) {
+            $number = (int) $raw;
+        } else {
+            $string = trim((string) $raw);
+            if (preg_match('/^[+-]?\d+/', $string, $match) === 1) {
+                $number = (int) $match[0];
+            } else {
+                return 0;
+            }
+        }
+
+        if (DB::connection()->getDriverName() !== 'sqlite' && $number < 0) {
+            return PHP_INT_MAX;
+        }
+
+        return $number;
+    }
+
+    /**
+     * @param  array<int, true>  $validInvoiceIds
+     */
+    private function invoiceIdIsFilled(mixed $id, array $validInvoiceIds): bool
+    {
+        $int = (int) $id;
+
+        return $int > 0 && isset($validInvoiceIds[$int]);
+    }
+
+    private function sqlTextFilled(mixed $value): bool
+    {
+        return $value !== null && (string) $value !== '';
+    }
+
+    private function forceMysqlIndex(Builder $query, string $index): void
+    {
+        if (! in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            return;
+        }
+
+        $query->getQuery()->from(DB::raw('`hardware_fulfilments` USE INDEX (`'.$index.'`)'));
     }
 
     private function metadataQuantityCommittedAtSql(): string
@@ -1103,7 +1518,14 @@ final class HardwareNeedsActionSqlQuery
 
     private function shipmentsHaveProviderTrack(): bool
     {
-        return $this->hasProviderTrackColumn ??= Schema::hasColumn('shipments', 'provider_track_normalized');
+        return $this->hasProviderTrackColumn ??= $this->shipmentHasColumn('provider_track_normalized');
+    }
+
+    private function shipmentHasColumn(string $column): bool
+    {
+        $this->shipmentColumnMap ??= array_fill_keys(Schema::getColumnListing('shipments'), true);
+
+        return isset($this->shipmentColumnMap[$column]);
     }
 
     private function whereMissingSkuMap(Builder $query): void
@@ -1162,42 +1584,52 @@ final class HardwareNeedsActionSqlQuery
             })
             ->where('orders.created_at', '>=', $fromBound)
             ->where('orders.created_at', '<=', $toBound)
-            ->whereExists(function ($commerce): void {
-                $commerce->selectRaw('1')
-                    ->from('commerce_orders')
-                    ->where(function ($join): void {
-                        $join->whereColumn('commerce_orders.support_order_id', 'orders.id')
-                            ->orWhereColumn('commerce_orders.source_id', 'orders.order_id');
-                    })
-                    ->where(function ($tender): void {
-                        $tender->whereNull('commerce_orders.wallet_tender_amount')
-                            ->orWhere('commerce_orders.wallet_tender_amount', '<', 0.01);
-                    })
-                    ->whereExists(function ($item): void {
-                        $item->selectRaw('1')
-                            ->from('commerce_order_items as coi')
-                            ->whereColumn('coi.commerce_order_id', 'commerce_orders.id')
-                            ->where(function ($physical): void {
-                                $physical->where('coi.shipping_line_kind', HardwareFulfilmentEligibility::PHYSICAL_LINE_KIND)
-                                    ->orWhereNotNull('coi.model_id');
-                            })
-                            ->where(function ($missing): void {
-                                $missing->whereNull('coi.model_id')
-                                    ->orWhere('coi.model_id', '<', 1)
-                                    ->orWhereNotExists(function ($map): void {
-                                        $map->selectRaw('1')
-                                            ->from('channel_sku_maps')
-                                            ->join('inventory_products', 'inventory_products.id', '=', 'channel_sku_maps.inventory_product_id')
-                                            ->whereColumn('channel_sku_maps.channel', 'commerce_orders.channel')
-                                            ->whereColumn('channel_sku_maps.model_id', 'coi.model_id')
-                                            ->where('inventory_products.is_active', true);
-                                    });
-                            });
-                    });
+            ->where(function (Builder $linked): void {
+                $linked->whereExists(function ($commerce): void {
+                    $this->constrainAwaitingMappingCommerce($commerce, 'commerce_orders.support_order_id', 'orders.id');
+                })->orWhereExists(function ($commerce): void {
+                    $this->constrainAwaitingMappingCommerce($commerce, 'commerce_orders.source_id', 'orders.order_id');
+                });
             });
         $this->applyOrderSearch($query, $search);
 
         return $query;
+    }
+
+    /**
+     * Split the support-order / source-id OR so each probe can use its index.
+     * (A OR B) AND tender AND unmapped-line is the same as the two exists arms.
+     */
+    private function constrainAwaitingMappingCommerce($commerce, string $commerceColumn, string $orderColumn): void
+    {
+        $commerce->selectRaw('1')
+            ->from('commerce_orders')
+            ->whereColumn($commerceColumn, $orderColumn)
+            ->where(function ($tender): void {
+                $tender->whereNull('commerce_orders.wallet_tender_amount')
+                    ->orWhere('commerce_orders.wallet_tender_amount', '<', 0.01);
+            })
+            ->whereExists(function ($item): void {
+                $item->selectRaw('1')
+                    ->from('commerce_order_items as coi')
+                    ->whereColumn('coi.commerce_order_id', 'commerce_orders.id')
+                    ->where(function ($physical): void {
+                        $physical->where('coi.shipping_line_kind', HardwareFulfilmentEligibility::PHYSICAL_LINE_KIND)
+                            ->orWhereNotNull('coi.model_id');
+                    })
+                    ->where(function ($missing): void {
+                        $missing->whereNull('coi.model_id')
+                            ->orWhere('coi.model_id', '<', 1)
+                            ->orWhereNotExists(function ($map): void {
+                                $map->selectRaw('1')
+                                    ->from('channel_sku_maps')
+                                    ->join('inventory_products', 'inventory_products.id', '=', 'channel_sku_maps.inventory_product_id')
+                                    ->whereColumn('channel_sku_maps.channel', 'commerce_orders.channel')
+                                    ->whereColumn('channel_sku_maps.model_id', 'coi.model_id')
+                                    ->where('inventory_products.is_active', true);
+                            });
+                    });
+            });
     }
 
     private function windowedRinQuery(Carbon $fromIst, Carbon $toIst, string $search): Builder

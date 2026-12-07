@@ -2,7 +2,6 @@
 
 namespace App\Services\HardwareFulfilment;
 
-use App\Enums\HardwareFulfilmentState;
 use App\Enums\HardwareWorkspaceFilter;
 use App\Enums\HardwareWorkspaceScope;
 use App\Jobs\HardwareFulfilment\RefreshHardwareDashboardChipCountJob;
@@ -11,14 +10,19 @@ use App\Models\HardwareFulfilment;
 use App\Models\HardwareFulfilmentSerial;
 use App\Models\RefundRequest;
 use App\Models\Shipment;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 /**
- * Short-TTL cache for hardware dashboard tab counts. Read-only.
+ * Versioned cache for hardware dashboard tab counts. Read-only.
+ * Cold filterCounts() takes a short lock so overlapping tabs do not each run the SQL.
  */
 final class HardwareDashboardCountsCache
 {
+    public const FILTER_COUNTS_LOCK_SECONDS = 15;
+
     public const SCOPE_COUNTS_LAST_KNOWN_KEY = 'hardware.dashboard.scope_counts.last_known';
 
     public const SCOPE_COUNTS_REFRESH_LOCK_KEY = 'hardware.dashboard.scope_counts.refresh_lock';
@@ -303,16 +307,65 @@ final class HardwareDashboardCountsCache
         }
 
         $key = $this->filterCountsCacheKey($fromIst, $toIst, $search);
+        $cached = Cache::get($key);
+        if (is_array($cached)) {
+            Cache::put($this->filterCountsLastKnownKey($search), $cached, $this->lastKnownTtlSeconds());
 
-        $counts = Cache::remember(
-            $key,
-            $ttl,
-            fn (): array => $this->needsActionSql->filterCounts($fromIst, $toIst, $search),
-        );
+            return $this->requestFilterCounts[$memoKey] = $cached;
+        }
 
-        Cache::put($this->filterCountsLastKnownKey($search), $counts, $this->lastKnownTtlSeconds());
+        $lastKnownKey = $this->filterCountsLastKnownKey($search);
+        $lastKnown = Cache::get($lastKnownKey);
+        $lock = null;
+        $acquired = false;
 
-        return $this->requestFilterCounts[$memoKey] = $counts;
+        try {
+            $lock = Cache::lock($this->filterCountsLockName($fromIst, $toIst, $search), self::FILTER_COUNTS_LOCK_SECONDS);
+            $acquired = $lock->get();
+        } catch (Throwable) {
+            $lock = null;
+            $acquired = false;
+        }
+
+        if ($lock !== null && ! $acquired) {
+            if (is_array($lastKnown) && $lastKnown !== []) {
+                return $this->requestFilterCounts[$memoKey] = $lastKnown;
+            }
+
+            try {
+                $acquired = $lock->block(12);
+            } catch (LockTimeoutException) {
+                $acquired = false;
+            }
+        }
+
+        try {
+            $cached = Cache::get($key);
+            if (is_array($cached)) {
+                Cache::put($lastKnownKey, $cached, $this->lastKnownTtlSeconds());
+
+                return $this->requestFilterCounts[$memoKey] = $cached;
+            }
+
+            $counts = $this->needsActionSql->filterCounts($fromIst, $toIst, $search);
+            Cache::put($key, $counts, $ttl);
+            Cache::put($lastKnownKey, $counts, $this->lastKnownTtlSeconds());
+
+            return $this->requestFilterCounts[$memoKey] = $counts;
+        } finally {
+            if ($acquired && $lock !== null) {
+                try {
+                    $lock->release();
+                } catch (Throwable) {
+                    // The lock TTL is the backstop when release fails.
+                }
+            }
+        }
+    }
+
+    public function filterCountsLockName(Carbon $fromIst, Carbon $toIst, string $search = ''): string
+    {
+        return 'hardware.dashboard.filter_counts.lock.'.sha1($this->filterCountsCacheKey($fromIst, $toIst, $search));
     }
 
     /**
@@ -373,12 +426,7 @@ final class HardwareDashboardCountsCache
 
         $counts = Cache::remember($key, $ttl, fn (): array => [
             'active' => $this->workQueue->workspaceTotal($fromIst, $toIst),
-            'shipped' => HardwareFulfilment::query()
-                ->whereIn('state', [
-                    HardwareFulfilmentState::Shipped->value,
-                    HardwareFulfilmentState::Synced->value,
-                ])
-                ->count(),
+            'shipped' => $this->needsActionSql->completedCount(),
         ]);
 
         Cache::put($this->scopeCountsLastKnownKey(), $counts, $this->lastKnownTtlSeconds());
@@ -460,7 +508,7 @@ final class HardwareDashboardCountsCache
 
     private function countsTtlSeconds(): int
     {
-        return max(5, (int) config('dashboard.hardware_counts_ttl_seconds', 30));
+        return max(5, (int) config('dashboard.hardware_counts_ttl_seconds', 240));
     }
 
     private function lastKnownTtlSeconds(): int

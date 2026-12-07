@@ -117,12 +117,14 @@ return [
     | Hardware dashboard async counts cache
     |--------------------------------------------------------------------------
     |
-    | Short TTL for hardware workspace filter/scope counts on the async rows API.
-    | TTL-based invalidation only.
+    | Versioned TTL for hardware workspace filter/scope counts. Mutations bump
+    | filterCountsVersion(), so idle polling can reuse a count for a few minutes.
+    | 240 seconds sits inside the 3–5 minute window. Override with
+    | DASHBOARD_HARDWARE_COUNTS_TTL_SECONDS.
     |
     */
 
-    'hardware_counts_ttl_seconds' => (int) env('DASHBOARD_HARDWARE_COUNTS_TTL_SECONDS', 30),
+    'hardware_counts_ttl_seconds' => (int) env('DASHBOARD_HARDWARE_COUNTS_TTL_SECONDS', 240),
 
     'hardware_counts_last_known_ttl_seconds' => (int) env('DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS', 86400),
 

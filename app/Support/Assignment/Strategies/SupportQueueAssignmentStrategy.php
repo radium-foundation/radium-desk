@@ -16,6 +16,13 @@ use Illuminate\Support\Carbon;
 
 class SupportQueueAssignmentStrategy implements AssignmentStrategy
 {
+    /**
+     * audit_logs.event is varchar(50). The previous name
+     * assignment.grace_expired_validation_failed_fallback is 52 characters and
+     * MariaDB rejected the insert every minute.
+     */
+    public const GRACE_EXPIRED_FALLBACK_AUDIT_EVENT = 'assignment.grace_expired_fallback';
+
     public function __construct(
         private readonly ServiceCaseAssignmentService $assignmentService,
         private readonly AssignmentCapabilityResolver $capabilityResolver,
@@ -84,7 +91,7 @@ class SupportQueueAssignmentStrategy implements AssignmentStrategy
                 actor: $actor,
                 at: $at,
                 capability: AssignmentCapability::ReadyQueueAdmin,
-                auditEvent: 'assignment.grace_expired_validation_failed_fallback',
+                auditEvent: self::GRACE_EXPIRED_FALLBACK_AUDIT_EVENT,
                 auditContext: [
                     'assignment_method' => $request->trigger->value,
                     'assignment_override' => true,
@@ -99,7 +106,7 @@ class SupportQueueAssignmentStrategy implements AssignmentStrategy
             actor: $actor,
             at: $at,
             capability: AssignmentCapability::AfterHoursSupport,
-            auditEvent: 'assignment.grace_expired_validation_failed_fallback',
+            auditEvent: self::GRACE_EXPIRED_FALLBACK_AUDIT_EVENT,
             auditContext: [
                 'assignment_method' => $request->trigger->value,
                 'assignment_override' => true,

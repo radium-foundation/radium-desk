@@ -375,6 +375,86 @@ class HardwareNeedsActionClassificationRegressionTest extends TestCase
         $this->assertSame([(int) $completed->id], $shipped['fulfilment_ids']);
     }
 
+    public function test_rewritten_filter_counts_match_page_totals_for_every_bucket_and_search(): void
+    {
+        $this->serializedFulfilment('RDE-OPEN', HardwareFulfilmentState::ReadyForFulfilment, serial: false);
+        $this->serializedFulfilment('RDE-MAP', HardwareFulfilmentState::ReadyForFulfilment, serial: false, mapped: false);
+        $this->serializedFulfilment(
+            'RDE-AWB',
+            HardwareFulfilmentState::ShipmentCreated,
+            serial: true,
+            invoice: true,
+            bound: true,
+        );
+        $this->serializedFulfilment(
+            'RDE-REJ',
+            HardwareFulfilmentState::ShipmentCreated,
+            serial: true,
+            invoice: true,
+            bound: true,
+            providerRejected: true,
+        );
+        $this->quantityFulfilment('RDE-DLV', HardwareFulfilmentState::AwbAssigned, committed: true, awb: 'AWB-DLV', track: 'delivered');
+        $scan = $this->quantityFulfilment('RDE-SCAN', HardwareFulfilmentState::AwbAssigned, committed: true, awb: 'AWB-SCAN');
+        Shipment::query()->where('hardware_fulfilment_id', $scan->id)->update([
+            'provider_track_normalized' => null,
+            'last_scan_activity' => 'Bag received, in transit',
+        ]);
+        $ready = $this->quantityFulfilment(
+            'RDE-RDY',
+            HardwareFulfilmentState::AwbAssigned,
+            committed: true,
+            awb: 'AWB-RDY',
+            track: 'pickup_queued',
+        );
+        $ready->forceFill(['ready_for_pickup_at' => now()])->save();
+        $this->quantityFulfilment('RBP-OTHER', HardwareFulfilmentState::ReadyForFulfilment, committed: false);
+        $this->quantityFulfilment('RDE-DONE', HardwareFulfilmentState::Shipped, committed: true, awb: 'AWB-DONE');
+
+        $sql = app(HardwareNeedsActionSqlQuery::class);
+        $from = HardwareFulfilmentEligibility::cutoffInstant();
+        $to = Carbon::now(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+
+        foreach (['', 'RDE-OPEN', 'Buyer'] as $search) {
+            $this->assertFilterCountsMatchPages($sql, $from, $to, $search);
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $sql->filterCounts($from, $to, '');
+        $statements = array_map(
+            static fn (array $query): string => strtolower((string) $query['query']),
+            DB::getQueryLog(),
+        );
+        $joined = implode("\n", $statements);
+        $this->assertStringNotContainsString('hf_flags', $joined);
+        $this->assertStringNotContainsString('sum(case', $joined);
+        $this->assertStringNotContainsString('hfs.hardware_fulfilment_id = hardware_fulfilments.id', $joined);
+        $this->assertLessThan(20, count($statements));
+
+        $plans = [];
+        foreach (DB::getQueryLog() as $entry) {
+            $query = (string) $entry['query'];
+            if (! str_starts_with(strtolower(ltrim($query)), 'select')) {
+                continue;
+            }
+            try {
+                $rows = DB::select('explain query plan '.$query, $entry['bindings'] ?? []);
+            } catch (\Throwable $exception) {
+                $plans[] = $exception->getMessage();
+
+                continue;
+            }
+            $plans[] = implode(' | ', array_map(
+                static fn (object $row): string => (string) ($row->detail ?? json_encode($row)),
+                $rows,
+            ));
+        }
+        $planText = strtolower(implode("\n", $plans));
+        $this->assertStringNotContainsString('hf_flags', $planText);
+        $this->assertNotSame('', $planText);
+    }
+
     public function test_count_refresh_evaluates_json_extract_once_and_cache_skips_repeat_reads(): void
     {
         config([
@@ -400,20 +480,13 @@ class HardwareNeedsActionClassificationRegressionTest extends TestCase
                 static fn (array $query): string => strtolower($query['query']),
                 DB::getQueryLog(),
             );
-            $jsonStatements = array_values(array_filter(
-                $statements,
-                static fn (string $statement): bool => str_contains($statement, 'json_extract'),
-            ));
-            $jsonCountAggregates = array_values(array_filter(
-                $statements,
-                static fn (string $statement): bool => str_contains($statement, 'count(*) as aggregate')
-                    && str_contains($statement, 'json_extract'),
-            ));
+            $joined = implode("\n", $statements);
 
             $this->assertSame(2, $direct[HardwareWorkspaceFilter::AwaitingSerial->value]);
-            $this->assertCount(1, $jsonStatements);
-            $this->assertStringContainsString('sum(case', $jsonStatements[0]);
-            $this->assertSame([], $jsonCountAggregates);
+            $this->assertStringNotContainsString('hf_flags', $joined);
+            $this->assertStringNotContainsString('sum(case', $joined);
+            $this->assertStringNotContainsString('hfs.hardware_fulfilment_id = hardware_fulfilments.id', $joined);
+            $this->assertLessThan(20, count($statements), 'filterCounts ran '.count($statements).' statements');
 
             DB::flushQueryLog();
             $cold = app(HardwareDashboardCountsCache::class)->filterCounts($from, $to);
@@ -448,6 +521,49 @@ class HardwareNeedsActionClassificationRegressionTest extends TestCase
             $this->assertSame($afterShip, $afterShipWarm);
         } finally {
             Carbon::setTestNow();
+        }
+    }
+
+    private function assertFilterCountsMatchPages(
+        HardwareNeedsActionSqlQuery $sql,
+        Carbon $from,
+        Carbon $to,
+        string $search,
+    ): void {
+        $counts = $sql->filterCounts($from, $to, $search);
+        $this->assertSame(
+            $counts[HardwareWorkspaceFilter::MappingRequired->value]
+            + $counts[HardwareWorkspaceFilter::AwaitingSerial->value]
+            + $counts[HardwareWorkspaceFilter::AwbPending->value],
+            $counts[HardwareWorkspaceFilter::NeedsAction->value],
+            'needs_action search='.$search,
+        );
+        $this->assertSame(
+            $counts[HardwareWorkspaceFilter::Completed->value],
+            $counts[HardwareWorkspaceFilter::Delivered->value],
+            'delivered search='.$search,
+        );
+
+        foreach (HardwareWorkspaceFilter::cases() as $filter) {
+            if (in_array($filter, [
+                HardwareWorkspaceFilter::All,
+                HardwareWorkspaceFilter::Ready,
+                HardwareWorkspaceFilter::Exceptions,
+                HardwareWorkspaceFilter::Pickup,
+                HardwareWorkspaceFilter::Scheduled,
+            ], true)) {
+                continue;
+            }
+
+            $scope = in_array($filter, [
+                HardwareWorkspaceFilter::Completed,
+                HardwareWorkspaceFilter::Delivered,
+            ], true)
+                ? HardwareWorkspaceScope::Shipped
+                : HardwareWorkspaceScope::Active;
+            $page = $sql->page($scope, $filter, $from, $to, $search, 1, 50);
+
+            $this->assertSame($page['total'], $counts[$filter->value], $filter->value.' search='.$search);
         }
     }
 

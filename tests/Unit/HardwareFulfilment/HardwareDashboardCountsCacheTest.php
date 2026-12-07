@@ -24,6 +24,47 @@ class HardwareDashboardCountsCacheTest extends TestCase
         $this->seed(SettingsSeeder::class);
     }
 
+    public function test_default_filter_counts_ttl_is_three_to_five_minutes(): void
+    {
+        $seconds = (int) config('dashboard.hardware_counts_ttl_seconds');
+
+        $this->assertGreaterThanOrEqual(180, $seconds);
+        $this->assertLessThanOrEqual(300, $seconds);
+    }
+
+    public function test_cold_filter_counts_return_last_known_when_lock_is_held(): void
+    {
+        config([
+            'dashboard.hardware_counts_ttl_seconds' => 240,
+            'cache.default' => 'array',
+        ]);
+        Cache::flush();
+
+        $from = HardwareFulfilmentEligibility::cutoffInstant();
+        $to = Carbon::parse('2026-12-07 16:00:10', HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+        $written = app(HardwareDashboardCountsCache::class)->filterCounts($from, $to, '');
+        $cacheKey = app(HardwareDashboardCountsCache::class)->filterCountsCacheKey($from, $to, '');
+        Cache::forget($cacheKey);
+
+        $lock = Cache::lock(
+            app(HardwareDashboardCountsCache::class)->filterCountsLockName($from, $to, ''),
+            HardwareDashboardCountsCache::FILTER_COUNTS_LOCK_SECONDS,
+        );
+        $this->assertTrue($lock->get());
+
+        try {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $served = app(HardwareDashboardCountsCache::class)->filterCounts($from, $to, '');
+
+            $this->assertSame($written, $served);
+            $this->assertSame(0, count(DB::getQueryLog()));
+            $this->assertNull(Cache::get($cacheKey));
+        } finally {
+            $lock->release();
+        }
+    }
+
     public function test_range_identity_buckets_to_within_ttl_window(): void
     {
         config(['dashboard.hardware_counts_ttl_seconds' => 30]);

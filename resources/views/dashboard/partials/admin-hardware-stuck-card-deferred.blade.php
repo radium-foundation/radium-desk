@@ -1,5 +1,5 @@
 @php
-    $refreshMs = max(5000, (int) config('dashboard.hardware_counts_ttl_seconds', 30) * 1000);
+    $refreshMs = max(5000, (int) config('dashboard.hardware_counts_ttl_seconds', 240) * 1000);
 @endphp
 
 <div class="dashboard-kpi-item dashboard-u-surface-card admin-hardware-stuck-kpi admin-hardware-stuck-kpi--deferred"
