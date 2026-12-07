@@ -14,6 +14,7 @@ use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\WorkCalendarService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 final class AgentPerformanceAggregator
 {
@@ -289,6 +290,8 @@ final class AgentPerformanceAggregator
             ->where('occurred_at', $window->endComparison(), $end)
             ->get(['id', 'user_id', 'reason', 'occurred_at', 'work_session_id']);
 
+        $shadowedOrphans = $this->shadowedHumanInactivityOrphanIds($events);
+
         foreach ($events as $event) {
             $userId = (int) $event->user_id;
             $fingerprint = $this->timeoutFingerprint(
@@ -309,7 +312,7 @@ final class AgentPerformanceAggregator
                 continue;
             }
 
-            if (isset($seenFallback[$fingerprint])) {
+            if (isset($seenFallback[$fingerprint]) || isset($shadowedOrphans[(int) $event->id])) {
                 continue;
             }
 
@@ -322,6 +325,116 @@ final class AgentPerformanceAggregator
                 $metrics[$userId]['logouts']++;
             }
         }
+    }
+
+    /**
+     * Orphan human-inactivity rows written when the browser returned after the
+     * desk session was already closed, and before the next login. They repeat
+     * the session timeout and are not a second auto-logout. Standalone events
+     * with no preceding away or staff-inactivity session still count.
+     *
+     * The preceding session may sit outside this window. Suppressing the echo
+     * keeps the logout on the window that contains the real session end.
+     *
+     * @param  Collection<int, WorkSessionTimeoutEvent>  $events
+     * @return array<int, true>
+     */
+    private function shadowedHumanInactivityOrphanIds($events): array
+    {
+        $orphans = $events->filter(function (WorkSessionTimeoutEvent $event): bool {
+            return $event->work_session_id === null
+                && $this->reasonValue($event->reason) === WorkSessionEndReason::HumanInactivityStaff->value
+                && $event->occurred_at !== null;
+        });
+
+        if ($orphans->isEmpty()) {
+            return [];
+        }
+
+        $latestOrphan = $orphans->sortByDesc(
+            fn (WorkSessionTimeoutEvent $event): int => $event->occurred_at->getTimestamp(),
+        )->first();
+
+        if (! $latestOrphan instanceof WorkSessionTimeoutEvent) {
+            return [];
+        }
+
+        $sessionsByUser = WorkSession::query()
+            ->whereIn('user_id', $orphans->pluck('user_id')->unique()->values()->all())
+            ->where(function ($query) use ($latestOrphan): void {
+                $query->where('login_at', '<=', $latestOrphan->occurred_at)
+                    ->orWhere('logout_at', '<=', $latestOrphan->occurred_at);
+            })
+            ->get(['id', 'user_id', 'login_at', 'logout_at', 'ended_reason', 'is_attributable'])
+            ->groupBy('user_id');
+
+        $shadowed = [];
+
+        foreach ($orphans as $event) {
+            $userSessions = $sessionsByUser->get($event->user_id);
+
+            if ($userSessions === null || $event->occurred_at === null) {
+                continue;
+            }
+
+            $preceding = null;
+
+            foreach ($userSessions as $session) {
+                if (! $session instanceof WorkSession || $session->logout_at === null) {
+                    continue;
+                }
+
+                if ($session->logout_at->gt($event->occurred_at)) {
+                    continue;
+                }
+
+                if ($preceding === null
+                    || $session->logout_at->gt($preceding->logout_at)
+                    || ($session->logout_at->equalTo($preceding->logout_at) && $session->id > $preceding->id)) {
+                    $preceding = $session;
+                }
+            }
+
+            if (! $preceding instanceof WorkSession || ! $preceding->is_attributable || $preceding->logout_at === null) {
+                continue;
+            }
+
+            $precedingReason = $this->reasonValue($preceding->ended_reason);
+
+            if (! in_array($precedingReason, [
+                WorkSessionEndReason::AwayTimeout->value,
+                WorkSessionEndReason::HumanInactivityStaff->value,
+            ], true)) {
+                continue;
+            }
+
+            $nextLogin = null;
+
+            foreach ($userSessions as $session) {
+                if (! $session instanceof WorkSession
+                    || $session->id === $preceding->id
+                    || $session->login_at === null
+                    || $session->login_at->lt($preceding->logout_at)) {
+                    continue;
+                }
+
+                if ($nextLogin === null
+                    || $session->login_at->lt($nextLogin->login_at)
+                    || ($session->login_at->equalTo($nextLogin->login_at) && $session->id < $nextLogin->id)) {
+                    $nextLogin = $session;
+                }
+            }
+
+            if ($nextLogin instanceof WorkSession
+                && $nextLogin->login_at !== null
+                && $nextLogin->login_at->lte($event->occurred_at)) {
+                continue;
+            }
+
+            $shadowed[(int) $event->id] = true;
+        }
+
+        return $shadowed;
     }
 
     private function reasonValue(mixed $reason): string
