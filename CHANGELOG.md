@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.56 — 2026-12-07 — 09:50 IST leave notice and escalating monthly auto-leave (P12 (2026-12-07) / PR #511)
+
+- `operations:send-daily-leave-telegram` runs at 09:50 IST Monday–Saturday (`50 9 * * 1-6`, Asia/Kolkata), ten minutes before the usual shift start.
+- A missed desktop login is marked Auto Leave on a per-person, per-calendar-month grace from `shift_start`: +35, then +25, then +15, then +5 minutes. Mobile logins do not count. Approved leave, weekly off, holiday, and other off-duty days are skipped. The checker still runs every 5 minutes.
+- The group gets one line per person per day: `• <Name> — Marked Auto Leave due to non-login`. A later tick or `--dry-run` does not send again or add another incident. A later desktop login does not clear Auto Leave.
+- HR Admin and Super Admin can Mark Present (Override Auto Leave) on Attendance, with who, when, and an optional reason. The incident stays in the monthly count, so the next miss that month uses the tighter grace. The count resets on the 1st.
+- **Migration:** `2026_12_07_145000_create_workforce_auto_leave_incidents_table` (`DEPLOY_RUN_MIGRATIONS=1`). Existing `workforce_attendance_days` rows are not rewritten.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave on a monthly grace of 35, 25, 15, then 5 minutes after shift start. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.55 / `a2a88acf37777dcbf223883ab1c814d4b2eef543`.
+- Merge commit (PR #511 squash): `13a53dea29855bae8645dfa3120b7d303df29b40`.
+
 ## 4.2.55 — 2026-12-07 — Mobile login exclusion and private weekly owner mobile usage DM (P9 (2026-12-07) / PR #510)
 
 - Browsers are classified as desktop or mobile from the user agent plus a login and heartbeat hint. Request Desktop Site still counts as mobile. A normal laptop without that hint stays desktop.
