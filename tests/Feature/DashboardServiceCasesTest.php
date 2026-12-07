@@ -1635,10 +1635,14 @@ class DashboardServiceCasesTest extends TestCase
         $this->assertStringNotContainsString('case-order-cell__customer', $html);
         $this->assertStringNotContainsString('>Priya<', $html);
         $this->assertStringContainsString('priya sharma nair', $html);
-        $this->assertStringContainsString('data-hardware-order-badge', $html);
-        $this->assertStringContainsString('>Hardware<', $html);
+        $this->assertStringNotContainsString('data-hardware-order-badge', $html);
+        $this->assertStringNotContainsString('dashboard-hardware-badge', $html);
+        $this->assertStringNotContainsString('>Hardware<', $html);
+        $this->assertStringNotContainsString('title="Hardware order"', $html);
         $this->assertStringNotContainsString('Fulfilment / Shipment', $html);
         $this->assertStringNotContainsString('dashboard-hardware-fulfilment-link', $html);
+        $this->assertStringNotContainsString('data-hardware-fulfilment-link', $html);
+        $this->assertStringNotContainsString('/inventory/hardware-fulfilments/7', $html);
         $this->assertStringNotContainsString('text-decoration-underline', $html);
         $this->assertDoesNotMatchRegularExpression(
             '/<td class="case-order-cell[^"]*">\s*—\s*<\/td>/',
