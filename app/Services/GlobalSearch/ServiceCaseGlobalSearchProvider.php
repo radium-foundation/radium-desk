@@ -29,7 +29,7 @@ class ServiceCaseGlobalSearchProvider implements GlobalSearchProvider
      */
     public function search(User $user, string $query): Collection
     {
-        if (StatutoryInvoiceNumber::looksLike($query)) {
+        if (StatutoryInvoiceNumber::looksLike($query) || StatutoryInvoiceNumber::looksLikeCreditNote($query)) {
             return collect();
         }
 

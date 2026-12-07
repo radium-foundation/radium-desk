@@ -277,4 +277,114 @@ describe('initUniversalSearch', () => {
 
         vi.useRealTimers();
     });
+
+    const mountDashboardSearch = () => {
+        document.body.innerHTML = `
+            <form data-universal-search-form data-search-url="/search">
+                <span data-universal-search-control>
+                    <span data-universal-search-icon><i class="bi bi-search"></i></span>
+                </span>
+                <input id="global-search-input" type="search" value="">
+            </form>
+            <div id="dashboard-page">
+                <div class="dashboard-service-cases-card">
+                    <div class="dashboard-search-banner d-none"
+                         data-dashboard-search-banner
+                         hidden>
+                        <strong data-dashboard-search-banner-title>Search Results</strong>
+                        <p data-dashboard-search-banner-message></p>
+                        <button type="button" data-dashboard-search-clear>Clear Search</button>
+                    </div>
+                    <div id="dashboard-service-cases-scroll">
+                        <table>
+                            <thead><tr><th>Ref</th></tr></thead>
+                            <tbody id="dashboard-service-cases-body">
+                                <tr id="service-case-row-10"><td>Existing case</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        `;
+    };
+
+    it('renders statutory invoices without the create service request fallback', async () => {
+        mountDashboardSearch();
+
+        const applyRows = vi.fn();
+        const restoreDashboard = vi.fn();
+
+        initUniversalSearch({
+            dashboardIntegration: {
+                pageRoot: document.getElementById('dashboard-page'),
+                searchRowsUrl: '/dashboard/service-cases/search-rows',
+                applyRows,
+                restoreDashboard,
+                onRowsUpdated: vi.fn(),
+            },
+        });
+
+        fetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                match_count: 1,
+                incident_ids: [],
+                intake: { classification: 'new_contact' },
+                historical: {
+                    query: 'INV-0767652',
+                    url: '/finance/invoices/historical?q=INV-0767652',
+                    kind: 'invoice',
+                },
+                results: [{
+                    type: 'statutory_invoice',
+                    entity_id: 12,
+                    invoice_number: 'INV-0767652',
+                    document_type_label: 'Tax Invoice',
+                    status_label: 'Issued',
+                    customer_name: 'Acme <img src=x onerror=alert(1)>',
+                    source_reference: 'SVC-680',
+                    issued_at_display: '28 Oct 2026',
+                    total_formatted: '₹1,12,100.00',
+                    url: '/finance/invoices/12',
+                }],
+            }),
+        });
+
+        document.getElementById('global-search-input').value = 'INV-0767652';
+        document.querySelector('[data-universal-search-form]')?.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+
+        await vi.waitFor(() => {
+            expect(document.querySelector('[data-dashboard-search-statutory-invoices]')).not.toBeNull();
+        });
+
+        const panel = document.querySelector('[data-dashboard-search-statutory-invoices]');
+        expect(panel?.querySelector('img')).toBeNull();
+        expect(panel?.textContent).toContain('INV-0767652');
+        expect(panel?.textContent).toContain('Tax Invoice · Issued');
+        expect(panel?.textContent).toContain('Acme <img src=x onerror=alert(1)>');
+        expect(panel?.textContent).toContain('SVC-680');
+        expect(panel?.textContent).toContain('28 Oct 2026');
+        expect(panel?.textContent).toContain('₹1,12,100.00');
+        expect(panel?.querySelector('a')?.textContent).toBe('Open Invoice');
+        expect(panel?.querySelector('a')?.getAttribute('href')).toBe('/finance/invoices/12');
+        expect(document.querySelector('[data-dashboard-search-banner-message]')?.textContent)
+            .toBe('Showing 1 statutory invoice for INV-0767652');
+        expect(document.body.textContent).not.toContain('No existing record — create new service request');
+        expect(document.body.textContent).not.toContain('Create Service Request');
+        expect(document.querySelector('[data-dashboard-search-intake-fallback]')).toBeNull();
+        expect(document.querySelector('[data-dashboard-search-historical-fallback]')).toBeNull();
+        expect(applyRows).toHaveBeenCalledWith([], { serviceCasesEmpty: false });
+
+        document.querySelector('[data-dashboard-search-clear]')?.dispatchEvent(
+            new MouseEvent('click', { bubbles: true }),
+        );
+
+        await vi.waitFor(() => {
+            expect(document.querySelector('[data-dashboard-search-statutory-invoices]')).toBeNull();
+        });
+        expect(restoreDashboard).toHaveBeenCalled();
+        expect(document.querySelector('[data-dashboard-search-banner]')?.hidden).toBe(true);
+    });
 });
