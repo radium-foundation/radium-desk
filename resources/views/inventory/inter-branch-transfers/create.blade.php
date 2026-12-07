@@ -4,7 +4,6 @@
 
 @section('content')
     <div class="mb-4">
-        <p class="text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
         <h1 class="h3 mb-1">New inter-branch transfer</h1>
         <p class="text-muted mb-0">This creates a linked GST invoice and inventory transfer. It is <strong>not</strong> a retail customer sale.</p>
     </div>

@@ -4,7 +4,6 @@
 
 @section('content')
     <div class="mb-4">
-        <p class="text-muted small text-uppercase fw-semibold mb-1">Finance</p>
         <h1 class="h3 mb-1">Issue statutory invoices</h1>
         <p class="text-muted mb-0">Manual issue only. Automatic issuance stays off. POS INV-* receipts are not GST numbers. Historical Admin INV* invoices are not imported here.</p>
     </div>

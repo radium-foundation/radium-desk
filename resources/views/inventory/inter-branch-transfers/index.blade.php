@@ -5,7 +5,6 @@
 @section('content')
     <div class="mb-4 d-flex justify-content-between align-items-start gap-3">
         <div>
-            <p class="text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
             <h1 class="h3 mb-1">Inter-branch transfers</h1>
             <p class="text-muted mb-0">Branch stock movement with linked GST invoice — not a retail customer sale.</p>
         </div>

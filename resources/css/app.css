@@ -462,6 +462,30 @@ html:not(.sidebar-expanded) .app-sidebar .nav-section-link {
     font-weight: 600;
 }
 
+.workspace-nav .workspace-nav-tabs--grouped {
+    overflow: visible;
+}
+
+.workspace-nav .workspace-nav-tabs--grouped > .nav-item {
+    flex: 0 0 auto;
+}
+
+.workspace-nav .workspace-nav-tabs--grouped .dropdown-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+}
+
+.workspace-nav .workspace-nav-tabs--grouped .dropdown-menu {
+    z-index: 1040;
+}
+
+.workspace-nav .workspace-nav-tabs--grouped .dropdown-item.active,
+.workspace-nav .workspace-nav-tabs--grouped .dropdown-item:active {
+    color: #fff;
+    background-color: var(--brand-primary);
+}
+
 .app-main {
     margin-left: var(--sidebar-collapsed-width);
     min-height: 100vh;
@@ -20734,6 +20758,58 @@ body:has(.settings-center) .toast-container {
     margin-bottom: var(--wm-section-gap);
 }
 
+.wm-summary-strip--six {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.workforce-management-page--compact {
+    --wm-section-gap: 0.85rem;
+}
+
+.workforce-management-page--compact .control-and-admin-workspace-nav {
+    margin-bottom: 0.75rem !important;
+}
+
+.workforce-management-page--compact .wm-page-header {
+    margin-bottom: 0.65rem;
+}
+
+.workforce-management-page--compact .wm-page-header__eyebrow {
+    margin-bottom: 0.2rem;
+}
+
+.workforce-management-page--compact .wm-page-header__title {
+    font-size: 1.5rem;
+}
+
+.workforce-management-page--compact .wm-page-header__subtitle {
+    margin-top: 0.2rem;
+}
+
+.workforce-management-page--compact .wm-summary-strip__heading {
+    margin-bottom: -0.15rem;
+}
+
+.workforce-management-page--compact .wm-summary-card {
+    padding: 0.55rem 0.65rem 0.6rem 0.8rem;
+}
+
+.workforce-management-page--compact .wm-summary-card__label {
+    margin-bottom: 0.2rem;
+}
+
+.workforce-management-page--compact .wm-summary-card__value {
+    font-size: 1.35rem;
+}
+
+.workforce-management-page--compact .wm-summary-card__meta {
+    margin-top: 0.2rem;
+}
+
+.workforce-management-page--compact .wm-payroll-lock {
+    padding: 0.45rem 0.65rem;
+}
+
 .wm-summary-strip__heading {
     grid-column: 1 / -1;
     display: flex;
@@ -21386,7 +21462,8 @@ button.attendance-matrix-cell:focus-visible .attendance-matrix-badge {
         --wm-section-gap: 1.35rem;
     }
 
-    .wm-summary-strip {
+    .wm-summary-strip,
+    .wm-summary-strip--six {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
@@ -21400,7 +21477,8 @@ button.attendance-matrix-cell:focus-visible .attendance-matrix-badge {
 }
 
 @media (max-width: 767.98px) {
-    .wm-summary-strip {
+    .wm-summary-strip,
+    .wm-summary-strip--six {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.65rem;
     }

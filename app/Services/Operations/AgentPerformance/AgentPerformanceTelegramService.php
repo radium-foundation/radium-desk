@@ -207,8 +207,9 @@ final class AgentPerformanceTelegramService
     /**
      * Monday's group run prepends Sunday duty when at least one person worked
      * Sat 18:30 → Sun 18:30 IST. Off-duty staff are omitted, not marked absent.
-     * An empty Sunday produces no message. The receipt uses PERIOD_SUNDAY_DUTY
-     * plus Sunday's window key, so a retry cannot send it twice.
+     * A sub-minute login with zero actions is omitted too. An empty Sunday
+     * produces no message. The receipt uses PERIOD_SUNDAY_DUTY plus Sunday's
+     * window key, so a retry cannot send it twice.
      *
      * @param  list<string>  $selected
      * @return array{window_key: ?string, messages: list<string>, formatted: bool}
@@ -228,13 +229,7 @@ final class AgentPerformanceTelegramService
         }
 
         $report = $this->aggregator->aggregate($sunday);
-        $workers = [];
-
-        foreach ($report->staff as $row) {
-            if ($row->recordedWork()) {
-                $workers[] = $row;
-            }
-        }
+        $workers = $this->aggregator->sundayDutyStaff($report);
 
         if ($workers === []) {
             return $empty;

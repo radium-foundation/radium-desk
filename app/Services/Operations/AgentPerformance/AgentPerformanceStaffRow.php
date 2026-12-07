@@ -38,4 +38,19 @@ final class AgentPerformanceStaffRow
 
         return false;
     }
+
+    /**
+     * Sunday Duty lists people who actually worked. A login under one minute
+     * with no desk actions (the board line 0:00 and 0) is an accidental glance.
+     */
+    public function qualifiesForSundayDuty(): bool
+    {
+        if (! $this->recordedWork()) {
+            return false;
+        }
+
+        $actions = ($this->manualClosed ?? 0) + ($this->agentMissTotal ?? 0);
+
+        return ($this->activeSeconds ?? 0) >= 60 || $actions > 0;
+    }
 }

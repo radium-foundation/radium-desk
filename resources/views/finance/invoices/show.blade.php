@@ -5,7 +5,6 @@
 @section('content')
     <div class="mb-4 d-flex justify-content-between flex-wrap gap-2">
         <div>
-            <p class="text-muted small text-uppercase fw-semibold mb-1">Finance</p>
             <h1 class="h3 mb-1">{{ $invoice->invoice_number }}</h1>
             <p class="text-muted mb-0">
                 {{ $invoice->document_type->label() }} · {{ $invoice->status->label() }} ·

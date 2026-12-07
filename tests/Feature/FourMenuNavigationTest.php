@@ -196,9 +196,55 @@ class FourMenuNavigationTest extends TestCase
         $this->assertStringContainsString('aria-label="Control &amp; Admin workspace"', $html);
         $this->assertStringContainsString('Attendance', $html);
         $this->assertStringContainsString('Leave', $html);
+        preg_match('/<nav class="workspace-nav control-and-admin-workspace-nav.*?<\/nav>/s', $html, $controlNav);
+        $this->assertArrayHasKey(0, $controlNav);
+        $this->assertDoesNotMatchRegularExpression('/\\bLeave\\b/', $controlNav[0]);
+        $this->assertStringContainsString('System', $controlNav[0]);
+        $this->assertStringContainsString('aria-expanded="false"', $controlNav[0]);
         if (str_contains($html, 'Incoming Email')) {
             $this->assertStringContainsString('Incoming Email', $html);
         }
+    }
+
+    public function test_pos_finance_and_control_tabs_group_secondary_links(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $pos = $this->actingAs($admin)->get(route('pos.counter.create'))->assertOk()->getContent();
+        $this->assertStringContainsString('Sell Products', $pos);
+        $this->assertStringContainsString('Hardware', $pos);
+        $this->assertStringContainsString('Purchasing', $pos);
+        $this->assertStringContainsString('aria-expanded="false"', $pos);
+        $this->assertStringContainsString('Buy Products', $pos);
+        $this->assertStringContainsString('Purchase Payments', $pos);
+
+        $buying = (string) $this->actingAs($admin)
+            ->view('commerce.partials.workspace-nav', ['active' => 'buy_products']);
+        $this->assertStringContainsString('Purchasing', $buying);
+        $this->assertStringContainsString('aria-expanded="false"', $buying);
+        $this->assertMatchesRegularExpression('/dropdown-toggle[^>]*\bactive\b|\bactive\b[^>]*dropdown-toggle/', $buying);
+        $this->assertMatchesRegularExpression('/dropdown-item active[^>]*>\s*Buy Products\s*</', $buying);
+
+        $finance = $this->actingAs($admin)->get(route('finance.dashboard'))->assertOk()->getContent();
+        $this->assertStringContainsString('Customer Payments', $finance);
+        $this->assertStringContainsString('Daily Closing', $finance);
+        $this->assertStringContainsString('Ledgers &amp; Reports', $finance);
+        $this->assertStringContainsString('Receivables', $finance);
+        $this->assertStringContainsString('Cash Ledger', $finance);
+        $this->assertStringContainsString('Vendor Payments', $finance);
+        $this->assertStringNotContainsString('text-uppercase fw-semibold mb-1">Finance', $finance);
+        $this->assertStringNotContainsString('app-navigation-breadcrumb', $finance);
+        $this->assertStringContainsString('Operational finance overview', $finance);
+
+        $stock = $this->actingAs($admin)->get(route('inventory.stock.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('Stock by branch', $stock);
+        $this->assertStringNotContainsString('text-uppercase fw-semibold mb-1">Inventory', $stock);
+        $this->assertStringNotContainsString('app-navigation-breadcrumb', $stock);
+
+        $attendance = $this->actingAs($admin)->get(route('workforce-management.attendance.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('wm-summary-strip', $attendance);
+        $this->assertStringContainsString('Month totals', $attendance);
     }
 
     public function test_commerce_route_activates_commerce_destination(): void

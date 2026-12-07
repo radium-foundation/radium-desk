@@ -5,7 +5,6 @@
 @section('content')
     <div class="mb-4 d-flex flex-wrap justify-content-between align-items-start gap-2">
         <div>
-            <p class="text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
             <h1 class="h3 mb-1">Stock by branch</h1>
             <p class="text-muted mb-0">Available and reserved quantities. Serialised products also appear in Serials.</p>
         </div>

@@ -8,7 +8,7 @@
         /** @var \App\Data\Workforce\PayrollMonthLockStatus $payrollLock */
     @endphp
 
-    <div class="workforce-management-page" data-workforce-management-attendance>
+    <div class="workforce-management-page workforce-management-page--compact" data-workforce-management-attendance>
         @include('navigation.control-and-admin-workspace-nav', ['active' => 'attendance'])
 
         <header class="wm-page-header">
@@ -28,19 +28,6 @@
                     class="alert-link"
                 >Open yesterday’s queue</a>
             </div>
-        @endif
-
-        @if ($shortAttendanceTodayPendingCount !== null)
-            <section class="wm-summary-strip mb-3" aria-label="Today's Short Attendance">
-                <a
-                    href="{{ route('workforce-management.short-attendance.index', ['period' => 'today', 'status' => 'pending']) }}"
-                    class="wm-summary-card wm-summary-card--absent text-decoration-none"
-                >
-                    <div class="wm-summary-card__label">Today's SA</div>
-                    <div class="wm-summary-card__value" data-summary="sa-pending-today">{{ $shortAttendanceTodayPendingCount }}</div>
-                    <div class="wm-summary-card__meta">Pending Review · open today’s queue</div>
-                </a>
-            </section>
         @endif
 
         @error('month')
@@ -98,11 +85,28 @@
             @endif
         </section>
 
-        <section class="wm-summary-strip" data-attendance-team-summary aria-label="Month attendance totals">
+        <section
+            @class([
+                'wm-summary-strip',
+                'wm-summary-strip--six' => $shortAttendanceTodayPendingCount !== null,
+            ])
+            data-attendance-team-summary
+            aria-label="Month attendance totals"
+        >
             <div class="wm-summary-strip__heading">
                 <span class="wm-toolbar__label">Month totals</span>
                 <span class="wm-summary-strip__hint">Person-days for {{ $report->monthLabel }}</span>
             </div>
+            @if ($shortAttendanceTodayPendingCount !== null)
+                <a
+                    href="{{ route('workforce-management.short-attendance.index', ['period' => 'today', 'status' => 'pending']) }}"
+                    class="wm-summary-card wm-summary-card--absent text-decoration-none"
+                >
+                    <div class="wm-summary-card__label">Today's SA</div>
+                    <div class="wm-summary-card__value" data-summary="sa-pending-today">{{ $shortAttendanceTodayPendingCount }}</div>
+                    <div class="wm-summary-card__meta">Pending review</div>
+                </a>
+            @endif
             <article class="wm-summary-card wm-summary-card--present">
                 <div class="wm-summary-card__label">Present</div>
                 <div class="wm-summary-card__value" data-summary="present">{{ $report->teamSummary->present }}</div>

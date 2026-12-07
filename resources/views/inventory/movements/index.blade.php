@@ -4,7 +4,6 @@
 
 @section('content')
     <div class="mb-4">
-        <p class="text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
         <h1 class="h3 mb-1">Movement ledger</h1>
         <p class="text-muted mb-0">Append-only inventory history. Transfers always record source and destination.</p>
     </div>

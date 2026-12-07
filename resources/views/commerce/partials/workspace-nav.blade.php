@@ -99,22 +99,47 @@
             'url' => route('pos.upi.payments.index'),
         ];
     }
+
+    $primaryKeys = ['sell_products', 'sell_services', 'service_sales', 'product_sales', 'orders', 'hardware'];
+    $purchasingKeys = ['buy_products', 'vendors', 'goods_receipts', 'supplier_invoices', 'purchase_payments'];
+    $upiKeys = ['upi', 'upi_verify'];
+    $primary = [];
+    $purchasing = [];
+    $upi = [];
+
+    foreach ($primaryKeys as $key) {
+        if (isset($tabs[$key])) {
+            $primary[$key] = $tabs[$key];
+        }
+    }
+
+    foreach ($purchasingKeys as $key) {
+        if (isset($tabs[$key])) {
+            $purchasing[$key] = $tabs[$key];
+        }
+    }
+
+    foreach ($upiKeys as $key) {
+        if (isset($tabs[$key])) {
+            $upi[$key] = $tabs[$key];
+        }
+    }
+
+    $menus = [];
+
+    if ($purchasing !== []) {
+        $menus[] = ['label' => 'Purchasing', 'items' => $purchasing];
+    }
+
+    if ($upi !== []) {
+        $menus[] = ['label' => 'UPI', 'items' => $upi];
+    }
 @endphp
 
-@if(count($tabs) > 0)
-    <nav class="workspace-nav commerce-workspace-nav mb-4" aria-label="Commerce workspace">
-        <ul class="nav nav-tabs workspace-nav-tabs flex-nowrap overflow-auto" role="tablist">
-            @foreach($tabs as $key => $tab)
-                <li class="nav-item" role="presentation">
-                    <a
-                        @class(['nav-link', 'active' => $active === $key])
-                        href="{{ $tab['url'] }}"
-                        @if($active === $key) aria-current="page" @endif
-                    >
-                        {{ $tab['label'] }}
-                    </a>
-                </li>
-            @endforeach
-        </ul>
-    </nav>
-@endif
+@include('navigation.partials.grouped-workspace-tabs', [
+    'ariaLabel' => 'Commerce workspace',
+    'navClass' => 'workspace-nav commerce-workspace-nav mb-4',
+    'primary' => $primary,
+    'menus' => $menus,
+    'active' => $active,
+])

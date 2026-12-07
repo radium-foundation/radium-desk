@@ -4,7 +4,6 @@
 
 @section('content')
     <div class="mb-4">
-        <p class="text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
         <h1 class="h3 mb-1">Record packed shipment</h1>
         <p class="text-muted mb-0">Gross weight and outer carton size only. Device/net weight is not accepted. Units are kg and cm.</p>
     </div>

@@ -93,21 +93,48 @@
             'visible' => FinanceAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_FINANCE_SETTINGS_VIEW),
         ],
     ];
+
+    $primaryKeys = ['dashboard', 'payments', 'expenses', 'cash_book', 'refunds', 'closings'];
+    $reportKeys = [
+        'receivables',
+        'cash',
+        'bank',
+        'vendor_payments',
+        'preship_cancellations',
+        'ca_monthly_report',
+        'invoices',
+        'historical',
+        'issue',
+        'settings',
+    ];
+    $primary = [];
+    $reports = [];
+
+    foreach ($primaryKeys as $key) {
+        if (isset($tabs[$key]) && ($tabs[$key]['visible'] ?? true)) {
+            $primary[$key] = $tabs[$key];
+        }
+    }
+
+    foreach ($reportKeys as $key) {
+        if (isset($tabs[$key]) && ($tabs[$key]['visible'] ?? true)) {
+            $reports[$key] = $tabs[$key];
+        }
+    }
+
+    foreach ($tabs as $key => $tab) {
+        if (isset($primary[$key]) || isset($reports[$key]) || ! ($tab['visible'] ?? true)) {
+            continue;
+        }
+
+        $reports[$key] = $tab;
+    }
 @endphp
 
-<nav class="workspace-nav finance-workspace-nav mb-4" aria-label="Finance workspace">
-    <ul class="nav nav-tabs workspace-nav-tabs flex-nowrap overflow-auto" role="tablist">
-        @foreach($tabs as $key => $tab)
-            @continue(! ($tab['visible'] ?? true))
-            <li class="nav-item" role="presentation">
-                <a
-                    @class(['nav-link', 'active' => $active === $key])
-                    href="{{ $tab['url'] }}"
-                    @if($active === $key) aria-current="page" @endif
-                >
-                    {{ $tab['label'] }}
-                </a>
-            </li>
-        @endforeach
-    </ul>
-</nav>
+@include('navigation.partials.grouped-workspace-tabs', [
+    'ariaLabel' => 'Finance workspace',
+    'navClass' => 'workspace-nav finance-workspace-nav mb-4',
+    'primary' => $primary,
+    'menus' => $reports === [] ? [] : [['label' => 'Ledgers & Reports', 'items' => $reports]],
+    'active' => $active,
+])
