@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.2.57 — 2026-12-07 — Weekly leaderboard Monday 10:05 IST and active percent on weekly, monthly, and FY boards (P16 (2026-12-07) / PR #512)
+
+- `operations:send-agent-performance-telegram --period=weekly` runs Monday 10:05 IST (`5 10 * * 1`, Asia/Kolkata). Daily 18:30 IST Monday–Saturday, monthly 10:00 IST on the 1st, FY 10:15 IST on 1 April, the 09:50 IST leave notice, and the owner weekly mobile DM at 09:30 IST stay on their current clocks.
+- Weekly, monthly, and FY group boards show active time as a percent of scheduled shift hours (`# Name Act %`, legend `% Active of shift`). Weekly offs, company holidays, and approved leave days, including half-days, are excluded. The cell is `—` when scheduled hours are 0 or active time was not measured. Daily and Sunday Duty boards still show `# Name Act L` and `L Logouts`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave on a monthly grace of 35, 25, 15, then 5 minutes after shift start. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.56 / `9b09b594f8100802d1adb1d4622ab062d336be6e`.
+- Merge commit (PR #512 squash): `2aac1e87738c844a43e97a897427f16ecbc28846`.
+
 ## 4.2.56 — 2026-12-07 — 09:50 IST leave notice and escalating monthly auto-leave (P12 (2026-12-07) / PR #511)
 
 - `operations:send-daily-leave-telegram` runs at 09:50 IST Monday–Saturday (`50 9 * * 1-6`, Asia/Kolkata), ten minutes before the usual shift start.
