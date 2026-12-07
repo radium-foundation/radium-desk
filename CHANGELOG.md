@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.65 — 2026-12-07 — Hardware Review tab, atomic 5/day claim, and today's Hardware Orders KPI (P41 (2026-12-07) / PR #520)
+
+- The hardware Delivered (7d) pill is now Review. It lists paid hardware orders created on or after 2026-12-07 00:00 IST, any active shipment status, newest first, and hides admin-dismissed follow-ups. Each row keeps its live status badge.
+- Agents, admins, and superadmins can Claim inside a row lock, at most 5 per IST day. A second claim returns 409 Already claimed by that person. Admins and superadmins can Review Done (outcome plus optional note; the audit row is kept), Release, or Reassign. Agents receive 403 on those actions.
+- Customer 360 shows a one-line Review Owner pill in the shipment journey header. The dashboard KPI is renamed to Hardware Orders and counts today's hardware orders in Asia/Kolkata.
+- **Migration:** `2026_12_07_193000_create_hardware_review_followups_table` creates `hardware_review_followups` (unique on `hardware_fulfilment_id`) and adds `hardware_fulfilments.created_at` index `hw_fulfilments_created_at_idx` (`DEPLOY_RUN_MIGRATIONS=1`).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_ROWS_RATE_LIMIT_PER_MINUTE` unset so the shipped 40-per-minute ceiling applies. Leave `DASHBOARD_HARDWARE_ROWS_INFLIGHT_TTL_SECONDS` unset so the 30-second in-flight lock applies. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave on a monthly grace of 35, 25, 15, then 5 minutes after shift start. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.64 / `94e5819d63ec9fe5ae0aa0d080f78201ecd18f47`.
+- Merge commit (PR #520 squash): `d0f86dac7fc0bb5643885552c122695b2f7faf38`.
+
 ## 4.2.64 — 2026-12-07 — Read-only hardware workspace, Delivered (7d) filter, and shipment journey (P39 (2026-12-07) / PR #519)
 
 - Support agents can open the Hardware workspace and customer records to follow up on hardware buyers. Fulfilment changes stay limited to admins.
