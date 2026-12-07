@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.62 — 2026-12-07 — Hardware refresh storm guard, fast indexed search, and per-user in-flight lock (P30 (2026-12-07) / PR #517)
+
+- The hardware workspace keeps one rows request in flight. Live updates no longer cancel that request; at most one follow-up refresh runs after it finishes, and only after a 5-second cooldown. An active search pauses those automatic reloads.
+- Order id, serial, and phone searches use the existing indexes. A search such as RDP151 skips queues and counts that cannot match.
+- Each person can have only one hardware-rows query running, and that endpoint allows 40 requests a minute. A tighter loop receives HTTP 429 before it reaches the database.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_ROWS_RATE_LIMIT_PER_MINUTE` unset so the shipped 40-per-minute ceiling applies. Leave `DASHBOARD_HARDWARE_ROWS_INFLIGHT_TTL_SECONDS` unset so the 30-second in-flight lock applies. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave on a monthly grace of 35, 25, 15, then 5 minutes after shift start. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.61 / `b4aac14919d996298d598b304aa22952710cf176`.
+- Merge commit (PR #517 squash): `d0c517473164a1ee104a12107deb73431fde11ce`.
+
 ## 4.2.61 — 2026-12-07 — Permanent serial replacement addendum PDF and internal POS receipt footnote (P27 (2026-12-07) / PR #516)
 
 - Authenticated staff with POS view can download a one-page Serial Replacement Addendum PDF for an executed POS serial swap (`pos.sales.serial-exchanges.pdf`). The slip uses the tax-invoice letterhead, logo, GSTIN, CIN, and Phil Technologies signature/stamp, and records the original invoice number and date, returned serial, replacement serial, active serial list, actor, and a statutory footnote. It does not write statutory invoice rows, snapshots, or tax-invoice PDFs.
