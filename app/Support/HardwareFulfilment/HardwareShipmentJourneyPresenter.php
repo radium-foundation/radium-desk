@@ -4,13 +4,16 @@ namespace App\Support\HardwareFulfilment;
 
 use App\Enums\HardwareFulfilmentState;
 use App\Enums\HardwareReviewFollowupStatus;
+use App\Enums\HardwareReviewOutcome;
 use App\Enums\ShiprocketTrackNormalized;
 use App\Models\HardwareFulfilment;
 use App\Models\HardwareReviewFollowup;
 use App\Models\Order;
 use App\Models\Shipment;
+use App\Models\User;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalRow;
 use App\Services\HardwareFulfilment\Data\HardwareShipmentReadiness;
+use App\Services\HardwareFulfilment\HardwareReviewFollowupService;
 use App\Support\AppDateFormatter;
 
 /**
@@ -33,7 +36,7 @@ final class HardwareShipmentJourneyPresenter
             outForDelivery: false,
             delivered: false,
             deliveredDetail: 'Pending',
-            reviewOwner: 'Unclaimed',
+            review: $this->emptyReview(),
         );
     }
 
@@ -92,13 +95,14 @@ final class HardwareShipmentJourneyPresenter
             deliveredDetail: $isDelivered
                 ? (AppDateFormatter::datetime($deliveredAt) ?? 'Delivered')
                 : 'Pending',
-            reviewOwner: $this->reviewOwnerLabel($fulfilment),
+            review: $this->reviewControls($fulfilment),
         );
     }
 
     /**
      * @param  list<string>  $serials
-     * @return array{steps: list<array<string, mixed>>, review_owner: string}
+     * @param  array<string, mixed>  $review
+     * @return array{steps: list<array<string, mixed>>, review_owner: string, review: array<string, mixed>}
      */
     private function compose(
         string $orderedDetail,
@@ -110,7 +114,7 @@ final class HardwareShipmentJourneyPresenter
         bool $outForDelivery,
         bool $delivered,
         string $deliveredDetail,
-        string $reviewOwner = 'Unclaimed',
+        array $review = [],
     ): array {
         $serialDone = $serials !== [];
         $reached = 0;
@@ -146,7 +150,7 @@ final class HardwareShipmentJourneyPresenter
             ],
             [
                 'key' => 'serial',
-                'label' => 'Serial Allocated',
+                'label' => 'Serial',
                 'detail' => $serialDone ? implode(', ', $serials) : 'Pending',
                 'tracking_url' => null,
             ],
@@ -184,27 +188,75 @@ final class HardwareShipmentJourneyPresenter
             };
         }
 
+        $review = $review === [] ? $this->emptyReview() : $review;
+
         return [
             'steps' => $steps,
-            'review_owner' => $reviewOwner,
+            'review_owner' => (string) ($review['owner'] ?? 'Unclaimed'),
+            'review' => $review,
         ];
     }
 
-    private function reviewOwnerLabel(?HardwareFulfilment $fulfilment): string
+    /**
+     * @return array<string, mixed>
+     */
+    private function emptyReview(): array
     {
-        if ($fulfilment === null) {
-            return 'Unclaimed';
+        return [
+            'owner' => 'Unclaimed',
+            'claimed' => false,
+            'fulfilment_id' => null,
+            'can_claim' => false,
+            'can_administer' => false,
+            'assignees' => [],
+            'outcomes' => [],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function reviewControls(?HardwareFulfilment $fulfilment): array
+    {
+        $owner = 'Unclaimed';
+        $claimed = false;
+        if ($fulfilment !== null) {
+            $followup = HardwareReviewFollowup::query()
+                ->with('claimer:id,name')
+                ->where('hardware_fulfilment_id', $fulfilment->id)
+                ->where('status', HardwareReviewFollowupStatus::Claimed)
+                ->first();
+            $name = trim((string) ($followup?->claimer?->name ?? ''));
+            if ($name !== '') {
+                $owner = 'Claimed by '.$name;
+                $claimed = true;
+            }
         }
 
-        $followup = HardwareReviewFollowup::query()
-            ->with('claimer:id,name')
-            ->where('hardware_fulfilment_id', $fulfilment->id)
-            ->where('status', HardwareReviewFollowupStatus::Claimed)
-            ->first();
+        $user = auth()->user();
+        $canAdminister = $user instanceof User && HardwareReviewFollowupService::canAdminister($user);
+        $canClaim = $user instanceof User
+            && HardwareReviewFollowupService::canClaim($user)
+            && ! $claimed
+            && $fulfilment !== null;
 
-        $name = trim((string) ($followup?->claimer?->name ?? ''));
-
-        return $name !== '' ? 'Claimed by '.$name : 'Unclaimed';
+        return [
+            'owner' => $owner,
+            'claimed' => $claimed,
+            'fulfilment_id' => $fulfilment?->id,
+            'can_claim' => $canClaim,
+            'can_administer' => $canAdminister && $fulfilment !== null,
+            'assignees' => ($canAdminister && $fulfilment !== null)
+                ? app(HardwareReviewFollowupService::class)->assigneeOptions()
+                : [],
+            'outcomes' => array_map(
+                static fn (HardwareReviewOutcome $outcome): array => [
+                    'value' => $outcome->value,
+                    'label' => $outcome->label(),
+                ],
+                HardwareReviewOutcome::cases(),
+            ),
+        ];
     }
 
     private function trackingUrl(?Shipment $shipment, string $awb): ?string

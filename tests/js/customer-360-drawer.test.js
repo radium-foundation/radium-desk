@@ -77,9 +77,19 @@ describe('initCustomer360Drawer', () => {
         expect(document.body.classList.contains('customer-360-drawer-open')).toBe(true);
         expect(document.querySelector('[data-customer-360-subtitle]')?.textContent).toBe('SC-001');
 
+        const kpiHost = document.createElement('div');
+        kpiHost.id = 'dashboard-kpi-strip';
+        kpiHost.hidden = true;
+        kpiHost.classList.add('d-none');
+        kpiHost.innerHTML = '<div class="dashboard-kpi-item">Open</div>';
+        document.body.appendChild(kpiHost);
+
         drawer?.close();
 
         expect(document.querySelector('[data-customer-360-drawer]')?.classList.contains('is-open')).toBe(false);
+        expect(kpiHost.hidden).toBe(false);
+        expect(kpiHost.classList.contains('d-none')).toBe(false);
+        expect(kpiHost.querySelector('.dashboard-kpi-item')?.textContent).toBe('Open');
     });
 
     it('uses the row case label when the case id column is not visible', async () => {

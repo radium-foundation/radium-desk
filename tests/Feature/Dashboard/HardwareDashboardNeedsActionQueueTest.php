@@ -608,6 +608,126 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
         $this->assertLessThan(2500, $rowsMs);
     }
 
+    public function test_status_pill_follows_the_latest_courier_scan(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+        $this->seedCatalog();
+        $this->actingAs($admin);
+
+        $this->fulfilment(
+            'RDE46TR001',
+            HardwareFulfilmentState::AwbAssigned,
+            serial: true,
+            invoice: true,
+            bound: true,
+            awb: 'AWB46TR001',
+            label: true,
+            pickup: true,
+            manifest: true,
+            evidence: true,
+            track: 'in_transit',
+            ready: true,
+        );
+        $this->fulfilment(
+            'RDE46TR002',
+            HardwareFulfilmentState::AwbAssigned,
+            serial: true,
+            invoice: true,
+            bound: true,
+            awb: 'AWB46TR002',
+            label: true,
+            pickup: true,
+            manifest: true,
+            evidence: true,
+            track: 'out_for_delivery',
+            ready: true,
+        );
+        $this->fulfilment(
+            'RDE46TR003',
+            HardwareFulfilmentState::Shipped,
+            serial: true,
+            invoice: true,
+            bound: true,
+            awb: 'AWB46TR003',
+            label: true,
+            pickup: true,
+            manifest: true,
+            evidence: true,
+            track: 'delivered',
+        );
+        $stale = $this->fulfilment(
+            'RDE46TR004',
+            HardwareFulfilmentState::AwbAssigned,
+            serial: true,
+            invoice: true,
+            bound: true,
+            awb: 'AWB46TR004',
+            label: true,
+            pickup: true,
+            manifest: true,
+            evidence: true,
+            ready: true,
+        );
+        Shipment::query()->where('hardware_fulfilment_id', $stale->id)->update([
+            'provider_track_normalized' => 'pickup_queued',
+            'provider_track_status' => 'Pickup Queued',
+            'last_scan_activity' => 'Out for Delivery',
+        ]);
+        $this->fulfilment(
+            'RDE46TR005',
+            HardwareFulfilmentState::AwbAssigned,
+            serial: true,
+            invoice: true,
+            bound: true,
+            awb: 'AWB46TR005',
+            label: true,
+            pickup: true,
+            manifest: true,
+            evidence: true,
+            track: 'ndr',
+            ready: true,
+        );
+
+        $shipping = (string) $this->hardwareRowsResponse(['hw_filter' => 'shipping'])->json('rows_html');
+        $this->assertStringContainsString('RDE46TR001', $shipping);
+        $this->assertStringContainsString('dashboard-hardware-status-pill--transit', $shipping);
+        $this->assertStringContainsString('>In Transit<', $shipping);
+        $this->assertStringContainsString('RDE46TR002', $shipping);
+        $this->assertStringContainsString('dashboard-hardware-status-pill--delivery', $shipping);
+        $this->assertStringContainsString('>Out for Delivery<', $shipping);
+        $this->assertStringContainsString('RDE46TR004', $shipping);
+        $this->assertStringContainsString('RDE46TR005', $shipping);
+        $this->assertStringContainsString('dashboard-hardware-status-pill--exception', $shipping);
+        $this->assertStringContainsString('>NDR / Exception<', $shipping);
+
+        $inTransit = (string) $this->hardwareRowsResponse(['hw_filter' => 'in_transit'])->json('rows_html');
+        $this->assertStringContainsString('RDE46TR001', $inTransit);
+        $this->assertStringContainsString('RDE46TR002', $inTransit);
+        $this->assertStringContainsString('RDE46TR004', $inTransit);
+        $this->assertStringContainsString('RDE46TR005', $inTransit);
+
+        $ready = (string) $this->hardwareRowsResponse(['hw_filter' => 'ready_for_pickup'])->json('rows_html');
+        $this->assertStringNotContainsString('RDE46TR001', $ready);
+        $this->assertStringNotContainsString('RDE46TR002', $ready);
+        $this->assertStringNotContainsString('RDE46TR004', $ready);
+        $this->assertStringNotContainsString('RDE46TR005', $ready);
+
+        $all = (string) $this->hardwareRowsResponse(['hw_filter' => 'all'])->json('rows_html');
+        $this->assertStringContainsString('>In Transit<', $all);
+        $this->assertStringContainsString('>Out for Delivery<', $all);
+        $this->assertStringContainsString('>NDR / Exception<', $all);
+
+        $deliveredRows = (string) $this->hardwareRowsResponse(['hw_filter' => 'delivered'])->json('rows_html');
+        $this->assertStringContainsString('RDE46TR003', $deliveredRows);
+        $this->assertStringContainsString('dashboard-hardware-status-pill--delivered', $deliveredRows);
+        $this->assertStringContainsString('>Delivered<', $deliveredRows);
+        $this->assertStringNotContainsString('>Ready for Pickup<', $deliveredRows);
+        $this->assertStringNotContainsString('>Ready for Pickup<', $shipping);
+        $this->assertStringNotContainsString('>Ready for Pickup<', $all);
+        $this->assertStringNotContainsString('>Ready for Pickup<', $inTransit);
+    }
+
     /**
      * @return TestResponse
      */

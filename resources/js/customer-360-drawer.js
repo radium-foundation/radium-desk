@@ -2195,6 +2195,12 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         drawer.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('customer-360-drawer-open');
 
+        const kpiHost = document.getElementById('dashboard-kpi-strip');
+        if (kpiHost) {
+            kpiHost.hidden = false;
+            kpiHost.classList.remove('d-none');
+        }
+
         getWorkspaceSession().release(SESSION_REASON);
 
         closeMoreMenu();

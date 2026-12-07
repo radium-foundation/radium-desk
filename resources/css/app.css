@@ -2832,6 +2832,57 @@ a:focus-visible .stat-card {
     color: var(--dashboard-accent-primary, #0d6efd);
 }
 
+.dashboard-hardware-status-pill--pickup {
+    background: rgba(255, 193, 7, 0.22);
+    color: #8a6d00;
+}
+
+.dashboard-hardware-status-pill--picked {
+    background: rgba(13, 110, 253, 0.12);
+    color: #0a58ca;
+}
+
+.dashboard-hardware-status-pill--transit {
+    background: rgba(111, 66, 193, 0.14);
+    color: #5a32a3;
+}
+
+.dashboard-hardware-status-pill--delivery {
+    background: rgba(13, 202, 240, 0.2);
+    color: #087990;
+}
+
+.dashboard-hardware-status-pill--delivered {
+    background: rgba(25, 135, 84, 0.14);
+    color: #146c43;
+}
+
+.dashboard-hardware-status-pill--exception {
+    background: rgba(220, 53, 69, 0.14);
+    color: #b02a37;
+}
+
+.dashboard-hardware-review-claimed {
+    max-width: 11rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dashboard-hardware-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 0.15rem;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    background: rgba(13, 110, 253, 0.1);
+    color: #0d6efd;
+    font-size: 0.625rem;
+    font-weight: 650;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+}
+
 .dashboard-hardware-action-btn {
     white-space: nowrap;
     min-height: 1.625rem;
@@ -23465,66 +23516,119 @@ body.customer-360-drawer-open .app-sidebar {
     padding: 0.55rem 0.7rem;
 }
 
-.c360-shipment-journey {
-    display: flex;
-    gap: 0.35rem;
+.c360-shipment-milestones-wrap {
+    margin-top: 0.55rem;
+    min-width: 0;
+}
+
+.c360-shipment-milestones {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.25rem;
     margin: 0;
     padding: 0;
     list-style: none;
-    overflow-x: auto;
+    min-width: 0;
 }
 
-.c360-shipment-journey__step {
-    flex: 1 0 auto;
-    min-width: 6.75rem;
-    max-width: 10rem;
-    border-radius: 0.4rem;
-    padding: 0.35rem 0.4rem;
+.c360-shipment-milestones__step {
+    min-width: 0;
+    border-radius: 0.35rem;
+    padding: 0.28rem 0.2rem;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
+    text-align: center;
 }
 
-.c360-shipment-journey__step--completed {
+.c360-shipment-milestones__step--completed {
     background: #ecfdf5;
     border-color: #a7f3d0;
 }
 
-.c360-shipment-journey__step--current {
+.c360-shipment-milestones__step--current {
     background: #eff6ff;
     border-color: #93c5fd;
 }
 
-.c360-shipment-journey__step--upcoming {
+.c360-shipment-milestones__step--upcoming {
     opacity: 0.72;
 }
 
-.c360-shipment-journey__label,
-.c360-shipment-journey__detail {
+.c360-shipment-milestones__label,
+.c360-shipment-milestones__detail {
     display: block;
-    font-size: 0.68rem;
-    line-height: 1.3;
+    min-width: 0;
+    font-size: 0.62rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
 }
 
-.c360-shipment-journey__label {
+.c360-shipment-milestones__label {
     font-weight: 650;
     color: #0f172a;
 }
 
-.c360-shipment-journey__detail {
+.c360-shipment-milestones__detail {
+    margin-top: 0.1rem;
     color: #475569;
-    word-break: break-word;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.c360-shipment-journey__track {
-    display: inline-block;
-    margin-top: 0.15rem;
+.c360-shipment-milestones__track {
+    display: inline;
+    margin-left: 0.15rem;
 }
 
-@media (max-width: 640px) {
-    .c360-shipment-journey__step {
-        min-width: 6.25rem;
-        padding: 0.3rem;
-    }
+.c360-review-followup {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin-top: 0.55rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--dashboard-border-subtle, #e5e7eb);
+    min-width: 0;
+}
+
+.c360-review-followup__owner,
+.c360-review-followup__admin,
+.c360-review-followup__reassign,
+.c360-review-followup__confirm-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.c360-review-followup__confirm {
+    min-width: 0;
+}
+
+.c360-review-followup__confirm > summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.c360-review-followup__confirm > summary::-webkit-details-marker {
+    display: none;
+}
+
+.c360-review-followup__confirm-form {
+    margin-top: 0.35rem;
+}
+
+.c360-review-followup__field {
+    margin: 0;
+    min-width: 0;
+}
+
+.c360-review-followup__field .form-select,
+.c360-review-followup__field .form-control {
+    min-width: 8.5rem;
+    max-width: 12rem;
+    font-size: 0.75rem;
 }
 
 .c360-stitch-card-title,

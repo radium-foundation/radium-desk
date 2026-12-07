@@ -61,6 +61,28 @@ final class ShiprocketTrackingNormalizer
         ];
     }
 
+    /**
+     * Latest courier milestone across the stored enum and any newer scan text.
+     * A stale normalized value must not hide a later provider scan.
+     */
+    public static function freshest(?string $normalized, ?string ...$texts): ?ShiprocketTrackNormalized
+    {
+        $best = ShiprocketTrackNormalized::tryFrom(trim((string) $normalized));
+
+        foreach ($texts as $text) {
+            $parsed = self::parseLoose($text);
+            if ($parsed === null) {
+                continue;
+            }
+
+            if ($best === null || $parsed->movementRank() > $best->movementRank()) {
+                $best = $parsed;
+            }
+        }
+
+        return $best;
+    }
+
     public static function pickupAdvancedOnShipment(?string $normalizedValue, ?\DateTimeInterface $pickupRequestedAt): bool
     {
         if ($pickupRequestedAt !== null) {
@@ -104,6 +126,23 @@ final class ShiprocketTrackingNormalizer
         $haystack = strtolower(trim((string) $providerTrackStatus));
 
         return $haystack !== '' && str_contains($haystack, 'pickup error');
+    }
+
+    private static function parseLoose(?string $text): ?ShiprocketTrackNormalized
+    {
+        $raw = trim((string) $text);
+        if ($raw === '') {
+            return null;
+        }
+
+        $direct = ShiprocketTrackNormalized::tryFrom($raw);
+        if ($direct !== null && $direct !== ShiprocketTrackNormalized::Unknown) {
+            return $direct;
+        }
+
+        $parsed = self::normalizeLabel($raw, $raw, null);
+
+        return $parsed === ShiprocketTrackNormalized::Unknown ? null : $parsed;
     }
 
     private static function normalizeLabel(string $label, string $rawStatus, ?int $activityStatusId): ShiprocketTrackNormalized

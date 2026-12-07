@@ -248,8 +248,14 @@ class HardwareShipmentEligibility
             packageBeforeLabelId: $beforeLabel?->id,
             packageLabelAppliedId: $labelApplied?->id,
             readyForPickup: $fulfilment->ready_for_pickup_at !== null,
+            providerTrackStatus: filled($shipment?->provider_track_status)
+                ? (string) $shipment->provider_track_status
+                : null,
             providerTrackNormalized: filled($shipment?->provider_track_normalized)
                 ? (string) $shipment->provider_track_normalized
+                : null,
+            lastScanActivity: filled($shipment?->last_scan_activity)
+                ? (string) $shipment->last_scan_activity
                 : null,
             stockCommitted: $stockCommitted,
         );
@@ -576,6 +582,7 @@ class HardwareShipmentEligibility
             actualWeight: $parcel !== null ? number_format($parcel['weight'], 2, '.', '').' kg' : null,
             providerTrackStatus: filled($shipment?->provider_track_status) ? (string) $shipment->provider_track_status : null,
             providerTrackNormalized: filled($shipment?->provider_track_normalized) ? (string) $shipment->provider_track_normalized : null,
+            lastScanActivity: filled($shipment?->last_scan_activity) ? (string) $shipment->last_scan_activity : null,
             stockCommitted: $stockCommitted,
             canConfirmRecommendedCourier: $canConfirmRecommendedCourier,
             canShipAndGenerateLabel: $canShipAndGenerateLabel,

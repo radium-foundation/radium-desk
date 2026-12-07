@@ -38,6 +38,33 @@ enum ShiprocketTrackNormalized: string
         };
     }
 
+    /**
+     * Hardware workspace STATUS pill. NDR and RTO share one exception tone.
+     */
+    public function workspaceStatusLabel(): string
+    {
+        return match ($this) {
+            self::Ndr, self::Rto => 'NDR / Exception',
+            default => $this->dashboardStatusLabel(),
+        };
+    }
+
+    /**
+     * Higher means a newer courier milestone. Used when stored fields disagree.
+     */
+    public function movementRank(): int
+    {
+        return match ($this) {
+            self::Unknown => 0,
+            self::PickupQueued => 1,
+            self::OutForPickup => 2,
+            self::PickedUp => 3,
+            self::InTransit => 4,
+            self::OutForDelivery, self::Ndr, self::Rto => 5,
+            self::Delivered => 6,
+        };
+    }
+
     public function customerVisibleLabel(): string
     {
         return $this->dashboardStatusLabel();
@@ -54,6 +81,8 @@ enum ShiprocketTrackNormalized: string
             self::InTransit,
             self::OutForDelivery,
             self::Delivered,
+            self::Ndr,
+            self::Rto,
         ], true);
     }
 
