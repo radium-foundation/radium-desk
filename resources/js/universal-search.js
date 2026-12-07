@@ -25,8 +25,35 @@ const SEARCH_FETCH_ERROR = 'Unable to load search results. Please try again.';
 const SEARCH_ROWS_ERROR = 'Unable to load matching service cases. Please try again.';
 const INTAKE_FALLBACK_SELECTOR = '[data-dashboard-search-intake-fallback]';
 const HISTORICAL_FALLBACK_SELECTOR = '[data-dashboard-search-historical-fallback]';
+const STATUTORY_INVOICE_PANEL_SELECTOR = '[data-dashboard-search-statutory-invoices]';
 const SEARCH_RESULT_ACTIONS_SELECTOR = '[data-dashboard-search-result-actions]';
 const SEARCH_ORDER_HISTORY_PANEL_SELECTOR = '[data-dashboard-search-order-history-panel]';
+
+const statutoryInvoiceResults = (results) => (
+    (Array.isArray(results) ? results : []).filter((result) => result?.type === 'statutory_invoice')
+);
+
+const safeStatutoryInvoiceUrl = (url) => {
+    if (typeof url !== 'string' || url.trim() === '') {
+        return null;
+    }
+
+    try {
+        const parsed = new URL(url, window.location.origin);
+
+        if (parsed.origin !== window.location.origin) {
+            return null;
+        }
+
+        if (!/^\/finance\/invoices\/\d+$/.test(parsed.pathname)) {
+            return null;
+        }
+
+        return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+        return null;
+    }
+};
 
 let liveSearchTimer = null;
 
@@ -292,6 +319,76 @@ export const initUniversalSearch = ({
         card?.querySelector(HISTORICAL_FALLBACK_SELECTOR)?.remove();
     };
 
+    const hideStatutoryInvoiceResults = (card) => {
+        card?.querySelector(STATUTORY_INVOICE_PANEL_SELECTOR)?.remove();
+    };
+
+    const showStatutoryInvoiceResults = (card, invoices) => {
+        hideStatutoryInvoiceResults(card);
+
+        const banner = card?.querySelector('[data-dashboard-search-banner]');
+
+        if (!banner || invoices.length === 0) {
+            return;
+        }
+
+        const panel = document.createElement('div');
+        panel.className = 'dashboard-search-statutory-invoices border-top';
+        panel.dataset.dashboardSearchStatutoryInvoices = '';
+
+        const list = document.createElement('div');
+        list.className = 'list-group list-group-flush';
+
+        invoices.forEach((invoice) => {
+            const row = document.createElement('div');
+            row.className = 'dashboard-search-statutory-invoice list-group-item px-3 py-2';
+
+            const heading = document.createElement('div');
+            heading.className = 'd-flex flex-wrap align-items-center gap-2';
+
+            const number = document.createElement('strong');
+            number.textContent = invoice.invoice_number ?? '';
+            heading.appendChild(number);
+
+            const badge = document.createElement('span');
+            badge.className = 'badge text-bg-light border';
+            badge.textContent = [invoice.document_type_label, invoice.status_label]
+                .filter((part) => typeof part === 'string' && part.trim() !== '')
+                .join(' · ');
+            heading.appendChild(badge);
+
+            const meta = document.createElement('div');
+            meta.className = 'dashboard-search-statutory-invoice__meta mt-1';
+            meta.textContent = [
+                invoice.customer_name,
+                invoice.source_reference,
+                invoice.issued_at_display,
+                invoice.total_formatted,
+            ]
+                .filter((part) => part !== null && part !== undefined && String(part).trim() !== '')
+                .join(' · ');
+
+            const actions = document.createElement('div');
+            actions.className = 'mt-2';
+            const link = document.createElement('a');
+            link.className = 'btn btn-sm btn-primary';
+            link.textContent = 'Open Invoice';
+            const href = safeStatutoryInvoiceUrl(invoice.url);
+            link.href = href ?? '#';
+
+            if (!href) {
+                link.setAttribute('aria-disabled', 'true');
+            }
+
+            actions.appendChild(link);
+            row.append(heading, meta, actions);
+            list.appendChild(row);
+        });
+
+        panel.appendChild(list);
+        banner.appendChild(panel);
+    };
+
     const showHistoricalFallback = (card, historical) => {
         hideHistoricalFallback(card);
 
@@ -508,6 +605,7 @@ export const initUniversalSearch = ({
         setDashboardSearchActive(false);
         hideIntakeFallback(getDashboardCard());
         hideHistoricalFallback(getDashboardCard());
+        hideStatutoryInvoiceResults(getDashboardCard());
         hideSearchResultActions(getDashboardCard());
         hideSearchOrderHistoryPanel(getDashboardCard());
         hideSearchBanner(getDashboardCard());
@@ -591,8 +689,28 @@ export const initUniversalSearch = ({
             const matchCount = data.match_count ?? 0;
             const intake = data.intake ?? null;
             const historical = data.historical ?? null;
+            const statutoryInvoices = statutoryInvoiceResults(data.results);
+
+            hideStatutoryInvoiceResults(card);
 
             if (incidentIds.length === 0) {
+                if (statutoryInvoices.length > 0) {
+                    dashboardIntegration?.applyRows?.([], { serviceCasesEmpty: false });
+                    hideIntakeFallback(card);
+                    hideHistoricalFallback(card);
+                    hideSearchResultActions(card);
+                    hideSearchOrderHistoryPanel(card);
+                    showSearchBanner(card, {
+                        matchCount,
+                        query: trimmedQuery,
+                        statutoryInvoiceCount: statutoryInvoices.length,
+                    });
+                    showStatutoryInvoiceResults(card, statutoryInvoices);
+                    dashboardIntegration.onRowsUpdated?.();
+
+                    return;
+                }
+
                 showSearchEmptyResults(card);
 
                 if (historical || intake) {
@@ -616,7 +734,15 @@ export const initUniversalSearch = ({
             hideHistoricalFallback(card);
             hideSearchResultActions(card);
             hideSearchOrderHistoryPanel(card);
-            showSearchBanner(card, { matchCount, query: trimmedQuery });
+            showSearchBanner(card, {
+                matchCount,
+                query: trimmedQuery,
+                statutoryInvoiceCount: statutoryInvoices.length,
+            });
+
+            if (statutoryInvoices.length > 0) {
+                showStatutoryInvoiceResults(card, statutoryInvoices);
+            }
 
             await applySearchRows(
                 incidentIds,

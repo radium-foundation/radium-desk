@@ -10,6 +10,7 @@ use App\Services\GlobalSearchService;
 use App\Services\HistoricalInvoice\HistoricalCustomer360Resolver;
 use App\Services\HistoricalInvoice\HistoricalInvoiceLookupService;
 use App\Support\Finance\FinanceAccess;
+use App\Support\StatutoryInvoice\StatutoryInvoiceNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,20 @@ class SearchController extends Controller
             && $this->historicalCustomer360Resolver->resolve($query, $user) !== null
         ) {
             return redirect()->route('dashboard', ['q' => $query]);
+        }
+
+        if (
+            $user instanceof User
+            && $user->can('incidents.view')
+            && FinanceAccess::allowsInvoices($user)
+            && $this->looksLikeStandaloneStatutorySearch($query)
+        ) {
+            $results = $this->globalSearchService->search($user, $query);
+            $match = $results->first();
+
+            if ($results->count() === 1 && $match?->type === 'statutory_invoice') {
+                return redirect()->route('finance.invoices.show', $match->entityId);
+            }
         }
 
         if (
@@ -155,5 +170,12 @@ class SearchController extends Controller
     private function canRunIntakeFallback(User $user): bool
     {
         return $user->can('orders.view') && $user->can('incidents.create');
+    }
+
+    private function looksLikeStandaloneStatutorySearch(string $query): bool
+    {
+        return StatutoryInvoiceNumber::looksLike($query)
+            || StatutoryInvoiceNumber::looksLikeCreditNote($query)
+            || StatutoryInvoiceNumber::looksLikeServiceOrderReference($query);
     }
 }

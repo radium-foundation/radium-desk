@@ -137,6 +137,20 @@ describe('dashboard search banner', () => {
         })).toBe('Payment Failed / Unpaid — create a new inquiry case. Do not assign Ref. No. until payment is received');
     });
 
+    it('shows the statutory invoice count when those are the only matches', () => {
+        const card = document.querySelector('.dashboard-service-cases-card');
+
+        showSearchBanner(card, {
+            matchCount: 1,
+            query: 'INV-0767652',
+            statutoryInvoiceCount: 1,
+        });
+
+        expect(document.querySelector('[data-dashboard-search-banner-title]')?.classList.contains('d-none')).toBe(false);
+        expect(document.querySelector('[data-dashboard-search-banner-message]')?.textContent)
+            .toBe('Showing 1 statutory invoice for INV-0767652');
+    });
+
     it('shows new contact intake banner message', () => {
         const card = document.querySelector('.dashboard-service-cases-card');
 

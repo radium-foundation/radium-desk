@@ -8,9 +8,19 @@ export const resolveSearchBannerMessage = ({
     error = null,
     intake = null,
     historical = null,
+    statutoryInvoiceCount = 0,
 } = {}) => {
     if (error) {
         return error;
+    }
+
+    if (statutoryInvoiceCount > 0 && statutoryInvoiceCount === matchCount) {
+        const trimmedQuery = query.trim();
+        const label = statutoryInvoiceCount === 1 ? 'statutory invoice' : 'statutory invoices';
+
+        return trimmedQuery !== ''
+            ? `Showing ${statutoryInvoiceCount} ${label} for ${trimmedQuery}`
+            : `Showing ${statutoryInvoiceCount} ${label}`;
     }
 
     if (historical?.url) {
@@ -58,6 +68,7 @@ export const showSearchBanner = (card, {
     error = null,
     intake = null,
     historical = null,
+    statutoryInvoiceCount = 0,
 } = {}) => {
     const banner = getSearchBanner(card);
 
@@ -67,7 +78,14 @@ export const showSearchBanner = (card, {
 
     const title = banner.querySelector('[data-dashboard-search-banner-title]');
     const message = banner.querySelector('[data-dashboard-search-banner-message]');
-    const bannerMessage = resolveSearchBannerMessage({ matchCount, query, error, intake, historical });
+    const bannerMessage = resolveSearchBannerMessage({
+        matchCount,
+        query,
+        error,
+        intake,
+        historical,
+        statutoryInvoiceCount,
+    });
 
     banner.classList.toggle('dashboard-search-banner--error', Boolean(error));
 

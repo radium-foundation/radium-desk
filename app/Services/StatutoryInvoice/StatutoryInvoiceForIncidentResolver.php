@@ -81,6 +81,14 @@ class StatutoryInvoiceForIncidentResolver
             return null;
         }
 
+        return $this->viewableIncidentForInvoice($invoice, $user);
+    }
+
+    /**
+     * The support incident linked to this invoice, when the user may open it.
+     */
+    public function viewableIncidentForInvoice(StatutoryInvoice $invoice, User $user): ?Incident
+    {
         $order = $this->linkedOrders->resolve($invoice);
         if ($order === null) {
             return null;

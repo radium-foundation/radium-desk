@@ -2007,6 +2007,15 @@ a:focus-visible .stat-card {
     color: var(--bs-danger, #dc3545);
 }
 
+.dashboard-search-statutory-invoices {
+    background: var(--dashboard-card-bg);
+}
+
+.dashboard-search-statutory-invoice__meta {
+    color: var(--dashboard-color-muted);
+    font-size: 0.8125rem;
+}
+
 .dashboard-search-result-actions .list-group-item:last-child {
     border-bottom: 0 !important;
 }
