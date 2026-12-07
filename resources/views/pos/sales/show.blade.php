@@ -162,7 +162,10 @@
                                         @endif
                                     </div>
                                     @foreach(($serialSwaps ?? collect())->where('replacement_inventory_serial_id', $assignment->serial_id) as $swap)
-                                        <div class="small text-muted mb-2"><span class="badge text-bg-light border">Swapped from {{ $swap->originalSerial?->serial_number }} → {{ $swap->replacementSerial?->serial_number }} by {{ $swap->performedBy?->name ?: 'Admin' }} · {{ $swap->executed_at?->timezone(config('app.timezone'))->format('d M Y, H:i') }}</span></div>
+                                        <div class="d-flex flex-wrap align-items-center gap-2 small text-muted mb-2">
+                                            <span class="badge text-bg-light border">Swapped from {{ $swap->originalSerial?->serial_number }} → {{ $swap->replacementSerial?->serial_number }} by {{ $swap->performedBy?->name ?: 'Admin' }} · {{ $swap->executed_at?->timezone(config('app.timezone'))->format('d M Y, H:i') }}</span>
+                                            <a href="{{ route('pos.sales.serial-exchanges.pdf', [$sale, $swap]) }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">Replacement Slip (PDF)</a>
+                                        </div>
                                     @endforeach
                                 @endforeach
                             </td>

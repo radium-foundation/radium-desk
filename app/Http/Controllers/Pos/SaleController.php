@@ -107,7 +107,15 @@ class SaleController extends Controller
         $sale->load(['branch', 'customer', 'createdBy', 'lines.product', 'lines.variant', 'lines.serials.serial', 'serials.serial', 'upiIntent.receivingBankAccount']);
         InventoryBranchScope::assertCanOperate($request->user(), $sale->branch);
 
-        return view('pos.sales.invoice', ['sale' => $sale->loadMissing('statutoryInvoice')]);
+        return view('pos.sales.invoice', [
+            'sale' => $sale->loadMissing('statutoryInvoice'),
+            'serialReplacements' => $sale->serialExchanges()
+                ->whereNotNull('executed_at')
+                ->with(['originalSerial', 'replacementSerial'])
+                ->orderBy('executed_at')
+                ->orderBy('id')
+                ->get(),
+        ]);
     }
 
     public function correctPlaceOfSupply(Request $request, InventorySale $sale): RedirectResponse
