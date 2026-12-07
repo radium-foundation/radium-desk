@@ -3,17 +3,28 @@
 @section('title', 'POS counter')
 
 @section('content')
-    <div class="mb-4 d-flex flex-wrap justify-content-between align-items-start gap-3">
+    <div class="mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
         <div>
             <p class="text-muted small text-uppercase fw-semibold mb-1">POS</p>
             <h1 class="h3 mb-1">Retail counter</h1>
             <p class="text-muted mb-0">Search products, add them to the cart, then complete the sale. Stock is taken only when the sale succeeds.</p>
         </div>
-        @if($operatingBranch)
-            <div class="border rounded px-3 py-2 bg-body-secondary">
-                <div class="small text-muted text-uppercase fw-semibold">Selling from</div>
-                <div class="fw-semibold">{{ $operatingBranch->code }} — {{ $operatingBranch->name }}</div>
-            </div>
+        @if($branches->isNotEmpty())
+            <form method="GET" action="{{ route('pos.counter.create') }}" class="d-flex align-items-center gap-2 ms-lg-auto">
+                <label class="small text-muted text-uppercase fw-semibold mb-0" for="operating_branch_id">Selling from</label>
+                <select
+                    name="branch_id"
+                    id="operating_branch_id"
+                    class="form-select form-select-sm"
+                    style="width: auto; min-width: 14rem; max-width: 22rem"
+                    onchange="this.form.submit()"
+                    @disabled($branches->count() === 1)
+                >
+                    @foreach($branches as $branch)
+                        <option value="{{ $branch->id }}" @selected((int) ($operatingBranch?->id) === (int) $branch->id)>{{ $branch->code }} — {{ $branch->name }}</option>
+                    @endforeach
+                </select>
+            </form>
         @endif
     </div>
 
@@ -22,27 +33,7 @@
 
     @if($branches->isEmpty())
         <div class="alert alert-secondary">No active branches are available for this login.</div>
-    @else
-        <form method="GET" action="{{ route('pos.counter.create') }}" class="mb-3">
-            <label class="form-label" for="operating_branch_id">Branch</label>
-            <div class="d-flex flex-wrap gap-2">
-                <select name="branch_id" id="operating_branch_id" class="form-select" style="max-width: 28rem" @disabled($operatingBranch && $branches->count() === 1)>
-                    @if($branches->count() > 1)
-                        <option value="">Select branch</option>
-                    @endif
-                    @foreach($branches as $branch)
-                        <option value="{{ $branch->id }}" @selected((int) ($operatingBranch?->id) === (int) $branch->id)>{{ $branch->code }} — {{ $branch->name }}</option>
-                    @endforeach
-                </select>
-                @if($branches->count() > 1)
-                    <button class="btn btn-outline-secondary">Switch branch</button>
-                @endif
-            </div>
-        </form>
-
-        @if(!$operatingBranch)
-            <div class="alert alert-info">Select a branch to start a sale. You will only see stock at that location.</div>
-        @else
+    @elseif($operatingBranch)
             <form method="POST" action="{{ route('pos.counter.store') }}" id="pos-counter-form">
                 @csrf
                 <input type="hidden" name="branch_id" value="{{ $operatingBranch->id }}">
@@ -245,7 +236,6 @@
                     </div>
                 </div>
             </div>
-        @endif
     @endif
 @endsection
 

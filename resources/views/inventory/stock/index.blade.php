@@ -25,24 +25,48 @@
 
     @include('inventory.partials.branch-scope-empty')
 
-    <form method="GET" class="row g-2 mb-3">
+    <div class="row g-3 mb-3" aria-label="Stock summary">
+        @foreach([
+            ['key' => 'sku_count', 'label' => 'Total SKUs'],
+            ['key' => 'available_total', 'label' => 'Total Available'],
+            ['key' => 'reserved_total', 'label' => 'Reserved'],
+            ['key' => 'low_stock_count', 'label' => 'Low Stock'],
+        ] as $card)
+            <div class="col-6 col-xl-3">
+                <div class="card border-0 shadow-sm h-100" data-stock-summary="{{ $card['key'] }}">
+                    <div class="card-body py-3">
+                        <div class="text-muted small mb-1">{{ $card['label'] }}</div>
+                        <div class="fs-4 fw-semibold" style="font-variant-numeric: tabular-nums;">{{ number_format($summary[$card['key']]) }}</div>
+                    </div>
+                </div>
+            </div>
+        @endforeach
+    </div>
+
+    <form method="GET" class="row g-2 align-items-center mb-3">
         <div class="col-md-4">
-            <select name="branch_id" class="form-select">
+            <label class="visually-hidden" for="stock-branch">Branch</label>
+            <select id="stock-branch" name="branch_id" class="form-select" onchange="this.form.requestSubmit()">
                 <option value="">All branches</option>
                 @foreach($branches as $branch)
                     <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branch->name }}</option>
                 @endforeach
             </select>
         </div>
-        <div class="col-md-4">
-            <select name="product_id" class="form-select">
-                <option value="">All products</option>
-                @foreach($products as $product)
-                    <option value="{{ $product->id }}" @selected((string) ($filters['product_id'] ?? '') === (string) $product->id)>{{ $product->sku }} — {{ $product->name }}</option>
-                @endforeach
-            </select>
+        <div class="col-md-5">
+            <label class="visually-hidden" for="stock-search">SKU or product name</label>
+            <input
+                type="search"
+                id="stock-search"
+                name="q"
+                value="{{ $filters['q'] ?? '' }}"
+                class="form-control"
+                placeholder="Search SKU or product name"
+                autocomplete="off"
+                oninput="window.clearTimeout(this._stockSearch); this._stockSearch = window.setTimeout(() => this.form.requestSubmit(), 250)"
+            >
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
             <button class="btn btn-outline-secondary">Filter</button>
         </div>
     </form>
@@ -60,9 +84,6 @@
                         <th class="text-end">Available</th>
                         <th class="text-end">Reserved</th>
                         <th>Pack</th>
-                        <th class="text-end">Gross weight</th>
-                        <th>L × B × H</th>
-                        <th>Units</th>
                         @if($canVerifyPackaging)
                             <th></th>
                         @endif
@@ -77,12 +98,21 @@
                             <td>{{ $balance->product?->name ?? '—' }}</td>
                             <td>{{ $balance->variant?->name ?? '—' }}</td>
                             <td>{{ $balance->branch?->name }}</td>
-                            <td class="text-end">{{ $balance->available_qty }}</td>
-                            <td class="text-end">{{ $balance->reserved_qty }}</td>
-                            <td>{{ $pack ? 'Verified' : 'Not verified' }}</td>
-                            <td class="text-end">{{ $pack ? $pack->gross_weight : '—' }}</td>
-                            <td>{{ $pack ? $pack->length.' × '.$pack->breadth.' × '.$pack->height : '—' }}</td>
-                            <td>{{ $pack ? $pack->weight_unit.' / '.$pack->dimension_unit : '—' }}</td>
+                            @php($available = (int) $balance->available_qty)
+                            <td @class([
+                                'text-end',
+                                'text-danger fw-semibold' => $available === 0,
+                                'text-warning-emphasis fw-semibold' => $available > 0 && $available <= $lowStockMax,
+                            ]) style="font-variant-numeric: tabular-nums;">{{ $available }}</td>
+                            <td class="text-end" style="font-variant-numeric: tabular-nums;">{{ (int) $balance->reserved_qty }}</td>
+                            <td>
+                                @if($pack)
+                                    <span class="badge rounded-pill bg-success-subtle text-success-emphasis fw-semibold">Verified</span>
+                                    <div class="small text-body-secondary mt-1">{{ $pack->compactPackLabel() }}</div>
+                                @else
+                                    <span class="text-muted">Not verified</span>
+                                @endif
+                            </td>
                             @if($canVerifyPackaging)
                                 <td class="text-end">
                                     @if($balance->product)
@@ -95,7 +125,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $canVerifyPackaging ? 12 : 11 }}" class="text-muted p-4">{{ !empty($needsBranchAssignment) ? 'No branch assignment — stock for other locations is hidden.' : 'No stock recorded yet. Receive stock in to start.' }}</td>
+                            <td colspan="{{ $canVerifyPackaging ? 9 : 8 }}" class="text-muted p-4">{{ !empty($needsBranchAssignment) ? 'No branch assignment — stock for other locations is hidden.' : 'No stock recorded yet. Receive stock in to start.' }}</td>
                         </tr>
                     @endforelse
                 </tbody>

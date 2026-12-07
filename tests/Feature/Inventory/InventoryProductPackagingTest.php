@@ -248,14 +248,13 @@ class InventoryProductPackagingTest extends TestCase
             ->get(route('inventory.stock.index'))
             ->assertOk()
             ->assertSee('Verified')
-            ->assertSee('0.240')
-            ->assertSee('14.00 × 9.00 × 7.00')
-            ->assertSee('kg / cm')
+            ->assertSee('0.24 kg · 14×9×7 cm')
             ->assertSee('Edit pack')
             ->assertDontSee('Not verified')
+            ->assertDontSee('Gross weight')
             ->getContent();
 
-        $this->assertSame(2, substr_count($html, '14.00 × 9.00 × 7.00'));
+        $this->assertSame(2, substr_count($html, '0.24 kg · 14×9×7 cm'));
     }
 
     public function test_hardware_stock_page_hides_record_pack_and_keeps_qty_filters(): void

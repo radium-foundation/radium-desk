@@ -27,8 +27,8 @@ class FinanceFoundationAccessTest extends TestCase
         $this->actingAs($user)
             ->get(route('finance.dashboard'))
             ->assertOk()
-            ->assertSee('Cash in Hand')
-            ->assertSee('Pending Approvals');
+            ->assertSee('Cash Book Balance')
+            ->assertSee('Draft Expenses');
 
         $this->actingAs($user)
             ->get(route('finance.payments.index'))
