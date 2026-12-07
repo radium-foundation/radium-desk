@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.53 — 2026-12-07 — Sunday Duty Telegram summary on Monday 18:30 IST (P3 (2026-12-07) / PR #508)
+
+- Monday's 18:30 IST daily group run sends a Sunday Duty leaderboard first, covering Saturday 18:30 through Sunday 18:30 IST, and only for agents or admins who actually worked. Off-duty staff are omitted. If nobody worked Sunday, that message is skipped.
+- Monday's normal daily leaderboard still follows and covers Sunday 18:30 through Monday 18:30 IST. The two windows meet at that instant and do not overlap.
+- Tuesday–Saturday daily reports, Daily Leave, and Shift No-Login are unchanged.
+- Sunday Duty uses its own receipt key, so a Monday retry does not send it twice. `--dry-run` previews both messages and does not call Telegram.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.52 / `9c706af3d74bb3a19877afe50d1e5eb759c3e724`.
+- Merge commit (PR #508 squash): `bebe3de2c1fd0efc42c5c53683503d9cd072b177`.
+
 ## 4.2.52 — 2026-12-06 — Transparent logo and a single compact login alert (P31 (2026-12-06) / PR #507)
 
 - The guest layout and statutory invoice PDFs use a transparent Radium wordmark at `public/brand/logo.png` (200×75 PNG).
