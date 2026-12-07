@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.69 — 2026-12-07 — Invoice search, one auto-logout count, and order-id rows (P53 (2026-12-07) / PR #524, #525, #526)
+
+- Universal Search opens an exact `INV-` tax invoice, `CN-` GST credit note, or `SVC-` service-order reference when no viewable support incident is linked. Finance users with invoice access get the invoice page. Users without that access see no statutory result.
+- A statutory invoice linked to a support incident the user can view still opens that service case. Unmatched historical invoice numbers without a hyphen still offer historical reprint.
+- Returning to a browser tab after an automatic logout still signs the person out, and the daily leaderboard counts that logout once. Older extra rows stay in place and are not counted again.
+- Dashboard and search order rows show only the order id. The Hardware badge under the order id is gone. The Hardware Orders KPI and the Hardware workspace are unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_ROWS_RATE_LIMIT_PER_MINUTE` unset so the shipped 40-per-minute ceiling applies. Leave `DASHBOARD_HARDWARE_ROWS_INFLIGHT_TTL_SECONDS` unset so the 30-second in-flight lock applies. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave on a monthly grace of 35, 25, 15, then 5 minutes after shift start. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.68 / `f530e2ba57ba28547054976739ef0b55b16e08eb`.
+- Merge commits (squash): PR #524 `c7c6a29ee3cd85dd9b848181ded6faff8077a26d`, PR #525 `20a6579bed5d82878624d525c981c4287ec37221`, PR #526 `6cd12ba2fece601f1fe7259bbe5f70b43ae481d5`.
+
 ## 4.2.68 — 2026-12-07 — Slim hardware Review rows and live courier status (P51 (2026-12-07) / PR #523)
 
 - Hardware Review rows are a single line again: unclaimed rows show only Claim, and claimed rows show `Claimed · Name`.
