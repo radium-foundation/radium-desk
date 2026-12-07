@@ -31,6 +31,12 @@ final class AgentPerformanceTelegramService
         self::AUDIENCE_SUPERADMIN,
     ];
 
+    /**
+     * Receipt period for the Monday-only Sunday duty summary. Distinct from `daily`
+     * so a retry skips this message without suppressing Monday's own leaderboard.
+     */
+    public const PERIOD_SUNDAY_DUTY = 'sunday_duty';
+
     private const LOCK_SECONDS = 120;
 
     public function __construct(
@@ -51,6 +57,7 @@ final class AgentPerformanceTelegramService
      *     reason: ?string,
      *     period: string,
      *     window_key: string,
+     *     sunday_duty_messages: list<string>,
      *     group_messages: list<string>,
      *     superadmin_messages: list<string>,
      *     sent: int,
@@ -63,6 +70,8 @@ final class AgentPerformanceTelegramService
         $window = $this->windows->resolve($period, $date);
         $report = $this->aggregator->aggregate($window);
         $selected = $this->selectedAudiences($audience);
+        $sundayDuty = $this->sundayDuty($window, $selected);
+        $sundayError = $sundayDuty['formatted'] ? $this->groupFormatter->chunkError : null;
         $groupContext = in_array(self::AUDIENCE_GROUP, $selected, true)
             ? $this->groupContext($window, $report)
             : null;
@@ -78,6 +87,7 @@ final class AgentPerformanceTelegramService
         $base = [
             'period' => $window->period,
             'window_key' => $window->windowKey,
+            'sunday_duty_messages' => $sundayDuty['messages'],
             'group_messages' => $groupMessages,
             'superadmin_messages' => $superadminMessages,
             'sent' => 0,
@@ -86,10 +96,11 @@ final class AgentPerformanceTelegramService
             'reason' => null,
         ];
 
-        if ($this->groupFormatter->chunkError !== null) {
+        if ($sundayError !== null || $this->groupFormatter->chunkError !== null) {
             return array_merge($base, [
                 'status' => 'failed',
-                'reason' => $this->groupFormatter->chunkError,
+                'reason' => $sundayError ?? $this->groupFormatter->chunkError,
+                'sunday_duty_messages' => [],
                 'group_messages' => [],
                 'failed' => 1,
             ]);
@@ -103,6 +114,7 @@ final class AgentPerformanceTelegramService
             return array_merge($base, [
                 'status' => 'disabled',
                 'reason' => 'Agent performance Telegram is disabled.',
+                'sunday_duty_messages' => [],
                 'group_messages' => [],
                 'superadmin_messages' => [],
             ]);
@@ -114,6 +126,7 @@ final class AgentPerformanceTelegramService
             return array_merge($base, [
                 'status' => 'disabled',
                 'reason' => 'The requested audience flag is disabled.',
+                'sunday_duty_messages' => [],
                 'group_messages' => [],
                 'superadmin_messages' => [],
             ]);
@@ -125,6 +138,7 @@ final class AgentPerformanceTelegramService
             return array_merge($base, [
                 'status' => 'blocked',
                 'reason' => $plan['reason'],
+                'sunday_duty_messages' => [],
                 'group_messages' => [],
                 'superadmin_messages' => [],
                 'failed' => 1,
@@ -136,6 +150,19 @@ final class AgentPerformanceTelegramService
         $failed = 0;
 
         if (in_array(self::AUDIENCE_GROUP, $liveAudiences, true)) {
+            if ($sundayDuty['messages'] !== [] && $sundayDuty['window_key'] !== null) {
+                $outcome = $this->deliver(
+                    period: self::PERIOD_SUNDAY_DUTY,
+                    windowKey: $sundayDuty['window_key'],
+                    audience: self::AUDIENCE_GROUP,
+                    targetId: $plan['group_chat_id'],
+                    chunks: $sundayDuty['messages'],
+                    beforeSend: fn (): bool => true,
+                    parseMode: 'HTML',
+                );
+                $this->count($outcome, $sent, $skipped, $failed);
+            }
+
             $outcome = $this->deliver(
                 period: $window->period,
                 windowKey: $window->windowKey,
@@ -175,6 +202,63 @@ final class AgentPerformanceTelegramService
             'skipped' => $skipped,
             'failed' => $failed,
         ]);
+    }
+
+    /**
+     * Monday's group run prepends Sunday duty when at least one person worked
+     * Sat 18:30 → Sun 18:30 IST. Off-duty staff are omitted, not marked absent.
+     * An empty Sunday produces no message. The receipt uses PERIOD_SUNDAY_DUTY
+     * plus Sunday's window key, so a retry cannot send it twice.
+     *
+     * @param  list<string>  $selected
+     * @return array{window_key: ?string, messages: list<string>, formatted: bool}
+     */
+    private function sundayDuty(AgentPerformanceWindow $daily, array $selected): array
+    {
+        $empty = ['window_key' => null, 'messages' => [], 'formatted' => false];
+
+        if (! in_array(self::AUDIENCE_GROUP, $selected, true)) {
+            return $empty;
+        }
+
+        $sunday = $this->windows->sundayDutyWindow($daily);
+
+        if ($sunday === null) {
+            return $empty;
+        }
+
+        $report = $this->aggregator->aggregate($sunday);
+        $workers = [];
+
+        foreach ($report->staff as $row) {
+            if ($row->recordedWork()) {
+                $workers[] = $row;
+            }
+        }
+
+        if ($workers === []) {
+            return $empty;
+        }
+
+        $duty = new AgentPerformanceReport(
+            window: $sunday,
+            staff: $workers,
+            unassignedMiss: null,
+            customerInactive: null,
+            totalStaffAutoLogouts: null,
+        );
+        $date = $sunday->snapshotAt->copy()->timezone(AgentPerformanceWindow::TIMEZONE);
+
+        return [
+            'window_key' => $sunday->windowKey,
+            'messages' => $this->groupFormatter->chunks(
+                $duty,
+                null,
+                AgentPerformanceMessageChunker::TELEGRAM_LIMIT,
+                'Sunday Duty · '.$date->format('j M Y'),
+            ),
+            'formatted' => true,
+        ];
     }
 
     private function groupContext(AgentPerformanceWindow $window, AgentPerformanceReport $report): ?AgentPerformanceGroupContext

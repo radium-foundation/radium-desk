@@ -544,8 +544,178 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertStringContainsString('Preview Agent', $output);
         $this->assertStringContainsString('Super Admin Detailed Report 1/1', $output);
         $this->assertStringContainsString('Dry-run only.', $output);
+        $this->assertStringNotContainsString('Sunday Duty', $output);
         Http::assertNothingSent();
         $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
+    }
+
+    public function test_monday_daily_run_sends_sunday_duty_before_the_monday_leaderboard(): void
+    {
+        $this->seedSundayDutyDesk();
+        $resolver = app(AgentPerformanceWindowResolver::class);
+        $monday = $resolver->resolve('daily', null, now());
+        $sunday = $resolver->sundayDutyWindow($monday);
+        $this->assertNotNull($sunday);
+        $this->assertTrue($sunday->endsAt->equalTo($monday->startsAt));
+        $this->assertSame('2026-12-05 18:30:00', $sunday->startsAt->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-07 18:30:00', $monday->endsAt->format('Y-m-d H:i:s'));
+
+        Http::fake();
+        $exit = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'all',
+            '--dry-run' => true,
+        ]);
+        $output = Artisan::output();
+        $sundayAt = strpos($output, 'Sunday Duty · 6 Dec 2026');
+        $mondayAt = strpos($output, 'Daily · 7 Dec · 18:30 IST');
+
+        $this->assertSame(0, $exit);
+        $this->assertNotFalse($sundayAt);
+        $this->assertNotFalse($mondayAt);
+        $this->assertLessThan($mondayAt, $sundayAt);
+        $this->assertStringContainsString('Super Admin Detailed Report', $output);
+        Http::assertNothingSent();
+        $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
+
+        $preview = app(AgentPerformanceTelegramService::class)->run('daily', null, 'group', true);
+        $sundayMessage = implode("\n", $preview['sunday_duty_messages']);
+        $mondayMessage = implode("\n", $preview['group_messages']);
+
+        $this->assertStringContainsString('Sunday Duty · 6 Dec 2026', $sundayMessage);
+        $this->assertStringContainsString('#  Name         Act      L', $sundayMessage);
+        $this->assertStringContainsString('Sentry', $sundayMessage);
+        $this->assertStringContainsString('2:00', $sundayMessage);
+        $this->assertStringContainsString('IdleIn', $sundayMessage);
+        $this->assertStringContainsString('Closer', $sundayMessage);
+        $this->assertStringContainsString('L Logouts', $sundayMessage);
+        $this->assertStringNotContainsString('OffDuty', $sundayMessage);
+        $this->assertStringNotContainsString('Boundary', $sundayMessage);
+        $this->assertStringNotContainsString('Weekday', $sundayMessage);
+        $this->assertStringNotContainsString('Leave:', $sundayMessage);
+        $this->assertStringNotContainsString('Not logged in:', $sundayMessage);
+        $this->assertStringContainsString('Daily · 7 Dec · 18:30 IST', $mondayMessage);
+        $this->assertStringContainsString('Boundary', $mondayMessage);
+        $this->assertStringContainsString('Weekday', $mondayMessage);
+        $this->assertStringNotContainsString('Sunday Duty', $mondayMessage);
+
+        $superadmin = app(AgentPerformanceTelegramService::class)->run('daily', null, 'superadmin', true);
+        $this->assertSame([], $superadmin['sunday_duty_messages']);
+        $this->assertStringNotContainsString('Sunday Duty', implode("\n", $superadmin['superadmin_messages']));
+    }
+
+    public function test_monday_daily_run_skips_sunday_duty_when_nobody_worked(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-07 18:30:00', 'Asia/Kolkata'));
+        $this->staff(RolePermissionSeeder::ROLE_AGENT, 'OffDuty');
+        $weekday = $this->staff(RolePermissionSeeder::ROLE_ADMIN, 'Weekday');
+        $this->workSession($weekday, 3600, '2026-12-07 10:00:00', '2026-12-07 11:00:00', 0, true);
+        $this->leaveOn($weekday, '2026-12-06', '2026-12-06');
+        config([
+            'agent_performance_telegram.enabled' => true,
+            'agent_performance_telegram.group_enabled' => true,
+            'agent_performance_telegram.group_chat_id' => '-1001234567890',
+        ]);
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 8]], 200),
+        ]);
+
+        $exit = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'group',
+        ]);
+
+        $this->assertSame(0, $exit);
+        $texts = [];
+        Http::recorded()->each(function ($pair) use (&$texts): void {
+            $texts[] = (string) $pair[0]->data()['text'];
+        });
+        $this->assertCount(1, $texts);
+        $this->assertStringNotContainsString('Sunday Duty', $texts[0]);
+        $this->assertStringContainsString('Daily · 7 Dec · 18:30 IST', $texts[0]);
+        $this->assertSame(1, AgentPerformanceTelegramReceipt::query()->count());
+        $this->assertTrue(AgentPerformanceTelegramReceipt::query()->where('period', 'daily')->where('window_key', '2026-12-07')->exists());
+        $this->assertFalse(AgentPerformanceTelegramReceipt::query()->where('period', AgentPerformanceTelegramService::PERIOD_SUNDAY_DUTY)->exists());
+    }
+
+    public function test_tuesday_through_saturday_daily_run_sends_only_the_normal_leaderboard(): void
+    {
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Weekday');
+
+        foreach (['2026-12-08', '2026-12-12'] as $day) {
+            Carbon::setTestNow(Carbon::parse($day.' 18:30:00', 'Asia/Kolkata'));
+            $this->workSession($agent, 3600, $day.' 10:00:00', $day.' 11:00:00', 0, true);
+            $result = app(AgentPerformanceTelegramService::class)->run('daily', null, 'group', true);
+
+            $this->assertSame([], $result['sunday_duty_messages'], $day);
+            $this->assertStringContainsString('Daily ·', implode("\n", $result['group_messages']));
+            $this->assertStringNotContainsString('Sunday Duty', implode("\n", $result['group_messages']));
+        }
+
+        Carbon::setTestNow(Carbon::parse('2026-12-08 18:30:00', 'Asia/Kolkata'));
+        Http::fake();
+        $exit = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'group',
+            '--dry-run' => true,
+        ]);
+
+        $output = Artisan::output();
+        $this->assertSame(0, $exit);
+        $this->assertStringNotContainsString('Sunday Duty', $output);
+        $this->assertStringContainsString('Daily · 8 Dec · 18:30 IST', $output);
+        Http::assertNothingSent();
+    }
+
+    public function test_monday_daily_rerun_does_not_resend_sunday_duty(): void
+    {
+        $this->seedSundayDutyDesk();
+        config([
+            'agent_performance_telegram.enabled' => true,
+            'agent_performance_telegram.group_enabled' => true,
+            'agent_performance_telegram.group_chat_id' => '-1001234567890',
+        ]);
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 44]], 200),
+        ]);
+
+        $exit = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'group',
+        ]);
+
+        $texts = [];
+        Http::recorded()->each(function ($pair) use (&$texts): void {
+            $texts[] = (string) $pair[0]->data()['text'];
+            $this->assertSame('HTML', $pair[0]->data()['parse_mode'] ?? null);
+        });
+
+        $this->assertSame(0, $exit);
+        $this->assertCount(2, $texts);
+        $this->assertStringContainsString('Sunday Duty · 6 Dec 2026', $texts[0]);
+        $this->assertStringNotContainsString('OffDuty', $texts[0]);
+        $this->assertStringContainsString('Daily · 7 Dec · 18:30 IST', $texts[1]);
+        $this->assertSame(2, AgentPerformanceTelegramReceipt::query()->count());
+        $this->assertTrue(AgentPerformanceTelegramReceipt::query()
+            ->where('period', AgentPerformanceTelegramService::PERIOD_SUNDAY_DUTY)
+            ->where('window_key', '2026-12-06')
+            ->where('audience', 'group')
+            ->exists());
+        $this->assertTrue(AgentPerformanceTelegramReceipt::query()
+            ->where('period', 'daily')
+            ->where('window_key', '2026-12-07')
+            ->where('audience', 'group')
+            ->exists());
+
+        Http::fake();
+        $retry = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'group',
+        ]);
+
+        $this->assertSame(0, $retry);
+        Http::assertNothingSent();
+        $this->assertSame(2, AgentPerformanceTelegramReceipt::query()->count());
     }
 
     public function test_oversized_group_html_does_not_send_or_write_a_receipt(): void
@@ -751,6 +921,30 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertFalse($this->performanceEvent('period=monthly')->filtersPass(app()));
         Carbon::setTestNow(Carbon::parse('2027-04-01 10:15:00', 'Asia/Kolkata'));
         $this->assertFalse($this->performanceEvent('period=fy')->filtersPass(app()));
+    }
+
+    private function seedSundayDutyDesk(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-07 18:30:00', 'Asia/Kolkata'));
+        $sentry = $this->staff(RolePermissionSeeder::ROLE_ADMIN, 'Sentry');
+        $idle = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'IdleIn');
+        $closer = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Closer');
+        $off = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'OffDuty');
+        $boundary = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Boundary');
+        $weekday = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Weekday');
+        $this->workSession($sentry, 7200, '2026-12-06 10:00:00', '2026-12-06 12:00:00', 0, true);
+        $this->workSession($idle, 0, '2026-12-06 11:00:00', '2026-12-06 11:10:00', 600, true);
+        $this->workSession($boundary, 7200, '2026-12-06 18:30:00', '2026-12-06 20:30:00', 0, true);
+        $this->workSession($weekday, 3600, '2026-12-07 10:00:00', '2026-12-07 11:00:00', 0, true);
+        $this->leaveOn($off, '2026-12-06', '2026-12-06');
+        $incident = $this->openCase($closer, ['order_id' => 'RD-SUN-DUTY'])[1];
+        ServiceCaseClosureAttribution::query()->create([
+            'incident_id' => $incident->id,
+            'closed_at' => Carbon::parse('2026-12-06 15:00:00', 'Asia/Kolkata'),
+            'actor_user_id' => $closer->id,
+            'actor_class' => ServiceCaseClosureActorClass::Agent,
+            'source' => ServiceCaseClosureSource::Manual,
+        ]);
     }
 
     private function performanceEvent(string $needle): Event

@@ -41,6 +41,32 @@ class GroupLeaderboardFormatterTest extends TestCase
         $this->assertStringContainsString('Unassigned missed:', $detail);
     }
 
+    public function test_sunday_duty_title_keeps_the_compact_board_and_omits_absence_lines(): void
+    {
+        $report = $this->report([
+            $this->row(1, 'Sentry', 7200, 0, 0, 0),
+            $this->row(2, 'IdleIn', 0, 0, 0, 0),
+        ]);
+
+        $group = $this->formatter()->render($report, null, 'Sunday Duty · 6 Dec 2026');
+
+        $this->assertStringContainsString("Sunday Duty · 6 Dec 2026\n\n<pre>\n", $group);
+        $this->assertStringContainsString("#  Name         Act      L\n1  Sentry       2:00     0\n2  IdleIn       0:00     0\n</pre>", $group);
+        $this->assertStringContainsString('L Logouts', $group);
+        $this->assertStringNotContainsString('Leave:', $group);
+        $this->assertStringNotContainsString('Not logged in:', $group);
+        $this->assertStringNotContainsString('Daily ·', $group);
+        $this->assertStringNotContainsString('★ Calls:', $group);
+
+        preg_match('/<pre>\n(.*)\n<\/pre>/s', $group, $matches);
+        $this->assertArrayHasKey(1, $matches);
+
+        foreach (explode("\n", $matches[1]) as $line) {
+            $this->assertLessThanOrEqual(27, mb_strlen($line), $line);
+            $this->assertMatchesRegularExpression('/\S/', $line);
+        }
+    }
+
     public function test_full_day_leave_is_unranked_and_half_day_follows_the_documented_policy(): void
     {
         $report = $this->report([

@@ -16,4 +16,26 @@ final class AgentPerformanceStaffRow
         public readonly ?int $idleMiss,
         public readonly ?int $autoLogouts,
     ) {}
+
+    /**
+     * True when this window recorded active time, a login, or an action.
+     * Zeroes are not work, so off-duty staff can be left off a duty summary.
+     */
+    public function recordedWork(): bool
+    {
+        foreach ([
+            $this->activeSeconds,
+            $this->idleSeconds,
+            $this->onlineSeconds,
+            $this->manualClosed,
+            $this->agentMissTotal,
+            $this->autoLogouts,
+        ] as $value) {
+            if ($value !== null && $value > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

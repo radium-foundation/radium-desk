@@ -59,6 +59,34 @@ class AgentPerformancePeriodTest extends TestCase
         $this->assertSame('2026-12-04', $next->windowKey);
     }
 
+    public function test_monday_sunday_duty_window_meets_the_monday_board_without_overlap(): void
+    {
+        $resolver = app(AgentPerformanceWindowResolver::class);
+        $monday = $resolver->resolve('daily', null, Carbon::parse('2026-12-07 18:30:00', 'Asia/Kolkata'));
+        $sunday = $resolver->sundayDutyWindow($monday);
+
+        $this->assertNotNull($sunday);
+        $this->assertSame('daily', $sunday->period);
+        $this->assertSame('2026-12-06', $sunday->windowKey);
+        $this->assertSame('2026-12-05 18:30:00', $sunday->startsAt->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-06 18:30:00', $sunday->endsAt->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-06 18:30:00', $monday->startsAt->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-07 18:30:00', $monday->endsAt->format('Y-m-d H:i:s'));
+        $this->assertTrue($sunday->endsAt->equalTo($monday->startsAt));
+        $this->assertSame('<', $sunday->endComparison());
+        $this->assertSame('<', $monday->endComparison());
+        $this->assertSame(Carbon::SUNDAY, $sunday->snapshotAt->dayOfWeek);
+        $this->assertSame(Carbon::MONDAY, $monday->snapshotAt->dayOfWeek);
+
+        $tuesday = $resolver->resolve('daily', null, Carbon::parse('2026-12-08 18:30:00', 'Asia/Kolkata'));
+        $saturday = $resolver->resolve('daily', null, Carbon::parse('2026-12-12 18:30:00', 'Asia/Kolkata'));
+        $weekly = $resolver->resolve('weekly', null, Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'));
+
+        $this->assertNull($resolver->sundayDutyWindow($tuesday));
+        $this->assertNull($resolver->sundayDutyWindow($saturday));
+        $this->assertNull($resolver->sundayDutyWindow($weekly));
+    }
+
     public function test_weekly_window_is_the_previous_monday_through_sunday(): void
     {
         $window = app(AgentPerformanceWindowResolver::class)->resolve(

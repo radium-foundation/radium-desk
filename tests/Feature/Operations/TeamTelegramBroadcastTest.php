@@ -104,6 +104,7 @@ class TeamTelegramBroadcastTest extends TestCase
         $this->assertStringContainsString('Not logged in: —', $output);
         $this->assertStringNotContainsString('Away —', $output);
         $this->assertStringNotContainsString('Narrow is on leave', $output);
+        $this->assertStringNotContainsString('Sunday Duty', $output);
         Http::assertNothingSent();
         $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
 
@@ -438,11 +439,122 @@ class TeamTelegramBroadcastTest extends TestCase
         $output = Artisan::output();
 
         $this->assertStringContainsString('Weekly', $output);
+        $this->assertStringNotContainsString('Sunday Duty', $output);
         $this->assertStringNotContainsString('Leave:', $output);
         $this->assertStringNotContainsString('Not logged in:', $output);
         $this->assertStringNotContainsString('★ Calls:', $output);
         $this->assertInstanceOf(AgentPerformanceGroupFormatter::class, app(AgentPerformanceGroupFormatter::class));
         $this->assertInstanceOf(AgentPerformanceTelegramService::class, app(AgentPerformanceTelegramService::class));
+    }
+
+    public function test_monday_group_broadcast_previews_sunday_duty_then_the_daily_board(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-07 18:30:00', 'Asia/Kolkata'));
+        $sentry = $this->staff(RolePermissionSeeder::ROLE_ADMIN, 'Sentry');
+        $off = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'OffDuty');
+        $boundary = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Boundary');
+        $weekday = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Weekday');
+        $this->sessionBetween($sentry, '2026-12-06 10:00:00', '2026-12-06 12:00:00', 7200);
+        $this->sessionBetween($boundary, '2026-12-06 18:30:00', '2026-12-06 20:30:00', 7200);
+        $this->sessionBetween($weekday, '2026-12-07 10:00:00', '2026-12-07 11:00:00', 3600);
+        $this->leave($off, LeaveRequestStatus::Approved, LeaveDuration::FullDay, '2026-12-06', '2026-12-06');
+
+        $monday = app(AgentPerformanceWindowResolver::class)->resolve('daily', null, now());
+        $sunday = app(AgentPerformanceWindowResolver::class)->sundayDutyWindow($monday);
+        $this->assertNotNull($sunday);
+        $this->assertTrue($sunday->endsAt->equalTo($monday->startsAt));
+
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 19]], 200),
+        ]);
+        $exit = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'group',
+            '--dry-run' => true,
+        ]);
+        $output = Artisan::output();
+        $sundayAt = strpos($output, 'Sunday Duty · 6 Dec 2026');
+        $mondayAt = strpos($output, 'Daily · 7 Dec · 18:30 IST');
+        $sundayText = substr($output, (int) $sundayAt, (int) $mondayAt - (int) $sundayAt);
+
+        $this->assertSame(0, $exit);
+        $this->assertNotFalse($sundayAt);
+        $this->assertNotFalse($mondayAt);
+        $this->assertLessThan($mondayAt, $sundayAt);
+        $this->assertStringContainsString('Sentry', $sundayText);
+        $this->assertStringNotContainsString('OffDuty', $sundayText);
+        $this->assertStringNotContainsString('Leave:', $sundayText);
+        $this->assertStringNotContainsString('Not logged in:', $sundayText);
+        $this->assertStringContainsString('Boundary', $output);
+        Http::assertNothingSent();
+        $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
+
+        $live = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'group',
+        ]);
+        $this->assertSame(0, $live, Artisan::output());
+        $this->assertSame(2, AgentPerformanceTelegramReceipt::query()->count());
+
+        Http::fake();
+        $this->assertSame(0, Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'group',
+        ]));
+        Http::assertNothingSent();
+        $this->assertSame(2, AgentPerformanceTelegramReceipt::query()->count());
+    }
+
+    public function test_monday_with_no_sunday_work_and_weekday_runs_skip_sunday_duty(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-07 18:30:00', 'Asia/Kolkata'));
+        $weekday = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Weekday');
+        $this->staff(RolePermissionSeeder::ROLE_AGENT, 'OffDuty');
+        $this->sessionBetween($weekday, '2026-12-07 10:00:00', '2026-12-07 11:00:00', 3600);
+        Http::fake();
+
+        $this->assertSame(0, Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'group',
+            '--dry-run' => true,
+        ]));
+        $mondayOutput = Artisan::output();
+        $this->assertStringNotContainsString('Sunday Duty', $mondayOutput);
+        $this->assertStringContainsString('Daily · 7 Dec · 18:30 IST', $mondayOutput);
+
+        Carbon::setTestNow(Carbon::parse('2026-12-08 18:30:00', 'Asia/Kolkata'));
+        $this->sessionBetween($weekday, '2026-12-08 10:00:00', '2026-12-08 11:00:00', 3600);
+        $this->assertSame(0, Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'group',
+            '--dry-run' => true,
+        ]));
+        $tuesdayOutput = Artisan::output();
+        $this->assertStringNotContainsString('Sunday Duty', $tuesdayOutput);
+        $this->assertStringContainsString('Daily · 8 Dec · 18:30 IST', $tuesdayOutput);
+
+        $events = collect(app(Schedule::class)->events());
+        $this->assertSame('30 18 * * 1-6', $this->event($events, 'operations:send-agent-performance-telegram --period=daily')->getExpression());
+        $this->assertSame('0 10 * * 1-6', $this->event($events, 'operations:send-daily-leave-telegram')->getExpression());
+        $this->assertSame('*/5 * * * *', $this->event($events, 'operations:send-shift-no-login-telegram')->getExpression());
+        $this->assertSame('Asia/Kolkata', $this->event($events, 'operations:send-daily-leave-telegram')->timezone);
+        Http::assertNothingSent();
+    }
+
+    private function sessionBetween(User $user, string $login, string $logout, int $activeSeconds): void
+    {
+        $loginAt = Carbon::parse($login, 'Asia/Kolkata');
+
+        WorkSession::query()->create([
+            'user_id' => $user->id,
+            'work_date' => $loginAt->toDateString(),
+            'login_at' => $loginAt,
+            'logout_at' => Carbon::parse($logout, 'Asia/Kolkata'),
+            'origin' => WorkSessionOrigin::Login,
+            'is_attributable' => true,
+            'active_duration_seconds' => $activeSeconds,
+            'idle_duration_seconds' => 0,
+        ]);
     }
 
     private function seedWorkSession(User $user, int $activeSeconds): void
