@@ -5,11 +5,15 @@ namespace App\Services\Operations;
 use App\Contracts\Workforce\WorkforceEventPublisher;
 use App\Data\Operations\AttendanceDayResult;
 use App\Data\Workforce\WorkforceEvent;
+use App\Enums\AttendanceDayStatus;
 use App\Enums\WorkforceEventType;
 use App\Models\User;
-use App\Models\WorkSession;
 use App\Models\WorkforceAttendanceDay;
+use App\Models\WorkforceAutoLeaveIncident;
+use App\Models\WorkSession;
 use App\Services\Workforce\PayrollMonthLockService;
+use App\Services\Workforce\ShortAttendance\ShortAttendanceReviewService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -248,14 +252,51 @@ class AttendanceRegisterService
         if ($existing !== null) {
             $existing->fill($attributes)->save();
 
-            return $existing->fresh();
+            return $this->applyAutoLeavePolicy($existing->fresh() ?? $existing);
         }
 
-        return WorkforceAttendanceDay::query()->create([
+        return $this->applyAutoLeavePolicy(WorkforceAttendanceDay::query()->create([
             'user_id' => $result->userId,
             'work_date' => $workDate,
             ...$attributes,
-        ]);
+        ]));
+    }
+
+    /**
+     * A missed desktop login stays Auto Leave until HR marks the day Present.
+     * A later desktop login may fill session metrics, and an override stays Present.
+     * The incident row is kept either way so the monthly count does not shrink.
+     */
+    private function applyAutoLeavePolicy(WorkforceAttendanceDay $day): WorkforceAttendanceDay
+    {
+        $incident = WorkforceAutoLeaveIncident::query()
+            ->where('user_id', $day->user_id)
+            ->whereDate('work_date', $day->work_date->toDateString())
+            ->first();
+
+        if ($incident === null) {
+            return $day;
+        }
+
+        if ($incident->isReversed()) {
+            $day->forceFill([
+                'status' => AttendanceDayStatus::OnTime,
+                'status_reason' => WorkforceAutoLeaveIncident::OVERRIDE_STATUS_REASON,
+                'is_on_leave' => false,
+                'on_time_login' => true,
+                'minutes_late' => 0,
+            ])->save();
+
+            return $day->fresh() ?? $day;
+        }
+
+        $day->forceFill([
+            'status' => AttendanceDayStatus::OnLeave,
+            'status_reason' => WorkforceAutoLeaveIncident::STATUS_REASON,
+            'is_on_leave' => true,
+        ])->save();
+
+        return $day->fresh() ?? $day;
     }
 
     private function publishAttendanceRecorded(WorkforceAttendanceDay $day): void
@@ -283,7 +324,7 @@ class AttendanceRegisterService
      */
     private function syncShortAttendanceReview(WorkforceAttendanceDay $day): void
     {
-        app(\App\Services\Workforce\ShortAttendance\ShortAttendanceReviewService::class)
+        app(ShortAttendanceReviewService::class)
             ->ensurePendingForDay($day);
     }
 
@@ -384,9 +425,9 @@ class AttendanceRegisterService
     }
 
     /**
-     * @return \Illuminate\Database\Eloquent\Builder<WorkSession>
+     * @return Builder<WorkSession>
      */
-    private function openAttributableSessionsQuery(User $user): \Illuminate\Database\Eloquent\Builder
+    private function openAttributableSessionsQuery(User $user): Builder
     {
         return WorkSession::query()
             ->where('user_id', $user->id)
@@ -397,12 +438,12 @@ class AttendanceRegisterService
     }
 
     /**
-     * @return \Illuminate\Database\Eloquent\Builder<WorkSession>
+     * @return Builder<WorkSession>
      */
     private function attributableSessionsForWorkDateQuery(
         User $user,
         Carbon $workDate,
-    ): \Illuminate\Database\Eloquent\Builder {
+    ): Builder {
         return WorkSession::query()
             ->where('user_id', $user->id)
             ->whereDate('work_date', $workDate->toDateString())

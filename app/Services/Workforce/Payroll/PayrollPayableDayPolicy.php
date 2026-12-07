@@ -74,6 +74,10 @@ class PayrollPayableDayPolicy
                         $payable += 1.0;
                     }
                     break;
+                case AttendanceMatrixCellKind::AutoLeave:
+                    $counts['leave']++;
+                    $nonPayable += 1.0;
+                    break;
                 case AttendanceMatrixCellKind::HalfDay:
                     $counts['half_day']++;
                     if ($payClass === LeavePayClass::Unpaid) {

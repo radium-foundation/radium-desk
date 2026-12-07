@@ -34,6 +34,44 @@
             <div class="alert alert-danger" role="alert">{{ $message }}</div>
         @enderror
 
+        @error('auto_leave')
+            <div class="alert alert-danger" role="alert">{{ $message }}</div>
+        @enderror
+
+        @if (session('status') === 'auto-leave-marked-present')
+            <div class="alert alert-success" role="status">Marked Present. The Auto Leave override was recorded.</div>
+        @endif
+
+        @if (($canOverrideAutoLeave ?? false) && ($autoLeaveRows ?? collect())->isNotEmpty())
+            <section class="alert alert-warning" aria-label="Auto Leave overrides">
+                <div class="fw-semibold mb-2">Auto Leave due to non-login</div>
+                @foreach ($autoLeaveRows as $autoLeave)
+                    <form
+                        method="POST"
+                        action="{{ route('workforce-management.attendance.auto-leave-present') }}"
+                        class="d-flex flex-wrap gap-2 align-items-center mb-2"
+                        data-auto-leave-override
+                    >
+                        @csrf
+                        <input type="hidden" name="user_id" value="{{ $autoLeave->user_id }}">
+                        <input type="hidden" name="work_date" value="{{ $autoLeave->work_date->toDateString() }}">
+                        <input type="hidden" name="month" value="{{ $monthValue }}">
+                        <span>{{ $autoLeave->user?->name }} · {{ $autoLeave->work_date->format('j M Y') }}</span>
+                        <input
+                            type="text"
+                            name="reason"
+                            class="form-control"
+                            style="max-width: 16rem"
+                            placeholder="Reason (optional)"
+                            maxlength="500"
+                            aria-label="Override reason for {{ $autoLeave->user?->name }}"
+                        >
+                        <button type="submit" class="btn btn-sm btn-primary">Mark Present (Override Auto Leave)</button>
+                    </form>
+                @endforeach
+            </section>
+        @endif
+
         <section class="wm-payroll-lock" aria-label="Payroll lock status">
             <div class="wm-payroll-lock__status">
                 <span class="wm-toolbar__label">Payroll Lock</span>
@@ -173,6 +211,7 @@
                     <span class="attendance-matrix-badge attendance-matrix-badge--short" title="Short Attendance">SA · Short Attendance</span>
                     <span class="attendance-matrix-badge attendance-matrix-badge--warning" title="Late">L · Late</span>
                     <span class="attendance-matrix-badge attendance-matrix-badge--info" title="Leave">V · Leave</span>
+                    <span class="attendance-matrix-badge attendance-matrix-badge--info" title="Auto Leave">AL · Auto Leave</span>
                     <span class="attendance-matrix-badge attendance-matrix-badge--half" title="Half Day">H · Half Day</span>
                     <span class="attendance-matrix-badge attendance-matrix-badge--holiday" title="Holiday">N · Holiday</span>
                     <span class="attendance-matrix-badge attendance-matrix-badge--secondary" title="Weekly Off">W · Weekly Off</span>

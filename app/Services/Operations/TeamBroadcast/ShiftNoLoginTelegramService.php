@@ -16,9 +16,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Group alert for attendance-tracked staff still not logged in 30 minutes
- * after their own configured shift start. It reads sessions and leave, and
- * does not write attendance, leave, or payroll rows.
+ * Group alert and Auto Leave mark for attendance-tracked staff who have no
+ * desktop login after their monthly non-login grace. The grace is anchored
+ * to each person's shift start: 35, then 25, then 15, then 5 minutes.
+ * Mobile sessions do not count. Approved leave, weekly off, holiday, and
+ * other off-duty days are skipped. A later desktop login does not clear the
+ * mark; HR overrides that from the attendance screen.
  */
 final class ShiftNoLoginTelegramService
 {
@@ -31,6 +34,7 @@ final class ShiftNoLoginTelegramService
         private readonly ApprovedLeaveCoverage $leave,
         private readonly StaffDisplayNames $names,
         private readonly TelegramBotService $telegram,
+        private readonly ShiftNoLoginAutoLeaveRecorder $autoLeave,
     ) {}
 
     /**
@@ -87,7 +91,7 @@ final class ShiftNoLoginTelegramService
         }
 
         try {
-            $eligible = $this->eligible($workDate, $clock);
+            $eligible = $this->mergeUnalerted($this->eligible($workDate, $clock), $dateKey, $chatId);
             $pending = [];
 
             foreach ($eligible as $person) {
@@ -104,6 +108,16 @@ final class ShiftNoLoginTelegramService
                     'reason' => 'No new no-login alerts are due.',
                     'messages' => [],
                 ]);
+            }
+
+            foreach ($pending as $person) {
+                $this->autoLeave->ensureMarked(
+                    $person['id'],
+                    $dateKey,
+                    $person['shift'],
+                    $person['grace'],
+                    $person['prior'],
+                );
             }
 
             $message = $this->message($workDate, $pending);
@@ -149,7 +163,34 @@ final class ShiftNoLoginTelegramService
     }
 
     /**
-     * @return list<array{id: int, name: string, shift: string}>
+     * @param  list<array{id: int, name: string, shift: string, grace: int, prior: int}>  $eligible
+     * @return list<array{id: int, name: string, shift: string, grace: int, prior: int}>
+     */
+    private function mergeUnalerted(array $eligible, string $dateKey, string $chatId): array
+    {
+        $known = [];
+
+        foreach ($eligible as $person) {
+            $known[$person['id']] = true;
+        }
+
+        foreach ($this->autoLeave->activePeople($dateKey) as $person) {
+            if (isset($known[$person['id']])) {
+                continue;
+            }
+
+            if ($this->hasReceipt($dateKey, $person['shift'], $person['id'], $chatId)) {
+                continue;
+            }
+
+            $eligible[] = $person;
+        }
+
+        return $eligible;
+    }
+
+    /**
+     * @return list<array{id: int, name: string, shift: string, grace: int, prior: int}>
      */
     private function eligible(Carbon $workDate, Carbon $now): array
     {
@@ -164,10 +205,13 @@ final class ShiftNoLoginTelegramService
             ->orderBy('id')
             ->get();
         $leave = $this->leave->forDate($workDate);
-        $candidates = [];
+        $dateKey = $workDate->toDateString();
+        $staffIds = $staff->map(fn (User $user): int => (int) $user->id)->all();
+        $reversed = $this->autoLeave->reversedUserIds($dateKey, $staffIds);
+        $awaitingGrace = [];
 
         foreach ($staff as $user) {
-            if (isset($leave[$user->id]) || $this->isExcluded($user, $excluded)) {
+            if (isset($leave[$user->id]) || isset($reversed[$user->id]) || $this->isExcluded($user, $excluded)) {
                 continue;
             }
 
@@ -192,15 +236,34 @@ final class ShiftNoLoginTelegramService
             }
 
             $start = $this->calendar->expectedWorkStartAt($schedule, $workDate);
+            $awaitingGrace[] = [
+                'id' => (int) $user->id,
+                'name' => (string) $user->name,
+                'shift' => $start->format('H:i'),
+                'start' => $start,
+            ];
+        }
 
-            if ($now->lt($start->copy()->addMinutes(30))) {
+        $prior = $this->autoLeave->priorIncidentCounts(
+            array_map(static fn (array $person): int => $person['id'], $awaitingGrace),
+            $workDate,
+        );
+        $candidates = [];
+
+        foreach ($awaitingGrace as $person) {
+            $previous = $prior[$person['id']] ?? 0;
+            $grace = $this->autoLeave->graceMinutes($previous);
+
+            if ($now->lt($person['start']->copy()->addMinutes($grace))) {
                 continue;
             }
 
             $candidates[] = [
-                'id' => (int) $user->id,
-                'name' => (string) $user->name,
-                'shift' => $start->format('H:i'),
+                'id' => $person['id'],
+                'name' => $person['name'],
+                'shift' => $person['shift'],
+                'grace' => $grace,
+                'prior' => $previous,
             ];
         }
 
@@ -226,7 +289,7 @@ final class ShiftNoLoginTelegramService
     }
 
     /**
-     * @param  list<array{id: int, name: string, shift: string}>  $people
+     * @param  list<array{id: int, name: string, shift: string, grace: int, prior: int}>  $people
      */
     private function message(Carbon $workDate, array $people): ?string
     {
@@ -239,12 +302,12 @@ final class ShiftNoLoginTelegramService
             $people,
         ));
         $lines = array_map(
-            static fn (array $person): string => '• '.($labels[$person['id']] ?? $person['name']).' - Not Logged in (may be on sick leave)',
+            static fn (array $person): string => '• '.($labels[$person['id']] ?? $person['name']).' — Marked Auto Leave due to non-login',
             $people,
         );
         sort($lines);
 
-        return 'Not logged in · '.$workDate->format('j M Y')."\n\n".implode("\n", $lines);
+        return 'Auto Leave · '.$workDate->format('j M Y')."\n\n".implode("\n", $lines);
     }
 
     /**

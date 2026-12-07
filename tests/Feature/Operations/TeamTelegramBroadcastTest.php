@@ -336,7 +336,7 @@ class TeamTelegramBroadcastTest extends TestCase
         $birthday = $this->event($events, 'operations:send-birthday-telegram');
         $weekly = $this->event($events, 'operations:send-agent-performance-telegram --period=weekly');
 
-        $this->assertSame('0 10 * * 1-6', $leave->getExpression());
+        $this->assertSame('50 9 * * 1-6', $leave->getExpression());
         $this->assertSame('0 0 * * *', $birthday->getExpression());
         $this->assertSame('30 9 * * 1', $weekly->getExpression());
         $this->assertSame('Asia/Kolkata', $leave->timezone);
@@ -367,11 +367,11 @@ class TeamTelegramBroadcastTest extends TestCase
         $this->assertTrue($weekly->isDue(app()));
         $this->assertTrue($weekly->filtersPass(app()));
 
-        Carbon::setTestNow(Carbon::parse('2026-12-05 10:00:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-05 09:50:00', 'Asia/Kolkata'));
         $this->assertTrue($leave->isDue(app()));
-        Carbon::setTestNow(Carbon::parse('2026-12-06 10:00:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-06 09:50:00', 'Asia/Kolkata'));
         $this->assertFalse($leave->isDue(app()));
-        Carbon::setTestNow(Carbon::parse('2026-12-07 10:00:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-07 09:50:00', 'Asia/Kolkata'));
         $this->assertTrue($leave->isDue(app()));
         $this->assertTrue($leave->filtersPass(app()));
         $this->assertFalse($weekly->isDue(app()));
@@ -535,7 +535,7 @@ class TeamTelegramBroadcastTest extends TestCase
 
         $events = collect(app(Schedule::class)->events());
         $this->assertSame('30 18 * * 1-6', $this->event($events, 'operations:send-agent-performance-telegram --period=daily')->getExpression());
-        $this->assertSame('0 10 * * 1-6', $this->event($events, 'operations:send-daily-leave-telegram')->getExpression());
+        $this->assertSame('50 9 * * 1-6', $this->event($events, 'operations:send-daily-leave-telegram')->getExpression());
         $this->assertSame('*/5 * * * *', $this->event($events, 'operations:send-shift-no-login-telegram')->getExpression());
         $this->assertSame('Asia/Kolkata', $this->event($events, 'operations:send-daily-leave-telegram')->timezone);
         Http::assertNothingSent();
