@@ -23,6 +23,71 @@ let trailingRealtimeRefresh = false;
 let trailingUserLoad = null;
 let lastRowsStartedAt = 0;
 let realtimeTrailTimer = null;
+let searchDebounceTimer = null;
+let detachHardwareFilterClicks = null;
+
+const HARDWARE_ROWS_RETRY_CAP_MS = 1000;
+
+const queueLatestUserRows = () => {
+    trailingRealtimeRefresh = false;
+    trailingUserLoad = {
+        page: '1',
+        subsequent: false,
+        searchChanged: true,
+        filterChanged: true,
+    };
+};
+
+const hardwareRowsRetryDelayMs = (response) => {
+    const raw = response?.headers?.get?.('Retry-After');
+    const seconds = Number.parseFloat(String(raw ?? ''));
+    if (!Number.isFinite(seconds) || seconds < 0) {
+        return 250;
+    }
+
+    return Math.min(HARDWARE_ROWS_RETRY_CAP_MS, Math.round(seconds * 1000));
+};
+
+const waitForHardwareRowsRetry = (ms, signal) => new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+        reject(new DOMException('The operation was aborted.', 'AbortError'));
+
+        return;
+    }
+
+    const onAbort = () => {
+        window.clearTimeout(timer);
+        reject(new DOMException('The operation was aborted.', 'AbortError'));
+    };
+    const timer = window.setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+});
+
+const hardwareFilterShell = (filter, scope) => {
+    if (scope === 'shipped' || filter === 'completed' || filter === 'delivered') {
+        return 'completed';
+    }
+    if (filter === 'shipping' || filter === 'out_for_pickup' || filter === 'in_transit' || filter === 'picked_up') {
+        return 'shipping';
+    }
+    if (filter === 'ready_for_pickup') {
+        return 'pickup';
+    }
+
+    return 'queue';
+};
+
+const readLiveHardwareSearch = () => {
+    const input = document.querySelector('[data-hardware-quick-filter-input]');
+    if (!input) {
+        return null;
+    }
+
+    return input.value.trim();
+};
 
 const formatCount = (value) => `(${Math.max(0, Number(value) || 0)})`;
 
@@ -49,16 +114,28 @@ const parseChunkSizes = (workspace) => ({
 });
 
 const fetchRowsPayload = async (workspace, options, signal) => {
-    const response = await fetch(buildHardwareRowsUrl(workspace, options), {
+    const url = buildHardwareRowsUrl(workspace, options);
+    const requestRows = () => fetch(url, {
         headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
         signal,
     });
 
-    const authResult = await handleHttpAuthStatus(response);
+    let response = await requestRows();
+    let authResult = await handleHttpAuthStatus(response);
 
     if (authResult.action === 'redirect' || authResult.action === 'reload') {
         throw new Error('HTTP 401');
+    }
+
+    if (response.status === 429) {
+        await waitForHardwareRowsRetry(hardwareRowsRetryDelayMs(response), signal);
+        response = await requestRows();
+        authResult = await handleHttpAuthStatus(response);
+
+        if (authResult.action === 'redirect' || authResult.action === 'reload') {
+            throw new Error('HTTP 401');
+        }
     }
 
     if (!response.ok) {
@@ -176,6 +253,15 @@ const syncLocationQuery = (workspace) => {
         url.searchParams.delete('q');
     } else {
         url.searchParams.set('q', search);
+    }
+
+    const filter = workspace.dataset.hardwareFilter || '';
+    const scope = workspace.dataset.hardwareScope || '';
+    if (filter !== '') {
+        url.searchParams.set('hw_filter', filter);
+    }
+    if (scope !== '') {
+        url.searchParams.set('hw_scope', scope);
     }
 
     if (page === '1') {
@@ -316,33 +402,120 @@ const bindDebouncedSearch = (workspace, loadRows) => {
     }
 
     const debounceMs = parsePositiveInt(workspace.dataset.hardwareSearchDebounceMs, 300);
-    let debounceTimer = null;
 
     const scheduleSearch = () => {
-        window.clearTimeout(debounceTimer);
-        debounceTimer = window.setTimeout(() => {
+        window.clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = window.setTimeout(() => {
+            searchDebounceTimer = null;
             const nextSearch = input.value.trim();
-            if (nextSearch === (workspace.dataset.hardwareSearch || '')) {
+            if (nextSearch === (workspace.dataset.hardwareSearch || '') && !rowsInFlight) {
                 return;
             }
             clearHardwarePageCache(workspace);
             workspace.dataset.hardwareSearch = nextSearch;
             workspace.dataset.hardwarePage = '1';
             syncLocationQuery(workspace);
-            void loadRows({ page: '1', searchChanged: true });
+            void loadRows({ page: '1', searchChanged: true, filterChanged: true });
         }, debounceMs);
     };
 
-    input.addEventListener('input', scheduleSearch);
+    input.addEventListener('input', () => {
+        if (rowsInFlight) {
+            window.clearTimeout(searchDebounceTimer);
+            searchDebounceTimer = null;
+            workspace.dataset.hardwareSearch = input.value.trim();
+            workspace.dataset.hardwarePage = '1';
+            syncLocationQuery(workspace);
+            queueLatestUserRows();
+
+            return;
+        }
+
+        scheduleSearch();
+    });
     form?.addEventListener('submit', (event) => {
         event.preventDefault();
-        window.clearTimeout(debounceTimer);
+        window.clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
         clearHardwarePageCache(workspace);
         workspace.dataset.hardwareSearch = input.value.trim();
         workspace.dataset.hardwarePage = '1';
         syncLocationQuery(workspace);
-        void loadRows({ page: '1', searchChanged: true });
+        void loadRows({ page: '1', searchChanged: true, filterChanged: true });
     });
+};
+
+const bindHardwareFilterTabs = (workspace, loadRows) => {
+    detachHardwareFilterClicks?.();
+
+    const onClick = (event) => {
+        if (!workspace.isConnected) {
+            return;
+        }
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+            return;
+        }
+        if (typeof event.button === 'number' && event.button !== 0) {
+            return;
+        }
+
+        const link = event.target.closest?.('.dashboard-hardware-nav a[href]');
+        if (!link) {
+            return;
+        }
+
+        let url;
+        try {
+            url = new URL(link.href, window.location.origin);
+        } catch {
+            return;
+        }
+
+        const filter = url.searchParams.get('hw_filter');
+        if (!filter) {
+            return;
+        }
+
+        const scope = url.searchParams.get('hw_scope') || workspace.dataset.hardwareScope || 'active';
+        const currentShell = hardwareFilterShell(
+            workspace.dataset.hardwareFilter || 'needs_action',
+            workspace.dataset.hardwareScope || 'active',
+        );
+        if (currentShell !== hardwareFilterShell(filter, scope)) {
+            return;
+        }
+
+        event.preventDefault();
+        workspace.dataset.hardwareFilter = filter;
+        workspace.dataset.hardwareScope = scope;
+        workspace.dataset.hardwarePage = '1';
+        const liveSearch = readLiveHardwareSearch();
+        if (liveSearch !== null) {
+            workspace.dataset.hardwareSearch = liveSearch;
+        }
+        clearHardwarePageCache(workspace);
+
+        const tablist = link.closest('[role="tablist"]') ?? link.parentElement;
+        tablist?.querySelectorAll('a.dashboard-case-filter-chip').forEach((chip) => {
+            const active = chip === link;
+            chip.classList.toggle('is-active', active);
+            chip.setAttribute('aria-selected', active ? 'true' : 'false');
+            if (active) {
+                chip.setAttribute('aria-current', 'page');
+            } else {
+                chip.removeAttribute('aria-current');
+            }
+        });
+
+        syncLocationQuery(workspace);
+        void loadRows({ page: '1', searchChanged: true, filterChanged: true });
+    };
+
+    document.addEventListener('click', onClick);
+    detachHardwareFilterClicks = () => {
+        document.removeEventListener('click', onClick);
+        detachHardwareFilterClicks = null;
+    };
 };
 
 const prefetchHardwarePage = (workspace, page) => {
@@ -508,7 +681,9 @@ export const initHardwareDashboardAsync = (root = document) => {
 
     const loadMore = async () => {
         if (rowsInFlight) {
-            trailingUserLoad = { loadMore: true };
+            if (!(trailingUserLoad?.searchChanged || trailingUserLoad?.filterChanged)) {
+                trailingUserLoad = { loadMore: true };
+            }
 
             return;
         }
@@ -574,7 +749,7 @@ export const initHardwareDashboardAsync = (root = document) => {
         }
     };
 
-    const loadRows = async ({ page, subsequent = false, searchChanged = false, realtime = false, fromTrail = false } = {}) => {
+    const loadRows = async ({ page, subsequent = false, searchChanged = false, filterChanged = false, realtime = false, fromTrail = false } = {}) => {
         if (realtime && (workspace.dataset.hardwareSearch || '').trim() !== '') {
             trailingRealtimeRefresh = false;
 
@@ -584,7 +759,9 @@ export const initHardwareDashboardAsync = (root = document) => {
         if (rowsInFlight) {
             if (realtime) {
                 trailingRealtimeRefresh = true;
-            } else {
+            } else if (searchChanged || filterChanged) {
+                queueLatestUserRows();
+            } else if (!(trailingUserLoad?.searchChanged || trailingUserLoad?.filterChanged)) {
                 trailingUserLoad = { page, subsequent, searchChanged };
             }
 
@@ -596,6 +773,15 @@ export const initHardwareDashboardAsync = (root = document) => {
             drainHardwareRowsTrail();
 
             return;
+        }
+
+        if (searchChanged || filterChanged) {
+            const liveSearch = readLiveHardwareSearch();
+            if (liveSearch !== null) {
+                workspace.dataset.hardwareSearch = liveSearch;
+            }
+            workspace.dataset.hardwarePage = '1';
+            page = '1';
         }
 
         syncHardwareSelectionScope(workspace);
@@ -641,6 +827,10 @@ export const initHardwareDashboardAsync = (root = document) => {
                 return;
             }
 
+            if (trailingUserLoad?.searchChanged || trailingUserLoad?.filterChanged) {
+                return;
+            }
+
             if (!cached && !useChunked) {
                 tableWrap?.classList.remove('dashboard-hardware-table-wrap--loading');
                 applyRowsPayload(workspace, tbody, paginationHost, payload);
@@ -676,6 +866,9 @@ export const initHardwareDashboardAsync = (root = document) => {
             if (requestGeneration !== rowsRequestGeneration) {
                 return;
             }
+            if (trailingUserLoad?.searchChanged || trailingUserLoad?.filterChanged) {
+                return;
+            }
             if (cached) {
                 setStatus(workspace, 'Showing cached hardware page; refresh failed.');
             } else {
@@ -702,6 +895,7 @@ export const initHardwareDashboardAsync = (root = document) => {
 
     bindPagination(workspace, loadRows);
     bindDebouncedSearch(workspace, loadRows);
+    bindHardwareFilterTabs(workspace, loadRows);
     workspace.addEventListener('click', (event) => {
         const button = event.target.closest?.('[data-hardware-load-more]');
         if (!button || !workspace.contains(button)) {
@@ -794,6 +988,11 @@ export const resetHardwareRowsFlightForTests = () => {
         window.clearTimeout(realtimeTrailTimer);
         realtimeTrailTimer = null;
     }
+    if (searchDebounceTimer !== null) {
+        window.clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
+    }
+    detachHardwareFilterClicks?.();
     rowsAbortController = null;
     cancelScheduledPrefetch();
 };

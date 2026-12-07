@@ -170,8 +170,8 @@ return [
     /*
     | Per-user ceiling for GET /dashboard/hardware/rows. Progressive refresh is
     | two sequential calls, and realtime refresh is at most once per 5s, so 20/min
-    | would throttle a normal open workspace. The in-flight lock is what stops one
-    | tab from stacking queries on the PHP workers; this cap stops a tight loop.
+    | would throttle a normal open workspace. Overlapping calls wait up to 2 seconds
+    | for the in-flight request instead of failing immediately. This cap stops a tight loop.
     */
     'hardware_rows_rate_limit_per_minute' => max(1, (int) env('DASHBOARD_HARDWARE_ROWS_RATE_LIMIT_PER_MINUTE', 40)),
     'hardware_rows_inflight_ttl_seconds' => max(5, (int) env('DASHBOARD_HARDWARE_ROWS_INFLIGHT_TTL_SECONDS', 30)),

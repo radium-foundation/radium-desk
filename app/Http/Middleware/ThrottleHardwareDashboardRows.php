@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
@@ -10,7 +11,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Stops one tab from stacking /dashboard/hardware/rows work on the PHP pool.
- * Overlapping calls return immediately. A per-user ceiling remains after that.
+ * A second request waits up to 2 seconds for the in-flight one to finish.
+ * A per-user ceiling remains after that.
  */
 class ThrottleHardwareDashboardRows
 {
@@ -28,16 +30,20 @@ class ThrottleHardwareDashboardRows
 
         $lockKey = self::lockKey($actor);
         $lockTtl = max(5, (int) config('dashboard.hardware_rows_inflight_ttl_seconds', 30));
-        if (! Cache::add($lockKey, 1, $lockTtl)) {
-            return self::tooMany(1);
-        }
-
-        RateLimiter::hit(self::rateKey($actor), 60);
+        $lock = Cache::lock($lockKey, $lockTtl);
 
         try {
-            return $next($request);
-        } finally {
-            Cache::forget($lockKey);
+            return $lock->block(2, function () use ($next, $request, $actor, $maxAttempts) {
+                if (RateLimiter::tooManyAttempts(self::rateKey($actor), $maxAttempts)) {
+                    return self::tooMany(RateLimiter::availableIn(self::rateKey($actor)));
+                }
+
+                RateLimiter::hit(self::rateKey($actor), 60);
+
+                return $next($request);
+            });
+        } catch (LockTimeoutException) {
+            return self::tooMany(1);
         }
     }
 

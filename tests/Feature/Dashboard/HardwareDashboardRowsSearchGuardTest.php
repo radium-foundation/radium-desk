@@ -10,10 +10,12 @@ use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Sleep;
 use Tests\Feature\Dashboard\Concerns\CreatesHardwareDashboardFulfilments;
 use Tests\TestCase;
 
@@ -34,6 +36,8 @@ class HardwareDashboardRowsSearchGuardTest extends TestCase
 
     protected function tearDown(): void
     {
+        Sleep::fake(false);
+        Carbon::setTestNow();
         config(['dashboard.hardware_rows_rate_limit_per_minute' => 10000]);
 
         parent::tearDown();
@@ -144,32 +148,82 @@ class HardwareDashboardRowsSearchGuardTest extends TestCase
         $this->assertNotContains('%9811111111%', $this->bindings($queries));
     }
 
-    public function test_in_flight_lock_rejects_without_running_the_search(): void
+    public function test_fast_overlap_waits_for_the_inflight_lock_then_returns_rows(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+        $this->fulfilment('RDP184', HardwareFulfilmentState::ReadyForFulfilment);
+
+        $actor = 'user:'.$admin->getAuthIdentifier();
+        RateLimiter::clear(ThrottleHardwareDashboardRows::rateKey($actor));
+        $held = Cache::lock(ThrottleHardwareDashboardRows::lockKey($actor), 30);
+        $this->assertTrue($held->get());
+
+        Sleep::fake(true, true);
+        $released = false;
+        Sleep::whenFakingSleep(function () use ($held, &$released): void {
+            if ($released) {
+                return;
+            }
+
+            $held->release();
+            $released = true;
+        });
+
+        try {
+            $this->actingAs($admin)
+                ->getJson(route('dashboard.hardware.rows', [
+                    'q' => 'RDP184',
+                    'hw_progressive' => 1,
+                    'hw_chunk_limit' => 4,
+                    'hw_chunk_offset' => 0,
+                ]))
+                ->assertOk()
+                ->assertJsonPath('unfiltered_total', 1);
+
+            $this->assertTrue($released);
+        } finally {
+            $held->release();
+            Sleep::fake(false);
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_lock_held_past_the_brief_wait_returns_429_without_searching(): void
     {
         $admin = User::factory()->create(['is_active' => true]);
         $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
         $this->fulfilment('RDP151001', HardwareFulfilmentState::ReadyForFulfilment);
 
         $actor = 'user:'.$admin->getAuthIdentifier();
-        Cache::add(ThrottleHardwareDashboardRows::lockKey($actor), 1, 30);
+        RateLimiter::clear(ThrottleHardwareDashboardRows::rateKey($actor));
+        $held = Cache::lock(ThrottleHardwareDashboardRows::lockKey($actor), 30);
+        $this->assertTrue($held->get());
+
+        Sleep::fake(true, true);
 
         DB::flushQueryLog();
         DB::enableQueryLog();
 
-        $this->actingAs($admin)
-            ->getJson(route('dashboard.hardware.rows', [
-                'q' => 'RDP151',
-                'hw_progressive' => 1,
-                'hw_chunk_limit' => 4,
-                'hw_chunk_offset' => 0,
-            ]))
-            ->assertStatus(429)
-            ->assertJsonPath('message', 'Too many hardware queue refreshes. Please wait a moment.');
+        try {
+            $this->actingAs($admin)
+                ->getJson(route('dashboard.hardware.rows', [
+                    'q' => 'RDP151',
+                    'hw_progressive' => 1,
+                    'hw_chunk_limit' => 4,
+                    'hw_chunk_offset' => 0,
+                ]))
+                ->assertStatus(429)
+                ->assertJsonPath('message', 'Too many hardware queue refreshes. Please wait a moment.')
+                ->assertHeader('Retry-After');
 
-        $this->assertSame(0, $this->queriesMatching(DB::getQueryLog(), 'hardware_fulfilments'));
-
-        Cache::forget(ThrottleHardwareDashboardRows::lockKey($actor));
-        RateLimiter::clear(ThrottleHardwareDashboardRows::rateKey($actor));
+            $this->assertSame(0, $this->queriesMatching(DB::getQueryLog(), 'hardware_fulfilments'));
+        } finally {
+            $held->release();
+            Sleep::fake(false);
+            Carbon::setTestNow();
+            RateLimiter::clear(ThrottleHardwareDashboardRows::rateKey($actor));
+        }
 
         $this->actingAs($admin)
             ->getJson(route('dashboard.hardware.rows', [
