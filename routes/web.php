@@ -91,6 +91,7 @@ use App\Http\Controllers\OrderTransactionController;
 use App\Http\Controllers\PlatformDashboardController;
 use App\Http\Controllers\Pos\CounterController as PosCounterController;
 use App\Http\Controllers\Pos\CustomerLookupController as PosCustomerLookupController;
+use App\Http\Controllers\Pos\PosSaleSerialSwapController;
 use App\Http\Controllers\Pos\PosSaleStatutoryInvoiceController;
 use App\Http\Controllers\Pos\SaleController as PosSaleController;
 use App\Http\Controllers\Pos\UpiIntentController as PosUpiIntentController;
@@ -810,6 +811,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('customers/lookup', [PosCustomerLookupController::class, 'lookup'])->name('customers.lookup');
         Route::get('customers/{customer}', [PosCustomerLookupController::class, 'show'])->name('customers.show');
         Route::get('sales', [PosSaleController::class, 'index'])->name('sales.index');
+        Route::get('sales/{sale}/swap-serials/search', [PosSaleSerialSwapController::class, 'search'])->name('sales.swap-serials.search');
+        Route::post('sales/{sale}/swap-serials', [PosSaleSerialSwapController::class, 'store'])->name('sales.swap-serials.store');
         Route::get('sales/{sale}', [PosSaleController::class, 'show'])->name('sales.show');
         Route::get('sales/{sale}/invoice', [PosSaleController::class, 'invoice'])->name('sales.invoice');
         Route::get('sales/{sale}/statutory/pdf', [PosSaleStatutoryInvoiceController::class, 'pdf'])->name('sales.statutory.pdf');

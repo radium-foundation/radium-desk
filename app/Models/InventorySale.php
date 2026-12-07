@@ -93,6 +93,11 @@ class InventorySale extends Model
         return $this->hasMany(InventorySaleSerial::class, 'sale_id');
     }
 
+    public function serialExchanges(): HasMany
+    {
+        return $this->hasMany(PosCustomerRequestedSerialExchange::class, 'inventory_sale_id');
+    }
+
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

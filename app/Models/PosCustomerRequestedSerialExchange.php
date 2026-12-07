@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PosCustomerRequestedSerialExchangeStatus;
 use App\Enums\PosCustomerRequestedSerialExchangeStatutoryTreatment;
+use App\Enums\PosSerialSwapReturnedCondition;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -17,6 +18,7 @@ class PosCustomerRequestedSerialExchange extends Model
         'inventory_sale_serial_id',
         'idempotency_key',
         'exchange_reason',
+        'returned_unit_condition',
         'status',
         'physical_receipt_attestation_reason',
         'physical_receipt_attested_by',
@@ -36,6 +38,7 @@ class PosCustomerRequestedSerialExchange extends Model
     {
         return [
             'status' => PosCustomerRequestedSerialExchangeStatus::class,
+            'returned_unit_condition' => PosSerialSwapReturnedCondition::class,
             'statutory_treatment_decision' => PosCustomerRequestedSerialExchangeStatutoryTreatment::class,
             'physical_receipt_attested_at' => 'datetime',
             'statutory_approved_at' => 'datetime',
