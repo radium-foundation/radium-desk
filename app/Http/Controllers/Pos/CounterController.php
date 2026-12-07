@@ -437,10 +437,17 @@ class CounterController extends Controller
     }
 
     /**
+     * Last-used session branch, otherwise the user's primary active branch
+     * (Delhi when they can sell there, else the first active branch they can use).
+     *
      * @param  Collection<int, InventoryBranch>  $branches
      */
-    private function resolveOperatingBranch(Request $request, $branches): ?InventoryBranch
+    private function resolveOperatingBranch(Request $request, Collection $branches): ?InventoryBranch
     {
+        if ($branches->isEmpty()) {
+            return null;
+        }
+
         $user = $request->user();
 
         if ($request->filled('branch_id')) {
@@ -450,23 +457,44 @@ class CounterController extends Controller
             return $branch;
         }
 
-        $sessionId = $request->session()->get('pos.operating_branch_id');
-        if ($sessionId) {
-            try {
-                return InventoryBranchScope::requireBranchId($sessionId, $user);
-            } catch (\Throwable) {
-                $request->session()->forget('pos.operating_branch_id');
+        $sessionId = (int) $request->session()->get('pos.operating_branch_id');
+        if ($sessionId > 0) {
+            $sessionBranch = $branches->first(
+                fn (InventoryBranch $branch): bool => (int) $branch->id === $sessionId,
+            );
+            if ($sessionBranch !== null) {
+                return $sessionBranch;
             }
+
+            $request->session()->forget('pos.operating_branch_id');
         }
 
-        if ($branches->count() === 1) {
-            $branch = $branches->first();
-            $request->session()->put('pos.operating_branch_id', $branch->id);
+        $branch = $this->preferredActiveBranch($branches);
+        $request->session()->put('pos.operating_branch_id', $branch->id);
 
-            return $branch;
-        }
+        return $branch;
+    }
 
-        return null;
+    /**
+     * @param  Collection<int, InventoryBranch>  $branches
+     */
+    private function preferredActiveBranch(Collection $branches): InventoryBranch
+    {
+        $delhiCodes = array_map(
+            static fn (mixed $code): string => strtoupper(trim((string) $code)),
+            (array) config('statutory_invoices.location_series.locations.delhi.branch_codes', ['DELHI-RETAIL']),
+        );
+
+        $delhi = $branches->first(function (InventoryBranch $branch) use ($delhiCodes): bool {
+            $code = strtoupper(trim($branch->code));
+            $name = strtoupper(trim($branch->name));
+
+            return in_array($code, $delhiCodes, true)
+                || str_contains($code, 'DELHI')
+                || str_contains($name, 'DELHI');
+        });
+
+        return $delhi ?? $branches->first();
     }
 
     private function defaultPlaceOfSupplyForBranch(?InventoryBranch $branch): ?string

@@ -42,4 +42,29 @@ class InventoryProductPackaging extends Model
     {
         return $this->belongsTo(User::class, 'verified_by_user_id');
     }
+
+    public function compactPackLabel(): string
+    {
+        $weightUnit = trim((string) ($this->weight_unit ?: 'kg'));
+        $dimensionUnit = trim((string) ($this->dimension_unit ?: 'cm'));
+
+        return $this->trimMeasuredNumber($this->gross_weight).' '.$weightUnit
+            .' · '
+            .$this->trimMeasuredNumber($this->length)
+            .'×'.$this->trimMeasuredNumber($this->breadth)
+            .'×'.$this->trimMeasuredNumber($this->height)
+            .' '.$dimensionUnit;
+    }
+
+    private function trimMeasuredNumber(mixed $value): string
+    {
+        $number = trim((string) $value);
+        if ($number === '' || ! str_contains($number, '.')) {
+            return $number === '' ? '0' : $number;
+        }
+
+        $trimmed = rtrim(rtrim($number, '0'), '.');
+
+        return $trimmed === '' ? '0' : $trimmed;
+    }
 }

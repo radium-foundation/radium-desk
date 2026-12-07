@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Finance;
 
 use App\Http\Controllers\Controller;
+use App\Services\Finance\FinanceDashboardKpiService;
+use App\Support\CashBook\CashBookAccess;
 use App\Support\Finance\FinanceAccess;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\Request;
@@ -25,16 +27,17 @@ class DashboardController extends Controller
         });
     }
 
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, FinanceDashboardKpiService $kpis): View
     {
+        $user = $request->user();
+
         return view('finance.dashboard', [
-            'widgets' => [
-                ['label' => 'Cash in Hand', 'value' => '—'],
-                ['label' => 'Bank Balance', 'value' => '—'],
-                ['label' => "Today's Collection", 'value' => '—'],
-                ['label' => "Today's Expense", 'value' => '—'],
-                ['label' => 'Pending Approvals', 'value' => '—'],
-            ],
+            'kpis' => $kpis->cards(),
+            'canRecordExpense' => FinanceAccess::allowsPermission(
+                $user,
+                RolePermissionSeeder::PERMISSION_FINANCE_EXPENSES_VIEW,
+            ),
+            'canOpenCashBook' => CashBookAccess::allowsView($user),
         ]);
     }
 }
