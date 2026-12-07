@@ -45,7 +45,11 @@ import {
 import { setRealtimeTransportConnected } from './realtime-transport-status';
 import { applyHardwareStuckOrdersRealtimePayload } from './hardware-stuck-summary-async';
 import { refreshHardwareWorkspacePreservingOperatorState } from './hardware-dashboard-async';
-import { createDebouncedHardwareWorkspaceRefresh } from './dashboard-staggered-refresh';
+import {
+    bindHardwareWorkspaceUpdatedListener,
+    clearHardwareWorkspaceRefreshBinding,
+    createDebouncedHardwareWorkspaceRefresh,
+} from './dashboard-staggered-refresh';
 
 const SERVICE_CASE_EVENTS = [
     'ServiceCaseCreated',
@@ -934,7 +938,7 @@ export const initLiveDashboardReverb = ({
         const scheduleHardwareWorkspaceRefresh = createDebouncedHardwareWorkspaceRefresh(() => {
             void refreshHardwareWorkspacePreservingOperatorState(pageRoot);
         });
-        dashboardChannel.listen('.HardwareWorkspaceUpdated', () => {
+        bindHardwareWorkspaceUpdatedListener(pageRoot, dashboardChannel, () => {
             scheduleHardwareWorkspaceRefresh();
         });
     }
@@ -960,6 +964,7 @@ export const initLiveDashboardReverb = ({
         cancelReadyQueueRowReconcile();
         stopStaleWatchdog();
         stopPolling();
+        clearHardwareWorkspaceRefreshBinding(pageRoot);
 
         if (onlineHandler) {
             window.removeEventListener('online', onlineHandler);

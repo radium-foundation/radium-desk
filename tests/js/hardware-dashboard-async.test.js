@@ -127,3 +127,102 @@ describe('hardware dashboard page cache', () => {
         expect(cached?.rowsHtml).toContain('cached');
     });
 });
+
+describe('hardware rows single-flight refresh', () => {
+    const payload = {
+        rows_html: '<tr data-hardware-order></tr>',
+        pagination_html: '',
+        page: 1,
+        last_page: 1,
+        unfiltered_total: 1,
+        scope_counts: {},
+        filter_counts: {},
+        chunk: { enabled: true, complete: true },
+    };
+
+    const jsonResponse = () => ({
+        ok: true,
+        status: 200,
+        json: async () => payload,
+    });
+
+    let pending = [];
+
+    const rowsFetches = () => global.fetch.mock.calls.filter(([url]) => String(url).includes('/dashboard/hardware/rows')).length;
+
+    beforeEach(async () => {
+        vi.useFakeTimers();
+        pending = [];
+        const { resetHardwareRowsFlightForTests } = await import('../../resources/js/hardware-dashboard-async');
+        resetHardwareRowsFlightForTests();
+        document.body.innerHTML = `
+            <div data-hardware-workspace
+                 data-hardware-defer-rows="1"
+                 data-hardware-progressive="1"
+                 data-hardware-rows-url="/dashboard/hardware/rows"
+                 data-hardware-scope="active"
+                 data-hardware-filter="needs_action"
+                 data-hardware-page="1"
+                 data-hardware-search="">
+                <table><tbody id="dashboard-hardware-body"></tbody></table>
+                <div data-hardware-pagination-host></div>
+            </div>
+        `;
+        global.fetch = vi.fn(() => new Promise((resolve) => {
+            pending.push(resolve);
+        }));
+    });
+
+    afterEach(async () => {
+        const { resetHardwareRowsFlightForTests } = await import('../../resources/js/hardware-dashboard-async');
+        resetHardwareRowsFlightForTests();
+        pending.splice(0).forEach((resolve) => resolve(jsonResponse()));
+        await vi.advanceTimersByTimeAsync(0);
+        resetHardwareRowsFlightForTests();
+        document.body.innerHTML = '';
+        vi.useRealTimers();
+    });
+
+    const settleInFlight = async () => {
+        const resolve = pending.shift();
+        if (typeof resolve === 'function') {
+            resolve(jsonResponse());
+        }
+        await vi.advanceTimersByTimeAsync(0);
+    };
+
+    it('keeps one rows request in flight and runs a single trailing refresh after the cooldown', async () => {
+        const { initHardwareDashboardAsync } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+        expect(rowsFetches()).toBe(1);
+
+        const workspace = document.querySelector('[data-hardware-workspace]');
+        await workspace.__loadHardwareRows({ realtime: true });
+        await workspace.__loadHardwareRows({ realtime: true });
+        initHardwareDashboardAsync(document);
+        expect(rowsFetches()).toBe(1);
+
+        await settleInFlight();
+        expect(rowsFetches()).toBe(1);
+        await vi.advanceTimersByTimeAsync(4999);
+        expect(rowsFetches()).toBe(1);
+        await vi.advanceTimersByTimeAsync(5);
+        expect(rowsFetches()).toBe(2);
+    });
+
+    it('does not reload rows for realtime events while a search is active', async () => {
+        const { initHardwareDashboardAsync, refreshHardwareWorkspacePreservingOperatorState } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+        await settleInFlight();
+
+        const workspace = document.querySelector('[data-hardware-workspace]');
+        workspace.dataset.hardwareSearch = 'RDP151';
+        const before = rowsFetches();
+        const result = await refreshHardwareWorkspacePreservingOperatorState(document);
+        await vi.advanceTimersByTimeAsync(5000);
+
+        expect(result.pausedForSearch).toBe(true);
+        expect(result.refreshed).toBe(false);
+        expect(rowsFetches()).toBe(before);
+    });
+});

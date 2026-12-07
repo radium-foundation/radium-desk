@@ -1,7 +1,28 @@
 import { initHardwareDashboardKpiStrip } from './hardware-dashboard-kpi';
 import { initHardwareStuckSummaryAsync } from './hardware-stuck-summary-async';
 
-export const HARDWARE_WORKSPACE_REFRESH_DEBOUNCE_MS = 1750;
+export const HARDWARE_WORKSPACE_REFRESH_DEBOUNCE_MS = 5000;
+
+export const bindHardwareWorkspaceUpdatedListener = (pageRoot, channel, onUpdated) => {
+    if (!pageRoot || pageRoot.dataset.hardwareWorkspaceRefreshBound === '1') {
+        return false;
+    }
+
+    if (typeof channel?.listen !== 'function') {
+        return false;
+    }
+
+    pageRoot.dataset.hardwareWorkspaceRefreshBound = '1';
+    channel.listen('.HardwareWorkspaceUpdated', onUpdated);
+
+    return true;
+};
+
+export const clearHardwareWorkspaceRefreshBinding = (pageRoot) => {
+    if (pageRoot?.dataset) {
+        delete pageRoot.dataset.hardwareWorkspaceRefreshBound;
+    }
+};
 
 export const staggeredRefreshPlan = ({ hasHardwareRows = false } = {}) => (
     hasHardwareRows

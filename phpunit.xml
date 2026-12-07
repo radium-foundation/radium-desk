@@ -30,6 +30,8 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
+        <!-- Production ceiling is 40/min. Tests share user ids on sqlite, so keep the suite uncapped. -->
+        <env name="DASHBOARD_HARDWARE_ROWS_RATE_LIMIT_PER_MINUTE" value="10000"/>
         <env name="DB_CONNECTION" value="sqlite" force="true"/>
         <env name="DB_DATABASE" value=":memory:" force="true"/>
         <env name="DB_URL" value="" force="true"/>

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     HARDWARE_WORKSPACE_REFRESH_DEBOUNCE_MS,
+    bindHardwareWorkspaceUpdatedListener,
     createDebouncedHardwareWorkspaceRefresh,
     staggeredRefreshPlan,
 } from '../../resources/js/dashboard-staggered-refresh';
@@ -24,6 +25,25 @@ const memoryStorage = () => {
 describe('staggered dashboard refresh', () => {
     afterEach(() => {
         document.body.innerHTML = '';
+    });
+
+    it('waits five seconds before another hardware workspace refresh', () => {
+        expect(HARDWARE_WORKSPACE_REFRESH_DEBOUNCE_MS).toBe(5000);
+    });
+
+    it('binds HardwareWorkspaceUpdated once per page', () => {
+        const pageRoot = document.createElement('div');
+        const events = [];
+        const channel = {
+            listen: (name, handler) => {
+                events.push({ name, handler });
+            },
+        };
+
+        expect(bindHardwareWorkspaceUpdatedListener(pageRoot, channel, () => {})).toBe(true);
+        expect(bindHardwareWorkspaceUpdatedListener(pageRoot, channel, () => {})).toBe(false);
+        expect(events).toHaveLength(1);
+        expect(events[0].name).toBe('.HardwareWorkspaceUpdated');
     });
 
     it('refreshes hardware rows before primary KPIs and secondary cards', () => {
