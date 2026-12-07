@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.55 — 2026-12-07 — Mobile login exclusion and private weekly owner mobile usage DM (P9 (2026-12-07) / PR #510)
+
+- Browsers are classified as desktop or mobile from the user agent plus a login and heartbeat hint. Request Desktop Site still counts as mobile. A normal laptop without that hint stays desktop.
+- Mobile sessions can sign in. They do not create a shift login, mark attendance or presence, or add time to the 18:30 group leaderboard. Usage is stored on `staff_mobile_usage_days`. The login page keeps a hidden `desk_device_hint` field and does not show a mobile warning banner.
+- `operations:send-weekly-mobile-usage-telegram` runs Monday 09:30 IST and DMs the previous Monday–Sunday summary only to the superadmin. It skips when nobody used mobile. `--dry-run` previews the message and does not call Telegram. A `weekly_mobile_usage` receipt stops a retry from sending twice.
+- **Migration:** `2026_12_07_093000_create_staff_mobile_usage_days_table` (`DEPLOY_RUN_MIGRATIONS=1`).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.54 / `3f765de1bce2c0cc3ce7896cc3c93e7852bcc0a1`.
+- Merge commit (PR #510 squash): `4df3ee0a6d65d9424189ad222a43e93473e46af8`.
+
 ## 4.2.54 — 2026-12-07 — Sidebar cleanup, unclipped tab bars, attendance layout, and Sunday Duty under-one-minute filter (P7 (2026-12-07) / PR #509)
 
 - Incoming Emails is removed from the left sidebar. `/admin/incoming-emails` stays reachable by URL and from Control & Admin → System.
