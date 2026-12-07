@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.2.58 — 2026-12-07 — Legacy Indian state and UT alias normalizer (P19 (2026-12-07) / PR #513)
+
+- `IndianStates::canonical()` maps former official names onto the current registry: Orissa → Odisha, Pondicherry → Puducherry, Uttaranchal → Uttarakhand, Daman and Diu and Dadra and Nagar Haveli → Dadra and Nagar Haveli and Daman and Diu, NCT of Delhi, Delhi NCR, and New Delhi → Delhi, and Andaman and Nicobar → Andaman and Nicobar Islands. Matching is case-insensitive, extra whitespace is collapsed, and "&" and "and" are interchangeable. Free-text address lines are not parsed. Blank and unrecognised values stay fail-closed.
+- Channel ingest and statutory billing rewrite a structured address state only when it is an exact known name, so GST issuance sees a recognised place of supply. Unknown state values are left unchanged and are not inferred from other fields.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave on a monthly grace of 35, 25, 15, then 5 minutes after shift start. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.57 / `ddc6a2239b0650d1de8e1fb682a83d02284647cc`.
+- Merge commit (PR #513 squash): `c9141ed5231effbc41a8ca0f4a7545fca782c27e`.
+
 ## 4.2.57 — 2026-12-07 — Weekly leaderboard Monday 10:05 IST and active percent on weekly, monthly, and FY boards (P16 (2026-12-07) / PR #512)
 
 - `operations:send-agent-performance-telegram --period=weekly` runs Monday 10:05 IST (`5 10 * * 1`, Asia/Kolkata). Daily 18:30 IST Monday–Saturday, monthly 10:00 IST on the 1st, FY 10:15 IST on 1 April, the 09:50 IST leave notice, and the owner weekly mobile DM at 09:30 IST stay on their current clocks.
