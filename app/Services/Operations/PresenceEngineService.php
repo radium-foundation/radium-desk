@@ -139,8 +139,13 @@ class PresenceEngineService
     }
 
     /**
-     * Web inactivity timeout. Closes an open attendance session when one exists.
-     * A missing work session still records telemetry and does not create a session.
+     * Web inactivity timeout. Closes an open attendance session when one exists
+     * and records one timeout event linked to that session.
+     *
+     * When the latest session was already closed by an inactivity timeout and
+     * the user has not started a newer desk session, this call is only cleaning
+     * up the browser. It must not insert a second timeout event. A user with no
+     * timed-out desk session still records a null-session event.
      */
     public function closeForHumanInactivity(
         User $user,
@@ -154,6 +159,10 @@ class PresenceEngineService
         if ($open !== null) {
             $this->closeSession($user, $reason, $at, $inactivitySeconds);
 
+            return;
+        }
+
+        if ($this->timeoutTelemetry->suppressesOrphanAfterTimedOutSession($user, $reason)) {
             return;
         }
 

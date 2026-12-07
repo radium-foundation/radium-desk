@@ -197,8 +197,10 @@ class AgentPerformanceTelegramTest extends TestCase
         $names = array_map(fn ($row) => $row->name, $report->staff);
 
         $this->assertSame(['Timeout Agent'], $names);
-        $this->assertSame(3, $report->staff[0]->autoLogouts);
-        $this->assertSame(3, $report->totalStaffAutoLogouts);
+        // 11:00 staff timeout, plus the 16:00 away event. The 15:00 orphan
+        // human-inactivity row echoes the 11:00 session (no login in between).
+        $this->assertSame(2, $report->staff[0]->autoLogouts);
+        $this->assertSame(2, $report->totalStaffAutoLogouts);
         $this->assertNotContains('Also Super', $names);
         $this->assertNotContains('Owner', $names);
     }
@@ -286,7 +288,9 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->timeoutEvent($agent, WorkSessionEndReason::HumanInactivityStaff, '16:00:00');
 
         $this->assertNotNull($session->id);
-        $this->assertSame(4, $this->report()->staff[0]->autoLogouts);
+        // 12:00 away event, 14:00 human event, and the 15:00 session. The 16:00
+        // human orphans echo that away session because no later login exists.
+        $this->assertSame(3, $this->report()->staff[0]->autoLogouts);
     }
 
     public function test_super_admin_is_excluded_from_staff_auto_logout_totals(): void
