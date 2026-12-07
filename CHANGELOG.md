@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.54 — 2026-12-07 — Sidebar cleanup, unclipped tab bars, attendance layout, and Sunday Duty under-one-minute filter (P7 (2026-12-07) / PR #509)
+
+- Incoming Emails is removed from the left sidebar. `/admin/incoming-emails` stays reachable by URL and from Control & Admin → System.
+- Secondary POS, Finance, and Control & Admin tabs are grouped so laptop widths no longer clip labels. The duplicate Leave tab is dropped from the Control & Admin bar.
+- Repeated Inventory and Finance eyebrow and breadcrumb headers are removed. Today's SA sits in the attendance KPI strip so the register is above the fold.
+- Sunday Duty omits rows with under one minute of active time and zero actions (`0:00 | 0`). Brief accidental logins stay off that message. `--dry-run` previews the message and does not call Telegram.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 10:00 IST Monday–Saturday. The no-login alert is 30 minutes after each person's shift start. Agent-performance, leave, and birthday flags stay as deployed. No new agent-performance setting is required. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.53 / `424ba0b7b4baed12c3c8010d985677ec1fa1d12f`.
+- Merge commit (PR #509 squash): `4b6445dbb989b48b5420c1ff709f773b390e0b8e`.
+
 ## 4.2.53 — 2026-12-07 — Sunday Duty Telegram summary on Monday 18:30 IST (P3 (2026-12-07) / PR #508)
 
 - Monday's 18:30 IST daily group run sends a Sunday Duty leaderboard first, covering Saturday 18:30 through Sunday 18:30 IST, and only for agents or admins who actually worked. Off-duty staff are omitted. If nobody worked Sunday, that message is skipped.
