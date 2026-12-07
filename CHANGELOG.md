@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.2.60 — 2026-12-07 — POS auto-branch, inventory live search, and finance live KPIs (P24 (2026-12-07) / PR #514)
+
+- POS `/pos/counter` opens on the last-used session branch, or the active Delhi branch (otherwise the staff member's first active branch). The branch control is a one-click header switcher.
+- Inventory `/inventory/stock` shows four summary cards (SKUs, available, reserved, low stock at 1–10), a live SKU/name search beside the branch filter, and one Pack column (`0.24 kg · 14×9×7 cm`) with a soft verified badge and tabular available quantities.
+- Finance `/finance/dashboard` drops the placeholder banner and shows five read-only KPIs: cash book net balance, today's IST collection (cash-book income plus customer payments), today's recorded expenses, open refund count and amount, and draft expense count. Header actions link to Record Expense and Cash Book.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave on a monthly grace of 35, 25, 15, then 5 minutes after shift start. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.59 / `6eb5e09d8f1522b35db9688a6086e2550590688d`.
+- Merge commit (PR #514 squash): `0936d7672d3455259cdebd51d055ab6066f2b12c`.
+
 ## 4.2.59 — 2026-12-07 — POS admin swap serial without GST or finance changes (P23 (2026-12-07) / PR #515)
 
 - Admin and superadmin can swap one sold serial on a completed POS sale for an available, unreserved serial of the same branch, product, and variant. Agents are forbidden and do not see the control.
