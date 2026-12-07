@@ -28,7 +28,6 @@ use App\Services\RadiumBox\RadiumBoxOrderEnrichmentSyncStore;
 use App\Support\Dashboard\DashboardIncidentSortComparator;
 use App\Support\Dashboard\RecentActivityPresenter;
 use App\Support\Dashboard\ScheduledAppointmentRowBadgePresenter;
-use App\Support\HardwareFulfilment\HardwareFulfilmentNavigation;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -407,7 +406,6 @@ class DashboardService
                 : 'customer',
             'isScheduledWorkspace' => $dashboardOperationQueue === DashboardPersonalizationService::QUEUE_SCHEDULED,
             'commercialState' => $commercialState,
-            'hardwareFulfilmentUrl' => HardwareFulfilmentNavigation::urlFor($user, $order),
         ];
     }
 
@@ -441,10 +439,6 @@ class DashboardService
             ->whereIn('id', $incidentIds)
             ->get()
             ->keyBy('id');
-
-        HardwareFulfilmentNavigation::preloadForOrders(
-            $incidents->map(fn (Incident $incident): mixed => $incident->order)->filter(),
-        );
 
         return collect($incidentIds)
             ->map(fn (int $incidentId): ?Incident => $incidents->get($incidentId))
@@ -624,7 +618,6 @@ class DashboardService
             ->filter(fn (mixed $order): bool => $order instanceof Order);
 
         app(RadiumBoxOrderEnrichmentSyncStore::class)->warmFromOrders($orders);
-        HardwareFulfilmentNavigation::preloadForOrders($orders);
 
         return $cases
             ->map(fn (Incident $serviceCase): array => [

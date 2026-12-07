@@ -11,7 +11,6 @@ use App\Services\HardwareFulfilment\HardwareDashboardWorkspace;
 use App\Services\Performance\PerformanceRuntimeConfig;
 use App\Services\Realtime\RealtimeRuntimeConfig;
 use App\Services\SettingService;
-use App\Support\HardwareFulfilment\HardwareFulfilmentNavigation;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -108,10 +107,6 @@ class DashboardController extends Controller
                 $isEmbedded = false;
             }
         }
-
-        HardwareFulfilmentNavigation::preloadForOrders(
-            $recentServiceCases->map(fn ($incident) => $incident->order)->filter(),
-        );
 
         $deferHardwareStuckSummary = ! $isHardwareWorkspace
             && $this->dashboardService->shouldDeferHardwareStuckSummary($user);

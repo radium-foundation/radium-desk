@@ -29,8 +29,6 @@
     }
 
     $compactAgentLayout = $compactAgentLayout ?? false;
-    $hardwareFulfilmentUrl = $hardwareFulfilmentUrl
-        ?? \App\Support\HardwareFulfilment\HardwareFulfilmentNavigation::urlFor(auth()->user(), $order);
 @endphp
 
 <tr id="service-case-row-{{ $serviceCase->id }}"
@@ -106,11 +104,6 @@
                     </span>
                 @endif
             </div>
-            @if(filled($hardwareFulfilmentUrl))
-                <span class="dashboard-hardware-badge"
-                      data-hardware-order-badge
-                      title="Hardware order">Hardware</span>
-            @endif
         </div>
     </td>
     @include('dashboard.partials.serial-number-cell', ['serviceCase' => $serviceCase])
