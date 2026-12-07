@@ -522,7 +522,7 @@ class UniversalSearchTest extends TestCase
             ->assertSee('data-universal-search-form', false)
             ->assertSee('id="global-search-input"', false)
             ->assertSee('data-dashboard-url', false)
-            ->assertSee('Search hardware...', false)
+            ->assertSee('Order ID, serial, phone, or name', false)
             ->assertSee('id="hardware-quick-filter-input"', false)
             ->assertSee('value="hardware"', false)
             ->assertDontSee('data-dashboard-search-banner', false)

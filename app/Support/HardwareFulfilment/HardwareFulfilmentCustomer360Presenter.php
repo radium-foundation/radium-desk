@@ -6,6 +6,7 @@ use App\Enums\HardwareAwaitingFulfilmentReason;
 use App\Enums\ShiprocketTrackNormalized;
 use App\Enums\WhatsAppTemplate;
 use App\Models\CommerceOrder;
+use App\Models\HardwareFulfilment;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\Shipment;
@@ -85,8 +86,11 @@ final class HardwareFulfilmentCustomer360Presenter
             ? Shipment::query()->where('hardware_fulfilment_id', $fulfilment->id)->orderByDesc('id')->first()
             : null;
 
+        $journey = $this->journey($order, $row, $ready, $shipment, $fulfilment);
+
         return [
             'row' => $row,
+            'journey' => $journey,
             'ready' => $ready,
             'package' => $this->packageTracking($order, $ready, $shipment, $incident),
             'trackingRefreshUrl' => $incident !== null && $canOperate && filled($ready?->awb)
@@ -104,6 +108,25 @@ final class HardwareFulfilmentCustomer360Presenter
             'canAdminFulfilmentControls' => $canAdminFulfilmentControls,
             'canDownloadDocuments' => $canDownloadDocuments,
         ];
+    }
+
+    /**
+     * @return array{steps: list<array<string, mixed>>}
+     */
+    private function journey(
+        Order $order,
+        HardwareFulfilmentOperationalRow $row,
+        ?HardwareShipmentReadiness $ready,
+        ?Shipment $shipment,
+        ?HardwareFulfilment $fulfilment,
+    ): array {
+        return app(HardwareShipmentJourneyPresenter::class)->fromFulfilment(
+            $order,
+            $row,
+            $ready,
+            $shipment,
+            $fulfilment,
+        );
     }
 
     private function startBlocker(HardwareFulfilmentOperationalRow $row, Order $order): ?string

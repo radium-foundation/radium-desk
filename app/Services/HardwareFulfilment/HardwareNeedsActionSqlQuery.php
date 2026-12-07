@@ -9,6 +9,7 @@ use App\Enums\HardwareWorkspaceScope;
 use App\Enums\ShiprocketTrackNormalized;
 use App\Models\HardwareFulfilment;
 use App\Models\Order;
+use App\Models\Shipment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,7 @@ final class HardwareNeedsActionSqlQuery
         $counts[HardwareWorkspaceFilter::ReadyForPickup->value] = $readyForPickup;
         $counts[HardwareWorkspaceFilter::Completed->value] = $completed;
         $counts[HardwareWorkspaceFilter::Delivered->value] = $completed;
+        $counts[HardwareWorkspaceFilter::DeliveredRecent->value] = $this->fulfilmentCount($this->deliveredRecentQuery($search));
 
         return $counts;
     }
@@ -82,6 +84,10 @@ final class HardwareNeedsActionSqlQuery
         bool $fastSlice = false,
         ?int $knownTotal = null,
     ): array {
+        if ($filter === HardwareWorkspaceFilter::DeliveredRecent) {
+            return $this->deliveredRecentPage($search, $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
+        }
+
         if ($scope === HardwareWorkspaceScope::Shipped
             || in_array($filter, [HardwareWorkspaceFilter::Completed, HardwareWorkspaceFilter::Delivered], true)) {
             return $this->fulfilmentPage($this->completedQuery($search), $page, $perPage, $offsetOverride, $limitOverride, $fastSlice, $knownTotal);
@@ -457,6 +463,83 @@ final class HardwareNeedsActionSqlQuery
         ]);
 
         return $query;
+    }
+
+    /**
+     * Hardware orders delivered in the rolling last 7 days (IST).
+     *
+     * Drives from the hardware_fulfilments.state index, then joins the single
+     * shipment row through the unique shipments.hardware_fulfilment_id key.
+     * The date predicate filters that joined row. It does not scan shipments
+     * as its own table.
+     */
+    private function deliveredRecentQuery(string $search): Builder
+    {
+        $cutoff = Carbon::now(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE)->subDays(7);
+
+        $query = HardwareFulfilment::query()
+            ->select('hardware_fulfilments.*')
+            ->whereIn('hardware_fulfilments.state', [
+                HardwareFulfilmentState::Shipped->value,
+                HardwareFulfilmentState::Synced->value,
+            ])
+            ->join('shipments', 'shipments.hardware_fulfilment_id', '=', 'hardware_fulfilments.id')
+            ->where('shipments.provider_track_normalized', ShiprocketTrackNormalized::Delivered->value)
+            ->whereNotNull('shipments.provider_delivered_at')
+            ->where('shipments.provider_delivered_at', '>=', $cutoff);
+        $this->applyFulfilmentSearch($query, $search);
+
+        return $query;
+    }
+
+    /**
+     * @return array{fulfilment_ids: list<int>, order_ids: list<int>, total: int}
+     */
+    private function deliveredRecentPage(
+        string $search,
+        int $page,
+        int $perPage,
+        ?int $offsetOverride,
+        ?int $limitOverride,
+        bool $fastSlice,
+        ?int $knownTotal,
+    ): array {
+        $query = $this->deliveredRecentQuery($search);
+        $offset = $offsetOverride ?? max(0, ($page - 1) * $perPage);
+        $limit = $limitOverride ?? $perPage;
+        $ids = (clone $query)
+            ->orderByDesc('shipments.provider_delivered_at')
+            ->orderByDesc('hardware_fulfilments.id')
+            ->offset(max(0, $offset))
+            ->limit($limit)
+            ->pluck('hardware_fulfilments.id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        $total = $fastSlice && $knownTotal !== null
+            ? $knownTotal
+            : (clone $query)->count();
+
+        return [
+            'fulfilment_ids' => $ids,
+            'order_ids' => [],
+            'total' => $total,
+        ];
+    }
+
+    public function shipmentDeliveredWithinRecentWindow(?Shipment $shipment): bool
+    {
+        if ($shipment === null || $shipment->provider_delivered_at === null) {
+            return false;
+        }
+
+        if ((string) $shipment->provider_track_normalized !== ShiprocketTrackNormalized::Delivered->value) {
+            return false;
+        }
+
+        $cutoff = Carbon::now(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE)->subDays(7);
+
+        return $shipment->provider_delivered_at->greaterThanOrEqualTo($cutoff);
     }
 
     private function completedQuery(string $search): Builder

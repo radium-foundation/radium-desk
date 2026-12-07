@@ -68,13 +68,15 @@
          data-echo-port="{{ $echoPort }}"
          data-echo-scheme="{{ $echoScheme }}"
          @endif>
-        <div class="dashboard-refresh-indicator" data-dashboard-refresh-indicator hidden>
-            <span class="dashboard-refresh-indicator__dot" aria-hidden="true"></span>
-            <span>Refreshing</span>
-        </div>
         <div class="dashboard-header d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-1 @if($usesAgentDashboard) dashboard-header--agent @endif mb-1">
-            <div>
-                <h1 class="@if($usesAgentDashboard) dashboard-header__title dashboard-header__title--agent @else h4 @endif mb-0">Dashboard</h1>
+            <div class="dashboard-header__lead">
+                <div class="dashboard-header__title-row">
+                    <h1 class="@if($usesAgentDashboard) dashboard-header__title dashboard-header__title--agent @else h4 @endif mb-0">Dashboard</h1>
+                    <div class="dashboard-refresh-indicator" data-dashboard-refresh-indicator hidden>
+                        <span class="dashboard-refresh-indicator__dot" aria-hidden="true"></span>
+                        <span>Refreshing</span>
+                    </div>
+                </div>
                 @unless($usesAgentDashboard)
                     <p class="text-muted small mb-0">Welcome back, {{ auth()->user()->firstName() }}.</p>
                 @endunless

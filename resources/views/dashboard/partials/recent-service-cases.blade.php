@@ -21,7 +21,7 @@
     $isHardwareWorkspace = $activeQueue === DashboardPersonalizationService::QUEUE_HARDWARE;
     $hardwareWorkspace = $hardwareWorkspace ?? null;
     $searchPlaceholder = $isHardwareWorkspace
-        ? 'Search hardware...'
+        ? 'Order ID, serial, phone, or name'
         : ($compactAgentLayout
             ? $agentSearchPlaceholder
             : ($activeQueue === DashboardPersonalizationService::QUEUE_MY_WORK
@@ -104,7 +104,9 @@
                                     ? $legacyServiceCaseFilter
                                     : $queueKey;
                                 $queueCount = $serviceCaseFilterCounts[$filterCountKey] ?? 0;
-                                $hideZeroCountTab = $hideZeroCountTabs && ! $isActiveQueue && $queueCount === 0;
+                                $alwaysShowAgentHardwareTab = $queueKey === DashboardPersonalizationService::QUEUE_HARDWARE
+                                    && auth()->user()?->hasRole(\Database\Seeders\RolePermissionSeeder::ROLE_AGENT);
+                                $hideZeroCountTab = $hideZeroCountTabs && ! $isActiveQueue && $queueCount === 0 && ! $alwaysShowAgentHardwareTab;
                             @endphp
                             <a href="{{ $queueUrl($queueKey) }}"
                                data-workspace="{{ $queueKey }}"

@@ -49,6 +49,10 @@ class DashboardController extends Controller
             if ($redirect !== null) {
                 return $redirect;
             }
+
+            return redirect()->route('dashboard', [
+                'workspace' => $operationQueue,
+            ]);
         }
 
         if (

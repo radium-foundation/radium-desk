@@ -148,7 +148,7 @@ class HardwareFulfilmentDashboardNavigationTest extends TestCase
             ->get(route('dashboard', ['workspace' => 'hardware']))
             ->assertOk()
             ->assertSee('data-hardware-workspace', false)
-            ->assertSee('Search hardware...')
+            ->assertSee('Order ID, serial, phone, or name')
             ->assertSee('Open selected')
             ->assertDontSee('Create Shipment')
             ->assertDontSee('Create All')
@@ -433,12 +433,9 @@ class HardwareFulfilmentDashboardNavigationTest extends TestCase
         $this->actingAs($supportAgent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('Download Label')
-            ->assertSee('Download Manifest')
-            ->assertSee('id="c360-hardware-label-download"', false)
-            ->assertSee('id="c360-hardware-manifest-download"', false)
-            ->assertSee(route('inventory.hardware-fulfilments.label.download', $fulfilment), false)
-            ->assertSee(route('inventory.hardware-fulfilments.manifest.download', $fulfilment), false)
+            ->assertSee('Shipment Journey', false)
+            ->assertDontSee('id="c360-hardware-label-download"', false)
+            ->assertDontSee('id="c360-hardware-manifest-download"', false)
             ->assertDontSee('Open Fulfilment')
             ->assertDontSee('data-hardware-action-dialog', false)
             ->assertDontSee($labelUrl, false)
@@ -446,10 +443,10 @@ class HardwareFulfilmentDashboardNavigationTest extends TestCase
 
         $this->actingAs($supportAgent)
             ->get(route('inventory.hardware-fulfilments.label.download', $fulfilment->fresh()))
-            ->assertRedirect($labelUrl);
+            ->assertForbidden();
         $this->actingAs($supportAgent)
             ->get(route('inventory.hardware-fulfilments.manifest.download', $fulfilment->fresh()))
-            ->assertRedirect($manifestUrl);
+            ->assertForbidden();
         $this->actingAs($supportAgent)
             ->get(route('inventory.hardware-fulfilments.show', $fulfilment->fresh()))
             ->assertForbidden();

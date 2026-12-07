@@ -258,13 +258,17 @@ final class HardwareDashboardWorkspace
 
     public function resolveFilter(Request $request, HardwareWorkspaceScope $scope): HardwareWorkspaceFilter
     {
+        $legacyQueue = trim((string) $request->query('hw_queue', ''));
+        $rawFilter = trim((string) $request->query('hw_filter', ''));
+        $filter = HardwareWorkspaceFilter::tryFrom($rawFilter);
+        if ($filter === HardwareWorkspaceFilter::DeliveredRecent) {
+            return $filter;
+        }
+
         if ($scope === HardwareWorkspaceScope::Shipped) {
             return HardwareWorkspaceFilter::Completed;
         }
 
-        $legacyQueue = trim((string) $request->query('hw_queue', ''));
-        $rawFilter = trim((string) $request->query('hw_filter', ''));
-        $filter = HardwareWorkspaceFilter::tryFrom($rawFilter);
         if ($filter !== null) {
             return $filter;
         }

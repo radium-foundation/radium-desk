@@ -62,12 +62,26 @@ class DashboardPersonalizationServiceTest extends TestCase
         );
     }
 
-    public function test_agent_hardware_request_requires_redirect(): void
+    public function test_agent_can_open_hardware_queue_without_a_seeded_permission(): void
     {
         $agent = User::factory()->create();
         $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
 
+        $this->assertFalse($agent->can(DashboardPersonalizationService::PERMISSION_HARDWARE_VIEW));
+        $this->assertTrue($this->service->canViewHardwareOrders($agent));
+
         $resolution = $this->service->resolveQueue($agent, 'hardware');
+
+        $this->assertFalse($resolution['redirect']);
+        $this->assertSame(DashboardPersonalizationService::QUEUE_HARDWARE, $resolution['queue']);
+    }
+
+    public function test_support_specialist_hardware_request_still_requires_redirect(): void
+    {
+        $specialist = User::factory()->create();
+        $specialist->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
+
+        $resolution = $this->service->resolveQueue($specialist, 'hardware');
 
         $this->assertTrue($resolution['redirect']);
         $this->assertSame(DashboardPersonalizationService::QUEUE_MY_WORK, $resolution['queue']);
@@ -84,6 +98,7 @@ class DashboardPersonalizationServiceTest extends TestCase
             DashboardPersonalizationService::QUEUE_MY_WORK,
             DashboardPersonalizationService::QUEUE_SCHEDULED,
             DashboardPersonalizationService::QUEUE_WAITING_CUSTOMER,
+            DashboardPersonalizationService::QUEUE_HARDWARE,
         ], $queues);
         $this->assertNotContains(DashboardPersonalizationService::QUEUE_COMPLETED, $queues);
         $this->assertNotContains(DashboardPersonalizationService::QUEUE_PENDING_REVIEW, $queues);

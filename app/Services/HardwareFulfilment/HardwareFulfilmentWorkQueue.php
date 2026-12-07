@@ -286,6 +286,7 @@ final class HardwareFulfilmentWorkQueue
         $searchAcrossActive = $search !== ''
             && $scope === HardwareWorkspaceScope::Active
             && ! $filter->isShipping()
+            && ! $filter->isDeliveredRecent()
             && ! in_array($filter, [
                 HardwareWorkspaceFilter::Completed,
                 HardwareWorkspaceFilter::Delivered,
@@ -336,6 +337,9 @@ final class HardwareFulfilmentWorkQueue
         $timer = $request->attributes->get('hardware_rows_timer');
         $timer?->mark('page_sql');
         $rows = $this->hydratePage($pageSet['fulfilment_ids'], $pageSet['order_ids']);
+        if ($filter === HardwareWorkspaceFilter::DeliveredRecent) {
+            $rows = $this->orderRowsByFulfilmentIds($rows, $pageSet['fulfilment_ids']);
+        }
         $timer?->mark('hydrate');
 
         return $this->finishDashboardPagePayload(
@@ -546,6 +550,23 @@ final class HardwareFulfilmentWorkQueue
             'order_ids' => $orderIds,
             'total' => (int) $list['total'],
         ];
+    }
+
+    /**
+     * @param  Collection<int, HardwareFulfilmentOperationalRow>  $rows
+     * @param  list<int>  $fulfilmentIds
+     * @return Collection<int, HardwareFulfilmentOperationalRow>
+     */
+    private function orderRowsByFulfilmentIds(Collection $rows, array $fulfilmentIds): Collection
+    {
+        $position = [];
+        foreach (array_values($fulfilmentIds) as $index => $id) {
+            $position[(int) $id] = $index;
+        }
+
+        return $rows->sortBy(
+            static fn (HardwareFulfilmentOperationalRow $row): int => $position[(int) ($row->fulfilmentId ?? 0)] ?? PHP_INT_MAX,
+        )->values();
     }
 
     /**

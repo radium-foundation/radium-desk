@@ -1,7 +1,7 @@
 @if($rows->isEmpty())
     @unless($suppressEmptyState ?? false)
         <tr data-hardware-empty-state>
-            <td colspan="8" class="dashboard-cases-empty">
+            <td colspan="{{ $hardwareColumnCount ?? 8 }}" class="dashboard-cases-empty">
                 @if(($search ?? '') !== '')
                     No hardware orders match this search.
                 @elseif($isShippedScope)
@@ -24,6 +24,7 @@
             'incidentId' => $incidentId !== null ? (int) $incidentId : null,
             'operableFulfilmentIds' => $operableFulfilmentIds,
             'canOperateHardware' => $canOperateHardware,
+            'showBulkSelection' => $showBulkSelection ?? $canOperateHardware,
             'isShippedScope' => $isShippedScope,
         ])
     @endforeach

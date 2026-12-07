@@ -32,11 +32,14 @@ class DashboardHardwareController extends Controller
         $payload = $this->hardwareDashboard->rowsPayload($request, $timer);
         $timer->mark('render');
 
+        $showBulkSelection = (bool) ($payload['canOperateHardware'] ?? false);
         $tbodyHtml = view('dashboard.partials.hardware-workspace-tbody', [
             'rows' => $payload['rows'],
             'incidentIds' => $payload['incidentIds'],
             'operableFulfilmentIds' => $payload['operableFulfilmentIds'],
             'canOperateHardware' => $payload['canOperateHardware'],
+            'showBulkSelection' => $showBulkSelection,
+            'hardwareColumnCount' => $showBulkSelection ? 8 : 7,
             'isShippedScope' => ($payload['scope'] ?? '') === 'shipped',
             'search' => $payload['search'] ?? '',
             'suppressEmptyState' => max(0, (int) $request->integer('hw_chunk_offset', 0)) > 0
