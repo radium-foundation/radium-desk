@@ -94,7 +94,8 @@ final class StatutoryBillingIssuer
             ]);
         }
 
-        if (! IndianStates::contains($named)) {
+        $named = IndianStates::canonical($named);
+        if ($named === null) {
             throw ValidationException::withMessages([
                 'issuer' => 'B2C service billing_state is not a recognised Indian state. Issuance fails closed.',
             ]);

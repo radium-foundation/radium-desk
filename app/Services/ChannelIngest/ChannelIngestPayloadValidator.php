@@ -106,12 +106,12 @@ class ChannelIngestPayloadValidator
             customerEmail: $this->nullableString($customer['email'] ?? null),
             buyerGstin: $this->nullableString($customer['gstin'] ?? $data['buyer_gstin'] ?? null),
             billingAddress: $billingComposed['flat'],
-            billingState: $this->structuredBillingState($rawBilling),
+            billingState: IndianStates::canonical($this->structuredBillingState($rawBilling)),
             shippingAddress: $shippingComposed['flat'],
             sellerGstin: $this->nullableString($data['seller_gstin'] ?? null),
             sellerName: $this->nullableString($data['seller_name'] ?? null),
             branchCode: $this->nullableString($data['branch_code'] ?? null),
-            placeOfSupplyState: $this->nullableString($data['place_of_supply_state'] ?? null),
+            placeOfSupplyState: IndianStates::canonical($this->nullableString($data['place_of_supply_state'] ?? null)),
             discount: $this->nullableFloat($data['discount'] ?? null),
             metadata: $this->redactMetadata(is_array($data['metadata'] ?? null) ? $data['metadata'] : []),
             orderedAt: $this->nullableString($data['ordered_at'] ?? null),
@@ -225,13 +225,31 @@ class ChannelIngestPayloadValidator
 
             $rawBilling = $validator->getValue('billing_address')
                 ?? Arr::get($validator->getData(), 'customer.billing_address');
-            $billingState = $this->structuredBillingState($rawBilling);
-            if ($billingState !== null && ! IndianStates::contains($billingState)) {
-                $validator->errors()->add(
-                    'billing_address.state',
-                    'Billing state must be a recognised Indian state or union territory. Values are not invented from address text.',
-                );
-            }
+            $this->rejectUnrecognisedState(
+                $validator,
+                'billing_address.state',
+                is_array($rawBilling) && array_key_exists('state', $rawBilling) ? $rawBilling['state'] : null,
+                is_array($rawBilling) && array_key_exists('state', $rawBilling),
+            );
+
+            $rawShipping = $validator->getValue('shipping_address')
+                ?? Arr::get($validator->getData(), 'customer.shipping_address');
+            $this->rejectUnrecognisedState(
+                $validator,
+                'shipping_address.state',
+                is_array($rawShipping) && array_key_exists('state', $rawShipping) ? $rawShipping['state'] : null,
+                is_array($rawShipping) && array_key_exists('state', $rawShipping),
+                'Shipping state must be a recognised Indian state or union territory. Values are not invented from address text.',
+            );
+
+            $payloadData = $validator->getData();
+            $this->rejectUnrecognisedState(
+                $validator,
+                'place_of_supply_state',
+                $payloadData['place_of_supply_state'] ?? null,
+                array_key_exists('place_of_supply_state', $payloadData),
+                'Place of supply state must be a recognised Indian state or union territory. Values are not invented from address text.',
+            );
 
             $lines = Arr::get($validator->getData(), 'lines', []);
             if (is_array($lines)) {
@@ -392,6 +410,26 @@ class ChannelIngestPayloadValidator
         }
 
         return $out === [] ? null : $out;
+    }
+
+    private function rejectUnrecognisedState(
+        Validator $validator,
+        string $field,
+        mixed $rawState,
+        bool $supplied,
+        string $message = 'Billing state must be a recognised Indian state or union territory. Values are not invented from address text.',
+    ): void {
+        if (! $supplied) {
+            return;
+        }
+
+        $canonical = is_string($rawState) || is_numeric($rawState)
+            ? IndianStates::canonical((string) $rawState)
+            : null;
+
+        if ($canonical === null) {
+            $validator->errors()->add($field, $message);
+        }
     }
 
     /**

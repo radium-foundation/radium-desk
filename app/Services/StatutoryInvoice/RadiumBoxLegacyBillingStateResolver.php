@@ -9,12 +9,6 @@ use App\Support\Finance\IndianStates;
  */
 final class RadiumBoxLegacyBillingStateResolver
 {
-    /** @var array<string, string> */
-    private const LEGACY_ALIASES = [
-        'Dadra and Nagar Haveli' => 'Dadra and Nagar Haveli and Daman and Diu',
-        'Daman and Diu' => 'Dadra and Nagar Haveli and Daman and Diu',
-    ];
-
     public static function resolve(?string $state): ?string
     {
         if ($state === null) {
@@ -26,10 +20,6 @@ final class RadiumBoxLegacyBillingStateResolver
             return null;
         }
 
-        if (IndianStates::contains($trimmed)) {
-            return $trimmed;
-        }
-
-        return self::LEGACY_ALIASES[$trimmed] ?? $trimmed;
+        return IndianStates::canonical($trimmed) ?? $trimmed;
     }
 }

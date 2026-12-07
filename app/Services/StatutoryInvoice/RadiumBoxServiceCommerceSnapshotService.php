@@ -45,7 +45,7 @@ final class RadiumBoxServiceCommerceSnapshotService
             return $existing->load('items');
         }
 
-        $lookup = $this->lookup->fetchRadiumBoxServiceCommerce($sourceId);
+        $lookup = $this->canonicalLookup($this->lookup->fetchRadiumBoxServiceCommerce($sourceId));
         $this->assertLookupComplete($lookup);
 
         return DB::transaction(function () use ($order, $sourceId, $lookup): CommerceOrder {
@@ -153,6 +153,34 @@ final class RadiumBoxServiceCommerceSnapshotService
         if ($commerce->support_order_id === null) {
             $commerce->forceFill(['support_order_id' => $order->id])->save();
         }
+    }
+
+    private function canonicalLookup(RadiumBoxServiceCommerceLookup $lookup): RadiumBoxServiceCommerceLookup
+    {
+        return new RadiumBoxServiceCommerceLookup(
+            rdOrderId: $lookup->rdOrderId,
+            billingState: IndianStates::canonical($lookup->billingState),
+            placeOfSupplyState: IndianStates::canonical($lookup->placeOfSupplyState),
+            billingAddress: $lookup->billingAddress,
+            billingAddressStructured: IndianStates::withCanonicalState($lookup->billingAddressStructured),
+            buyerGstin: $lookup->buyerGstin,
+            customerName: $lookup->customerName,
+            customerEmail: $lookup->customerEmail,
+            customerPhone: $lookup->customerPhone,
+            serialNo: $lookup->serialNo,
+            serviceName: $lookup->serviceName,
+            productName: $lookup->productName,
+            serviceDescription: $lookup->serviceDescription,
+            catalogHsnSac: $lookup->catalogHsnSac,
+            taxableValue: $lookup->taxableValue,
+            taxTotal: $lookup->taxTotal,
+            lineTotal: $lookup->lineTotal,
+            gstPercentage: $lookup->gstPercentage,
+            orderedAt: $lookup->orderedAt,
+            durationType: $lookup->durationType,
+            durationPrice: $lookup->durationPrice,
+            baseTaxableValue: $lookup->baseTaxableValue,
+        );
     }
 
     private function assertLookupComplete(RadiumBoxServiceCommerceLookup $lookup): void

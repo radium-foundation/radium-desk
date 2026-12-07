@@ -2,6 +2,7 @@
 
 namespace App\Support\StatutoryInvoice;
 
+use App\Support\Finance\IndianStates;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -82,20 +83,20 @@ final class StatutoryBillingAddressComposer
     {
         $fromStructured = StatutoryBillingStructured::fromStored($rawStructured);
         if ($fromStructured !== null) {
-            return $fromStructured;
+            return IndianStates::withCanonicalState($fromStructured);
         }
 
         if (! is_array($rawStructured)) {
             return null;
         }
 
-        return StatutoryBillingStructured::fromParts(
+        return IndianStates::withCanonicalState(StatutoryBillingStructured::fromParts(
             StatutoryBillingStructured::nullable($rawStructured['line1'] ?? null),
             StatutoryBillingStructured::nullable($rawStructured['city'] ?? null),
             StatutoryBillingStructured::nullable($rawStructured['state'] ?? null),
             StatutoryBillingStructured::nullable($rawStructured['pincode'] ?? null),
             StatutoryBillingStructured::nullable($rawStructured['line2'] ?? null),
-        );
+        ));
     }
 
     private function countryFromRaw(mixed $rawStructured): ?string

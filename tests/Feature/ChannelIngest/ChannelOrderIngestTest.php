@@ -326,7 +326,7 @@ class ChannelOrderIngestTest extends TestCase
 
     public function test_gst_code_and_abbreviation_are_not_accepted_as_billing_state(): void
     {
-        foreach (['27', 'MH', 'maharashtra'] as $invalid) {
+        foreach (['27', 'MH'] as $invalid) {
             $payload = $this->payload('RD-STATE-'.$invalid);
             $payload['billing_address'] = [
                 'line1' => '12 Street',
