@@ -9,6 +9,7 @@ enum AttendanceMatrixCellKind: string
     case Absent = 'absent';
     case ShortAttendance = 'short_attendance';
     case Leave = 'leave';
+    case AutoLeave = 'auto_leave';
     case HalfDay = 'half_day';
     case Holiday = 'holiday';
     case WeeklyOff = 'weekly_off';
@@ -24,6 +25,7 @@ enum AttendanceMatrixCellKind: string
             self::Absent => 'Absent',
             self::ShortAttendance => 'Short Attendance',
             self::Leave => 'Leave',
+            self::AutoLeave => 'Auto Leave',
             self::HalfDay => 'Half Day',
             self::Holiday => 'Holiday',
             self::WeeklyOff => 'Weekly off',
@@ -41,6 +43,7 @@ enum AttendanceMatrixCellKind: string
             self::Absent => 'A',
             self::ShortAttendance => 'SA',
             self::Leave => 'V',
+            self::AutoLeave => 'AL',
             self::HalfDay => 'H',
             self::Holiday => 'N',
             self::WeeklyOff => 'W',
@@ -58,6 +61,7 @@ enum AttendanceMatrixCellKind: string
             self::Absent => 'danger',
             self::ShortAttendance => 'short',
             self::Leave => 'info',
+            self::AutoLeave => 'info',
             self::HalfDay => 'half',
             self::Holiday => 'holiday',
             self::WeeklyOff => 'secondary',

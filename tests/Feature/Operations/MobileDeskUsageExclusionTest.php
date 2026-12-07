@@ -175,7 +175,7 @@ class MobileDeskUsageExclusionTest extends TestCase
 
         $shift = app(ShiftNoLoginTelegramService::class)->run('2026-12-03', '2026-12-03 10:30:00', true);
         $this->assertNotSame([], $shift['messages']);
-        $this->assertStringContainsString('• Meera - Not Logged in', $shift['messages'][0]);
+        $this->assertStringContainsString('• Meera — Marked Auto Leave due to non-login', $shift['messages'][0]);
         $this->assertStringNotContainsString('Dev', $shift['messages'][0]);
 
         Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));

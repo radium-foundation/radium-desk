@@ -52,16 +52,16 @@ class ShiftNoLoginTelegramTest extends TestCase
         ]);
     }
 
-    public function test_nine_am_shift_becomes_due_at_nine_thirty_and_not_before(): void
+    public function test_nine_am_shift_first_miss_is_due_at_nine_thirty_five_not_thirty(): void
     {
         $agent = $this->agent('Kanchan', '09:00:00');
 
-        $early = $this->alerts()->run('2026-12-03', '2026-12-03 09:25:00', true);
-        $due = $this->alerts()->run('2026-12-03', '2026-12-03 09:30:00', true);
+        $early = $this->alerts()->run('2026-12-03', '2026-12-03 09:30:00', true);
+        $due = $this->alerts()->run('2026-12-03', '2026-12-03 09:35:00', true);
 
         $this->assertSame([], $early['messages']);
-        $this->assertStringContainsString('• Kanchan - Not Logged in (may be on sick leave)', $due['messages'][0]);
-        $this->assertStringContainsString('Not logged in · 3 Dec 2026', $due['messages'][0]);
+        $this->assertStringContainsString('• Kanchan — Marked Auto Leave due to non-login', $due['messages'][0]);
+        $this->assertStringContainsString('Auto Leave · 3 Dec 2026', $due['messages'][0]);
         $this->assertStringNotContainsString('1h+ past shift start', $due['messages'][0]);
         $this->assertStringNotContainsString('Absent', $due['messages'][0]);
         Http::assertNothingSent();
@@ -73,12 +73,12 @@ class ShiftNoLoginTelegramTest extends TestCase
     {
         $this->agent('Avinash', '10:00:00');
 
-        $early = $this->alerts()->run('2026-12-03', '2026-12-03 10:25:00', true);
-        $due = $this->alerts()->run('2026-12-03', '2026-12-03 10:30:00', true);
+        $early = $this->alerts()->run('2026-12-03', '2026-12-03 10:30:00', true);
+        $due = $this->alerts()->run('2026-12-03', '2026-12-03 10:35:00', true);
 
         $this->assertSame([], $early['messages']);
-        $this->assertStringContainsString('• Avinash - Not Logged in (may be on sick leave)', $due['messages'][0]);
-        $this->assertStringContainsString('Not logged in · 3 Dec 2026', $due['messages'][0]);
+        $this->assertStringContainsString('• Avinash — Marked Auto Leave due to non-login', $due['messages'][0]);
+        $this->assertStringContainsString('Auto Leave · 3 Dec 2026', $due['messages'][0]);
         $this->assertStringNotContainsString('1h+ past shift start', $due['messages'][0]);
     }
 
@@ -86,12 +86,12 @@ class ShiftNoLoginTelegramTest extends TestCase
     {
         $this->agent('Night', '18:00:00', '10:00:00');
 
-        $early = $this->alerts()->run('2026-12-03', '2026-12-03 18:25:00', true);
-        $due = $this->alerts()->run('2026-12-03', '2026-12-03 18:30:00', true);
+        $early = $this->alerts()->run('2026-12-03', '2026-12-03 18:30:00', true);
+        $due = $this->alerts()->run('2026-12-03', '2026-12-03 18:35:00', true);
 
         $this->assertSame([], $early['messages']);
-        $this->assertStringContainsString('• Night - Not Logged in (may be on sick leave)', $due['messages'][0]);
-        $this->assertStringContainsString('Not logged in · 3 Dec 2026', $due['messages'][0]);
+        $this->assertStringContainsString('• Night — Marked Auto Leave due to non-login', $due['messages'][0]);
+        $this->assertStringContainsString('Auto Leave · 3 Dec 2026', $due['messages'][0]);
         $this->assertStringNotContainsString('1h+ past shift start', $due['messages'][0]);
     }
 
@@ -115,7 +115,7 @@ class ShiftNoLoginTelegramTest extends TestCase
         $this->schedule($agent, '10:00:00', '18:00:00', [0], '2026-12-03', null);
 
         $old = $this->alerts()->run('2026-12-03', '2026-12-03 09:30:00', true);
-        $current = $this->alerts()->run('2026-12-03', '2026-12-03 10:30:00', true);
+        $current = $this->alerts()->run('2026-12-03', '2026-12-03 10:35:00', true);
 
         $this->assertSame([], $old['messages']);
         $this->assertStringContainsString('• Moved', $current['messages'][0]);
@@ -402,17 +402,19 @@ class ShiftNoLoginTelegramTest extends TestCase
         $output = Artisan::output();
 
         $this->assertSame(0, $exit);
-        $this->assertStringContainsString('Not logged in · 3 Dec 2026', $output);
-        $this->assertStringContainsString('• Kanchan - Not Logged in (may be on sick leave)', $output);
+        $this->assertStringContainsString('Auto Leave · 3 Dec 2026', $output);
+        $this->assertStringContainsString('• Kanchan — Marked Auto Leave due to non-login', $output);
         $this->assertStringNotContainsString('1h+ past shift start', $output);
         $this->assertStringContainsString('Dry-run only. No Telegram messages were sent and no receipts were written.', $output);
         Http::assertNothingSent();
         Queue::assertNothingPushed();
         Bus::assertNothingDispatched();
         $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
+        $this->assertSame(0, DB::table('workforce_auto_leave_incidents')->count());
+        $this->assertSame(0, DB::table('workforce_attendance_days')->count());
     }
 
-    public function test_no_attendance_calculator_invocation_or_attendance_leave_or_payroll_mutation(): void
+    public function test_real_send_marks_auto_leave_without_the_attendance_calculator_or_payroll(): void
     {
         $this->app->bind(AttendanceDayCalculator::class, function (): never {
             throw new RuntimeException('AttendanceDayCalculator was invoked.');
@@ -422,7 +424,12 @@ class ShiftNoLoginTelegramTest extends TestCase
 
         $this->alerts()->run('2026-12-03', '2026-12-03 11:00:00', false);
 
-        $this->assertSame($before, $this->protectedCounts());
+        $after = $this->protectedCounts();
+        $this->assertSame($before['leave'], $after['leave']);
+        $this->assertSame($before['payroll'], $after['payroll']);
+        $this->assertSame($before['sessions'], $after['sessions']);
+        $this->assertSame($before['attendance'] + 1, $after['attendance']);
+        $this->assertSame(1, DB::table('workforce_auto_leave_incidents')->count());
         $this->assertSame(1, AgentPerformanceTelegramReceipt::query()->count());
     }
 

@@ -4,15 +4,21 @@ namespace App\Http\Controllers\Workforce;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LockPayrollMonthRequest;
+use App\Http\Requests\MarkAutoLeavePresentRequest;
 use App\Http\Requests\UnlockPayrollMonthRequest;
+use App\Models\User;
+use App\Models\WorkforceAutoLeaveIncident;
+use App\Services\Workforce\AutoLeavePresentOverrideService;
 use App\Services\Workforce\DailyWorkforceEngine;
 use App\Services\Workforce\PayrollMonthLockService;
 use App\Services\Workforce\ShortAttendance\ShortAttendanceReviewService;
 use App\Support\Workforce\AttendanceManagementAccess;
+use App\Support\Workforce\AutoLeaveOverrideAccess;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class MonthlyAttendanceController extends Controller
@@ -34,12 +40,15 @@ class MonthlyAttendanceController extends Controller
     {
         $month = $this->resolveMonth($request->query('month'));
         $user = $request->user();
+        $canOverrideAutoLeave = AutoLeaveOverrideAccess::allows($user);
 
         return view('workforce-management.attendance.index', [
             'report' => $this->workforceEngine->matrix($month),
             'monthValue' => $month->format('Y-m'),
             'payrollLock' => $this->payrollMonthLockService->statusForMonth($month),
             'canManagePayrollLock' => $user?->hasRole(RolePermissionSeeder::ROLE_SUPERADMIN) ?? false,
+            'canOverrideAutoLeave' => $canOverrideAutoLeave,
+            'autoLeaveRows' => $canOverrideAutoLeave ? $this->openAutoLeaveRows($month) : collect(),
             'shortAttendanceTodayPendingCount' => $this->resolveShortAttendanceTodayPendingCount($user),
             'showShortAttendanceMorningReminder' => $this->shortAttendanceReviewService->canView($user)
                 && $this->shortAttendanceReviewService->hasYesterdayPendingReminder(),
@@ -61,6 +70,28 @@ class MonthlyAttendanceController extends Controller
             ->with('status', 'payroll-month-locked');
     }
 
+    public function markAutoLeavePresent(
+        MarkAutoLeavePresentRequest $request,
+        AutoLeavePresentOverrideService $overrides,
+    ): RedirectResponse {
+        $workDate = (string) $request->validated('work_date');
+        $month = $request->validated('month');
+        $monthValue = is_string($month) && $month !== ''
+            ? $month
+            : Carbon::parse($workDate)->format('Y-m');
+
+        $overrides->markPresent(
+            actor: $request->user(),
+            userId: (int) $request->validated('user_id'),
+            workDate: $workDate,
+            reason: $request->validated('reason'),
+        );
+
+        return redirect()
+            ->route('workforce-management.attendance.index', ['month' => $monthValue])
+            ->with('status', 'auto-leave-marked-present');
+    }
+
     public function unlock(UnlockPayrollMonthRequest $request): RedirectResponse
     {
         $month = $this->resolveMonth($request->validated('month'));
@@ -76,6 +107,21 @@ class MonthlyAttendanceController extends Controller
             ->with('status', 'payroll-month-unlocked');
     }
 
+    /**
+     * @return Collection<int, WorkforceAutoLeaveIncident>
+     */
+    private function openAutoLeaveRows(Carbon $month): Collection
+    {
+        return WorkforceAutoLeaveIncident::query()
+            ->with('user')
+            ->whereNull('reversed_at')
+            ->whereDate('work_date', '>=', $month->copy()->startOfMonth()->toDateString())
+            ->whereDate('work_date', '<=', $month->copy()->endOfMonth()->toDateString())
+            ->orderBy('work_date')
+            ->orderBy('user_id')
+            ->get();
+    }
+
     private function resolveMonth(mixed $month): Carbon
     {
         if (is_string($month) && preg_match('/^\d{4}-\d{2}$/', $month) === 1) {
@@ -85,7 +131,7 @@ class MonthlyAttendanceController extends Controller
         return now()->copy()->startOfMonth();
     }
 
-    private function resolveShortAttendanceTodayPendingCount(?\App\Models\User $user): ?int
+    private function resolveShortAttendanceTodayPendingCount(?User $user): ?int
     {
         if (! $this->shortAttendanceReviewService->canView($user)) {
             return null;

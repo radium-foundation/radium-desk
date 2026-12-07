@@ -5,6 +5,7 @@ namespace App\Support\Workforce;
 use App\Enums\AttendanceDayStatus;
 use App\Enums\AttendanceMatrixCellKind;
 use App\Models\WorkforceAttendanceDay;
+use App\Models\WorkforceAutoLeaveIncident;
 use Illuminate\Support\Carbon;
 
 class AttendanceMatrixCellMapper
@@ -48,7 +49,9 @@ class AttendanceMatrixCellMapper
         }
 
         return match ($day->status) {
-            AttendanceDayStatus::OnLeave => AttendanceMatrixCellKind::Leave,
+            AttendanceDayStatus::OnLeave => $day->status_reason === WorkforceAutoLeaveIncident::STATUS_REASON
+                ? AttendanceMatrixCellKind::AutoLeave
+                : AttendanceMatrixCellKind::Leave,
             AttendanceDayStatus::HalfDay => AttendanceMatrixCellKind::HalfDay,
             AttendanceDayStatus::ScheduledOff => $day->is_company_holiday
                 ? AttendanceMatrixCellKind::Holiday
@@ -87,6 +90,14 @@ class AttendanceMatrixCellMapper
 
         if ($kind === AttendanceMatrixCellKind::Leave && filled($context['leave_reason'] ?? null)) {
             $parts[] = 'Reason: '.$context['leave_reason'];
+        }
+
+        if ($kind === AttendanceMatrixCellKind::AutoLeave) {
+            $parts[] = 'Marked Auto Leave due to non-login';
+        }
+
+        if ($day?->status_reason === WorkforceAutoLeaveIncident::OVERRIDE_STATUS_REASON) {
+            $parts[] = 'Auto Leave overridden to Present';
         }
 
         if ($day === null) {

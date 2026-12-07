@@ -544,6 +544,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::prefix('workforce-management')->name('workforce-management.')->group(function () {
         Route::redirect('/', '/workforce-management/attendance');
         Route::get('attendance', [MonthlyAttendanceController::class, 'index'])->name('attendance.index');
+        Route::post('attendance/auto-leave-present', [MonthlyAttendanceController::class, 'markAutoLeavePresent'])->name('attendance.auto-leave-present');
         Route::post('attendance/payroll-lock', [MonthlyAttendanceController::class, 'lock'])->name('attendance.payroll-lock');
         Route::post('attendance/payroll-unlock', [MonthlyAttendanceController::class, 'unlock'])->name('attendance.payroll-unlock');
         Route::get('payroll', [PayrollController::class, 'index'])->name('payroll.index');
