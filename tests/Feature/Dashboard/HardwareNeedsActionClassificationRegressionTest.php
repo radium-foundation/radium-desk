@@ -21,14 +21,18 @@ use App\Models\RefundRequest;
 use App\Models\Shipment;
 use App\Models\StatutoryInvoice;
 use App\Models\User;
+use App\Services\HardwareFulfilment\HardwareDashboardCountsCache;
 use App\Services\HardwareFulfilment\HardwareFulfilmentEligibility;
 use App\Services\HardwareFulfilment\HardwareFulfilmentWorkQueue;
 use App\Services\HardwareFulfilment\HardwareNeedsActionSqlQuery;
 use App\Services\HardwareFulfilment\HardwarePhysicalStockCommitment;
+use App\Services\HardwareFulfilment\HardwareWorkspaceUpdateBroadcaster;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -254,6 +258,197 @@ class HardwareNeedsActionClassificationRegressionTest extends TestCase
         $this->assertNotContains($id, $needs['fulfilment_ids']);
         $this->assertContains($id, $shipping['fulfilment_ids']);
         $this->assertContains($id, $outForPickup['fulfilment_ids']);
+    }
+
+    public function test_filter_counts_match_page_totals_for_open_refunded_cancelled_and_completed(): void
+    {
+        $open = $this->serializedFulfilment('RDE-OPEN', HardwareFulfilmentState::ReadyForFulfilment, serial: false);
+        $refunded = $this->serializedFulfilment('RDE-REFUND', HardwareFulfilmentState::ReadyForFulfilment, serial: false);
+        $this->seedRefund($refunded->supportOrder, RefundStatus::Pending);
+        $cancelled = $this->serializedFulfilment(
+            'RDE-CANCEL',
+            HardwareFulfilmentState::CancelledHistoricalDuplicate,
+            serial: true,
+        );
+        $preShip = $this->serializedFulfilment(
+            'RDE-PRESHIP',
+            HardwareFulfilmentState::CancelledPreShipment,
+            serial: false,
+        );
+        $completed = $this->quantityFulfilment('RDE-DONE', HardwareFulfilmentState::Shipped, committed: true, awb: 'AWB-DONE');
+        $awbPending = $this->serializedFulfilment(
+            'RDE-AWB',
+            HardwareFulfilmentState::ShipmentCreated,
+            serial: true,
+            invoice: true,
+            bound: true,
+        );
+        $unmapped = $this->serializedFulfilment(
+            'RDE-MAP',
+            HardwareFulfilmentState::ReadyForFulfilment,
+            serial: false,
+            mapped: false,
+        );
+        $outForPickup = $this->quantityFulfilment(
+            'RDE-OFP',
+            HardwareFulfilmentState::AwbAssigned,
+            committed: true,
+            awb: 'AWB-OFP',
+            track: 'out_for_pickup',
+        );
+        $pickedUp = $this->quantityFulfilment(
+            'RDE-PKU',
+            HardwareFulfilmentState::AwbAssigned,
+            committed: true,
+            awb: 'AWB-PKU',
+            track: 'picked_up',
+        );
+        $inTransit = $this->quantityFulfilment(
+            'RDE-TRN',
+            HardwareFulfilmentState::AwbAssigned,
+            committed: true,
+            awb: 'AWB-TRN',
+            track: 'in_transit',
+        );
+        $ready = $this->quantityFulfilment(
+            'RDE-RDY',
+            HardwareFulfilmentState::AwbAssigned,
+            committed: true,
+            awb: 'AWB-RDY',
+            track: 'pickup_queued',
+        );
+        $ready->forceFill(['ready_for_pickup_at' => now()])->save();
+
+        $sql = app(HardwareNeedsActionSqlQuery::class);
+        $from = HardwareFulfilmentEligibility::cutoffInstant();
+        $to = Carbon::now(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+        $counts = $sql->filterCounts($from, $to);
+
+        $this->assertSame(1, $counts[HardwareWorkspaceFilter::AwaitingSerial->value]);
+        $this->assertSame(1, $counts[HardwareWorkspaceFilter::MappingRequired->value]);
+        $this->assertSame(1, $counts[HardwareWorkspaceFilter::AwbPending->value]);
+        $this->assertSame(3, $counts[HardwareWorkspaceFilter::NeedsAction->value]);
+        $this->assertSame(4, $counts[HardwareWorkspaceFilter::Shipping->value]);
+        $this->assertSame(1, $counts[HardwareWorkspaceFilter::OutForPickup->value]);
+        $this->assertSame(1, $counts[HardwareWorkspaceFilter::PickedUp->value]);
+        $this->assertSame(1, $counts[HardwareWorkspaceFilter::InTransit->value]);
+        $this->assertSame(1, $counts[HardwareWorkspaceFilter::ReadyForPickup->value]);
+        $this->assertSame(1, $counts[HardwareWorkspaceFilter::Completed->value]);
+        $this->assertSame($counts[HardwareWorkspaceFilter::Completed->value], $counts[HardwareWorkspaceFilter::Delivered->value]);
+
+        foreach (HardwareWorkspaceFilter::cases() as $filter) {
+            if (in_array($filter, [
+                HardwareWorkspaceFilter::All,
+                HardwareWorkspaceFilter::Ready,
+                HardwareWorkspaceFilter::Exceptions,
+                HardwareWorkspaceFilter::Pickup,
+                HardwareWorkspaceFilter::Scheduled,
+            ], true)) {
+                continue;
+            }
+
+            $scope = in_array($filter, [
+                HardwareWorkspaceFilter::Completed,
+                HardwareWorkspaceFilter::Delivered,
+            ], true)
+                ? HardwareWorkspaceScope::Shipped
+                : HardwareWorkspaceScope::Active;
+            $page = $sql->page($scope, $filter, $from, $to, '', 1, 50);
+
+            $this->assertSame($page['total'], $counts[$filter->value], $filter->value);
+        }
+
+        $needs = $sql->page(HardwareWorkspaceScope::Active, HardwareWorkspaceFilter::NeedsAction, $from, $to, '', 1, 50);
+        $this->assertContains((int) $open->id, $needs['fulfilment_ids']);
+        $this->assertContains((int) $unmapped->id, $needs['fulfilment_ids']);
+        $this->assertContains((int) $awbPending->id, $needs['fulfilment_ids']);
+        $this->assertNotContains((int) $refunded->id, $needs['fulfilment_ids']);
+        $this->assertNotContains((int) $cancelled->id, $needs['fulfilment_ids']);
+        $this->assertNotContains((int) $preShip->id, $needs['fulfilment_ids']);
+        $this->assertNotContains((int) $completed->id, $needs['fulfilment_ids']);
+        $this->assertNotContains((int) $outForPickup->id, $needs['fulfilment_ids']);
+        $this->assertNotContains((int) $pickedUp->id, $needs['fulfilment_ids']);
+        $this->assertNotContains((int) $inTransit->id, $needs['fulfilment_ids']);
+        $this->assertNotContains((int) $ready->id, $needs['fulfilment_ids']);
+
+        $shipped = $sql->page(HardwareWorkspaceScope::Shipped, HardwareWorkspaceFilter::Completed, $from, $to, '', 1, 50);
+        $this->assertSame([(int) $completed->id], $shipped['fulfilment_ids']);
+    }
+
+    public function test_count_refresh_evaluates_json_extract_once_and_cache_skips_repeat_reads(): void
+    {
+        config([
+            'cache.default' => 'array',
+            'dashboard.hardware_counts_ttl_seconds' => 30,
+            'dashboard.hardware_workspace_broadcast_enabled' => false,
+        ]);
+        Carbon::setTestNow(Carbon::parse('2026-12-07 16:00:10', HardwareFulfilmentEligibility::CUTOFF_TIMEZONE));
+
+        try {
+            $open = $this->serializedFulfilment('RDE-CACHE', HardwareFulfilmentState::ReadyForFulfilment, serial: false);
+            $this->quantityFulfilment('RDE-QTY-OPEN', HardwareFulfilmentState::ReadyForFulfilment, committed: false);
+            Cache::flush();
+
+            $from = HardwareFulfilmentEligibility::cutoffInstant();
+            $to = Carbon::now(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+            $sql = app(HardwareNeedsActionSqlQuery::class);
+
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $direct = $sql->filterCounts($from, $to);
+            $statements = array_map(
+                static fn (array $query): string => strtolower($query['query']),
+                DB::getQueryLog(),
+            );
+            $jsonStatements = array_values(array_filter(
+                $statements,
+                static fn (string $statement): bool => str_contains($statement, 'json_extract'),
+            ));
+            $jsonCountAggregates = array_values(array_filter(
+                $statements,
+                static fn (string $statement): bool => str_contains($statement, 'count(*) as aggregate')
+                    && str_contains($statement, 'json_extract'),
+            ));
+
+            $this->assertSame(2, $direct[HardwareWorkspaceFilter::AwaitingSerial->value]);
+            $this->assertCount(1, $jsonStatements);
+            $this->assertStringContainsString('sum(case', $jsonStatements[0]);
+            $this->assertSame([], $jsonCountAggregates);
+
+            DB::flushQueryLog();
+            $cold = app(HardwareDashboardCountsCache::class)->filterCounts($from, $to);
+            $coldQueries = count(DB::getQueryLog());
+            DB::flushQueryLog();
+            $warm = app(HardwareDashboardCountsCache::class)->filterCounts($from, $to->copy()->addSeconds(10));
+
+            $this->assertSame($direct, $cold);
+            $this->assertSame($cold, $warm);
+            $this->assertGreaterThan(0, $coldQueries);
+            $this->assertSame(0, count(DB::getQueryLog()));
+
+            app(HardwareWorkspaceUpdateBroadcaster::class)->afterStateChange($open, 'serial_allocated');
+            DB::flushQueryLog();
+            $afterBroadcast = app(HardwareDashboardCountsCache::class)->filterCounts($from, $to->copy()->addSeconds(12));
+            $this->assertGreaterThan(0, count(DB::getQueryLog()));
+            $this->assertSame($cold, $afterBroadcast);
+
+            DB::flushQueryLog();
+            $stillWarm = app(HardwareDashboardCountsCache::class)->filterCounts($from, $to->copy()->addSeconds(14));
+            $this->assertSame(0, count(DB::getQueryLog()));
+            $this->assertSame($afterBroadcast, $stillWarm);
+
+            $open->forceFill(['state' => HardwareFulfilmentState::Shipped])->save();
+            $afterShip = app(HardwareDashboardCountsCache::class)->filterCounts($from, $to->copy()->addSeconds(16));
+            $this->assertSame($cold[HardwareWorkspaceFilter::AwaitingSerial->value] - 1, $afterShip[HardwareWorkspaceFilter::AwaitingSerial->value]);
+            $this->assertSame($cold[HardwareWorkspaceFilter::Completed->value] + 1, $afterShip[HardwareWorkspaceFilter::Completed->value]);
+
+            DB::flushQueryLog();
+            $afterShipWarm = app(HardwareDashboardCountsCache::class)->filterCounts($from, $to->copy()->addSeconds(18));
+            $this->assertSame(0, count(DB::getQueryLog()));
+            $this->assertSame($afterShip, $afterShipWarm);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     /**

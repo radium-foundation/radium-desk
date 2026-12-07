@@ -75,7 +75,7 @@ class DashboardLastCapturedKpiSnapshotTest extends TestCase
         $from = HardwareFulfilmentEligibility::cutoffInstant();
         $to = Carbon::now($timezone);
         $identity = $counts->rangeCacheIdentity($from, $to);
-        Cache::put('hardware.dashboard.filter_counts.'.sha1($identity.'|'), [
+        Cache::put($counts->filterCountsCacheKey($from, $to, ''), [
             'needs_action' => 4,
             'ready_for_pickup' => 1,
             'shipping' => 2,

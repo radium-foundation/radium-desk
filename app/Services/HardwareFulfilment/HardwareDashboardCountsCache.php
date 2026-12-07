@@ -23,6 +23,8 @@ final class HardwareDashboardCountsCache
 
     public const SCOPE_COUNTS_REFRESH_LOCK_KEY = 'hardware.dashboard.scope_counts.refresh_lock';
 
+    public const FILTER_COUNTS_VERSION_KEY = 'hardware.dashboard.filter_counts.version';
+
     /** @var array<string, array<string, int>> */
     private array $requestFilterCounts = [];
 
@@ -232,11 +234,23 @@ final class HardwareDashboardCountsCache
     /**
      * Drop the current Needs Action id list and its last-known copy.
      * The version bump orphans any short-TTL key still inside its window.
+     * Filter-count keys are versioned the same way so the next dashboard
+     * read recomputes instead of serving a pre-change total.
      */
     public function forgetNeedsActionIdentifiers(): void
     {
         Cache::increment(self::NEEDS_ACTION_IDS_VERSION_KEY);
         Cache::forget($this->needsActionIdsLastKnownKey());
+        $this->forgetFilterCounts();
+    }
+
+    /**
+     * Orphan every short-TTL Needs Action / tab count. The next read misses
+     * and stores a fresh total. Repeated polls inside the TTL reuse that total.
+     */
+    public function forgetFilterCounts(): void
+    {
+        Cache::increment(self::FILTER_COUNTS_VERSION_KEY);
     }
 
     public static function registerModelInvalidation(): void
@@ -282,7 +296,7 @@ final class HardwareDashboardCountsCache
     public function filterCounts(Carbon $fromIst, Carbon $toIst, string $search = ''): array
     {
         $ttl = $this->countsTtlSeconds();
-        $memoKey = 'filter|'.$this->rangeCacheIdentity($fromIst, $toIst).'|'.strtoupper(trim($search));
+        $memoKey = 'filter|'.$this->filterCountsVersion().'|'.$this->rangeCacheIdentity($fromIst, $toIst).'|'.strtoupper(trim($search));
 
         if (array_key_exists($memoKey, $this->requestFilterCounts)) {
             return $this->requestFilterCounts[$memoKey];
@@ -413,13 +427,18 @@ final class HardwareDashboardCountsCache
         return self::SCOPE_COUNTS_LAST_KNOWN_KEY;
     }
 
-    private function filterCountsCacheKey(Carbon $fromIst, Carbon $toIst, string $search): string
+    public function filterCountsCacheKey(Carbon $fromIst, Carbon $toIst, string $search = ''): string
     {
         $identity = $this->rangeCacheIdentity($fromIst, $toIst);
 
-        return 'hardware.dashboard.filter_counts.'.sha1(
+        return 'hardware.dashboard.filter_counts.v'.$this->filterCountsVersion().'.'.sha1(
             $identity.'|'.strtoupper(trim($search)),
         );
+    }
+
+    private function filterCountsVersion(): int
+    {
+        return (int) Cache::get(self::FILTER_COUNTS_VERSION_KEY, 0);
     }
 
     private function scopeCountsCacheKey(Carbon $fromIst, Carbon $toIst): string
