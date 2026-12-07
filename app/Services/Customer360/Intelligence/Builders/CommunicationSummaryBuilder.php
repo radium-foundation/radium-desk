@@ -12,6 +12,7 @@ use App\Enums\TimelineActorKind;
 use App\Enums\TimelineEventType;
 use App\Support\AppDateFormatter;
 use App\Support\BonvoiceCallStatuses;
+use App\Support\Timeline\ExternalCustomerCommunicationPresenter;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -339,6 +340,12 @@ class CommunicationSummaryBuilder
         ?string $preview,
         ?string $outcome,
     ): string {
+        if (str_starts_with($event->dedupeKey, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX)) {
+            $narrative = trim((string) ($event->contextLine ?: $event->summary));
+
+            return $narrative !== '' ? $narrative : $event->title;
+        }
+
         $who = $actorName ?? ($direction === 'inbound' ? 'Customer' : 'Support');
         $when = $this->relativeTimeLabel($event->occurredAt);
 
@@ -820,7 +827,16 @@ class CommunicationSummaryBuilder
     {
         $lower = strtolower($name);
 
-        return in_array($lower, ['customer', 'template', 'system', 'radium desk', 'support', 'manual'], true)
-            || str_starts_with($lower, 'customer');
+        return in_array($lower, [
+            'customer',
+            'template',
+            'system',
+            'radium desk',
+            'support',
+            'manual',
+            'radiumbox.com',
+            'rdservice.in',
+            'rdservice.net',
+        ], true) || str_starts_with($lower, 'customer');
     }
 }

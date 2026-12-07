@@ -7,6 +7,7 @@ use App\CentralWallet\Infrastructure\Jobs\ExpireActiveReservationsJob;
 use App\CentralWallet\Infrastructure\Jobs\PurgeExpiredIdempotencyRecordsJob;
 use App\CentralWallet\Infrastructure\Jobs\ReconciliationDailyJob;
 use App\Enums\QueueWorkerMode;
+use App\Http\Middleware\AuthenticateSpokeIntegration;
 use App\Http\Middleware\EnforceHumanInactivityTimeout;
 use App\Http\Middleware\EnsurePreShipmentCancellationEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -46,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'central_wallet.auth' => AuthenticateCentralWalletIntegration::class,
             'central_wallet.correlation' => AssignCentralWalletCorrelationId::class,
             'preship_cancellation.enabled' => EnsurePreShipmentCancellationEnabled::class,
+            'spoke.integration' => AuthenticateSpokeIntegration::class,
             'hardware.rows.guard' => ThrottleHardwareDashboardRows::class,
         ]);
 
