@@ -586,8 +586,9 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertStringContainsString('#  Name         Act      L', $sundayMessage);
         $this->assertStringContainsString('Sentry', $sundayMessage);
         $this->assertStringContainsString('2:00', $sundayMessage);
-        $this->assertStringContainsString('IdleIn', $sundayMessage);
         $this->assertStringContainsString('Closer', $sundayMessage);
+        $this->assertStringNotContainsString('IdleIn', $sundayMessage);
+        $this->assertStringNotContainsString('Glance', $sundayMessage);
         $this->assertStringContainsString('L Logouts', $sundayMessage);
         $this->assertStringNotContainsString('OffDuty', $sundayMessage);
         $this->assertStringNotContainsString('Boundary', $sundayMessage);
@@ -928,12 +929,14 @@ class AgentPerformanceTelegramTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-12-07 18:30:00', 'Asia/Kolkata'));
         $sentry = $this->staff(RolePermissionSeeder::ROLE_ADMIN, 'Sentry');
         $idle = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'IdleIn');
+        $glance = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Glance');
         $closer = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Closer');
         $off = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'OffDuty');
         $boundary = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Boundary');
         $weekday = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Weekday');
         $this->workSession($sentry, 7200, '2026-12-06 10:00:00', '2026-12-06 12:00:00', 0, true);
         $this->workSession($idle, 0, '2026-12-06 11:00:00', '2026-12-06 11:10:00', 600, true);
+        $this->workSession($glance, 20, '2026-12-06 09:00:00', '2026-12-06 09:00:30', 0, true);
         $this->workSession($boundary, 7200, '2026-12-06 18:30:00', '2026-12-06 20:30:00', 0, true);
         $this->workSession($weekday, 3600, '2026-12-07 10:00:00', '2026-12-07 11:00:00', 0, true);
         $this->leaveOn($off, '2026-12-06', '2026-12-06');

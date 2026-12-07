@@ -5,7 +5,6 @@
 @section('content')
     <div class="mb-4 d-flex justify-content-between flex-wrap gap-2">
         <div>
-            <p class="text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
             <h1 class="h3 mb-1">Adjustments</h1>
             <p class="text-muted mb-0">Audited count, damage, and write-off changes. Sales still go through POS.</p>
         </div>

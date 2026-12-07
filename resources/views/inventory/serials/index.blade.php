@@ -4,7 +4,6 @@
 
 @section('content')
     <div class="mb-4">
-        <p class="text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
         <h1 class="h3 mb-1">Serials</h1>
         <p class="text-muted mb-0">Each serial exists at exactly one branch. Status is available, reserved, sold, damaged, or returned.</p>
     </div>

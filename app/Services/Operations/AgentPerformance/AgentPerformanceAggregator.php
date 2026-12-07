@@ -109,6 +109,20 @@ final class AgentPerformanceAggregator
     }
 
     /**
+     * Staff who belong on the Sunday Duty board. Sub-minute active time with
+     * zero actions is excluded; a case action still counts with 0:00 active.
+     *
+     * @return list<AgentPerformanceStaffRow>
+     */
+    public function sundayDutyStaff(AgentPerformanceReport $report): array
+    {
+        return array_values(array_filter(
+            $report->staff,
+            fn (AgentPerformanceStaffRow $row): bool => $row->qualifiesForSundayDuty(),
+        ));
+    }
+
+    /**
      * @return list<User>
      */
     private function staff(): array

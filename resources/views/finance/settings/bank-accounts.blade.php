@@ -4,7 +4,6 @@
 
 @section('content')
     <div class="mb-4">
-        <p class="text-muted small text-uppercase fw-semibold mb-1">Finance · Settings</p>
         <h1 class="h3 mb-1">Bank Accounts</h1>
         <p class="text-muted mb-0">Bank accounts linked to asset GL accounts.</p>
     </div>

@@ -6,7 +6,6 @@
     use App\Models\AuditLog;
     use App\Models\CashfreeWebhookLog;
     use App\Models\CompanyHoliday;
-    use App\Models\LeaveRequest;
     use App\Models\SystemSetting;
     use App\Models\User;
     use App\Support\Administration\BackupAccess;
@@ -26,13 +25,6 @@
         $tabs['attendance'] = [
             'label' => 'Attendance',
             'url' => route('workforce-management.attendance.index'),
-        ];
-    }
-
-    if (Gate::check('viewAny', LeaveRequest::class)) {
-        $tabs['leave'] = [
-            'label' => 'Leave',
-            'url' => route('leave-requests.index'),
         ];
     }
 
@@ -180,22 +172,29 @@
             'url' => route('workforce-management.recognition.index'),
         ];
     }
+
+    $resolvedActive = $active === 'settings' ? 'operational_settings' : $active;
+    $primaryKeys = ['attendance', 'overview', 'operations', 'workforce', 'performance', 'automation'];
+    $primary = [];
+    $system = [];
+
+    foreach ($primaryKeys as $key) {
+        if (isset($tabs[$key])) {
+            $primary[$key] = $tabs[$key];
+        }
+    }
+
+    foreach ($tabs as $key => $tab) {
+        if (! isset($primary[$key])) {
+            $system[$key] = $tab;
+        }
+    }
 @endphp
 
-@if(count($tabs) > 0)
-    <nav class="workspace-nav control-and-admin-workspace-nav mb-4" aria-label="{{ __('Control & Admin workspace') }}">
-        <ul class="nav nav-tabs workspace-nav-tabs flex-nowrap overflow-auto" role="tablist">
-            @foreach($tabs as $key => $tab)
-                <li class="nav-item" role="presentation">
-                    <a
-                        @class(['nav-link', 'active' => $active === $key || ($active === 'settings' && $key === 'operational_settings')])
-                        href="{{ $tab['url'] }}"
-                        @if($active === $key || ($active === 'settings' && $key === 'operational_settings')) aria-current="page" @endif
-                    >
-                        {{ $tab['label'] }}
-                    </a>
-                </li>
-            @endforeach
-        </ul>
-    </nav>
-@endif
+@include('navigation.partials.grouped-workspace-tabs', [
+    'ariaLabel' => __('Control & Admin workspace'),
+    'navClass' => 'workspace-nav control-and-admin-workspace-nav mb-4',
+    'primary' => $primary,
+    'menus' => $system === [] ? [] : [['label' => 'System', 'items' => $system]],
+    'active' => $resolvedActive,
+])

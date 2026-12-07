@@ -67,6 +67,32 @@ class GroupLeaderboardFormatterTest extends TestCase
         }
     }
 
+    public function test_sunday_duty_qualification_drops_sub_minute_zero_action_rows(): void
+    {
+        $genuine = $this->row(1, 'Sentry', 7200, 0, 0, 0);
+        $actionOnly = $this->row(2, 'Closer', 0, 1, 0, 0);
+        $minute = $this->row(3, 'Minute', 60, 0, 0, 0);
+        $glance = $this->row(4, 'Glance', 20, 0, 0, 0);
+        $idle = new AgentPerformanceStaffRow(5, 'IdleIn', 0, 600, 600, 0, 0, 0, 0, 0);
+        $off = $this->row(6, 'OffDuty', 0, 0, 0, 0);
+        $report = $this->report([$genuine, $actionOnly, $minute, $glance, $idle, $off]);
+        $kept = array_values(array_filter(
+            $report->staff,
+            fn (AgentPerformanceStaffRow $row): bool => $row->qualifiesForSundayDuty(),
+        ));
+
+        $this->assertTrue($genuine->qualifiesForSundayDuty());
+        $this->assertTrue($actionOnly->qualifiesForSundayDuty());
+        $this->assertTrue($minute->qualifiesForSundayDuty());
+        $this->assertFalse($glance->qualifiesForSundayDuty());
+        $this->assertFalse($idle->qualifiesForSundayDuty());
+        $this->assertFalse($off->qualifiesForSundayDuty());
+        $this->assertSame(
+            ['Sentry', 'Closer', 'Minute'],
+            array_map(fn (AgentPerformanceStaffRow $row): string => $row->name, $kept),
+        );
+    }
+
     public function test_full_day_leave_is_unranked_and_half_day_follows_the_documented_policy(): void
     {
         $report = $this->report([

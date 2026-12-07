@@ -87,26 +87,6 @@ class NavigationContextResolver
             ),
         ];
 
-        if (
-            IncomingEmailAccess::allowsView($user)
-            && \Illuminate\Support\Facades\Route::has('admin.incoming-emails.index')
-        ) {
-            $learningUrl = route('admin.incoming-emails.index');
-            $sidebar['learning_center'] = [
-                'label' => 'Learning Center',
-                'home_url' => $learningUrl,
-                'visible' => true,
-                'destination' => [
-                    'key' => 'learning_center.destination',
-                    'label' => 'Learning Center',
-                    'icon' => 'bi-envelope-open',
-                    'url' => $learningUrl,
-                    'title' => 'Learning Center',
-                    'active' => $request->routeIs('admin.incoming-emails.*'),
-                ],
-            ];
-        }
-
         return $sidebar;
     }
 
@@ -455,6 +435,16 @@ class NavigationContextResolver
     private function shouldShowBreadcrumb(Request $request): bool
     {
         if ($request->routeIs('*.show', '*.create', '*.edit')) {
+            return false;
+        }
+
+        // Inventory and Finance pages already render a title and subtitle.
+        // A second breadcrumb plus the uppercase module eyebrow repeats the module name.
+        if ($request->routeIs('finance.*')) {
+            return false;
+        }
+
+        if ($request->routeIs('inventory.*') && ! $request->routeIs('inventory.hardware-fulfilments.*')) {
             return false;
         }
 

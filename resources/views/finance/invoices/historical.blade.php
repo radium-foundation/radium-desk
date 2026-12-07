@@ -4,7 +4,6 @@
 
 @section('content')
     <div class="mb-4">
-        <p class="text-muted small text-uppercase fw-semibold mb-1">Finance</p>
         <h1 class="h3 mb-1">Historical invoice reprint</h1>
         <p class="text-muted mb-0">Look up an existing Admin-era invoice number (for example INV6745886) or a source order ID. This screen never mints, remints, or submits IRN.</p>
     </div>

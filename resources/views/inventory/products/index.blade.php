@@ -5,7 +5,6 @@
 @section('content')
     <div class="mb-4 d-flex justify-content-between flex-wrap gap-2">
         <div>
-            <p class="text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
             <h1 class="h3 mb-1">Products / SKUs</h1>
         </div>
         <a href="{{ route('inventory.products.create') }}" class="btn btn-primary">New product</a>

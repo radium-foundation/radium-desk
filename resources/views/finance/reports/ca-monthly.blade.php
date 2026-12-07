@@ -13,7 +13,6 @@
     @endphp
 
     <div class="mb-4">
-        <p class="text-muted small text-uppercase fw-semibold mb-1">Finance · Reports</p>
         <h1 class="h3 mb-2">Sales Report</h1>
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <span class="badge rounded-pill text-bg-primary fs-6 fw-normal">{{ $periodLabel }}</span>

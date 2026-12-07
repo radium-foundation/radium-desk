@@ -4,7 +4,6 @@
 
 @section('content')
     <div class="mb-4">
-        <p class="text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
         <h1 class="h3 mb-1">Stock in</h1>
         <p class="text-muted mb-0">Receive serials or quantity at a branch. Duplicate serials are rejected.</p>
     </div>
