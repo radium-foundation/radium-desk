@@ -154,18 +154,38 @@ describe('hardware rows single-flight refresh', () => {
         vi.useFakeTimers();
         pending = [];
         const { resetHardwareRowsFlightForTests } = await import('../../resources/js/hardware-dashboard-async');
+        const { resetHardwarePageCacheForTests } = await import('../../resources/js/hardware-dashboard-page-cache');
         resetHardwareRowsFlightForTests();
+        resetHardwarePageCacheForTests();
         document.body.innerHTML = `
-            <div data-hardware-workspace
-                 data-hardware-defer-rows="1"
-                 data-hardware-progressive="1"
-                 data-hardware-rows-url="/dashboard/hardware/rows"
-                 data-hardware-scope="active"
-                 data-hardware-filter="needs_action"
-                 data-hardware-page="1"
-                 data-hardware-search="">
-                <table><tbody id="dashboard-hardware-body"></tbody></table>
-                <div data-hardware-pagination-host></div>
+            <div class="dashboard-service-cases-card">
+                <div class="dashboard-hardware-nav">
+                    <div role="tablist">
+                        <a class="dashboard-case-filter-chip is-active"
+                           aria-selected="true"
+                           href="/dashboard?workspace=hardware&amp;hw_scope=active&amp;hw_filter=needs_action">Needs Action</a>
+                        <a class="dashboard-case-filter-chip"
+                           aria-selected="false"
+                           href="/dashboard?workspace=hardware&amp;hw_scope=active&amp;hw_filter=all">All</a>
+                    </div>
+                </div>
+                <form data-hardware-quick-filter>
+                    <input data-hardware-quick-filter-input value="">
+                </form>
+                <div data-hardware-workspace
+                     data-hardware-defer-rows="1"
+                     data-hardware-progressive="1"
+                     data-hardware-rows-url="/dashboard/hardware/rows"
+                     data-hardware-scope="active"
+                     data-hardware-filter="needs_action"
+                     data-hardware-page="1"
+                     data-hardware-search="">
+                    <div data-hardware-rows-error class="d-none" hidden>
+                        <p data-hardware-rows-error-text></p>
+                    </div>
+                    <table><tbody id="dashboard-hardware-body"></tbody></table>
+                    <div data-hardware-pagination-host></div>
+                </div>
             </div>
         `;
         global.fetch = vi.fn(() => new Promise((resolve) => {
@@ -175,7 +195,9 @@ describe('hardware rows single-flight refresh', () => {
 
     afterEach(async () => {
         const { resetHardwareRowsFlightForTests } = await import('../../resources/js/hardware-dashboard-async');
+        const { resetHardwarePageCacheForTests } = await import('../../resources/js/hardware-dashboard-page-cache');
         resetHardwareRowsFlightForTests();
+        resetHardwarePageCacheForTests();
         pending.splice(0).forEach((resolve) => resolve(jsonResponse()));
         await vi.advanceTimersByTimeAsync(0);
         resetHardwareRowsFlightForTests();
@@ -224,5 +246,92 @@ describe('hardware rows single-flight refresh', () => {
         expect(result.pausedForSearch).toBe(true);
         expect(result.refreshed).toBe(false);
         expect(rowsFetches()).toBe(before);
+    });
+
+    const rowsUrl = (callIndex) => new URL(String(global.fetch.mock.calls[callIndex][0]), 'https://desk.example');
+
+    it('keeps the latest typed search when a rows request is already in flight', async () => {
+        const { initHardwareDashboardAsync } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+        expect(rowsFetches()).toBe(1);
+
+        const input = document.querySelector('[data-hardware-quick-filter-input]');
+        input.value = 'RDP18';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.value = 'RDP184';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(rowsFetches()).toBe(1);
+
+        await settleInFlight();
+        expect(rowsFetches()).toBe(2);
+        expect(rowsUrl(1).searchParams.get('q')).toBe('RDP184');
+        expect(document.querySelector('[data-hardware-rows-error]').hidden).toBe(true);
+    });
+
+    it('fires the latest filter with the typed search after the in-flight request', async () => {
+        const { initHardwareDashboardAsync } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+
+        const input = document.querySelector('[data-hardware-quick-filter-input]');
+        input.value = 'RDP184';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        document.querySelector('a[href*="hw_filter=all"]').click();
+        expect(rowsFetches()).toBe(1);
+
+        await settleInFlight();
+        expect(rowsFetches()).toBe(2);
+        expect(rowsUrl(1).searchParams.get('q')).toBe('RDP184');
+        expect(rowsUrl(1).searchParams.get('hw_filter')).toBe('all');
+        expect(document.querySelector('a[href*="hw_filter=all"]').classList.contains('is-active')).toBe(true);
+    });
+
+    it('retries HTTP 429 once before showing the hardware rows banner', async () => {
+        let calls = 0;
+        global.fetch = vi.fn(async () => {
+            calls += 1;
+            if (calls === 1) {
+                return {
+                    ok: false,
+                    status: 429,
+                    headers: { get: (name) => (name === 'Retry-After' ? '5' : null) },
+                    json: async () => ({}),
+                };
+            }
+
+            return {
+                ...jsonResponse(),
+                headers: { get: () => null },
+            };
+        });
+
+        const { initHardwareDashboardAsync } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+        await vi.advanceTimersByTimeAsync(999);
+        expect(calls).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(calls).toBe(2);
+        const error = document.querySelector('[data-hardware-rows-error]');
+        expect(error.hidden).toBe(true);
+        expect(error.classList.contains('d-none')).toBe(true);
+        expect(document.querySelector('#dashboard-hardware-body').innerHTML).toContain('data-hardware-order');
+    });
+
+    it('shows the rows banner only after a second HTTP 429', async () => {
+        global.fetch = vi.fn(async () => ({
+            ok: false,
+            status: 429,
+            headers: { get: (name) => (name === 'Retry-After' ? '1' : null) },
+            json: async () => ({}),
+        }));
+
+        const { initHardwareDashboardAsync } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+        await vi.advanceTimersByTimeAsync(1000);
+
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        const error = document.querySelector('[data-hardware-rows-error]');
+        expect(error.hidden).toBe(false);
+        expect(error.textContent).toContain('Hardware queue rows could not be loaded. Please retry.');
     });
 });
