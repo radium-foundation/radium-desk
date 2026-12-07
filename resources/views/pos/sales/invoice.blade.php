@@ -67,6 +67,13 @@
             @endforeach
         </tbody>
     </table>
+    @if(($serialReplacements ?? collect())->isNotEmpty())
+        <div class="muted" style="margin-top: 1rem;">
+            @foreach($serialReplacements as $swap)
+                <div>Serial Replacement Note: Replaced {{ $swap->originalSerial?->serial_number }} → {{ $swap->replacementSerial?->serial_number }} on {{ $swap->executed_at?->timezone('Asia/Kolkata')->format('d M Y') }}</div>
+            @endforeach
+        </div>
+    @endif
     <div class="totals">
         <div>Subtotal {{ number_format((float) $sale->subtotal, 2) }}</div>
         <div>Discount {{ number_format((float) $sale->discount, 2) }}</div>
