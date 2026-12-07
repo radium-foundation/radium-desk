@@ -64,7 +64,19 @@
                     <label class="form-check-label" for="remember">Remember me</label>
                 </div>
 
+                <input type="hidden" name="desk_device_hint" id="desk_device_hint" value="desktop">
+
                 <button type="submit" class="btn btn-primary w-100">Sign in</button>
+                <script>
+                    (function () {
+                        var field = document.getElementById('desk_device_hint');
+                        var match = document.cookie.match(/(?:^|; )desk_device_hint=([^;]*)/);
+
+                        if (field && match) {
+                            field.value = decodeURIComponent(match[1]);
+                        }
+                    })();
+                </script>
             </form>
         </div>
     </div>

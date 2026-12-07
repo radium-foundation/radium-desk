@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\DeviceClass;
 use App\Enums\WorkSessionEndReason;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Services\Auth\HumanInactivityService;
 use App\Services\Operations\IraAssignmentTelegramBatchService;
+use App\Services\Operations\MobileDeskUsageService;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\PresenceEngineService;
 use App\Support\Auth\SafeLocalRedirectPath;
+use App\Support\Device\DeviceClassResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,6 +25,8 @@ class AuthenticatedSessionController extends Controller
         private readonly OperationsRoleService $roleService,
         private readonly IraAssignmentTelegramBatchService $iraAssignmentTelegramBatchService,
         private readonly HumanInactivityService $humanInactivity,
+        private readonly DeviceClassResolver $deviceClassResolver,
+        private readonly MobileDeskUsageService $mobileUsage,
     ) {}
 
     /**
@@ -50,16 +55,27 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(LoginRequest $request): RedirectResponse
     {
+        $device = $this->deviceClassResolver->resolve($request);
+
         $request->authenticate();
 
         $request->session()->regenerate();
+
+        if ($device === DeviceClass::Mobile) {
+            $request->session()->put(DeviceClassResolver::SESSION_KEY, DeviceClass::Mobile->value);
+        }
 
         $this->humanInactivity->recordHumanInteraction($request);
 
         $user = $request->user();
 
         if ($user !== null && $this->roleService->isTeamMember($user)) {
-            $this->presenceEngine->startSession($user);
+            if ($device === DeviceClass::Mobile) {
+                $this->mobileUsage->recordLogin($user);
+            } else {
+                $this->presenceEngine->startSession($user);
+            }
+
             $this->iraAssignmentTelegramBatchService->flushForUserIfPending($user);
         }
 

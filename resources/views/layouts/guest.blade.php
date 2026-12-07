@@ -9,6 +9,8 @@
 
     @include('layouts.partials.head-meta')
 
+    @include('layouts.partials.desk-device-hint')
+
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="bg-light">

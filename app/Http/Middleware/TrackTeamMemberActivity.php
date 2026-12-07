@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Enums\PresenceActivityType;
 use App\Services\Auth\HumanInactivityService;
 use App\Services\Operations\IraAssignmentTelegramBatchService;
+use App\Services\Operations\MobileDeskUsageService;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\PresenceEngineService;
 use App\Services\Operations\TeamMemberActivityService;
@@ -20,6 +21,7 @@ class TrackTeamMemberActivity
         private readonly OperationsRoleService $roleService,
         private readonly IraAssignmentTelegramBatchService $iraAssignmentTelegramBatchService,
         private readonly HumanInactivityService $humanInactivity,
+        private readonly MobileDeskUsageService $mobileUsage,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -27,8 +29,9 @@ class TrackTeamMemberActivity
         $user = $request->user();
         $skipPresenceSideEffects = $request->routeIs('logout')
             || $this->humanInactivity->isBackgroundRoute($request);
+        $countsAsDeskPresence = $this->humanInactivity->countsAsDeskPresence($request);
 
-        if ($user !== null && $this->roleService->isTeamMember($user)) {
+        if ($user !== null && $countsAsDeskPresence && $this->roleService->isTeamMember($user)) {
             if (
                 ! $request->routeIs('logout')
                 && $this->presenceEngine->shouldForceLogout($user)
@@ -50,17 +53,30 @@ class TrackTeamMemberActivity
 
         $response = $next($request);
 
-        if ($user !== null && ! $skipPresenceSideEffects) {
+        if (
+            $user !== null
+            && ! $countsAsDeskPresence
+            && ! $skipPresenceSideEffects
+            && $this->roleService->isTeamMember($user)
+        ) {
+            $this->mobileUsage->recordRequest($user, $request);
+        }
+
+        if ($user !== null && $countsAsDeskPresence && ! $skipPresenceSideEffects) {
             $this->activityService->recordSystemActivity($user);
             $this->presenceEngine->recordActivity(
                 $user,
                 PresenceActivityType::System,
                 createIfMissing: true,
             );
+        }
 
-            if ($this->roleService->isTeamMember($user)) {
-                $this->iraAssignmentTelegramBatchService->flushForUserIfPending($user);
-            }
+        if (
+            $user !== null
+            && ! $skipPresenceSideEffects
+            && $this->roleService->isTeamMember($user)
+        ) {
+            $this->iraAssignmentTelegramBatchService->flushForUserIfPending($user);
         }
 
         return $response;

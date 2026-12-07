@@ -5,6 +5,7 @@ namespace App\Services\Auth;
 use App\Enums\WorkSessionEndReason;
 use App\Models\User;
 use App\Services\Operations\PresenceEngineService;
+use App\Support\Device\DeviceClassResolver;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -57,6 +58,7 @@ class HumanInactivityService
 
     public function __construct(
         private readonly PresenceEngineService $presenceEngine,
+        private readonly DeviceClassResolver $deviceClassResolver,
     ) {}
 
     public function timeoutMinutes(User $user): int
@@ -174,6 +176,16 @@ class HumanInactivityService
         }
 
         return true;
+    }
+
+    /**
+     * Mobile use keeps its own inactivity clock, but it is not desk presence.
+     * Callers must not start a shift, mark attendance, or add active work time
+     * when this returns false.
+     */
+    public function countsAsDeskPresence(Request $request): bool
+    {
+        return ! $this->deviceClassResolver->isMobile($request);
     }
 
     public function terminateExpiredSession(User $user, Request $request): void

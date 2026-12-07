@@ -1,6 +1,7 @@
 import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { csrfToken } from './workspace/http';
 import { logRefreshLifecycle } from './dashboard-refresh-lifecycle';
+import { deskDeviceHint } from './desk-device-hint';
 
 const parseInterval = (value, fallback = 120) => {
     const parsed = Number.parseInt(String(value ?? ''), 10);
@@ -57,6 +58,7 @@ export const initPresenceHeartbeat = () => {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': csrfToken(),
                     'X-Requested-With': 'XMLHttpRequest',
+                    'X-Desk-Device-Hint': deskDeviceHint(),
                 },
                 body: JSON.stringify({ source: 'heartbeat' }),
             });

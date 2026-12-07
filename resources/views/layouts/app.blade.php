@@ -15,6 +15,8 @@
 
     @include('layouts.partials.head-meta')
 
+    @include('layouts.partials.desk-device-hint')
+
     <script>
         (function () {
             try {
