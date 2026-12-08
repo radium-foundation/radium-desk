@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.2.71 — 2026-12-08 — Review date guard and a single-line Hardware toolbar (P6 (2026-12-08) / PR #528, #529)
+
+- Hardware Review still lists fulfilments created on or after 7 Dec 2026 00:00 IST, and now also requires the commerce order date on or after that cutoff. Orders placed before December and ingested later no longer appear in Review counts or the Review list.
+- A RadiumBox `RDE` or `RBP` handoff cannot open a new fulfilment when the commerce order date, or the handoff order date, is before 5 Sep 2026 00:00 IST.
+- A Review row with no linked Support Case is not clickable and does not offer Claim. Claiming that row is rejected. An already-claimed row without a case shows Release to Admin and Super Admin.
+- The Hardware toolbar stays on one desktop line. Shipping no longer adds Out for Pickup, Ready for Pickup, In Transit, or Picked Up pills. A saved shipping-filter link still opens that queue.
+- Bulk actions sit in a fixed Actions menu immediately after All. With nothing selected it reads Actions and stays disabled. With rows selected it reads Actions (N). Download, print, open, cancel, and clear keep their current permission checks, and the table does not jump.
+- A moving shipment shows In Transit. Delivered, RTO, NDR / Failed, Out for Delivery, and Delayed (the stored delivery date is before today in Asia/Kolkata) take precedence. The pill does not copy city-by-city courier text.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_COUNTS_TTL_SECONDS` unset so the shipped 240-second count cache applies. Leave `DASHBOARD_HARDWARE_ROWS_RATE_LIMIT_PER_MINUTE` unset so the shipped 40-per-minute ceiling applies. Leave `DASHBOARD_HARDWARE_ROWS_INFLIGHT_TTL_SECONDS` unset so the 30-second in-flight lock applies. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave on a monthly grace of 35, 25, 15, then 5 minutes after shift start. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.70 / `250676c43290d075baefd31324c7058d087ba121`.
+- Merge commits (squash): PR #528 `b3b130d2fcac6d20814650ca0ae0384916b907de`, PR #529 `70cb923f21143f08078b9e4b467091fe94e088d8`.
+
 ## 4.2.70 — 2026-12-08 — Faster hardware counts and a shorter grace audit event (P1 (2026-12-08) / PR #527)
 
 - Hardware Needs Action totals now come from one indexed read of active fulfilments plus targeted lookups. The bucket rules are unchanged.
