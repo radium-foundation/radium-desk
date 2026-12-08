@@ -1,0 +1,463 @@
+<?php
+
+namespace App\Services\Customer360;
+
+use App\Enums\ShiprocketTrackNormalized;
+use App\Mail\ProductReviewRequestMail;
+use App\Models\AuditLog;
+use App\Models\HardwareFulfilment;
+use App\Models\Incident;
+use App\Models\Order;
+use App\Models\Shipment;
+use App\Models\User;
+use App\Services\Notifications\NotificationCustomerContactResolver;
+use App\Services\Notifications\NotificationMailSender;
+use App\Services\RadiumBox\RadiumBoxReviewLinkClient;
+use Carbon\CarbonInterface;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+
+final class Customer360ProductReviewService
+{
+    public function __construct(
+        private readonly RadiumBoxReviewLinkClient $client,
+        private readonly ProductReviewLinkAllowlist $allowlist,
+        private readonly ProductReviewRequestAuditTrail $auditTrail,
+        private readonly NotificationCustomerContactResolver $contacts,
+        private readonly NotificationMailSender $mailSender,
+    ) {}
+
+    public function authorizedOrder(User $user, string $orderCode): Order
+    {
+        if (! $user->can('viewAny', Incident::class)) {
+            throw new AuthorizationException('You are not allowed to view Customer 360.');
+        }
+
+        $normalized = strtoupper(trim($orderCode));
+        if (preg_match('/\A(RBP|RDE)[A-Z0-9\-]*\z/', $normalized) !== 1) {
+            abort(404, 'Order not found');
+        }
+
+        $order = Order::query()
+            ->whereRaw('upper(order_id) = ?', [$normalized])
+            ->first();
+
+        if ($order === null) {
+            abort(404, 'Order not found');
+        }
+
+        return $order;
+    }
+
+    /**
+     * @return array{status: int, body: array<string, mixed>}
+     */
+    public function links(Order $order): array
+    {
+        $fetched = $this->client->fetch((string) $order->order_id);
+
+        if ($fetched['status'] === 'not_found') {
+            return [
+                'status' => 404,
+                'body' => ['message' => 'Order not found'],
+            ];
+        }
+
+        if ($fetched['status'] !== 'ok') {
+            return [
+                'status' => 503,
+                'body' => ['message' => $fetched['message'] ?? 'Review links are temporarily unavailable.'],
+            ];
+        }
+
+        $sent = $this->latestSends($order);
+        $phone = $this->whatsappDigits($order->customer_phone);
+        $products = [];
+
+        foreach ($fetched['products'] as $product) {
+            $stamp = $sent['product:'.$product['product_id']] ?? null;
+            $message = $product['signed_review_url'] !== null
+                ? ProductReviewRequestMessage::forProduct($product['product_name'], (string) $order->order_id, $product['signed_review_url'])
+                : null;
+
+            $products[] = [
+                'product_id' => $product['product_id'],
+                'product_name' => $product['product_name'],
+                'signed_review_url' => $product['signed_review_url'],
+                'review_submitted' => $product['review_submitted'],
+                'rating' => $product['rating'],
+                'message' => $message,
+                'sent_at' => $stamp?->timezone('Asia/Kolkata')->toIso8601String(),
+                'sent_label' => $this->auditTrail->sentLabel($stamp),
+            ];
+        }
+
+        $google = $this->googleBusiness($order, $sent['google'] ?? null, $phone);
+
+        return [
+            'status' => 200,
+            'body' => [
+                'order_code' => (string) $order->order_id,
+                'delivered' => $this->shipmentDelivered($order),
+                'can_email' => $this->contacts->resolveEmail($order) !== null && $this->mailSender->isEnabled(),
+                'has_whatsapp' => $phone !== null,
+                'products' => $products,
+                'google_business' => $google,
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{status: int, body: array<string, mixed>}
+     */
+    public function send(Order $order, User $actor, array $input): array
+    {
+        $channel = (string) ($input['channel'] ?? '');
+        $target = (string) ($input['target'] ?? 'product');
+        $delivered = $this->shipmentDelivered($order);
+
+        if (! $delivered && ! ($input['confirm_undelivered'] ?? false)) {
+            return [
+                'status' => 409,
+                'body' => [
+                    'success' => false,
+                    'needs_confirmation' => true,
+                    'message' => 'Shipment not marked Delivered yet — send anyway?',
+                ],
+            ];
+        }
+
+        if ($target === 'google') {
+            return $this->sendGoogle($order, $actor, $channel);
+        }
+
+        $productId = trim((string) ($input['product_id'] ?? ''));
+        $submittedUrl = trim((string) ($input['signed_review_url'] ?? ''));
+
+        if ($productId === '' || ! $this->allowlist->allows($submittedUrl)) {
+            throw ValidationException::withMessages([
+                'signed_review_url' => 'The review link must be a RadiumBox product review URL.',
+            ]);
+        }
+
+        $fetched = $this->client->fetch((string) $order->order_id);
+        if ($fetched['status'] === 'not_found') {
+            return [
+                'status' => 404,
+                'body' => ['message' => 'Order not found'],
+            ];
+        }
+
+        if ($fetched['status'] !== 'ok') {
+            return [
+                'status' => 503,
+                'body' => ['message' => $fetched['message'] ?? 'Review links are temporarily unavailable.'],
+            ];
+        }
+
+        $product = null;
+        foreach ($fetched['products'] as $candidate) {
+            if ($candidate['product_id'] !== $productId) {
+                continue;
+            }
+
+            if ($candidate['signed_review_url'] !== null && hash_equals($candidate['signed_review_url'], $submittedUrl)) {
+                $product = $candidate;
+            }
+
+            break;
+        }
+
+        if ($product === null) {
+            throw ValidationException::withMessages([
+                'signed_review_url' => 'The review link does not match this order.',
+            ]);
+        }
+
+        if ($product['review_submitted']) {
+            throw ValidationException::withMessages([
+                'product_id' => 'This product already has a review.',
+            ]);
+        }
+
+        $message = ProductReviewRequestMessage::forProduct($product['product_name'], (string) $order->order_id, $submittedUrl);
+        if (! ProductReviewRequestMessage::isPolicySafe($message)) {
+            throw ValidationException::withMessages([
+                'message' => 'This review request cannot be sent.',
+            ]);
+        }
+
+        return $this->dispatch(
+            order: $order,
+            actor: $actor,
+            channel: $channel,
+            target: 'product',
+            productId: $product['product_id'],
+            productName: $product['product_name'],
+            message: $message,
+            reviewUrl: $submittedUrl,
+        );
+    }
+
+    /**
+     * @return array{status: int, body: array<string, mixed>}
+     */
+    private function sendGoogle(Order $order, User $actor, string $channel): array
+    {
+        if ($channel === 'email') {
+            throw ValidationException::withMessages([
+                'channel' => 'Google review requests can be copied or opened on WhatsApp.',
+            ]);
+        }
+
+        $url = $this->configuredGoogleUrl();
+        if ($url === null) {
+            throw ValidationException::withMessages([
+                'target' => 'A Google review link is not configured.',
+            ]);
+        }
+
+        $message = ProductReviewRequestMessage::forGoogle($url);
+        if (! ProductReviewRequestMessage::isPolicySafe($message)) {
+            throw ValidationException::withMessages([
+                'message' => 'This review request cannot be sent.',
+            ]);
+        }
+
+        return $this->dispatch(
+            order: $order,
+            actor: $actor,
+            channel: $channel,
+            target: 'google',
+            productId: null,
+            productName: 'Google review',
+            message: $message,
+            reviewUrl: $url,
+        );
+    }
+
+    /**
+     * @return array{status: int, body: array<string, mixed>}
+     */
+    private function dispatch(
+        Order $order,
+        User $actor,
+        string $channel,
+        string $target,
+        ?string $productId,
+        ?string $productName,
+        string $message,
+        string $reviewUrl,
+    ): array {
+        $email = $this->contacts->resolveEmail($order);
+        $phone = $this->whatsappDigits($order->customer_phone);
+        $whatsappUrl = null;
+
+        if ($channel === 'email') {
+            if ($email === null) {
+                throw ValidationException::withMessages([
+                    'email' => 'Customer email address is not available.',
+                ]);
+            }
+
+            if (! $this->mailSender->isEnabled()) {
+                throw ValidationException::withMessages([
+                    'email' => 'Email delivery is disabled.',
+                ]);
+            }
+
+            $result = $this->mailSender->send(
+                $email,
+                new ProductReviewRequestMail(
+                    customerName: trim((string) ($order->customer_name ?: 'Customer')),
+                    productName: $productName ?: 'your product',
+                    orderCode: (string) $order->order_id,
+                    reviewUrl: $reviewUrl,
+                ),
+            );
+
+            if (! $result['success']) {
+                Log::warning('review_request.email.failed', [
+                    'order_id' => $order->id,
+                    'actor_id' => $actor->id,
+                ]);
+
+                throw ValidationException::withMessages([
+                    'email' => 'The review request email could not be sent.',
+                ]);
+            }
+        }
+
+        if ($channel === 'whatsapp') {
+            if ($phone === null) {
+                throw ValidationException::withMessages([
+                    'whatsapp' => 'Customer phone number is not available.',
+                ]);
+            }
+
+            $whatsappUrl = 'https://wa.me/'.$phone.'?text='.rawurlencode($message);
+        }
+
+        $incident = $order->incidents()->latest('id')->first();
+        $audit = $this->auditTrail->record(
+            order: $order,
+            incident: $incident,
+            actor: $actor,
+            channel: $channel,
+            target: $target,
+            productId: $productId,
+            productName: $productName,
+            recipient: ProductReviewRequestAuditTrail::maskRecipient($email, $order->customer_phone, $channel),
+        );
+
+        $sentAt = $audit?->created_at ?? now();
+
+        return [
+            'status' => 200,
+            'body' => [
+                'success' => true,
+                'channel' => $channel,
+                'sent_at' => $sentAt->timezone('Asia/Kolkata')->toIso8601String(),
+                'sent_label' => $this->auditTrail->sentLabel($sentAt),
+                'message' => $message,
+                'whatsapp_url' => $whatsappUrl,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function googleBusiness(Order $order, ?CarbonInterface $sentAt, ?string $phone): ?array
+    {
+        $url = $this->configuredGoogleUrl();
+        if ($url === null) {
+            return null;
+        }
+
+        $message = ProductReviewRequestMessage::forGoogle($url);
+
+        return [
+            'url' => $url,
+            'message' => $message,
+            'sent_at' => $sentAt?->timezone('Asia/Kolkata')->toIso8601String(),
+            'sent_label' => $this->auditTrail->sentLabel($sentAt),
+            'whatsapp_url' => $phone !== null
+                ? 'https://wa.me/'.$phone.'?text='.rawurlencode($message)
+                : null,
+        ];
+    }
+
+    private function configuredGoogleUrl(): ?string
+    {
+        $url = trim((string) config('services.reviews.google_business_url', ''));
+        if ($url === '') {
+            return null;
+        }
+
+        $parts = parse_url($url);
+        if (! is_array($parts)) {
+            return null;
+        }
+
+        if (strtolower((string) ($parts['scheme'] ?? '')) !== 'https') {
+            return null;
+        }
+
+        if (! filled($parts['host'] ?? null) || isset($parts['user']) || isset($parts['pass'])) {
+            return null;
+        }
+
+        return $url;
+    }
+
+    private function shipmentDelivered(Order $order): bool
+    {
+        $fulfilmentIds = HardwareFulfilment::query()
+            ->where('source_id', $order->order_id)
+            ->pluck('id');
+
+        if ($fulfilmentIds->isEmpty()) {
+            return false;
+        }
+
+        $normalized = Shipment::query()
+            ->whereIn('hardware_fulfilment_id', $fulfilmentIds)
+            ->orderByDesc('id')
+            ->value('provider_track_normalized');
+
+        return strtolower(trim((string) $normalized)) === ShiprocketTrackNormalized::Delivered->value;
+    }
+
+    /**
+     * @return array<string, CarbonInterface>
+     */
+    private function latestSends(Order $order): array
+    {
+        $incidentIds = $order->incidents()->pluck('id');
+
+        $logs = AuditLog::query()
+            ->whereIn('event', [
+                ProductReviewRequestAuditTrail::EVENT_SENT,
+                ProductReviewRequestAuditTrail::EVENT_COPIED,
+            ])
+            ->where(function ($query) use ($order, $incidentIds): void {
+                $query->where(function ($orderQuery) use ($order): void {
+                    $orderQuery
+                        ->where('auditable_type', $order->getMorphClass())
+                        ->where('auditable_id', $order->getKey());
+                });
+
+                if ($incidentIds->isNotEmpty()) {
+                    $query->orWhere(function ($incidentQuery) use ($incidentIds): void {
+                        $incidentQuery
+                            ->where('auditable_type', (new Incident)->getMorphClass())
+                            ->whereIn('auditable_id', $incidentIds);
+                    });
+                }
+            })
+            ->orderByDesc('id')
+            ->get(['created_at', 'new_values']);
+
+        $stamps = [];
+
+        foreach ($logs as $log) {
+            if (! $log->created_at instanceof CarbonInterface) {
+                continue;
+            }
+
+            $values = is_array($log->new_values) ? $log->new_values : [];
+            $key = ($values['target'] ?? 'product') === 'google'
+                ? 'google'
+                : 'product:'.trim((string) ($values['product_id'] ?? ''));
+
+            if ($key === 'product:' || isset($stamps[$key])) {
+                continue;
+            }
+
+            $stamps[$key] = $log->created_at;
+        }
+
+        return $stamps;
+    }
+
+    private function whatsappDigits(mixed $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone) ?? '';
+        if ($digits === '') {
+            return null;
+        }
+
+        if (strlen($digits) === 10) {
+            $digits = '91'.$digits;
+        }
+
+        if (strlen($digits) < 8 || strlen($digits) > 15) {
+            return null;
+        }
+
+        return $digits;
+    }
+}

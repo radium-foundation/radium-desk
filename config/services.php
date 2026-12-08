@@ -39,4 +39,8 @@ return [
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
     ],
 
+    'reviews' => [
+        'google_business_url' => env('REVIEW_GOOGLE_BUSINESS_URL'),
+    ],
+
 ];

@@ -8,6 +8,7 @@ import { initServiceCaseWhatsAppPanel } from './service-case-whatsapp-panel';
 import { initMoreMenu, closeMenu as closeMoreMenu, isMoreMenuOpen, openMoreMenuForHost } from './customer-360-more-menu';
 import { initConversationWorkspace } from './conversation-workspace';
 import { handleHttpAuthStatus } from './core/session-lifecycle';
+import { bindSendReviewPopover } from './customer-360-review-request';
 
 const SESSION_REASON = 'customer-360-drawer';
 
@@ -2030,6 +2031,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             bindHardwareTrackingWhatsAppActions();
             bindHardwareTrackingCopyActions();
             bindHardwareTrackingRefreshActions();
+            bindSendReviewPopover(contentHost, { toast: showToast });
             syncTabState();
             configureDeviceSyncPolling();
             hydrateLazySectionsForTab(getPersistedTab() ?? 'overview');

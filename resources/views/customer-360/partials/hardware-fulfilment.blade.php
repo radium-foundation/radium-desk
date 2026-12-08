@@ -21,6 +21,10 @@
             : $row->awaitingActionDialogUrl();
         $details = $row->productDetails();
         $trackingRefreshUrl = $hardwareFulfilment['trackingRefreshUrl'] ?? null;
+        $reviewOrderCode = trim((string) $row->sourceId);
+        $reviewOrderPrefix = strtoupper($reviewOrderCode);
+        $showSendReview = $reviewOrderCode !== ''
+            && (str_starts_with($reviewOrderPrefix, 'RBP') || str_starts_with($reviewOrderPrefix, 'RDE'));
     @endphp
     <section id="hardware-fulfilment"
              class="c360-section-card mb-3"
@@ -215,6 +219,23 @@
                     'labelId' => 'c360-hardware-label-download',
                     'manifestId' => 'c360-hardware-manifest-download',
                 ])
+            @endif
+            @if($showSendReview)
+                <div class="dropdown c360-send-review">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary dropdown-toggle"
+                            data-c360-send-review
+                            data-bs-toggle="dropdown"
+                            data-bs-auto-close="outside"
+                            data-review-links-url="{{ route('customer-360.orders.review-links', ['orderCode' => $reviewOrderCode]) }}"
+                            data-review-request-url="{{ route('customer-360.orders.review-requests', ['orderCode' => $reviewOrderCode]) }}"
+                            aria-expanded="false">
+                        Send Review
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end p-3 c360-send-review__menu" data-c360-send-review-panel>
+                        <p class="small text-muted mb-0">Loading review links…</p>
+                    </div>
+                </div>
             @endif
         </div>
         @if($activity = ($hardwareFulfilment['activity'] ?? []))

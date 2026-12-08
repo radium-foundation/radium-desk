@@ -43,6 +43,13 @@ final class BusinessTimelineTitlePresenter
             ];
         }
 
+        if (str_starts_with($primary->dedupeKey, 'product-review-request:')) {
+            return [
+                'title' => $this->actorPrefixedTitle($primary, trim($primary->title)),
+                'summary' => $this->singleSummary($type, $primary),
+            ];
+        }
+
         if ($isCluster && $count > 1) {
             return [
                 'title' => $this->clusterTitle($type, $count, $events),
