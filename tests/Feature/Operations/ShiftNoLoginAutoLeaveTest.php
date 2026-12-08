@@ -4,10 +4,15 @@ namespace Tests\Feature\Operations;
 
 use App\Enums\AttendanceDayStatus;
 use App\Enums\AttendanceMatrixCellKind;
+use App\Enums\CompanyHolidayType;
+use App\Enums\LeaveDuration;
+use App\Enums\LeaveRequestStatus;
 use App\Enums\WorkforceAuditEvent;
 use App\Enums\WorkSessionOrigin;
 use App\Models\AgentPerformanceTelegramReceipt;
 use App\Models\AuditLog;
+use App\Models\CompanyHoliday;
+use App\Models\LeaveRequest;
 use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WorkforceAttendanceDay;
@@ -71,9 +76,9 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
     {
         $agent = $this->agent('Kanchan');
         $cases = [
-            ['2026-12-01', '10:34:00', '10:35:00', 35, 0],
-            ['2026-12-02', '10:24:00', '10:25:00', 25, 1],
-            ['2026-12-03', '10:14:00', '10:15:00', 15, 2],
+            ['2026-12-01', '10:19:00', '10:20:00', 20, 0],
+            ['2026-12-02', '10:14:00', '10:15:00', 15, 1],
+            ['2026-12-03', '10:09:00', '10:10:00', 10, 2],
             ['2026-12-04', '10:04:00', '10:05:00', 5, 3],
             ['2026-12-05', '10:04:00', '10:05:00', 5, 4],
         ];
@@ -96,14 +101,14 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
         $this->assertSame([], $this->alerts()->run('2026-12-06', '2026-12-06 12:00:00', true)['messages']);
         $this->assertSame(5, WorkforceAutoLeaveIncident::query()->count());
 
-        $nextMonthEarly = $this->alerts()->run('2027-01-01', '2027-01-01 10:34:00', true);
-        $nextMonth = $this->alerts()->run('2027-01-01', '2027-01-01 10:35:00', false);
+        $nextMonthEarly = $this->alerts()->run('2027-01-01', '2027-01-01 10:19:00', true);
+        $nextMonth = $this->alerts()->run('2027-01-01', '2027-01-01 10:20:00', false);
 
         $this->assertSame([], $nextMonthEarly['messages']);
         $this->assertSame('sent', $nextMonth['status']);
         $january = WorkforceAutoLeaveIncident::query()->whereDate('work_date', '2027-01-01')->first();
         $this->assertNotNull($january);
-        $this->assertSame(35, $january->grace_minutes);
+        $this->assertSame(20, $january->grace_minutes);
         $this->assertSame(0, $january->prior_incidents);
         $this->assertNotNull($agent->id);
     }
@@ -253,11 +258,11 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
             'logout_at' => Carbon::parse('2026-12-03 18:00:00', 'Asia/Kolkata'),
         ]);
 
-        $secondEarly = $this->alerts()->run('2026-12-04', '2026-12-04 10:24:00', true);
-        $second = $this->alerts()->run('2026-12-04', '2026-12-04 10:25:00', false);
+        $secondEarly = $this->alerts()->run('2026-12-04', '2026-12-04 10:14:00', true);
+        $second = $this->alerts()->run('2026-12-04', '2026-12-04 10:15:00', false);
         $this->assertSame([], $secondEarly['messages']);
         $this->assertSame('sent', $second['status']);
-        $this->assertSame(25, WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-04')->first()?->grace_minutes);
+        $this->assertSame(15, WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-04')->first()?->grace_minutes);
 
         $this->actingAs($super)
             ->post(route('workforce-management.attendance.auto-leave-present'), [
@@ -277,6 +282,170 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
         );
     }
 
+    public function test_first_strike_triggers_at_ten_twenty_and_ten_thirty_does_not_slip_through(): void
+    {
+        $this->agent('Kanchan');
+
+        $this->assertSame([], $this->alerts()->run('2026-12-03', '2026-12-03 10:19:00', true)['messages']);
+
+        $preview = $this->alerts()->run('2026-12-03', '2026-12-03 10:30:00', true);
+        $this->assertStringContainsString('• Kanchan — Marked Auto Leave due to non-login (20 min)', $preview['messages'][0]);
+        $this->assertSame(0, WorkforceAutoLeaveIncident::query()->count());
+
+        $marked = $this->alerts()->run('2026-12-03', '2026-12-03 10:20:00', false);
+
+        $this->assertSame('sent', $marked['status']);
+        $incident = WorkforceAutoLeaveIncident::query()->first();
+        $this->assertNotNull($incident);
+        $this->assertSame(20, $incident->grace_minutes);
+        $this->assertSame(0, $incident->prior_incidents);
+    }
+
+    public function test_three_prior_late_desktop_logins_cut_the_fourth_day_to_ten_minutes(): void
+    {
+        $absent = $this->agent('Kanchan');
+        $present = $this->agent('Meera');
+
+        foreach (['2026-12-01' => '10:12:00', '2026-12-02' => '10:14:00', '2026-12-03' => '10:15:00'] as $date => $time) {
+            $this->seedSession($absent, $date, $date.' '.$time, $date.' 18:00:00', true);
+            $this->seedSession($present, $date, $date.' '.$time, $date.' 18:00:00', true);
+        }
+
+        $this->seedSession($present, '2026-12-04', '2026-12-04 10:09:00', null, true);
+
+        $this->assertSame([], $this->alerts()->run('2026-12-04', '2026-12-04 10:09:00', true)['messages']);
+
+        $due = $this->alerts()->run('2026-12-04', '2026-12-04 10:10:00', false);
+
+        $this->assertSame('sent', $due['status']);
+        $this->assertStringContainsString('• Kanchan — Marked Auto Leave due to non-login (late-login limit, 10 min)', $due['messages'][0]);
+        $this->assertStringNotContainsString('Meera', $due['messages'][0]);
+
+        $incident = WorkforceAutoLeaveIncident::query()->where('user_id', $absent->id)->whereDate('work_date', '2026-12-04')->first();
+        $this->assertNotNull($incident);
+        $this->assertSame(10, $incident->grace_minutes);
+        $this->assertSame(0, $incident->prior_incidents);
+        $this->assertFalse(WorkforceAutoLeaveIncident::query()->where('user_id', $present->id)->exists());
+    }
+
+    public function test_two_prior_late_logins_keep_the_twenty_minute_cutoff(): void
+    {
+        $agent = $this->agent('Kanchan');
+        $this->seedSession($agent, '2026-12-01', '2026-12-01 10:12:00', '2026-12-01 18:00:00', true);
+        $this->seedSession($agent, '2026-12-02', '2026-12-02 10:14:00', '2026-12-02 18:00:00', true);
+
+        $this->assertSame([], $this->alerts()->run('2026-12-03', '2026-12-03 10:10:00', true)['messages']);
+        $this->assertSame([], $this->alerts()->run('2026-12-03', '2026-12-03 10:19:00', true)['messages']);
+
+        $due = $this->alerts()->run('2026-12-03', '2026-12-03 10:20:00', false);
+
+        $this->assertSame('sent', $due['status']);
+        $this->assertStringContainsString('• Kanchan — Marked Auto Leave due to non-login (20 min)', $due['messages'][0]);
+        $this->assertStringNotContainsString('late-login limit', $due['messages'][0]);
+        $incident = WorkforceAutoLeaveIncident::query()->whereDate('work_date', '2026-12-03')->first();
+        $this->assertNotNull($incident);
+        $this->assertSame(20, $incident->grace_minutes);
+        $this->assertSame(0, $incident->prior_incidents);
+    }
+
+    public function test_exactly_ten_minutes_and_non_desktop_sessions_are_not_late_days(): void
+    {
+        $agent = $this->agent('Kanchan');
+        $this->seedSession($agent, '2026-12-01', '2026-12-01 10:10:00', '2026-12-01 18:00:00', true);
+        $this->seedSession($agent, '2026-12-02', '2026-12-02 10:20:00', '2026-12-02 18:00:00', false);
+        $this->seedSession($agent, '2026-12-03', '2026-12-03 10:12:00', '2026-12-03 18:00:00', true);
+
+        $counts = app(ShiftNoLoginAutoLeaveRecorder::class)->priorLateLoginDayCounts(
+            [$agent->id],
+            Carbon::parse('2026-12-04', 'Asia/Kolkata'),
+        );
+
+        $this->assertSame(1, $counts[$agent->id] ?? 0);
+        $this->assertSame([], $this->alerts()->run('2026-12-04', '2026-12-04 10:19:00', true)['messages']);
+
+        $due = $this->alerts()->run('2026-12-04', '2026-12-04 10:20:00', false);
+        $this->assertSame('sent', $due['status']);
+        $this->assertSame(20, WorkforceAutoLeaveIncident::query()->whereDate('work_date', '2026-12-04')->first()?->grace_minutes);
+    }
+
+    public function test_leave_week_off_holiday_and_auto_leave_days_are_not_late_login_days(): void
+    {
+        $agent = $this->agent('Kanchan');
+        $this->seedSession($agent, '2026-12-01', '2026-12-01 10:12:00', '2026-12-01 18:00:00', true);
+        $this->seedSession($agent, '2026-12-02', '2026-12-02 10:14:00', '2026-12-02 18:00:00', true);
+        LeaveRequest::query()->create([
+            'user_id' => $agent->id,
+            'start_date' => '2026-12-03',
+            'end_date' => '2026-12-03',
+            'reason' => 'Approved leave',
+            'duration' => LeaveDuration::FullDay,
+            'status' => LeaveRequestStatus::Approved,
+        ]);
+        $this->seedSession($agent, '2026-12-03', '2026-12-03 10:30:00', '2026-12-03 18:00:00', true);
+
+        $marked = $this->alerts()->run('2026-12-04', '2026-12-04 10:20:00', false);
+        $this->assertSame('sent', $marked['status']);
+        $this->assertSame(20, WorkforceAutoLeaveIncident::query()->whereDate('work_date', '2026-12-04')->first()?->grace_minutes);
+        $this->seedSession($agent, '2026-12-04', '2026-12-04 10:40:00', '2026-12-04 18:00:00', true);
+
+        CompanyHoliday::query()->create([
+            'holiday_date' => '2026-12-05',
+            'name' => 'Company Day',
+            'type' => CompanyHolidayType::Company,
+        ]);
+        $this->seedSession($agent, '2026-12-05', '2026-12-05 10:30:00', '2026-12-05 18:00:00', true);
+        $this->seedSession($agent, '2026-12-06', '2026-12-06 10:30:00', '2026-12-06 18:00:00', true);
+
+        $counts = app(ShiftNoLoginAutoLeaveRecorder::class)->priorLateLoginDayCounts(
+            [$agent->id],
+            Carbon::parse('2026-12-08', 'Asia/Kolkata'),
+        );
+        $this->assertSame(2, $counts[$agent->id] ?? 0);
+
+        $this->assertSame([], $this->alerts()->run('2026-12-08', '2026-12-08 10:14:00', true)['messages']);
+        $due = $this->alerts()->run('2026-12-08', '2026-12-08 10:15:00', false);
+        $this->assertSame('sent', $due['status']);
+        $incident = WorkforceAutoLeaveIncident::query()->whereDate('work_date', '2026-12-08')->first();
+        $this->assertNotNull($incident);
+        $this->assertSame(15, $incident->grace_minutes);
+        $this->assertSame(1, $incident->prior_incidents);
+    }
+
+    public function test_late_login_limit_does_not_loosen_the_five_minute_rung(): void
+    {
+        $agent = $this->agent('Kanchan');
+
+        foreach (['2026-12-01', '2026-12-02', '2026-12-03'] as $date) {
+            $this->assertSame('sent', $this->alerts()->run($date, $date.' 10:30:00', false)['status']);
+        }
+
+        $this->seedSession($agent, '2026-12-04', '2026-12-04 10:12:00', '2026-12-04 18:00:00', true);
+        $this->seedSession($agent, '2026-12-05', '2026-12-05 10:14:00', '2026-12-05 18:00:00', true);
+        $this->seedSession($agent, '2026-12-07', '2026-12-07 10:15:00', '2026-12-07 18:00:00', true);
+
+        $this->assertSame([], $this->alerts()->run('2026-12-08', '2026-12-08 10:04:00', true)['messages']);
+        $due = $this->alerts()->run('2026-12-08', '2026-12-08 10:05:00', false);
+        $this->assertSame('sent', $due['status']);
+        $this->assertStringContainsString('(5 min)', $due['messages'][0]);
+        $this->assertStringNotContainsString('late-login limit', $due['messages'][0]);
+        $this->assertSame(5, WorkforceAutoLeaveIncident::query()->whereDate('work_date', '2026-12-08')->first()?->grace_minutes);
+    }
+
+    public function test_agents_and_admins_with_a_shift_are_evaluated_and_super_admin_is_exempt(): void
+    {
+        $this->agent('Pooja');
+        $this->scheduledStaff(RolePermissionSeeder::ROLE_ADMIN, 'Neha');
+        $owner = $this->scheduledStaff(RolePermissionSeeder::ROLE_SUPERADMIN, 'Ravi');
+        $owner->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $result = $this->alerts()->run('2026-12-03', '2026-12-03 10:20:00', true);
+        $message = $result['messages'][0] ?? '';
+
+        $this->assertStringContainsString('• Pooja — Marked Auto Leave due to non-login', $message);
+        $this->assertStringContainsString('• Neha — Marked Auto Leave due to non-login', $message);
+        $this->assertStringNotContainsString('Ravi', $message);
+    }
+
     private function alerts(): ShiftNoLoginTelegramService
     {
         return app(ShiftNoLoginTelegramService::class);
@@ -284,7 +453,12 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
 
     private function agent(string $name): User
     {
-        $user = $this->staff(RolePermissionSeeder::ROLE_AGENT, $name);
+        return $this->scheduledStaff(RolePermissionSeeder::ROLE_AGENT, $name);
+    }
+
+    private function scheduledStaff(string $role, string $name): User
+    {
+        $user = $this->staff($role, $name);
         TeamMemberWorkSchedule::query()->create([
             'user_id' => $user->id,
             'effective_from' => '2000-01-01',

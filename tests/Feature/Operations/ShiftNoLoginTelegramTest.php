@@ -52,12 +52,12 @@ class ShiftNoLoginTelegramTest extends TestCase
         ]);
     }
 
-    public function test_nine_am_shift_first_miss_is_due_at_nine_thirty_five_not_thirty(): void
+    public function test_nine_am_shift_first_miss_is_due_at_nine_twenty(): void
     {
         $agent = $this->agent('Kanchan', '09:00:00');
 
-        $early = $this->alerts()->run('2026-12-03', '2026-12-03 09:30:00', true);
-        $due = $this->alerts()->run('2026-12-03', '2026-12-03 09:35:00', true);
+        $early = $this->alerts()->run('2026-12-03', '2026-12-03 09:19:00', true);
+        $due = $this->alerts()->run('2026-12-03', '2026-12-03 09:20:00', true);
 
         $this->assertSame([], $early['messages']);
         $this->assertStringContainsString('• Kanchan — Marked Auto Leave due to non-login', $due['messages'][0]);
@@ -69,25 +69,28 @@ class ShiftNoLoginTelegramTest extends TestCase
         $this->assertNotNull($agent->id);
     }
 
-    public function test_ten_am_shift_becomes_due_at_ten_thirty_and_not_at_twenty_five_past(): void
+    public function test_ten_am_shift_becomes_due_at_ten_twenty_and_ten_thirty_does_not_slip_through(): void
     {
         $this->agent('Avinash', '10:00:00');
 
-        $early = $this->alerts()->run('2026-12-03', '2026-12-03 10:30:00', true);
-        $due = $this->alerts()->run('2026-12-03', '2026-12-03 10:35:00', true);
+        $early = $this->alerts()->run('2026-12-03', '2026-12-03 10:19:00', true);
+        $due = $this->alerts()->run('2026-12-03', '2026-12-03 10:20:00', true);
+        $later = $this->alerts()->run('2026-12-03', '2026-12-03 10:30:00', true);
 
         $this->assertSame([], $early['messages']);
         $this->assertStringContainsString('• Avinash — Marked Auto Leave due to non-login', $due['messages'][0]);
+        $this->assertStringContainsString('(20 min)', $due['messages'][0]);
+        $this->assertStringContainsString('• Avinash — Marked Auto Leave due to non-login', $later['messages'][0]);
         $this->assertStringContainsString('Auto Leave · 3 Dec 2026', $due['messages'][0]);
         $this->assertStringNotContainsString('1h+ past shift start', $due['messages'][0]);
     }
 
-    public function test_six_pm_shift_becomes_due_at_six_thirty_on_that_work_date(): void
+    public function test_six_pm_shift_becomes_due_at_six_twenty_on_that_work_date(): void
     {
         $this->agent('Night', '18:00:00', '10:00:00');
 
-        $early = $this->alerts()->run('2026-12-03', '2026-12-03 18:30:00', true);
-        $due = $this->alerts()->run('2026-12-03', '2026-12-03 18:35:00', true);
+        $early = $this->alerts()->run('2026-12-03', '2026-12-03 18:19:00', true);
+        $due = $this->alerts()->run('2026-12-03', '2026-12-03 18:20:00', true);
 
         $this->assertSame([], $early['messages']);
         $this->assertStringContainsString('• Night — Marked Auto Leave due to non-login', $due['messages'][0]);
