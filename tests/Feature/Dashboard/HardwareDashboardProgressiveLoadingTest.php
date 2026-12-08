@@ -36,7 +36,12 @@ class HardwareDashboardProgressiveLoadingTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('data-hardware-progressive="1"', $html);
+        $this->assertStringContainsString('data-hardware-progressive="0"', $html);
+        $this->assertStringContainsString('data-hardware-per-page="25"', $html);
+        $this->assertStringContainsString('data-hardware-per-page-option="25"', $html);
+        $this->assertStringContainsString('data-hardware-per-page-option="50"', $html);
+        $this->assertStringContainsString('data-hardware-per-page-option="100"', $html);
+        $this->assertStringNotContainsString('data-hardware-load-more', $html);
         $this->assertStringContainsString('data-hardware-initial-per-page="10"', $html);
         $this->assertMatchesRegularExpression(
             '/id="dashboard-hardware-workspace"[^>]*data-hardware-initial-per-page="10"/',
@@ -57,7 +62,7 @@ class HardwareDashboardProgressiveLoadingTest extends TestCase
         $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
         $this->seedCatalog();
 
-        for ($i = 1; $i <= 25; $i++) {
+        for ($i = 1; $i <= 30; $i++) {
             $this->fulfilment(sprintf('RDE982%03d', $i), HardwareFulfilmentState::ReadyForFulfilment);
         }
 
@@ -68,11 +73,12 @@ class HardwareDashboardProgressiveLoadingTest extends TestCase
             ]))
             ->assertOk();
 
-        $this->assertSame(10, substr_count((string) $response->json('rows_html'), 'data-hardware-select'));
-        $this->assertSame(10, (int) $response->json('inspected_fulfilment_count'));
-        $this->assertSame(25, (int) $response->json('unfiltered_total'));
-        $this->assertSame(10, (int) $response->json('per_page'));
+        $this->assertSame(25, substr_count((string) $response->json('rows_html'), 'data-hardware-select'));
+        $this->assertSame(25, (int) $response->json('inspected_fulfilment_count'));
+        $this->assertSame(30, (int) $response->json('unfiltered_total'));
+        $this->assertSame(25, (int) $response->json('per_page'));
         $this->assertSame(2, (int) $response->json('last_page'));
+        $this->assertStringNotContainsString('data-hardware-load-more', (string) $response->json('pagination_html'));
         $this->assertStringContainsString('data-hardware-pagination-link', (string) $response->json('pagination_html'));
     }
 
@@ -82,22 +88,24 @@ class HardwareDashboardProgressiveLoadingTest extends TestCase
         $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
         $this->seedCatalog();
 
-        for ($i = 1; $i <= 25; $i++) {
+        for ($i = 1; $i <= 30; $i++) {
             $this->fulfilment(sprintf('RDE983%03d', $i), HardwareFulfilmentState::ReadyForFulfilment);
         }
 
         $response = $this->actingAs($admin)
             ->getJson(route('dashboard.hardware.rows', [
                 'hw_filter' => 'all',
-                'hw_progressive' => '1',
-                'hw_page' => 2,
+                'hw_per_page' => 50,
+                'hw_page' => 1,
             ]))
             ->assertOk();
 
-        $this->assertSame(15, substr_count((string) $response->json('rows_html'), 'data-hardware-select'));
-        $this->assertSame(15, (int) $response->json('inspected_fulfilment_count'));
-        $this->assertSame(40, (int) $response->json('per_page'));
-        $this->assertSame(2, (int) $response->json('page'));
+        $this->assertSame(30, substr_count((string) $response->json('rows_html'), 'data-hardware-select'));
+        $this->assertSame(30, (int) $response->json('inspected_fulfilment_count'));
+        $this->assertSame(50, (int) $response->json('per_page'));
+        $this->assertSame(1, (int) $response->json('page'));
+        $this->assertSame(1, (int) $response->json('last_page'));
+        $this->assertStringNotContainsString('data-hardware-pagination-link', (string) $response->json('pagination_html'));
     }
 
     public function test_progressive_empty_results(): void
@@ -136,9 +144,11 @@ class HardwareDashboardProgressiveLoadingTest extends TestCase
             ]))
             ->assertOk();
 
-        $this->assertSame(10, (int) $response->json('inspected_fulfilment_count'));
+        $this->assertSame(12, (int) $response->json('inspected_fulfilment_count'));
         $this->assertSame(12, (int) $response->json('unfiltered_total'));
-        $this->assertSame(2, (int) $response->json('last_page'));
+        $this->assertSame(1, (int) $response->json('last_page'));
+        $this->assertStringNotContainsString('data-hardware-load-more', (string) $response->json('pagination_html'));
+        $this->assertStringNotContainsString('data-hardware-pagination-link', (string) $response->json('pagination_html'));
     }
 
     public function test_hardware_rows_endpoint_denied_without_permission(): void

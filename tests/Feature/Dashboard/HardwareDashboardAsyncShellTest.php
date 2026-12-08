@@ -112,9 +112,11 @@ class HardwareDashboardAsyncShellTest extends TestCase
             ]))
             ->assertOk();
 
-        $this->assertSame(40, substr_count((string) $response->json('rows_html'), 'data-hardware-select'));
-        $this->assertSame(40, (int) $response->json('inspected_fulfilment_count'));
+        $this->assertSame(25, substr_count((string) $response->json('rows_html'), 'data-hardware-select'));
+        $this->assertSame(25, (int) $response->json('inspected_fulfilment_count'));
         $this->assertSame(45, (int) $response->json('unfiltered_total'));
-        $this->assertStringContainsString('Page 1 of 2 (45)', (string) $response->json('pagination_html'));
+        $this->assertStringContainsString('Showing 1–25 of 45', (string) $response->json('pagination_html'));
+        $this->assertStringContainsString('Page 1 of 2', (string) $response->json('pagination_html'));
+        $this->assertStringNotContainsString('data-hardware-load-more', (string) $response->json('pagination_html'));
     }
 }

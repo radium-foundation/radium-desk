@@ -42,6 +42,7 @@ class HardwareDashboardCanonicalRedirectTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('data-hardware-defer-rows="1"', $html);
-        $this->assertStringContainsString('data-hardware-progressive="1"', $html);
+        $this->assertStringContainsString('data-hardware-progressive="0"', $html);
+        $this->assertStringContainsString('data-hardware-per-page-toggle', $html);
     }
 }

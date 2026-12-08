@@ -34,11 +34,13 @@
     $canDownloadDocuments = (bool) ($hardwareWorkspace['canDownloadDocuments'] ?? false);
     $canPreshipCancel = (bool) ($hardwareWorkspace['canPreshipCancel'] ?? false);
 
-    $hardwareUrl = static function (array $params = []) use ($search): string {
+    $selectedPerPage = \App\Services\HardwareFulfilment\HardwareDashboardPageSizer::resolvePerPage($hardwareWorkspace['per_page'] ?? null);
+    $hardwareUrl = static function (array $params = []) use ($search, $selectedPerPage): string {
         return route('dashboard', array_filter([
             'workspace' => 'hardware',
             'hw_scope' => $params['hw_scope'] ?? HardwareWorkspaceScope::Active->value,
             'hw_filter' => $params['hw_filter'] ?? null,
+            'hw_per_page' => $selectedPerPage,
             'q' => $search !== '' ? $search : null,
         ], static fn ($value) => $value !== null && $value !== ''));
     };
@@ -103,6 +105,34 @@
                 'canPreshipCancel' => $canPreshipCancel,
             ])
         @endif
+        <div class="dropdown dashboard-hardware-per-page" data-hardware-per-page-control>
+            <button type="button"
+                    class="dashboard-hardware-per-page__toggle"
+                    data-hardware-per-page-toggle
+                    data-bs-toggle="dropdown"
+                    data-bs-auto-close="true"
+                    aria-expanded="false"
+                    aria-haspopup="menu"
+                    aria-label="Rows per page">
+                <span data-hardware-per-page-label>{{ $selectedPerPage }}</span>
+                <span class="dashboard-hardware-actions__caret" aria-hidden="true">▾</span>
+            </button>
+            <ul class="dropdown-menu dashboard-hardware-per-page__menu" data-hardware-per-page-menu>
+                @foreach([25, 50, 100] as $option)
+                    <li>
+                        <button type="button"
+                                class="dropdown-item dashboard-hardware-per-page__option @if($option === $selectedPerPage) is-active @endif"
+                                data-hardware-per-page-option="{{ $option }}"
+                                @if($option === $selectedPerPage) aria-current="true" @endif>
+                            <span>{{ $option }} / page</span>
+                            @if($option === $selectedPerPage)
+                                <span class="dashboard-hardware-per-page__check" data-hardware-per-page-check aria-hidden="true">✓</span>
+                            @endif
+                        </button>
+                    </li>
+                @endforeach
+            </ul>
+        </div>
     </div>
 
     @php

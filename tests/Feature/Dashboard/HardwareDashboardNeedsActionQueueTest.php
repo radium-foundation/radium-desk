@@ -299,13 +299,15 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
 
         $first = (string) $this->hardwareRowsResponse(['queue' => 'hardware'])->json('rows_html');
         $firstPagination = (string) $this->hardwareRowsResponse(['queue' => 'hardware'])->json('pagination_html');
-        $this->assertStringContainsString('Page 1 of 2 (45)', $firstPagination);
-        $this->assertSame(40, preg_match_all('/\sdata-hardware-select(\s|>)/', $first));
-        $this->assertSame(40, (int) $this->hardwareRowsResponse(['queue' => 'hardware'])->json('inspected_fulfilment_count'));
+        $this->assertStringContainsString('Showing 1–25 of 45', $firstPagination);
+        $this->assertStringContainsString('Page 1 of 2', $firstPagination);
+        $this->assertStringNotContainsString('data-hardware-load-more', $firstPagination);
+        $this->assertSame(25, preg_match_all('/\sdata-hardware-select(\s|>)/', $first));
+        $this->assertSame(25, (int) $this->hardwareRowsResponse(['queue' => 'hardware'])->json('inspected_fulfilment_count'));
 
         $second = (string) $this->hardwareRowsResponse(['queue' => 'hardware', 'hw_page' => 2])->json('rows_html');
-        $this->assertSame(5, preg_match_all('/\sdata-hardware-select(\s|>)/', $second));
-        $this->assertSame(5, (int) $this->hardwareRowsResponse(['queue' => 'hardware', 'hw_page' => 2])->json('inspected_fulfilment_count'));
+        $this->assertSame(20, preg_match_all('/\sdata-hardware-select(\s|>)/', $second));
+        $this->assertSame(20, (int) $this->hardwareRowsResponse(['queue' => 'hardware', 'hw_page' => 2])->json('inspected_fulfilment_count'));
     }
 
     public function test_sql_counts_match_three_needs_action_queues_and_exclude_ingested_and_shipped(): void

@@ -26,10 +26,10 @@
      data-hardware-scope="{{ $hardwareWorkspace['scope'] ?? HardwareWorkspaceScope::Active->value }}"
      data-hardware-filter="{{ $hardwareWorkspace['filter'] ?? 'needs_action' }}"
      data-hardware-page="{{ $hardwareWorkspace['page'] ?? 1 }}"
-     data-hardware-per-page="{{ $hardwareWorkspace['per_page'] ?? 40 }}"
+     data-hardware-per-page="{{ \App\Services\HardwareFulfilment\HardwareDashboardPageSizer::resolvePerPage($hardwareWorkspace['per_page'] ?? null) }}"
      data-hardware-initial-per-page="{{ $initialPerPage }}"
      data-hardware-search-debounce-ms="{{ $searchDebounceMs }}"
-     data-hardware-progressive="1"
+     data-hardware-progressive="0"
      data-hardware-first-chunk="{{ max(1, (int) config('dashboard.hardware_rows_first_chunk', 4)) }}"
      data-hardware-row-chunk="{{ max(1, (int) config('dashboard.hardware_rows_chunk_size', 3)) }}"
      data-hardware-page-cache-max="{{ max(2, (int) config('dashboard.hardware_rows_page_cache_max', 6)) }}"
@@ -158,6 +158,6 @@
          aria-live="polite"
          hidden>
         <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-        Loading more orders…
+        Loading page…
     </div>
 </div>

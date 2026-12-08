@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    HARDWARE_PER_PAGE_STORAGE_KEY,
     buildHardwareRowsUrl,
     hardwareLastPage,
     parsePositiveInt,
+    resolveHardwarePerPage,
     shouldAcceptRowsResponse,
 } from '../../resources/js/hardware-dashboard-progressive';
 
@@ -33,6 +35,7 @@ describe('hardware dashboard progressive helpers', () => {
 
         expect(url.searchParams.get('hw_progressive')).toBe('1');
         expect(url.searchParams.get('hw_page')).toBe('1');
+        expect(url.searchParams.get('hw_per_page')).toBe('25');
         expect(url.searchParams.get('hw_filter')).toBe('needs_action');
     });
 
@@ -45,10 +48,12 @@ describe('hardware dashboard progressive helpers', () => {
         expect(url.searchParams.get('hw_page')).toBe('1');
     });
 
-    it('calculates mixed progressive last pages', () => {
-        expect(hardwareLastPage(45, 10, 40)).toBe(2);
-        expect(hardwareLastPage(8, 10, 40)).toBe(1);
-        expect(hardwareLastPage(55, 10, 40)).toBe(3);
+    it('calculates last pages from the selected page size', () => {
+        expect(hardwareLastPage(63, 25)).toBe(3);
+        expect(hardwareLastPage(8, 25)).toBe(1);
+        expect(hardwareLastPage(100, 50)).toBe(2);
+        expect(resolveHardwarePerPage('500', 25)).toBe(25);
+        expect(resolveHardwarePerPage('100', 25)).toBe(100);
     });
 
     it('rejects stale async responses by generation', () => {
@@ -89,11 +94,12 @@ describe('hardware dashboard async search debounce contract', () => {
 
 describe('hardware dashboard pagination transitions', () => {
     it('builds page-two URL while keeping progressive flag', () => {
-        const workspace = buildWorkspace({ hardwarePage: '2' });
+        const workspace = buildWorkspace({ hardwarePage: '2', hardwarePerPage: '50' });
         const url = buildHardwareRowsUrl(workspace, { page: '2' });
 
         expect(url.searchParams.get('hw_page')).toBe('2');
         expect(url.searchParams.get('hw_progressive')).toBe('1');
+        expect(url.searchParams.get('hw_per_page')).toBe('50');
     });
 
     it('adds chunk and skip-count params when requested', () => {
@@ -157,6 +163,8 @@ describe('hardware rows single-flight refresh', () => {
         const { resetHardwarePageCacheForTests } = await import('../../resources/js/hardware-dashboard-page-cache');
         resetHardwareRowsFlightForTests();
         resetHardwarePageCacheForTests();
+        window.localStorage.clear();
+        window.history.replaceState({}, '', '/dashboard?workspace=hardware');
         document.body.innerHTML = `
             <div class="dashboard-service-cases-card">
                 <div class="dashboard-hardware-nav">
@@ -282,6 +290,8 @@ describe('hardware rows single-flight refresh', () => {
         expect(rowsFetches()).toBe(2);
         expect(rowsUrl(1).searchParams.get('q')).toBe('RDP184');
         expect(rowsUrl(1).searchParams.get('hw_filter')).toBe('all');
+        expect(rowsUrl(1).searchParams.get('hw_per_page')).toBe('25');
+        expect(rowsUrl(1).searchParams.get('hw_page')).toBe('1');
         expect(document.querySelector('a[href*="hw_filter=all"]').classList.contains('is-active')).toBe(true);
     });
 
@@ -333,5 +343,72 @@ describe('hardware rows single-flight refresh', () => {
         const error = document.querySelector('[data-hardware-rows-error]');
         expect(error.hidden).toBe(false);
         expect(error.textContent).toContain('Hardware queue rows could not be loaded. Please retry.');
+    });
+
+    it('persists 25/50/100, resets to page 1, and updates the footer', async () => {
+        document.querySelector('.dashboard-hardware-nav').insertAdjacentHTML('beforeend', `
+            <div class="dropdown dashboard-hardware-per-page" data-hardware-per-page-control>
+                <button type="button" data-hardware-per-page-toggle><span data-hardware-per-page-label>25</span> ▾</button>
+                <button type="button" data-hardware-per-page-option="25">25 / page</button>
+                <button type="button" data-hardware-per-page-option="50">50 / page</button>
+                <button type="button" data-hardware-per-page-option="100">100 / page</button>
+            </div>
+        `);
+        window.localStorage.setItem(HARDWARE_PER_PAGE_STORAGE_KEY, '100');
+
+        const { initHardwareDashboardAsync } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+        expect(rowsFetches()).toBe(1);
+        expect(rowsUrl(0).searchParams.get('hw_per_page')).toBe('100');
+        expect(rowsUrl(0).searchParams.get('hw_page')).toBe('1');
+        expect(rowsUrl(0).searchParams.get('hw_chunk_limit')).toBeNull();
+        await settleInFlight();
+
+        const workspace = document.querySelector('[data-hardware-workspace]');
+        workspace.dataset.hardwarePage = '2';
+        document.querySelector('[data-hardware-per-page-option="50"]').click();
+
+        expect(workspace.dataset.hardwarePage).toBe('1');
+        expect(workspace.dataset.hardwarePerPage).toBe('50');
+        expect(window.localStorage.getItem(HARDWARE_PER_PAGE_STORAGE_KEY)).toBe('50');
+        expect(rowsFetches()).toBe(2);
+        expect(rowsUrl(1).searchParams.get('hw_per_page')).toBe('50');
+        expect(rowsUrl(1).searchParams.get('hw_page')).toBe('1');
+        expect(new URL(window.location.href).searchParams.get('hw_per_page')).toBe('50');
+        expect(new URL(window.location.href).searchParams.get('hw_page')).toBeNull();
+
+        const resolve = pending.shift();
+        resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                ...payload,
+                per_page: 50,
+                page: 1,
+                last_page: 2,
+                unfiltered_total: 80,
+                pagination_html: '<nav data-hardware-pagination><p data-hardware-pagination-summary>Showing 1–50 of 80</p><a data-hardware-pagination-link data-hardware-page-target="2">Next ›</a></nav>',
+            }),
+        });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(document.querySelector('[data-hardware-pagination-summary]').textContent).toBe('Showing 1–50 of 80');
+        expect(document.querySelector('[data-hardware-per-page-label]').textContent).toBe('50');
+        expect(document.querySelector('[data-hardware-per-page-option="50"]').classList.contains('is-active')).toBe(true);
+        expect(document.querySelector('[data-hardware-per-page-option="50"]').textContent).toContain('✓');
+        expect(document.querySelector('[data-hardware-load-more]')).toBeNull();
+    });
+
+    it('does not fetch another page when a leftover load more button is clicked', async () => {
+        document.querySelector('[data-hardware-pagination-host]').innerHTML = '<button type="button" data-hardware-load-more>Load more</button>';
+        const { initHardwareDashboardAsync } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+        const before = rowsFetches();
+
+        document.querySelector('[data-hardware-load-more]').click();
+
+        expect(rowsFetches()).toBe(before);
+        await settleInFlight();
+        expect(rowsFetches()).toBe(before);
     });
 });

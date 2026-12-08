@@ -4,8 +4,9 @@ const cacheKey = (workspace, page) => {
     const scope = workspace.dataset.hardwareScope || 'active';
     const filter = workspace.dataset.hardwareFilter || 'needs_action';
     const search = workspace.dataset.hardwareSearch || '';
+    const perPage = workspace.dataset.hardwarePerPage || '25';
 
-    return `${scope}|${filter}|${search}|${page}`;
+    return `${scope}|${filter}|${search}|${perPage}|${page}`;
 };
 
 const prune = (maxEntries) => {

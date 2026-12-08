@@ -161,7 +161,7 @@ class HardwareDashboardFastRowsLoadMoreTest extends TestCase
                 'hw_page' => 1,
             ]))
             ->assertOk();
-        $this->assertStringContainsString('data-hardware-load-more', (string) $first->json('pagination_html'));
+        $this->assertStringNotContainsString('data-hardware-load-more', (string) $first->json('pagination_html'));
 
         $page = $this->actingAs($admin)
             ->getJson(route('dashboard.hardware.rows', [
@@ -173,7 +173,7 @@ class HardwareDashboardFastRowsLoadMoreTest extends TestCase
             ->assertOk();
 
         $html = (string) $page->json('rows_html');
-        $this->assertSame(2, substr_count($html, 'data-hardware-select'));
+        $this->assertSame(0, substr_count($html, 'data-hardware-select'));
         $this->assertStringNotContainsString('data-hardware-empty-state', $html);
         $this->assertStringNotContainsString('dashboard-cases-empty', $html);
 
