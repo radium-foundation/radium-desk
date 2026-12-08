@@ -16,6 +16,7 @@ use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalClassifier
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalRow;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentStepper;
 use App\Services\HardwareFulfilment\Data\HardwareShipmentReadiness;
+use App\Services\HardwareFulfilment\HardwareReturnSerialReleaseEligibility;
 use App\Services\HardwareFulfilment\HardwareShipmentEligibility;
 use App\Services\Notifications\NotificationChannelAvailabilityService;
 use App\Services\Notifications\NotificationCustomerContactResolver;
@@ -37,6 +38,7 @@ final class HardwareFulfilmentCustomer360Presenter
         private readonly NotificationMailSender $mailSender,
         private readonly SupportContactResolver $supportContactResolver,
         private readonly NotificationChannelAvailabilityService $channels,
+        private readonly HardwareReturnSerialReleaseEligibility $returnSerials,
     ) {}
 
     /**
@@ -58,7 +60,7 @@ final class HardwareFulfilmentCustomer360Presenter
 
         $ready = null;
         if ($fulfilment !== null) {
-            $fulfilment->loadMissing(['commerceOrder.items', 'supportOrder']);
+            $fulfilment->loadMissing(['commerceOrder.items', 'supportOrder', 'serials', 'shipment']);
             $ready = $this->eligibility->inspect($fulfilment);
             $row = $this->classifier->fromFulfilment($fulfilment, $ready);
         } else {
@@ -81,6 +83,9 @@ final class HardwareFulfilmentCustomer360Presenter
             && HardwareFulfilmentNavigation::userCanOpen($user, $fulfilment);
         $canDownloadDocuments = $fulfilment !== null
             && $canAdminFulfilmentControls;
+        $canReceiveReturn = $fulfilment !== null
+            && HardwareReturnSerialReleaseAccess::allows($user)
+            && $this->returnSerials->isEligible($fulfilment);
 
         $shipment = $fulfilment !== null
             ? Shipment::query()->where('hardware_fulfilment_id', $fulfilment->id)->orderByDesc('id')->first()
@@ -107,6 +112,10 @@ final class HardwareFulfilmentCustomer360Presenter
             'canOperate' => $canOperate,
             'canAdminFulfilmentControls' => $canAdminFulfilmentControls,
             'canDownloadDocuments' => $canDownloadDocuments,
+            'canReceiveReturn' => $canReceiveReturn,
+            'receiveReturnSerials' => $canReceiveReturn
+                ? $this->returnSerials->allocatedSerials($fulfilment)
+                : collect(),
         ];
     }
 

@@ -187,6 +187,13 @@
         @elseif($hardwareFulfilment['currentCaption'] ?? null)
             <p class="small text-muted mb-2 mt-3">{{ $hardwareFulfilment['currentCaption'] }}</p>
         @endif
+        @if(($hardwareFulfilment['canReceiveReturn'] ?? false) && ($row->fulfilmentId ?? null))
+            @include('inventory.hardware-fulfilments.fragments.receive-return-serial', [
+                'fulfilmentId' => $row->fulfilmentId,
+                'serials' => $hardwareFulfilment['receiveReturnSerials'] ?? collect(),
+                'compact' => true,
+            ])
+        @endif
         <div class="c360-fulfilment-actions d-flex flex-wrap gap-2 align-items-center justify-content-start">
             @if($showPrimary && $actionDialogUrl)
                 <button type="button"

@@ -137,6 +137,14 @@
             <div class="alert alert-danger py-2" role="alert">{{ $errors->first() }}</div>
         @endif
 
+        @if($canReceiveReturn ?? false)
+            @include('inventory.hardware-fulfilments.fragments.receive-return-serial', [
+                'fulfilmentId' => $fulfilment->id,
+                'serials' => $receiveReturnSerials ?? collect(),
+                'compact' => false,
+            ])
+        @endif
+
         <div class="hf-alloc-card mb-3">
             <p class="text-muted small text-uppercase fw-semibold mb-2">Fulfilment</p>
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">

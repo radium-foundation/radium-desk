@@ -53,6 +53,7 @@ use App\Services\HardwareFulfilment\HardwareOpenFulfilmentAssigneeFilter;
 use App\Services\HardwareFulfilment\HardwareOpenFulfilmentQueue;
 use App\Services\HardwareFulfilment\HardwareOpenFulfilmentWaitingReasonFilter;
 use App\Services\HardwareFulfilment\HardwarePhysicalStockCommitment;
+use App\Services\HardwareFulfilment\HardwareReturnSerialReleaseEligibility;
 use App\Services\HardwareFulfilment\HardwareSerialAllocationService;
 use App\Services\HardwareFulfilment\HardwareShipmentCourierOptionsService;
 use App\Services\HardwareFulfilment\HardwareShipmentDocumentsService;
@@ -62,6 +63,7 @@ use App\Services\HardwareFulfilment\HardwareShipmentOrchestrationService;
 use App\Services\HardwareFulfilment\HardwareShipmentService;
 use App\Services\Operations\OperationsRoleService;
 use App\Support\HardwareFulfilment\HardwareFulfilmentAccess;
+use App\Support\HardwareFulfilment\HardwareReturnSerialReleaseAccess;
 use App\Support\Inventory\InventoryBranchScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -400,7 +402,7 @@ class HardwareFulfilmentSerialController extends Controller
         ]);
     }
 
-    public function show(Request $request, HardwareFulfilment $fulfilment): View
+    public function show(Request $request, HardwareFulfilment $fulfilment, HardwareReturnSerialReleaseEligibility $returnRelease): View
     {
         $this->assertCanOperateFulfilment($request, $fulfilment);
         $fulfilment->load([
@@ -450,6 +452,9 @@ class HardwareFulfilmentSerialController extends Controller
                 $shipment,
                 $fulfilment,
             ),
+            'canReceiveReturn' => HardwareReturnSerialReleaseAccess::allows($request->user())
+                && $returnRelease->isEligible($fulfilment),
+            'receiveReturnSerials' => $returnRelease->allocatedSerials($fulfilment),
         ]);
     }
 

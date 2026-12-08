@@ -27,6 +27,8 @@ class HardwareWorkspaceTransitStatusTest extends TestCase
         $this->assertSame('RTO', $this->label('delivered', 'Delivered', 'RTO Delivered'));
         $this->assertSame('RTO', $this->label('rto', 'RTO Delivered', 'RTO Delivered', '2026-12-01'));
 
+        $this->assertSame('NDR / Failed', $this->label('delivered', 'Undelivered-AT DESTINATION HUB', 'Undelivered-AT DESTINATION HUB'));
+        $this->assertSame('NDR / Failed', $this->label('delivered', 'Undelivered-EN-ROUTE', 'Undelivered-EN-ROUTE'));
         $this->assertSame('NDR / Failed', $this->label('ndr', 'NDR', 'NDR Pending'));
         $this->assertSame('NDR / Failed', $this->label('in_transit', 'In Transit', 'Failed delivery attempt'));
         $this->assertSame('NDR / Failed', $this->label('out_for_delivery', 'Out for Delivery', 'Delivery exception'));

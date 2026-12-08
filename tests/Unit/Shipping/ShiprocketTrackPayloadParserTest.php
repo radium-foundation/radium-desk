@@ -44,6 +44,32 @@ class ShiprocketTrackPayloadParserTest extends TestCase
         $this->assertNull($parsed->trackingUrl);
     }
 
+    public function test_undelivered_and_rto_scans_are_not_customer_deliveries(): void
+    {
+        foreach (['Undelivered-AT DESTINATION HUB', 'Undelivered-EN-ROUTE', 'RTO Delivered', 'Not delivered'] as $activity) {
+            $parsed = ShiprocketTrackPayloadParser::parse([
+                'delivered_date' => '2026-12-02 11:00:00',
+                'shipment_track' => [[
+                    'current_status' => $activity,
+                    'date' => '2026-12-02 11:00:00',
+                ]],
+            ]);
+
+            $this->assertNull($parsed->providerDeliveredAt, $activity);
+            $this->assertSame($activity, $parsed->lastScanActivity);
+        }
+
+        $delivered = ShiprocketTrackPayloadParser::parse([
+            'shipment_track' => [[
+                'current_status' => 'Delivered',
+                'date' => '2026-12-02 11:00:00',
+            ]],
+        ]);
+
+        $this->assertInstanceOf(Carbon::class, $delivered->providerDeliveredAt);
+        $this->assertSame('2026-12-02 11:00:00', $delivered->providerDeliveredAt?->format('Y-m-d H:i:s'));
+    }
+
     public function test_partial_payload_preserves_nulls_without_error(): void
     {
         $parsed = ShiprocketTrackPayloadParser::parse(['status' => 'unknown']);

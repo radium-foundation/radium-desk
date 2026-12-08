@@ -34,7 +34,7 @@ final class ShiprocketTrackPayloadParser
         if (self::activityIndicatesCustomerDelivered($scan)) {
             $deliveredAt = $scan['at'] ?? null;
         }
-        if ($deliveredAt === null) {
+        if ($deliveredAt === null && ! self::scanDeniesCustomerDelivery($scan)) {
             $deliveredAt = self::parseTimestamp($tracking['delivered_date'] ?? $tracking['delivered_on'] ?? null);
         }
 
@@ -197,13 +197,22 @@ final class ShiprocketTrackPayloadParser
             return false;
         }
 
-        $haystack = strtolower((string) $scan['activity']);
+        return ShiprocketTrackingNormalizer::isCustomerDeliveryText((string) $scan['activity']);
+    }
 
-        if (str_contains($haystack, 'rto')) {
+    /**
+     * @param  array{activity: ?string, location: ?string, at: ?Carbon}|null  $scan
+     */
+    private static function scanDeniesCustomerDelivery(?array $scan): bool
+    {
+        if ($scan === null || ($scan['activity'] ?? null) === null) {
             return false;
         }
 
-        return str_contains($haystack, 'delivered');
+        $haystack = strtolower((string) $scan['activity']);
+
+        return ShiprocketTrackingNormalizer::indicatesRto($haystack)
+            || ShiprocketTrackingNormalizer::indicatesNonDelivery($haystack);
     }
 
     private static function sanitizeText(string $value): string

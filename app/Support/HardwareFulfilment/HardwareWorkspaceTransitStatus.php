@@ -48,10 +48,15 @@ final class HardwareWorkspaceTransitStatus
         $signals = self::signals($normalized, $providerStatus, $lastScanActivity);
         $latestScan = ShiprocketTrackingNormalizer::freshest(null, $lastScanActivity);
 
-        // "RTO Delivered" is a return, not customer delivery. A latest scan that
-        // says RTO stays RTO even when an older normalized value says delivered.
+        // "RTO Delivered" and "Undelivered-*" are not customer delivery. A latest
+        // scan that says RTO or NDR stays that way even when a stale normalized
+        // value says delivered ("undelivered" contains the substring "delivered").
         if ($latestScan === ShiprocketTrackNormalized::Rto) {
             return 'RTO';
+        }
+
+        if ($latestScan === ShiprocketTrackNormalized::Ndr) {
+            return 'NDR / Failed';
         }
 
         if (self::has($signals, ShiprocketTrackNormalized::Delivered)) {
