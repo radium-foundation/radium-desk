@@ -15,6 +15,7 @@ use App\Services\Operations\PresenceEngineService;
 use App\Services\ServiceCaseAssignmentService;
 use App\Services\ServiceCaseAutomationGraceService;
 use App\Services\SettingService;
+use App\Support\Assignment\Strategies\SupportQueueAssignmentStrategy;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -78,7 +79,7 @@ class GraceExpiredValidationFailedAssignmentFallbackTest extends TestCase
             'auditable_id' => $incident->id,
         ]);
         $this->assertDatabaseMissing('audit_logs', [
-            'event' => 'assignment.grace_expired_validation_failed_fallback',
+            'event' => SupportQueueAssignmentStrategy::GRACE_EXPIRED_FALLBACK_AUDIT_EVENT,
             'auditable_id' => $incident->id,
         ]);
 
@@ -110,7 +111,7 @@ class GraceExpiredValidationFailedAssignmentFallbackTest extends TestCase
             'auditable_id' => $incident->id,
         ]);
         $this->assertDatabaseMissing('audit_logs', [
-            'event' => 'assignment.grace_expired_validation_failed_fallback',
+            'event' => SupportQueueAssignmentStrategy::GRACE_EXPIRED_FALLBACK_AUDIT_EVENT,
             'auditable_id' => $incident->id,
         ]);
 
@@ -146,10 +147,16 @@ class GraceExpiredValidationFailedAssignmentFallbackTest extends TestCase
             'event' => 'service_case.automation.waiting_manual_correction',
             'auditable_id' => $incident->id,
         ]);
+        $fallbackEvent = SupportQueueAssignmentStrategy::GRACE_EXPIRED_FALLBACK_AUDIT_EVENT;
+        $this->assertLessThanOrEqual(50, strlen($fallbackEvent));
         $this->assertDatabaseHas('audit_logs', [
-            'event' => 'assignment.grace_expired_validation_failed_fallback',
+            'event' => $fallbackEvent,
             'auditable_id' => $incident->id,
         ]);
+        $this->assertSame(
+            $fallbackEvent,
+            AuditLog::query()->where('auditable_id', $incident->id)->where('event', $fallbackEvent)->value('event'),
+        );
         $this->assertDatabaseMissing('audit_logs', [
             'event' => 'service_case.unassigned',
             'auditable_id' => $incident->id,
@@ -184,7 +191,7 @@ class GraceExpiredValidationFailedAssignmentFallbackTest extends TestCase
             'auditable_id' => $incident->id,
         ]);
         $this->assertDatabaseMissing('audit_logs', [
-            'event' => 'assignment.grace_expired_validation_failed_fallback',
+            'event' => SupportQueueAssignmentStrategy::GRACE_EXPIRED_FALLBACK_AUDIT_EVENT,
             'auditable_id' => $incident->id,
         ]);
 
@@ -272,7 +279,7 @@ class GraceExpiredValidationFailedAssignmentFallbackTest extends TestCase
             'auditable_id' => $incident->id,
         ]);
         $this->assertDatabaseMissing('audit_logs', [
-            'event' => 'assignment.grace_expired_validation_failed_fallback',
+            'event' => SupportQueueAssignmentStrategy::GRACE_EXPIRED_FALLBACK_AUDIT_EVENT,
             'auditable_id' => $incident->id,
         ]);
 
@@ -316,7 +323,7 @@ class GraceExpiredValidationFailedAssignmentFallbackTest extends TestCase
         $incident->refresh();
         $this->assertNull($incident->assigned_to_user_id);
         $this->assertDatabaseMissing('audit_logs', [
-            'event' => 'assignment.grace_expired_validation_failed_fallback',
+            'event' => SupportQueueAssignmentStrategy::GRACE_EXPIRED_FALLBACK_AUDIT_EVENT,
             'auditable_id' => $incident->id,
         ]);
 

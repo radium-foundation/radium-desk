@@ -8,6 +8,7 @@ use App\Models\CommerceOrder;
 use App\Models\HardwareFulfilment;
 use App\Models\RefundRequest;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -73,25 +74,38 @@ final class HardwareFulfilmentRefundGuard
             return;
         }
 
+        // Three index probes instead of one OR of correlated EXISTS. The source-id
+        // arm materialises blocking order ids once; UPPER() is not re-scanned per
+        // fulfilment against the orders table.
         $query->whereNotExists(function ($sub) use ($statuses): void {
             $sub->selectRaw('1')
                 ->from('refund_requests as rr')
-                ->whereIn('rr.status', $statuses)
-                ->where(function ($link): void {
-                    $link->whereColumn('rr.order_id', 'hardware_fulfilments.support_order_id')
-                        ->orWhereExists(function ($commerce): void {
-                            $commerce->selectRaw('1')
-                                ->from('commerce_orders as co_block')
-                                ->whereColumn('co_block.id', 'hardware_fulfilments.commerce_order_id')
-                                ->whereColumn('co_block.support_order_id', 'rr.order_id');
-                        })
-                        ->orWhereExists(function ($orders): void {
-                            $orders->selectRaw('1')
-                                ->from('orders as ord_block')
-                                ->whereColumn('ord_block.id', 'rr.order_id')
-                                ->whereRaw('UPPER(ord_block.order_id) = UPPER(hardware_fulfilments.source_id)');
-                        });
+                ->whereColumn('rr.order_id', 'hardware_fulfilments.support_order_id')
+                ->whereIn('rr.status', $statuses);
+        });
+
+        $query->whereNotExists(function ($sub) use ($statuses): void {
+            $sub->selectRaw('1')
+                ->from('commerce_orders as co_block')
+                ->whereColumn('co_block.id', 'hardware_fulfilments.commerce_order_id')
+                ->whereExists(function ($refund) use ($statuses): void {
+                    $refund->selectRaw('1')
+                        ->from('refund_requests as rr')
+                        ->whereColumn('rr.order_id', 'co_block.support_order_id')
+                        ->whereIn('rr.status', $statuses);
                 });
+        });
+
+        $query->whereNotExists(function ($sub) use ($statuses): void {
+            $blockedSources = DB::table('orders as ord_block')
+                ->join('refund_requests as rr', 'rr.order_id', '=', 'ord_block.id')
+                ->whereIn('rr.status', $statuses)
+                ->whereNotNull('ord_block.order_id')
+                ->selectRaw('DISTINCT UPPER(ord_block.order_id) as blocked_source');
+
+            $sub->selectRaw('1')
+                ->fromSub($blockedSources, 'blocked_refund_sources')
+                ->whereRaw('blocked_refund_sources.blocked_source = UPPER(hardware_fulfilments.source_id)');
         });
     }
 

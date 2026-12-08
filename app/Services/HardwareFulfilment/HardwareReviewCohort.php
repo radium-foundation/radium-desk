@@ -8,6 +8,7 @@ use App\Models\HardwareFulfilment;
 use App\Models\HardwareReviewFollowup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Paid hardware orders created on or after 7 Dec 2026 00:00 IST, still open for review.
@@ -32,14 +33,25 @@ final class HardwareReviewCohort
      */
     public static function apply(Builder $query): Builder
     {
+        // Drive from hardware_fulfilments.created_at (indexed) and probe
+        // commerce_orders by primary key. A join on UPPER(payment_status)
+        // let MariaDB start from the whole commerce_orders table.
+        if (in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            $query->getQuery()->from(DB::raw('`hardware_fulfilments` USE INDEX (`hw_fulfilments_created_at_idx`)'));
+        }
+
         return $query
-            ->join('commerce_orders', 'commerce_orders.id', '=', 'hardware_fulfilments.commerce_order_id')
             ->where('hardware_fulfilments.created_at', '>=', self::sqlBound())
             ->whereNotIn('hardware_fulfilments.state', [
                 HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
                 HardwareFulfilmentState::CancelledPreShipment->value,
             ])
-            ->whereRaw('UPPER(commerce_orders.payment_status) = ?', ['PAID'])
+            ->whereExists(function ($paid): void {
+                $paid->selectRaw('1')
+                    ->from('commerce_orders')
+                    ->whereColumn('commerce_orders.id', 'hardware_fulfilments.commerce_order_id')
+                    ->whereRaw('UPPER(commerce_orders.payment_status) = ?', ['PAID']);
+            })
             ->whereNotExists(function ($sub): void {
                 $sub->selectRaw('1')
                     ->from('hardware_review_followups')

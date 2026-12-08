@@ -9,7 +9,7 @@
 
     $total = (int) ($summary['today_total'] ?? 0);
     $breakdown = $summary['breakdown'] ?? [];
-    $refreshMs = max(5000, (int) config('dashboard.hardware_counts_ttl_seconds', 30) * 1000);
+    $refreshMs = max(5000, (int) config('dashboard.hardware_counts_ttl_seconds', 240) * 1000);
     $capturedAt = (int) ($stuckMeta['captured_at'] ?? 0);
     $version = (int) ($stuckMeta['version'] ?? 0);
     $stale = (bool) ($stuckMeta['stale'] ?? false);
