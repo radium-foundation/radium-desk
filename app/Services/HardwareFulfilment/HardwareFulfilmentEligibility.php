@@ -12,7 +12,9 @@ use App\Services\ChannelIngest\Data\ChannelOrderIngestRequest;
 use App\Services\ChannelIngest\Data\ChannelOrderLineDraft;
 use App\Support\BusinessOrderId;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class HardwareFulfilmentEligibility
 {
@@ -68,7 +70,7 @@ final class HardwareFulfilmentEligibility
         'RDE318400',
     ];
 
-    public static function shouldOpenRecord(ChannelOrderIngestRequest $request): bool
+    public static function shouldOpenRecord(ChannelOrderIngestRequest $request, ?CommerceOrder $commerceOrder = null): bool
     {
         if ($request->sourceType !== StatutoryInvoiceSourceType::CommerceOrder) {
             return false;
@@ -113,7 +115,54 @@ final class HardwareFulfilmentEligibility
             return false;
         }
 
+        if (! self::radiumBoxBusinessOrderIsOnOrAfterCutoff($request, $commerceOrder)) {
+            return false;
+        }
+
         return self::hasPhysicalLine($request);
+    }
+
+    /**
+     * RadiumBox RDE/RBP handoffs use the commercial order date, not created_at.
+     * A legacy pre-2026-09-05 order must not open a stray ingested fulfilment.
+     * When no business date is present, other gates still decide eligibility.
+     */
+    private static function radiumBoxBusinessOrderIsOnOrAfterCutoff(
+        ChannelOrderIngestRequest $request,
+        ?CommerceOrder $commerceOrder,
+    ): bool {
+        $order = $commerceOrder ?? self::matchingCommerceOrder($request);
+        if ($order?->ordered_at !== null && ! self::isOnOrAfterCutoff($order->ordered_at)) {
+            return false;
+        }
+
+        $raw = trim((string) ($request->orderedAt ?? ''));
+        if ($raw === '') {
+            return true;
+        }
+
+        try {
+            return self::isOnOrAfterCutoff(Carbon::parse($raw));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    private static function matchingCommerceOrder(ChannelOrderIngestRequest $request): ?CommerceOrder
+    {
+        try {
+            if (! Schema::hasTable('commerce_orders')) {
+                return null;
+            }
+        } catch (Throwable) {
+            return null;
+        }
+
+        return CommerceOrder::query()
+            ->where('channel', $request->channel->value)
+            ->where('source_type', $request->sourceType->value)
+            ->where('source_id', $request->sourceId)
+            ->first();
     }
 
     public static function isRinHardwareRequest(ChannelOrderIngestRequest $request): bool

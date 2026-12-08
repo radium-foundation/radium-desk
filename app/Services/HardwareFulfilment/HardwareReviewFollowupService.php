@@ -6,6 +6,7 @@ use App\Enums\HardwareReviewFollowupStatus;
 use App\Enums\HardwareReviewOutcome;
 use App\Models\HardwareFulfilment;
 use App\Models\HardwareReviewFollowup;
+use App\Models\Incident;
 use App\Models\User;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\QueryException;
@@ -62,6 +63,14 @@ final class HardwareReviewFollowupService
             throw new HardwareReviewClaimException(
                 'ineligible',
                 'This order is not in the review queue.',
+                422,
+            );
+        }
+
+        if (! $this->hasLinkedSupportCase($fulfilment)) {
+            throw new HardwareReviewClaimException(
+                'no_support_case',
+                'This order has no linked Support Case, so it cannot be claimed.',
                 422,
             );
         }
@@ -263,6 +272,16 @@ final class HardwareReviewFollowupService
             ->where('created_at', '>=', HardwareFulfilmentEligibility::createdAtSqlBound($start))
             ->where('created_at', '<', HardwareFulfilmentEligibility::createdAtSqlBound($end))
             ->count();
+    }
+
+    private function hasLinkedSupportCase(HardwareFulfilment $fulfilment): bool
+    {
+        $orderId = (int) ($fulfilment->support_order_id ?? 0);
+        if ($orderId <= 0) {
+            return false;
+        }
+
+        return Incident::query()->where('order_id', $orderId)->exists();
     }
 
     /**

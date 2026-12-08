@@ -11,7 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Paid hardware orders created on or after 7 Dec 2026 00:00 IST, still open for review.
+ * Paid hardware orders placed and ingested on or after 7 Dec 2026 00:00 IST, still open for review.
  */
 final class HardwareReviewCohort
 {
@@ -34,22 +34,26 @@ final class HardwareReviewCohort
     public static function apply(Builder $query): Builder
     {
         // Drive from hardware_fulfilments.created_at (indexed) and probe
-        // commerce_orders by primary key. A join on UPPER(payment_status)
-        // let MariaDB start from the whole commerce_orders table.
+        // commerce_orders by primary key. ordered_at stays inside that probe
+        // so filterCounts() and reviewPage() do not start from commerce_orders.
+        // A join on UPPER(payment_status) let MariaDB start from the whole table.
         if (in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
             $query->getQuery()->from(DB::raw('`hardware_fulfilments` USE INDEX (`hw_fulfilments_created_at_idx`)'));
         }
 
+        $cohortBound = self::sqlBound();
+
         return $query
-            ->where('hardware_fulfilments.created_at', '>=', self::sqlBound())
+            ->where('hardware_fulfilments.created_at', '>=', $cohortBound)
             ->whereNotIn('hardware_fulfilments.state', [
                 HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
                 HardwareFulfilmentState::CancelledPreShipment->value,
             ])
-            ->whereExists(function ($paid): void {
+            ->whereExists(function ($paid) use ($cohortBound): void {
                 $paid->selectRaw('1')
                     ->from('commerce_orders')
                     ->whereColumn('commerce_orders.id', 'hardware_fulfilments.commerce_order_id')
+                    ->where('commerce_orders.ordered_at', '>=', $cohortBound)
                     ->whereRaw('UPPER(commerce_orders.payment_status) = ?', ['PAID']);
             })
             ->whereNotExists(function ($sub): void {
@@ -87,6 +91,15 @@ final class HardwareReviewCohort
             : $fulfilment->commerceOrder()->first();
 
         if ($order === null || ! HardwareFulfilmentEligibility::isPaidCommerceOrder($order)) {
+            return false;
+        }
+
+        if ($order->ordered_at === null) {
+            return false;
+        }
+
+        $ordered = $order->ordered_at->copy()->timezone(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+        if ($ordered->lt(self::startsAt())) {
             return false;
         }
 

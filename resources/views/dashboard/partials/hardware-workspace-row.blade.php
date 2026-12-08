@@ -37,12 +37,14 @@
         : null;
     $isReviewFilter = (bool) ($isReviewFilter ?? false);
     $reviewClaims = $reviewClaims ?? [];
+    $canAdministerReview = (bool) ($canAdministerReview ?? false);
     $reviewClaim = $isReviewFilter && $row->fulfilmentId
         ? ($reviewClaims[$row->fulfilmentId] ?? null)
         : null;
+    $reviewClaimed = is_array($reviewClaim) && ($reviewClaim['status'] ?? '') === 'claimed';
 @endphp
 <tr @class([
-        'dashboard-case-row--clickable',
+        'dashboard-case-row--clickable' => $incidentId !== null,
         'dashboard-hardware-row',
     ])
     @if($incidentId) data-incident-id="{{ $incidentId }}" @endif
@@ -126,11 +128,19 @@
     </td>
     <td class="dashboard-hardware-action-cell">
         @if($isReviewFilter && $row->fulfilmentId)
-            @if(is_array($reviewClaim) && ($reviewClaim['status'] ?? '') === 'claimed')
-                <span class="dashboard-hardware-status-pill dashboard-hardware-status-pill--neutral dashboard-hardware-review-claimed"
-                      data-hardware-review-owner
-                      title="Claimed by {{ $reviewClaim['name'] }}">Claimed · {{ $reviewClaim['name'] }}</span>
-            @else
+            @if($reviewClaimed)
+                <span class="d-inline-flex align-items-center gap-1">
+                    <span class="dashboard-hardware-status-pill dashboard-hardware-status-pill--neutral dashboard-hardware-review-claimed"
+                          data-hardware-review-owner
+                          title="Claimed by {{ $reviewClaim['name'] }}">Claimed · {{ $reviewClaim['name'] }}</span>
+                    @if($incidentId === null && $canAdministerReview)
+                        <form method="POST" action="{{ route('dashboard.hardware.review.release', $row->fulfilmentId) }}" class="d-inline">
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-outline-secondary dashboard-btn-compact" data-hardware-review-release>Release</button>
+                        </form>
+                    @endif
+                </span>
+            @elseif($incidentId !== null)
                 <form method="POST" action="{{ route('dashboard.hardware.review.claim', $row->fulfilmentId) }}" class="d-inline">
                     @csrf
                     <button type="submit" class="btn btn-sm btn-primary dashboard-btn-compact" data-hardware-review-claim>Claim</button>
