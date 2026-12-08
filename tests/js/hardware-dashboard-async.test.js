@@ -191,7 +191,9 @@ describe('hardware rows single-flight refresh', () => {
                     <div data-hardware-rows-error class="d-none" hidden>
                         <p data-hardware-rows-error-text></p>
                     </div>
-                    <table><tbody id="dashboard-hardware-body"></tbody></table>
+                    <div class="dashboard-cases-table-wrap">
+                        <table><tbody id="dashboard-hardware-body"></tbody></table>
+                    </div>
                     <div data-hardware-pagination-host></div>
                 </div>
             </div>
@@ -238,6 +240,66 @@ describe('hardware rows single-flight refresh', () => {
         expect(rowsFetches()).toBe(1);
         await vi.advanceTimersByTimeAsync(5);
         expect(rowsFetches()).toBe(2);
+    });
+
+    it('does not abort an in-flight hardware rows request when a duplicate realtime refresh arrives', async () => {
+        const abortSpy = vi.spyOn(AbortController.prototype, 'abort');
+        const { initHardwareDashboardAsync } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+
+        const signal = global.fetch.mock.calls[0][1].signal;
+        const workspace = document.querySelector('[data-hardware-workspace]');
+        await workspace.__loadHardwareRows({
+            realtime: true,
+            page: '1',
+        });
+        await workspace.__loadHardwareRows({
+            realtime: true,
+            page: '1',
+        });
+
+        expect(signal.aborted).toBe(false);
+        expect(abortSpy).not.toHaveBeenCalled();
+        expect(rowsFetches()).toBe(1);
+        abortSpy.mockRestore();
+    });
+
+    it('does not replace loaded hardware rows with grey skeletons on a background refresh', async () => {
+        const { initHardwareDashboardAsync } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+        await settleInFlight();
+
+        const tbody = document.querySelector('#dashboard-hardware-body');
+        const tableWrap = document.querySelector('.dashboard-cases-table-wrap');
+        expect(tbody.innerHTML).toContain('data-hardware-order');
+        expect(tbody.querySelector('.dashboard-hardware-skeleton-row')).toBeNull();
+
+        const workspace = document.querySelector('[data-hardware-workspace]');
+        const loadedHtml = tbody.innerHTML;
+        await workspace.__loadHardwareRows({ realtime: true });
+        expect(tbody.innerHTML).toBe(loadedHtml);
+        expect(tableWrap.classList.contains('dashboard-hardware-table-wrap--loading')).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(rowsFetches()).toBe(2);
+        expect(tbody.innerHTML).toBe(loadedHtml);
+        expect(tbody.querySelector('.dashboard-hardware-skeleton-row')).toBeNull();
+        expect(tableWrap.classList.contains('dashboard-hardware-table-wrap--loading')).toBe(false);
+
+        const resolve = pending.shift();
+        resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                ...payload,
+                rows_html: '<tr class="dashboard-hardware-skeleton-row" aria-hidden="true"><td><span class="dashboard-hardware-skeleton-row__bar"></span></td></tr>',
+            }),
+        });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(tbody.querySelector('.dashboard-hardware-skeleton-row')).toBeNull();
+        expect(tbody.innerHTML).toContain('data-hardware-order');
+        expect(tableWrap.classList.contains('dashboard-hardware-table-wrap--loading')).toBe(false);
     });
 
     it('does not reload rows for realtime events while a search is active', async () => {

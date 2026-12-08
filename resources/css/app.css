@@ -363,6 +363,12 @@ body.bg-light .dashboard-realtime-connection-indicator {
     }
 }
 
+.dashboard-realtime-connection-indicator--calm .dashboard-realtime-connection-indicator__dot {
+    background-color: #f59e0b;
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45);
+    animation: none;
+}
+
 .dashboard-realtime-connection-indicator--reconnecting {
     color: #f59e0b;
 }

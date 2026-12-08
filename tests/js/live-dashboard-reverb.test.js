@@ -921,6 +921,103 @@ describe('dashboard refresh architecture phase 1', () => {
         expect(startFastPolling).toHaveBeenCalledTimes(2);
         expect(stopPolling.mock.calls.length).toBeGreaterThanOrEqual(2);
     });
+
+    it('ignores a 1–2s flap and catches up only after a real disconnect, then respects the cooldown', async () => {
+        vi.useFakeTimers();
+
+        try {
+            const { initLiveDashboardReverb } = await import('../../resources/js/live-dashboard-reverb');
+            const pageRoot = document.getElementById('dashboard-page');
+
+            destroyHandle = initLiveDashboardReverb({
+                pageRoot,
+                dashboardLiveUpdates: true,
+            });
+
+            connectionListeners.connected?.();
+            refreshDashboard.mockClear();
+            connectionListeners.disconnected?.();
+            await vi.advanceTimersByTimeAsync(2_000);
+            connectionListeners.connected?.();
+
+            expect(refreshDashboard).not.toHaveBeenCalled();
+
+            connectionListeners.disconnected?.();
+            await vi.advanceTimersByTimeAsync(16_000);
+            connectionListeners.connected?.();
+
+            expect(refreshDashboard).toHaveBeenCalledTimes(1);
+            expect(refreshDashboard).toHaveBeenCalledWith(pageRoot, 'reverb-reconnect-catchup');
+
+            refreshDashboard.mockClear();
+            connectionListeners.disconnected?.();
+            await vi.advanceTimersByTimeAsync(16_000);
+            connectionListeners.connected?.();
+
+            expect(refreshDashboard).not.toHaveBeenCalled();
+        } finally {
+            destroyHandle?.destroy?.();
+            destroyHandle = null;
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not refresh while the socket flaps and switches to calm polling', async () => {
+        vi.useFakeTimers();
+
+        try {
+            const {
+                initLiveDashboardReverb,
+                CALM_POLL_INTERVAL_MS,
+                FLAP_BACKOFF_RETRY_MS,
+            } = await import('../../resources/js/live-dashboard-reverb');
+            const pageRoot = document.getElementById('dashboard-page');
+
+            destroyHandle = initLiveDashboardReverb({
+                pageRoot,
+                dashboardLiveUpdates: true,
+            });
+
+            connectionListeners.connected?.();
+            refreshDashboard.mockClear();
+            startFastPolling.mockClear();
+            mockConnection.connect.mockClear();
+            mockConnection.disconnect.mockClear();
+
+            for (let attempt = 0; attempt < 5; attempt += 1) {
+                connectionListeners.state_change?.({ previous: 'connected', current: 'connecting' });
+                connectionListeners.disconnected?.();
+                connectionListeners.connected?.();
+                await vi.advanceTimersByTimeAsync(2_000);
+            }
+
+            expect(refreshDashboard).not.toHaveBeenCalled();
+            expect(startFastPolling).toHaveBeenCalledWith(pageRoot, CALM_POLL_INTERVAL_MS);
+            expect(startFastPolling.mock.calls.filter((call) => call[1] === CALM_POLL_INTERVAL_MS)).toHaveLength(1);
+            expect(mockConnection.connect).not.toHaveBeenCalled();
+
+            const indicator = document.getElementById('dashboard-realtime-connection-indicator');
+            expect(indicator?.getAttribute('aria-label')).toBe('Background sync');
+            const steadyLabel = indicator?.getAttribute('aria-label');
+
+            connectionListeners.state_change?.({ previous: 'connected', current: 'connecting' });
+            connectionListeners.disconnected?.();
+            connectionListeners.connected?.();
+
+            expect(indicator?.getAttribute('aria-label')).toBe(steadyLabel);
+            expect(startFastPolling.mock.calls.filter((call) => call[1] === CALM_POLL_INTERVAL_MS)).toHaveLength(1);
+            expect(refreshDashboard).not.toHaveBeenCalled();
+
+            await vi.advanceTimersByTimeAsync(FLAP_BACKOFF_RETRY_MS);
+
+            expect(mockConnection.connect).toHaveBeenCalledTimes(1);
+            expect(refreshDashboard).toHaveBeenCalledTimes(1);
+        } finally {
+            destroyHandle?.destroy?.();
+            destroyHandle = null;
+            vi.useRealTimers();
+        }
+    });
 });
 
 describe('live dashboard reverb lifecycle diagnostics', () => {
