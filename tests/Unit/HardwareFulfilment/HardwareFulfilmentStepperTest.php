@@ -77,8 +77,29 @@ class HardwareFulfilmentStepperTest extends TestCase
         $this->assertSame(7, HardwareFulfilmentStepper::currentIndex($row, $ready));
     }
 
-    private function row(HardwareFulfilmentOperationalStage $stage, bool $hasFulfilment): HardwareFulfilmentOperationalRow
+    public function test_view_without_a_blocker_does_not_say_hardware_cannot_start(): void
     {
+        $inTransit = $this->row(HardwareFulfilmentOperationalStage::InTransit, true, 'View');
+        $delivered = $this->row(HardwareFulfilmentOperationalStage::Delivered, true, 'View');
+        $blocked = $this->row(
+            HardwareFulfilmentOperationalStage::InTransit,
+            true,
+            'View',
+            'Waiting on a courier scan.',
+        );
+
+        $this->assertSame('', HardwareFulfilmentStepper::currentCaption($inTransit));
+        $this->assertSame('', HardwareFulfilmentStepper::currentCaption($delivered));
+        $this->assertSame('Waiting on a courier scan.', HardwareFulfilmentStepper::currentCaption($blocked));
+        $this->assertStringNotContainsString('Hardware cannot start yet.', HardwareFulfilmentStepper::currentCaption($inTransit));
+    }
+
+    private function row(
+        HardwareFulfilmentOperationalStage $stage,
+        bool $hasFulfilment,
+        string $nextAction = 'Next',
+        ?string $blocker = null,
+    ): HardwareFulfilmentOperationalRow {
         return new HardwareFulfilmentOperationalRow(
             sourceId: 'RDE1',
             orderDateIst: '2026-09-07 10:00',
@@ -94,9 +115,9 @@ class HardwareFulfilmentStepperTest extends TestCase
             shipmentStatus: 'None',
             awbStatus: 'None',
             stage: $stage,
-            nextAction: 'Next',
+            nextAction: $nextAction,
             nextUrl: null,
-            blocker: null,
+            blocker: $blocker,
             fulfilmentId: $hasFulfilment ? 1 : null,
             supportOrderId: 1,
             hasFulfilment: $hasFulfilment,

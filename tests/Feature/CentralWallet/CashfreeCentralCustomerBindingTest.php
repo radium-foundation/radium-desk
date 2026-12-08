@@ -307,7 +307,9 @@ class CashfreeCentralCustomerBindingTest extends TestCase
             ->getJson(route('dashboard.service-cases.customer-360.wallet-ledger', $incident).'?tab=1')
             ->assertOk();
 
-        $this->assertStringContainsString('Central Wallet', (string) $response->json('html'));
-        $this->assertStringContainsString('One customer wallet', (string) $response->json('html'));
+        $html = (string) $response->json('html');
+        $this->assertStringContainsString('c360-wallet-balance', $html);
+        $this->assertStringNotContainsString('c360-wallet-kicker', $html);
+        $this->assertStringNotContainsString('One customer wallet', $html);
     }
 }

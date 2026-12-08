@@ -56,11 +56,11 @@ class Customer360WalletLedgerTest extends TestCase
 
         $html = $this->walletHtml($agent, $incident);
 
-        $this->assertStringContainsString('Central Wallet', $html);
-        $this->assertStringContainsString('One customer wallet', $html);
+        $this->assertStringNotContainsString('c360-wallet-kicker', $html);
+        $this->assertStringNotContainsString('One customer wallet', $html);
+        $this->assertStringNotContainsString('Active reservations', $html);
         $this->assertStringContainsString('₹399.00', $html);
-        $this->assertStringContainsString('Active reservations', $html);
-        $this->assertStringContainsString('₹0.00', $html);
+        $this->assertStringNotContainsString('<code>', $html);
         $this->assertStringContainsString('····90c5', $html);
         $this->assertStringNotContainsString(self::CWID, $html);
         $this->assertStringContainsString('#55', $html);
@@ -197,9 +197,12 @@ class Customer360WalletLedgerTest extends TestCase
         $html = $this->walletHtml($agent, $incident);
 
         $this->assertStringContainsString('₹0.00', $html);
-        $this->assertStringContainsString('No Central Wallet transactions recorded yet', $html);
-        $this->assertStringContainsString('another website', $html);
-        $this->assertStringContainsString('wallet are not included', $html);
+        $this->assertStringContainsString('No wallet transactions yet.', $html);
+        $this->assertStringNotContainsString('No Central Wallet transactions recorded yet', $html);
+        $this->assertStringNotContainsString('another website', $html);
+        $this->assertStringNotContainsString('wallet are not included', $html);
+        $this->assertStringNotContainsString('data-wallet-ledger-filter-form', $html);
+        $this->assertStringNotContainsString('Active reservations', $html);
         $this->assertStringNotContainsString('temporarily unavailable', $html);
         $this->assertStringNotContainsString('not linked to a Desk customer for this order', $html);
     }
@@ -219,7 +222,9 @@ class Customer360WalletLedgerTest extends TestCase
         $html = $this->walletHtml($agent, $incident, ['business_reference' => 'REF-NO-MATCH']);
 
         $this->assertStringContainsString('No transactions match the current filters', $html);
+        $this->assertStringContainsString('data-wallet-ledger-filter-form', $html);
         $this->assertStringNotContainsString('No Central Wallet transactions recorded yet', $html);
+        $this->assertStringNotContainsString('No wallet transactions yet.', $html);
         $this->assertStringNotContainsString('REF-VISIBLE-ROW', $html);
     }
 
@@ -510,6 +515,7 @@ class Customer360WalletLedgerTest extends TestCase
         $html = $this->walletHtml($agent, $incident);
 
         $this->assertStringContainsString('₹6.00', $html);
+        $this->assertStringContainsString('Active reservations', $html);
         $this->assertStringContainsString('₹4.00', $html);
     }
 
@@ -590,8 +596,9 @@ class Customer360WalletLedgerTest extends TestCase
             ->assertSee('data-wallet-tab-url', false);
 
         $html = $this->walletHtml($specialist, $incident);
-        $this->assertStringContainsString('Central Wallet', $html);
+        $this->assertStringContainsString('c360-wallet-balance', $html);
         $this->assertStringContainsString('₹399.00', $html);
+        $this->assertStringNotContainsString('One customer wallet', $html);
     }
 
     public function test_support_specialist_and_coordinator_roles_receive_wallet_view_only(): void

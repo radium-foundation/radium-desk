@@ -966,7 +966,15 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                 const balance = contentHost.querySelector('.c360-wallet-balance')?.textContent?.trim();
                 const summary = contentHost.querySelector('[data-c360-stitch-wallet-summary]');
                 if (summary && balance) {
-                    summary.textContent = `Wallet: ${balance}`;
+                    const icon = document.createElement('i');
+                    icon.className = 'bi bi-wallet2';
+                    icon.setAttribute('aria-hidden', 'true');
+                    const amount = document.createElement('span');
+                    amount.className = 'c360-stitch-wallet-amount';
+                    amount.textContent = balance;
+                    summary.replaceChildren(icon, amount);
+                    summary.setAttribute('title', 'Wallet balance');
+                    summary.setAttribute('aria-label', 'Wallet balance');
                 }
             }
         } catch (error) {

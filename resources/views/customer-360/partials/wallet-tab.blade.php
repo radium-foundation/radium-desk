@@ -17,6 +17,15 @@
         'debit' => '−',
         'reversal' => '+',
     ];
+    $ledgerState = (string) ($ledger['ledger_display_state'] ?? '');
+    $typeFilter = strtolower(trim((string) ($filters['type'] ?? 'all')));
+    $referenceFilter = trim((string) ($filters['business_reference'] ?? ''));
+    $walletFilterActive = ($typeFilter !== '' && $typeFilter !== 'all') || $referenceFilter !== '';
+    $showWalletFilters = $walletFilterActive
+        || $transactions !== []
+        || $ledgerState === 'has_entries'
+        || $ledgerState === 'no_filter_matches';
+    $reservedAmount = is_array($wallet) ? (float) ($wallet['reserved'] ?? 0) : 0.0;
 @endphp
 
 <div class="c360-wallet customer-360-wallet-ledger" data-wallet-ledger-root data-c360-wallet-layout="compact">
@@ -31,15 +40,12 @@
     @else
         <header class="c360-wallet-head">
             <div>
-                <p class="c360-wallet-kicker">Central Wallet</p>
                 <p class="c360-wallet-balance">₹{{ number_format((float) $wallet['available'], 2) }}</p>
-                <p class="c360-wallet-note">One customer wallet</p>
-                <p class="c360-wallet-note">Active reservations ₹{{ number_format((float) $wallet['reserved'], 2) }}</p>
+                @if($reservedAmount > 0)
+                    <p class="c360-wallet-note">Active reservations ₹{{ number_format($reservedAmount, 2) }}</p>
+                @endif
             </div>
-            <div class="c360-wallet-aside">
-                <div>Wallet ID <code>{{ $wallet['masked_id'] }}</code></div>
-                <div>{{ $wallet['status'] }} · {{ $wallet['source'] }}</div>
-            </div>
+            <p class="c360-wallet-id">Wallet ID <span class="c360-wallet-id__value">{{ $wallet['masked_id'] }}</span></p>
         </header>
 
         @if(!empty($ledger['wallet_authority_gaps']))
@@ -58,6 +64,7 @@
 
         <p class="small text-danger mb-0 d-none" data-wallet-ledger-error role="alert"></p>
 
+        @if($showWalletFilters)
         <form method="GET"
               action="{{ $loadMoreUrl }}"
               class="c360-wallet-filters"
@@ -81,6 +88,7 @@
             </div>
             <button type="submit" class="btn btn-sm btn-primary">Apply</button>
         </form>
+        @endif
 
         @if(!empty($ledger['empty_message']))
             <div class="alert alert-light border mb-0">{{ $ledger['empty_message'] }}</div>

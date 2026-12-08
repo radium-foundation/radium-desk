@@ -72,6 +72,11 @@ class Customer360HardwareDrawerPackageTrackingTest extends TestCase
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
             ->assertSee('Last scan', false)
+            ->assertSee('data-c360-last-scan-toggle', false)
+            ->assertSee('bi-truck', false)
+            ->assertSee('In Transit · Hub', false)
+            ->assertDontSee('Hardware cannot start yet.', false)
+            ->assertDontSee('Warehouse Steps', false)
             ->assertSee('EDD', false);
     }
 
@@ -130,7 +135,8 @@ class Customer360HardwareDrawerPackageTrackingTest extends TestCase
         $response->assertSee('href="https://shiprocket.co/tracking/7845%20123%2F9"', false);
         $response->assertSee('c360-live-package-actions', false);
         $response->assertSee('justify-content-start', false);
-        $response->assertSee('<details class="mt-3">', false);
+        $response->assertDontSee('Warehouse Steps', false);
+        $response->assertDontSee('<details class="mt-3">', false);
         $response->assertDontSee('<details class="mt-3" open', false);
 
         $css = (string) file_get_contents(resource_path('css/app.css'));

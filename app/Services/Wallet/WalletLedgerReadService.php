@@ -222,7 +222,7 @@ class WalletLedgerReadService
             'empty_message' => $ledgerDisplay === 'no_filter_matches'
                 ? 'No transactions match the current filters. Clear filters to see the full ledger.'
                 : ($ledgerDisplay === 'no_posted_entries'
-                    ? 'No Central Wallet transactions recorded yet. This customer\'s Desk Central Wallet has no posted transactions. Refunds or credits recorded on another website\'s wallet are not included in this balance.'
+                    ? 'No wallet transactions yet.'
                     : null),
         ];
     }

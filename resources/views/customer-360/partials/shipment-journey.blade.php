@@ -11,46 +11,27 @@
     $canAdminister = (bool) ($review['can_administer'] ?? false) && filled($fulfilmentId);
     $assignees = is_array($review['assignees'] ?? null) ? $review['assignees'] : [];
     $outcomes = is_array($review['outcomes'] ?? null) ? $review['outcomes'] : [];
+    $ownerLabel = 'Unclaimed';
+    if (! in_array($reviewOwner, ['', 'Unclaimed'], true)) {
+        $ownerName = trim((string) preg_replace('/^Claimed by\s+/i', '', $reviewOwner));
+        $ownerFirst = preg_split('/\s+/', $ownerName)[0] ?? '';
+        $ownerLabel = is_string($ownerFirst) && $ownerFirst !== '' ? $ownerFirst : 'Unclaimed';
+    }
 @endphp
-
-@if($steps !== [])
-    <div class="c360-shipment-milestones-wrap" data-c360-shipment-journey>
-        <ol class="c360-shipment-milestones">
-            @foreach($steps as $step)
-                <li class="c360-shipment-milestones__step c360-shipment-milestones__step--{{ $step['state'] ?? 'upcoming' }}"
-                    data-c360-shipment-step="{{ $step['key'] ?? '' }}"
-                    data-c360-shipment-state="{{ $step['state'] ?? 'upcoming' }}">
-                    <span class="c360-shipment-milestones__label">{{ $step['label'] ?? '' }}</span>
-                    <span class="c360-shipment-milestones__detail" title="{{ $step['detail'] ?? '' }}">
-                        {{ $step['detail'] ?? '' }}
-                        @if(($step['key'] ?? '') === 'shipped' && filled($step['tracking_url'] ?? null))
-                            <a class="c360-shipment-milestones__track"
-                               href="{{ $step['tracking_url'] }}"
-                               target="_blank"
-                               rel="noopener noreferrer">Track</a>
-                        @endif
-                    </span>
-                </li>
-            @endforeach
-        </ol>
-    </div>
-@endif
 
 @if($steps !== [] || filled($fulfilmentId))
     <div class="c360-review-followup" data-c360-review-followup>
-        <div class="c360-review-followup__owner">
-            <span class="badge rounded-pill text-bg-light border fw-normal" data-c360-review-owner>Review Owner: {{ $reviewOwner }}</span>
+        <div class="c360-review-followup__row">
+            <span class="c360-review-owner" data-c360-review-owner>Review Owner · {{ $ownerLabel }}</span>
             @if($canClaim)
                 <form method="POST" action="{{ route('dashboard.hardware.review.claim', $fulfilmentId) }}" class="d-inline">
                     @csrf
-                    <button type="submit" class="btn btn-sm btn-primary dashboard-btn-compact" data-hardware-review-claim>Claim</button>
+                    <button type="submit" class="btn btn-sm btn-outline-primary c360-compact-action" data-hardware-review-claim>Claim</button>
                 </form>
             @endif
-        </div>
-        @if($canAdminister)
-            <div class="c360-review-followup__admin">
+            @if($canAdminister)
                 <details class="c360-review-followup__confirm" data-c360-review-done>
-                    <summary class="btn btn-sm btn-outline-danger dashboard-btn-compact">Mark Review Done</summary>
+                    <summary class="btn btn-sm btn-outline-secondary c360-compact-action" title="Mark Review Done" aria-label="Mark Review Done">Done</summary>
                     <form method="POST"
                           action="{{ route('dashboard.hardware.review.dismiss', $fulfilmentId) }}"
                           class="c360-review-followup__confirm-form">
@@ -71,29 +52,29 @@
                                    placeholder="Optional note"
                                    maxlength="1000">
                         </label>
-                        <button type="submit" class="btn btn-sm btn-danger dashboard-btn-compact" data-hardware-review-dismiss>Confirm review done</button>
+                        <button type="submit" class="btn btn-sm btn-outline-secondary c360-compact-action" data-hardware-review-dismiss>Confirm review done</button>
                     </form>
                 </details>
                 @if($claimed)
                     <form method="POST" action="{{ route('dashboard.hardware.review.release', $fulfilmentId) }}" class="d-inline">
                         @csrf
-                        <button type="submit" class="btn btn-sm btn-outline-secondary dashboard-btn-compact" data-hardware-review-release>Release</button>
+                        <button type="submit" class="btn btn-sm btn-outline-secondary c360-compact-action" data-hardware-review-release>Release</button>
                     </form>
                     <form method="POST" action="{{ route('dashboard.hardware.review.reassign', $fulfilmentId) }}" class="c360-review-followup__reassign">
                         @csrf
                         <label class="c360-review-followup__field">
                             <span class="visually-hidden">Reassign review owner</span>
-                            <select name="assignee_id" class="form-select form-select-sm" required>
+                            <select name="assignee_id" class="form-select form-select-sm c360-review-agent" aria-label="Agent" required>
                                 <option value="">Agent</option>
                                 @foreach($assignees as $assignee)
                                     <option value="{{ $assignee['id'] }}">{{ $assignee['name'] }}</option>
                                 @endforeach
                             </select>
                         </label>
-                        <button type="submit" class="btn btn-sm btn-outline-secondary dashboard-btn-compact" data-hardware-review-reassign>Reassign</button>
+                        <button type="submit" class="btn btn-sm btn-outline-secondary c360-compact-action" data-hardware-review-reassign>Reassign</button>
                     </form>
                 @endif
-            </div>
-        @endif
+            @endif
+        </div>
     </div>
 @endif
