@@ -123,6 +123,56 @@ class ShiprocketTrackingNormalizerTest extends TestCase
         $this->assertSame(ShiprocketTrackNormalized::Ndr, ShiprocketTrackingNormalizer::normalize($exception)['normalized']);
     }
 
+    public function test_undelivered_and_rto_never_normalize_to_delivered(): void
+    {
+        $this->assertSame(ShiprocketTrackNormalized::Ndr, $this->normalizeActivity('Undelivered-AT DESTINATION HUB'));
+        $this->assertSame(ShiprocketTrackNormalized::Ndr, $this->normalizeActivity('Undelivered-EN-ROUTE'));
+        $this->assertSame(ShiprocketTrackNormalized::Ndr, $this->normalizeActivity('Not delivered'));
+        $this->assertSame(ShiprocketTrackNormalized::Ndr, $this->normalizeActivity('Delivery failed'));
+        $this->assertSame(ShiprocketTrackNormalized::Ndr, $this->normalizeActivity('Failed attempt'));
+
+        $this->assertSame(ShiprocketTrackNormalized::Rto, $this->normalizeActivity('RTO Delivered'));
+        $this->assertSame(ShiprocketTrackNormalized::Rto, $this->normalizeActivity('RTO Initiated'));
+        $this->assertSame(ShiprocketTrackNormalized::Rto, $this->normalizeActivity('RTO In Transit'));
+        $this->assertSame(ShiprocketTrackNormalized::Rto, $this->normalizeActivity('RTO in intransit'));
+
+        $this->assertSame(ShiprocketTrackNormalized::Delivered, $this->normalizeActivity('Delivered'));
+        $this->assertSame(
+            ShiprocketTrackNormalized::Ndr,
+            ShiprocketTrackingNormalizer::freshest('delivered', 'Undelivered-AT DESTINATION HUB'),
+        );
+        $this->assertSame(
+            ShiprocketTrackNormalized::Ndr,
+            ShiprocketTrackingNormalizer::freshest('delivered', 'Undelivered-EN-ROUTE'),
+        );
+        $this->assertSame(
+            ShiprocketTrackNormalized::Rto,
+            ShiprocketTrackingNormalizer::freshest('delivered', 'RTO Delivered'),
+        );
+        $this->assertSame(
+            ShiprocketTrackNormalized::Delivered,
+            ShiprocketTrackingNormalizer::freshest('ndr', 'Delivered'),
+        );
+        $this->assertSame(
+            ShiprocketTrackNormalized::Delivered,
+            ShiprocketTrackingNormalizer::freshest('delivered', 'Delivered'),
+        );
+    }
+
+    private function normalizeActivity(string $activity): ShiprocketTrackNormalized
+    {
+        $result = new ShiprocketTrackResult(
+            provider: 'shiprocket',
+            status: $activity,
+            activities: [[
+                'current_status' => $activity,
+            ]],
+            awb: 'RBP2152',
+        );
+
+        return ShiprocketTrackingNormalizer::normalize($result)['normalized'];
+    }
+
     public function test_status_id_13_and_pickup_error_label_are_detected(): void
     {
         $result = new ShiprocketTrackResult(
