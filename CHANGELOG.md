@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.77 — 2026-12-08 — Sidebar logo opens the dashboard and the version footer is one line (P34 (2026-12-08) / PR #536)
+
+- The sidebar logo links to the dashboard in both the collapsed icon and the expanded wordmark. Icon and wordmark size and alignment are unchanged. The login page is unchanged.
+- The expanded sidebar footer is one line: a green status dot and `Radium Desk` plus the version, shown once. It no longer repeats the version and it no longer shows `Build <sha>`.
+- The collapsed footer stays a green status dot and the short version. Opening the sidebar moves the live connection dot onto the expanded line.
+- Build and release details stay in the What's New modal.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `REVIEW_GOOGLE_BUSINESS_URL` unset so the Google review row stays hidden. Review links reuse the existing RadiumBox storefront base URL and desk integration token. Leave `DASHBOARD_HARDWARE_COUNTS_TTL_SECONDS` unset so the shipped 240-second count cache applies. Leave `DASHBOARD_HARDWARE_ROWS_RATE_LIMIT_PER_MINUTE` unset so the shipped 40-per-minute ceiling applies. Leave `DASHBOARD_HARDWARE_ROWS_INFLIGHT_TTL_SECONDS` unset so the 30-second in-flight lock applies. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave for Agents and Admins on a monthly incident ladder of 20, 15, 10, then 5 minutes after shift start. After three desktop logins more than 10 minutes late in the month, later days are capped at 10 minutes when that is stricter. Super Admin stays exempt. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.76 / `f691340d727a42e2c1afa147d49ca789f1e9f9ff`.
+- Merge commit (PR #536 squash): `a432c5ec7f9935b59f7665eb8f94841ddb1f13b2`.
+
 ## 4.2.76 — 2026-12-08 — Customer 360 Send Review for RadiumBox products (P28 (2026-12-08) / PR #535)
 
 - A RadiumBox hardware order (`RBP*` or `RDE*`) shows **Send Review** on the Customer 360 shipment card. Opening it loads product review links through Desk. Desk calls RadiumBox with the existing storefront integration token, and that token is not sent to the browser.
