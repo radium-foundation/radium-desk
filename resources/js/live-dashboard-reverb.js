@@ -598,6 +598,47 @@ const resolveConnectionIndicatorHost = () => {
     return document.querySelector('.app-version-footer__collapsed-line');
 };
 
+let sidebarVersionHostObserver = null;
+
+const placeConnectionIndicator = (host, indicator) => {
+    const staticDot = host.querySelector('.app-version-footer__status-dot');
+    const anchor = staticDot && staticDot.parentElement === host ? staticDot : host.firstChild;
+
+    if (indicator.parentElement !== host || indicator.nextSibling !== anchor) {
+        host.insertBefore(indicator, anchor);
+    }
+
+    document.querySelectorAll('.app-version-footer__status-dot').forEach((dot) => {
+        dot.hidden = dot.parentElement === host;
+    });
+};
+
+const rehostConnectionIndicator = () => {
+    const indicator = document.getElementById('dashboard-realtime-connection-indicator');
+    const host = resolveConnectionIndicatorHost();
+
+    if (!indicator || !host) {
+        return;
+    }
+
+    placeConnectionIndicator(host, indicator);
+};
+
+const watchSidebarVersionHost = () => {
+    if (sidebarVersionHostObserver !== null || typeof MutationObserver === 'undefined') {
+        return;
+    }
+
+    sidebarVersionHostObserver = new MutationObserver(() => {
+        rehostConnectionIndicator();
+    });
+
+    sidebarVersionHostObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class'],
+    });
+};
+
 const ensureConnectionIndicator = (pageRoot) => {
     if (pageRoot?.dataset.realtimeConnectionIndicator !== '1') {
         return null;
@@ -609,6 +650,8 @@ const ensureConnectionIndicator = (pageRoot) => {
         return null;
     }
 
+    watchSidebarVersionHost();
+
     let indicator = document.getElementById('dashboard-realtime-connection-indicator');
 
     if (!indicator) {
@@ -617,10 +660,9 @@ const ensureConnectionIndicator = (pageRoot) => {
         indicator.className = 'dashboard-realtime-connection-indicator';
         indicator.setAttribute('aria-live', 'polite');
         indicator.setAttribute('role', 'status');
-        host.insertBefore(indicator, host.firstChild);
-    } else if (indicator.parentElement !== host) {
-        host.insertBefore(indicator, host.firstChild);
     }
+
+    placeConnectionIndicator(host, indicator);
 
     return indicator;
 };

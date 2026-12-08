@@ -126,6 +126,36 @@ body {
     height: 28px;
 }
 
+.app-sidebar .app-sidebar-brand-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    line-height: 0;
+    text-decoration: none;
+    color: inherit;
+    border-radius: 0.25rem;
+}
+
+.app-sidebar .app-sidebar-brand-link:hover,
+.app-sidebar .app-sidebar-brand-link:focus {
+    text-decoration: none;
+    color: inherit;
+}
+
+.app-sidebar .app-sidebar-brand-link:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.85);
+    outline-offset: 3px;
+}
+
+html.sidebar-expanded .app-sidebar .app-sidebar-brand-link {
+    justify-content: flex-start;
+}
+
+html.sidebar-expanded .app-sidebar .app-sidebar-brand-link:focus-visible {
+    outline-color: #0d6efd;
+}
+
 html.sidebar-expanded .app-sidebar .brand {
     background-color: #ffffff;
     border-bottom-color: rgba(0, 0, 0, 0.08);
@@ -190,11 +220,12 @@ html.sidebar-expanded .app-sidebar .brand-mark-icon {
 
 .app-version-footer__expanded-block {
     display: none;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 0.1rem;
+    gap: 0;
     overflow: visible;
+    max-width: 100%;
 }
 
 .app-version-footer__title-row {
@@ -205,6 +236,24 @@ html.sidebar-expanded .app-sidebar .brand-mark-icon {
     justify-content: center;
     gap: 0.3rem;
     overflow: visible;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+.app-version-footer__status-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    min-width: 7px;
+    min-height: 7px;
+    border-radius: 50%;
+    background-color: #22c55e;
+    box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.35);
+    flex-shrink: 0;
+}
+
+.app-version-footer__status-dot[hidden] {
+    display: none !important;
 }
 
 .app-version-footer__build-row {

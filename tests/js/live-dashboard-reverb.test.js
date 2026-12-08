@@ -1161,15 +1161,13 @@ describe('dashboard realtime connection indicator', () => {
                 <button type="button" class="app-version-footer__button">
                     <span class="app-version-footer__content">
                         <span class="app-version-footer__collapsed-line">
+                            <span class="app-version-footer__status-dot"></span>
                             <span class="app-version-footer__short">v4.2.3</span>
                         </span>
                         <span class="app-version-footer__expanded-block">
                             <span class="app-version-footer__title-row">
-                                <span class="app-version-footer__name">Radium Desk</span>
-                                <span class="app-version-footer__version-tag">v4.2.3</span>
-                            </span>
-                            <span class="app-version-footer__build-row">
-                                <span class="app-version-footer__build">Build 9b5609b3e</span>
+                                <span class="app-version-footer__status-dot"></span>
+                                <span class="app-version-footer__name">Radium Desk v4.2.3</span>
                             </span>
                         </span>
                     </span>
@@ -1209,8 +1207,8 @@ describe('dashboard realtime connection indicator', () => {
             html:not(.sidebar-expanded) .app-version-footer__collapsed-line { display: inline-flex; }
             html.sidebar-expanded .app-version-footer__collapsed-line { display: none; }
             html.sidebar-expanded .app-version-footer__expanded-block { display: flex; flex-direction: column; }
-            .app-version-footer__title-row { display: inline-flex; align-items: center; gap: 0.3rem; }
-            .app-version-footer__build-row { display: block; }
+            .app-version-footer__title-row { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+            .app-version-footer__status-dot[hidden] { display: none; }
         `;
         document.head.appendChild(style);
         document.documentElement.classList.remove('sidebar-expanded');
@@ -1281,19 +1279,25 @@ describe('dashboard realtime connection indicator', () => {
         expect(document.querySelectorAll('#dashboard-realtime-connection-indicator')).toHaveLength(1);
     });
 
-    it('uses a two-row expanded footer with build beneath the title row', () => {
-        document.documentElement.classList.add('sidebar-expanded');
+    it('keeps one green status dot on the expanded version line without a build row', async () => {
         const pageRoot = document.getElementById('dashboard-page');
         updateConnectionIndicator(pageRoot, 'connected', {});
 
+        document.documentElement.classList.add('sidebar-expanded');
+        await Promise.resolve();
+
         const titleRow = document.querySelector('.app-version-footer__title-row');
-        const buildRow = document.querySelector('.app-version-footer__build-row');
         const indicator = document.getElementById('dashboard-realtime-connection-indicator');
+        const staticDot = titleRow?.querySelector('.app-version-footer__status-dot');
 
         expect(titleRow?.contains(indicator)).toBe(true);
-        expect(titleRow?.contains(document.querySelector('.app-version-footer__name'))).toBe(true);
-        expect(buildRow?.contains(document.querySelector('.app-version-footer__build'))).toBe(true);
-        expect(titleRow?.contains(document.querySelector('.app-version-footer__build'))).toBe(false);
+        expect(indicator?.querySelector('.dashboard-realtime-connection-indicator__dot')).not.toBeNull();
+        expect(staticDot?.hidden).toBe(true);
+        expect(titleRow?.textContent).toContain('Radium Desk v4.2.3');
+        expect(titleRow?.textContent.match(/v4\.2\.3/g)).toHaveLength(1);
+        expect(document.querySelector('.app-version-footer__build')).toBeNull();
+        expect(document.querySelector('.app-version-footer__version-tag')).toBeNull();
+        expect(document.querySelectorAll('#dashboard-realtime-connection-indicator')).toHaveLength(1);
     });
 
     it('clears stale dot markup when transitioning to reconnecting', () => {

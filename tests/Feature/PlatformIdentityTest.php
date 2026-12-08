@@ -103,6 +103,61 @@ class PlatformIdentityTest extends TestCase
             ->assertSee('brand-mark-logo', false);
     }
 
+    public function test_sidebar_brand_links_to_dashboard_and_version_footer_is_a_single_line(): void
+    {
+        $user = User::factory()->create([
+            'is_active' => true,
+        ]);
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $versionService = app(VersionService::class);
+        $applicationLabel = $versionService->applicationLabel();
+        $shortVersionLabel = $versionService->shortVersionLabel();
+
+        $response = $this->actingAs($user)->get(route('dashboard'));
+
+        $response->assertOk();
+        $html = (string) $response->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/<a[^>]*href="'.preg_quote(route('dashboard'), '/').'"[^>]*class="app-sidebar-brand-link"[^>]*aria-label="Go to Dashboard"[^>]*title="Go to Dashboard"[^>]*>[\s\S]*brand-mark-logo[\s\S]*brand-mark-icon[\s\S]*<\/a>/',
+            $html,
+        );
+
+        $footerStart = strpos($html, '<div class="app-version-footer');
+        $footerEnd = strpos($html, '</div>', $footerStart);
+        $this->assertNotFalse($footerStart);
+        $this->assertNotFalse($footerEnd);
+        $footer = substr($html, $footerStart, $footerEnd - $footerStart + strlen('</div>'));
+
+        $this->assertSame(1, substr_count($footer, $applicationLabel));
+        $this->assertStringNotContainsString('app-version-footer__version-tag', $footer);
+        $this->assertStringNotContainsString('app-version-footer__build', $footer);
+        $this->assertStringNotContainsString('Build ', $footer);
+        $this->assertSame(2, substr_count($footer, 'app-version-footer__status-dot'));
+        $this->assertStringContainsString(
+            '<span class="app-version-footer__short" aria-hidden="true">'.$shortVersionLabel.'</span>',
+            $footer,
+        );
+
+        $this->assertSame(1, preg_match(
+            '/<span class="app-version-footer__expanded-block">([\s\S]*?)<\/span>\s*<\/span>\s*<\/span>/',
+            $footer,
+            $expanded,
+        ));
+        $expandedFooter = $expanded[1];
+        $this->assertStringContainsString($applicationLabel, $expandedFooter);
+        $this->assertSame(1, substr_count($expandedFooter, $shortVersionLabel));
+        $this->assertStringContainsString('app-version-footer__status-dot', $expandedFooter);
+        $this->assertStringNotContainsString('Build ', $expandedFooter);
+        $this->assertStringNotContainsString('app-version-footer__version-tag', $expandedFooter);
+
+        $this->assertMatchesRegularExpression(
+            '/id="whatsNewModal"[\s\S]*'.preg_quote($applicationLabel, '/').'[\s\S]*Build abc1234[\s\S]*View full changelog/',
+            $html,
+        );
+    }
+
     public function test_layout_includes_robots_meta_tag(): void
     {
         $loginResponse = $this->get(route('login'));
@@ -129,6 +184,8 @@ class PlatformIdentityTest extends TestCase
         $response->assertSee('guest-brand-logo', false);
         $response->assertSee('Internal Operations Portal', false);
         $response->assertDontSee('<h1 class="h4 fw-bold text-primary mb-1">', false);
+        $response->assertDontSee('app-sidebar-brand-link', false);
+        $response->assertDontSee('Go to Dashboard', false);
     }
 
     public function test_login_page_does_not_expose_release_metadata(): void
