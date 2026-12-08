@@ -5,7 +5,12 @@
 
 <aside class="app-sidebar" id="appSidebar" aria-label="Main navigation">
     <div class="brand d-flex align-items-center px-3">
-        @include('layouts.partials.brand-mark')
+        <a href="{{ route('dashboard') }}"
+           class="app-sidebar-brand-link"
+           aria-label="Go to Dashboard"
+           title="Go to Dashboard">
+            @include('layouts.partials.brand-mark')
+        </a>
     </div>
 
     <nav class="py-2">
