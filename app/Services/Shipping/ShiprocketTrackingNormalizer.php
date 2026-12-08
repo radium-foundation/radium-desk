@@ -167,7 +167,7 @@ final class ShiprocketTrackingNormalizer
 
         return match (true) {
             str_contains($haystack, 'rto') => ShiprocketTrackNormalized::Rto,
-            str_contains($haystack, 'ndr'), str_contains($haystack, 'non delivery'), str_contains($haystack, 'non-delivery') => ShiprocketTrackNormalized::Ndr,
+            self::indicatesNdr($haystack) => ShiprocketTrackNormalized::Ndr,
             str_contains($haystack, 'out for delivery'), str_contains($haystack, 'out_for_delivery') => ShiprocketTrackNormalized::OutForDelivery,
             str_contains($haystack, 'delivered') => ShiprocketTrackNormalized::Delivered,
             str_contains($haystack, 'in transit'), str_contains($haystack, 'in_transit') => ShiprocketTrackNormalized::InTransit,
@@ -176,6 +176,24 @@ final class ShiprocketTrackingNormalizer
             str_contains($haystack, 'pickup generated'), str_contains($haystack, 'pickup queued'), str_contains($haystack, 'pickup_requested'), str_contains($haystack, 'pickup scheduled') => ShiprocketTrackNormalized::PickupQueued,
             default => ShiprocketTrackNormalized::Unknown,
         };
+    }
+
+    private static function indicatesNdr(string $haystack): bool
+    {
+        if (str_contains($haystack, 'ndr')
+            || str_contains($haystack, 'non delivery')
+            || str_contains($haystack, 'non-delivery')
+            || str_contains($haystack, 'failed delivery')
+            || str_contains($haystack, 'delivery failed')
+            || str_contains($haystack, 'delivery attempt failed')) {
+            return true;
+        }
+
+        if (preg_match('/\bexception\b/', $haystack) !== 1) {
+            return false;
+        }
+
+        return ! (str_contains($haystack, 'pickup') && ! str_contains($haystack, 'delivery'));
     }
 
     /**

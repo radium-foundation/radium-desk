@@ -1,4 +1,4 @@
-import { hardwareSelectedFulfilmentIds } from './hardware-dashboard-selection';
+import { hardwareControlRoot, hardwareSelectedFulfilmentIds } from './hardware-dashboard-selection';
 import { csrfToken } from './workspace/http';
 
 const DOWNLOAD_BUTTONS = '[data-hardware-download-labels], [data-hardware-download-manifests], [data-hardware-download-package], [data-hardware-print-consolidated-manifest]';
@@ -86,6 +86,7 @@ export const initHardwareDashboardBulkDownload = (root = document) => {
         return;
     }
 
+    const controls = hardwareControlRoot(workspace);
     const dialog = workspace.querySelector('[data-hardware-bulk-download-dialog]');
     dialog?.querySelector('[data-hardware-bulk-download-close]')?.addEventListener('click', () => {
         dialog.classList.add('d-none');
@@ -132,9 +133,9 @@ export const initHardwareDashboardBulkDownload = (root = document) => {
             return;
         }
 
-        const buttons = workspace.querySelectorAll(DOWNLOAD_BUTTONS);
+        const buttons = controls.querySelectorAll(DOWNLOAD_BUTTONS);
         const printButton = options.pdf
-            ? workspace.querySelector('[data-hardware-print-consolidated-manifest]')
+            ? controls.querySelector('[data-hardware-print-consolidated-manifest]')
             : null;
         const printLabel = printButton?.textContent ?? '';
         buttons.forEach((button) => {
@@ -243,20 +244,20 @@ export const initHardwareDashboardBulkDownload = (root = document) => {
         }
     };
 
-    workspace.querySelector('[data-hardware-download-labels]')?.addEventListener('click', () => {
+    controls.querySelector('[data-hardware-download-labels]')?.addEventListener('click', () => {
         postDownload(workspace.dataset.hardwareDownloadLabelsUrl, 'Download existing labels');
     });
-    workspace.querySelector('[data-hardware-download-manifests]')?.addEventListener('click', () => {
+    controls.querySelector('[data-hardware-download-manifests]')?.addEventListener('click', () => {
         postDownload(workspace.dataset.hardwareDownloadManifestsUrl, 'Download existing manifests');
     });
-    workspace.querySelector('[data-hardware-print-consolidated-manifest]')?.addEventListener('click', () => {
+    controls.querySelector('[data-hardware-print-consolidated-manifest]')?.addEventListener('click', () => {
         postDownload(
             workspace.dataset.hardwarePrintConsolidatedManifestUrl,
             'Print manifest (1-page)',
             { pdf: true },
         );
     });
-    workspace.querySelector('[data-hardware-download-package]')?.addEventListener('click', () => {
+    controls.querySelector('[data-hardware-download-package]')?.addEventListener('click', () => {
         postDownload(workspace.dataset.hardwareDownloadPackageUrl, 'Download complete package');
     });
 };

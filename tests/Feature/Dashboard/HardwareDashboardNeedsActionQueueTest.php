@@ -117,11 +117,22 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
             ->get(route('dashboard', $this->dashboardQuery(['queue' => 'hardware', 'hw_filter' => 'shipping'])))
             ->assertOk()
             ->getContent();
-        $this->assertStringContainsString('Out for Pickup', $shippingShell);
-        $this->assertStringContainsString('Ready for Pickup', $shippingShell);
-        $this->assertStringContainsString('In Transit', $shippingShell);
-        $this->assertStringContainsString('Picked Up', $shippingShell);
+        $this->assertStringNotContainsString('aria-label="Shipping queues"', $shippingShell);
+        $this->assertStringNotContainsString('>Out for Pickup<', $shippingShell);
+        $this->assertStringNotContainsString('>In Transit<', $shippingShell);
+        $this->assertStringNotContainsString('>Picked Up<', $shippingShell);
+        $this->assertStringContainsString('data-hardware-actions-toggle', $shippingShell);
+        $this->assertStringContainsString('title="Ready for Pickup"', $shippingShell);
         $this->assertStringNotContainsString('Out for Delivery', $shippingShell);
+        $this->actingAs($admin)
+            ->getJson(route('dashboard.hardware.rows', ['hw_filter' => 'out_for_pickup']))
+            ->assertOk();
+        $this->actingAs($admin)
+            ->getJson(route('dashboard.hardware.rows', ['hw_filter' => 'in_transit']))
+            ->assertOk();
+        $this->actingAs($admin)
+            ->getJson(route('dashboard.hardware.rows', ['hw_filter' => 'picked_up']))
+            ->assertOk();
 
         $this->actingAs($admin)
             ->getJson(route('dashboard.live.hardware', [
@@ -698,8 +709,8 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
         $this->assertStringContainsString('>Out for Delivery<', $shipping);
         $this->assertStringContainsString('RDE46TR004', $shipping);
         $this->assertStringContainsString('RDE46TR005', $shipping);
-        $this->assertStringContainsString('dashboard-hardware-status-pill--exception', $shipping);
-        $this->assertStringContainsString('>NDR / Exception<', $shipping);
+        $this->assertStringContainsString('dashboard-hardware-status-pill--ndr', $shipping);
+        $this->assertStringContainsString('>NDR / Failed<', $shipping);
 
         $inTransit = (string) $this->hardwareRowsResponse(['hw_filter' => 'in_transit'])->json('rows_html');
         $this->assertStringContainsString('RDE46TR001', $inTransit);
@@ -716,7 +727,7 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
         $all = (string) $this->hardwareRowsResponse(['hw_filter' => 'all'])->json('rows_html');
         $this->assertStringContainsString('>In Transit<', $all);
         $this->assertStringContainsString('>Out for Delivery<', $all);
-        $this->assertStringContainsString('>NDR / Exception<', $all);
+        $this->assertStringContainsString('>NDR / Failed<', $all);
 
         $deliveredRows = (string) $this->hardwareRowsResponse(['hw_filter' => 'delivered'])->json('rows_html');
         $this->assertStringContainsString('RDE46TR003', $deliveredRows);
@@ -726,6 +737,71 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
         $this->assertStringNotContainsString('>Ready for Pickup<', $shipping);
         $this->assertStringNotContainsString('>Ready for Pickup<', $all);
         $this->assertStringNotContainsString('>Ready for Pickup<', $inTransit);
+    }
+
+    public function test_status_pill_precedence_keeps_in_transit_clean_and_surfaces_exceptions(): void
+    {
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+        $this->seedCatalog();
+        $this->actingAs($admin);
+        Carbon::setTestNow(Carbon::parse('2026-12-08 12:00:00', 'Asia/Kolkata'));
+
+        try {
+            $moving = $this->trackedFulfilment('RDE46EX001', 'in_transit', 'In Transit at Mumbai Hub', '2026-12-10');
+            $this->trackedFulfilment('RDE46EX002', 'in_transit', 'In Transit at Delhi Hub', '2026-12-08');
+            $this->trackedFulfilment('RDE46EX003', 'in_transit', 'In Transit at Jaipur Hub', '2026-12-07');
+            $this->trackedFulfilment('RDE46EX004', 'in_transit', 'RTO Initiated', '2026-12-09');
+            $this->trackedFulfilment('RDE46EX005', 'delivered', 'RTO Delivered', '2026-12-01');
+            $this->trackedFulfilment('RDE46EX006', 'in_transit', 'Failed delivery attempt', '2026-12-01');
+            $this->trackedFulfilment('RDE46EX007', 'out_for_delivery', 'Out for Delivery', '2026-12-01');
+            $this->trackedFulfilment('RDE46EX008', 'delivered', 'Delivered', '2026-12-01');
+
+            $movingHtml = $this->pillHtml('RDE46EX001');
+            $this->assertStringContainsString('>In Transit<', $movingHtml);
+            $this->assertStringContainsString('dashboard-hardware-status-pill--transit', $movingHtml);
+            $this->assertStringNotContainsString('Mumbai', $movingHtml);
+            $this->assertSame('in_transit', $moving->shipment?->provider_track_normalized);
+
+            $todayHtml = $this->pillHtml('RDE46EX002');
+            $this->assertStringContainsString('>In Transit<', $todayHtml);
+            $this->assertStringNotContainsString('>Delayed<', $todayHtml);
+            $this->assertStringNotContainsString('Delhi', $todayHtml);
+
+            $delayedHtml = $this->pillHtml('RDE46EX003');
+            $this->assertStringContainsString('>Delayed<', $delayedHtml);
+            $this->assertStringContainsString('dashboard-hardware-status-pill--delayed', $delayedHtml);
+            $this->assertStringNotContainsString('Jaipur', $delayedHtml);
+
+            $rtoHtml = $this->pillHtml('RDE46EX004');
+            $this->assertStringContainsString('>RTO<', $rtoHtml);
+            $this->assertStringContainsString('dashboard-hardware-status-pill--rto', $rtoHtml);
+
+            $rtoDeliveredHtml = $this->pillHtml('RDE46EX005');
+            $this->assertStringContainsString('>RTO<', $rtoDeliveredHtml);
+            $this->assertStringNotContainsString('>Delivered<', $rtoDeliveredHtml);
+
+            $ndrHtml = $this->pillHtml('RDE46EX006');
+            $this->assertStringContainsString('>NDR / Failed<', $ndrHtml);
+            $this->assertStringContainsString('dashboard-hardware-status-pill--ndr', $ndrHtml);
+
+            $ofdHtml = $this->pillHtml('RDE46EX007');
+            $this->assertStringContainsString('>Out for Delivery<', $ofdHtml);
+            $this->assertStringContainsString('dashboard-hardware-status-pill--delivery', $ofdHtml);
+            $this->assertStringNotContainsString('>Delayed<', $ofdHtml);
+
+            $deliveredHtml = $this->pillHtml('RDE46EX008');
+            $this->assertStringContainsString('>Delivered<', $deliveredHtml);
+            $this->assertStringContainsString('dashboard-hardware-status-pill--delivered', $deliveredHtml);
+            $this->assertStringNotContainsString('>Delayed<', $deliveredHtml);
+            $this->assertStringNotContainsString('>RTO<', $deliveredHtml);
+
+            $inTransit = (string) $this->hardwareRowsResponse(['hw_filter' => 'in_transit', 'q' => 'RDE46EX003'])->json('rows_html');
+            $this->assertStringContainsString('RDE46EX003', $inTransit);
+            $this->assertStringContainsString('>Delayed<', $inTransit);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     /**
@@ -907,5 +983,39 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
         }
 
         return $fulfilment->fresh() ?? $fulfilment;
+    }
+
+    private function trackedFulfilment(string $sourceId, string $track, string $scan, string $edd): HardwareFulfilment
+    {
+        $fulfilment = $this->fulfilment(
+            $sourceId,
+            HardwareFulfilmentState::AwbAssigned,
+            serial: true,
+            invoice: true,
+            bound: true,
+            awb: 'AWB'.$sourceId,
+            label: true,
+            pickup: true,
+            manifest: true,
+            evidence: true,
+            track: $track,
+            ready: true,
+        );
+        Shipment::query()->where('hardware_fulfilment_id', $fulfilment->id)->update([
+            'provider_track_normalized' => $track,
+            'provider_track_status' => $track,
+            'last_scan_activity' => $scan,
+            'provider_edd_at' => $edd.' 00:00:00',
+        ]);
+
+        return $fulfilment->fresh(['shipment']) ?? $fulfilment;
+    }
+
+    private function pillHtml(string $sourceId): string
+    {
+        return (string) $this->hardwareRowsResponse([
+            'hw_filter' => 'all',
+            'q' => $sourceId,
+        ])->json('rows_html');
     }
 }

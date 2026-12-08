@@ -27,10 +27,12 @@
         && $activeFilterEnum->isReadyForPickupWorkspace();
     $needsActionOpen = $activeScope === HardwareWorkspaceScope::Active->value && $activeFilterEnum->isNeedsAction();
     $shippingTopOpen = $activeScope === HardwareWorkspaceScope::Active->value && $activeFilterEnum->isShippingTopTab();
-    $shippingSubNavOpen = $activeScope === HardwareWorkspaceScope::Active->value && $activeFilterEnum->showsShippingLifecycleSubNav();
     $completedOpen = $activeScope === HardwareWorkspaceScope::Shipped->value
         || in_array($activeFilterEnum, [HardwareWorkspaceFilter::Completed, HardwareWorkspaceFilter::Delivered], true);
     $reviewOpen = $activeFilterEnum === HardwareWorkspaceFilter::Review;
+    $canOperateHardware = (bool) ($hardwareWorkspace['canOperateHardware'] ?? false);
+    $canDownloadDocuments = (bool) ($hardwareWorkspace['canDownloadDocuments'] ?? false);
+    $canPreshipCancel = (bool) ($hardwareWorkspace['canPreshipCancel'] ?? false);
 
     $hardwareUrl = static function (array $params = []) use ($search): string {
         return route('dashboard', array_filter([
@@ -95,38 +97,19 @@
             <span class="dashboard-case-filter-chip__label">All</span>
             <span class="dashboard-case-filter-chip__count" data-hardware-scope-count="active"{!! $countAttrs('active', $scopeCounts['active'] ?? null) !!}>{{ $countLabel($scopeCounts['active'] ?? null) }}</span>
         </a>
+        @if($canOperateHardware)
+            @include('dashboard.partials.hardware-workspace-actions', [
+                'canDownloadDocuments' => $canDownloadDocuments,
+                'canPreshipCancel' => $canPreshipCancel,
+            ])
+        @endif
     </div>
 
     @php
-        // P-302 contract: Needs Action sub-filters remain routable via hw_filter; counts unchanged (needsActionFilters()).
+        // P-302 contract: Needs Action and shipping lifecycle filters remain routable via hw_filter.
         $hardwareWorkspace['needs_action_filters'] ?? HardwareWorkspaceFilter::needsActionFilters();
+        $hardwareWorkspace['shipping_filters'] ?? HardwareWorkspaceFilter::shippingFilters();
     @endphp
-
-    @if($shippingSubNavOpen)
-        <div class="dashboard-case-filters dashboard-operation-queues dashboard-hardware-nav__filters"
-             role="tablist"
-             aria-label="Shipping queues">
-            @foreach($hardwareWorkspace['shipping_filters'] ?? HardwareWorkspaceFilter::shippingFilters() as $filter)
-                @php
-                    $filterActive = $activeFilter === $filter->value
-                        && ! ($readyForPickupTopOpen && $filter === HardwareWorkspaceFilter::ReadyForPickup);
-                @endphp
-                <a href="{{ $hardwareUrl(['hw_filter' => $filter->value]) }}"
-                   @class([
-                       'dashboard-case-filter-chip',
-                       'dashboard-case-filter-chip--' . $filter->tone(),
-                       'dashboard-case-filter-chip--subtle',
-                       'is-active' => $filterActive,
-                   ])
-                   role="tab"
-                   @if($filterActive) aria-selected="true" aria-current="page" @else aria-selected="false" @endif>
-                    <span class="dashboard-case-filter-chip__label">{{ $filter->label() }}</span>
-                    <span class="dashboard-case-filter-chip__count"
-                          data-hardware-filter-count="{{ $filter->value }}">{{ $countLabel($filterCounts[$filter->value] ?? null) }}</span>
-                </a>
-            @endforeach
-        </div>
-    @endif
 
     @if($completedOpen)
         <div class="dashboard-case-filters dashboard-operation-queues dashboard-hardware-nav__filters"

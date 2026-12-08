@@ -742,6 +742,72 @@ main.app-content:has(#dashboard-page) .app-navigation-breadcrumb {
     flex: 0 0 auto;
 }
 
+.dashboard-hardware-actions {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+.dashboard-hardware-actions__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    min-height: var(--dashboard-toolbar-control-height);
+    height: var(--dashboard-toolbar-control-height);
+    padding: 0 0.55rem;
+    border: 1px solid var(--dashboard-border-subtle);
+    border-radius: var(--dashboard-radius-sm);
+    background: var(--dashboard-card-bg);
+    color: var(--dashboard-color-muted, #6c757d);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.dashboard-hardware-actions__toggle:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.dashboard-hardware-actions__toggle:not(:disabled) {
+    background: #0d6efd;
+    border-color: #0d6efd;
+    color: #fff;
+    font-weight: 650;
+}
+
+.dashboard-hardware-actions__caret {
+    font-size: 0.6875rem;
+    line-height: 1;
+}
+
+.dashboard-hardware-actions__menu {
+    min-width: 16rem;
+    padding-block: 0.35rem;
+    font-size: 0.8125rem;
+}
+
+.dashboard-hardware-actions__meta {
+    padding: 0.2rem 0.85rem 0.45rem;
+    color: var(--dashboard-color-muted, #6c757d);
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
+.dashboard-hardware-actions__menu .dashboard-hardware-actions__item--primary {
+    font-weight: 650;
+}
+
+.dashboard-hardware-actions__menu .dashboard-hardware-actions__item--danger {
+    color: #b02a37;
+}
+
+.dashboard-hardware-actions__menu .dashboard-hardware-actions__item--danger:hover,
+.dashboard-hardware-actions__menu .dashboard-hardware-actions__item--danger:focus {
+    color: #842029;
+    background: rgba(220, 53, 69, 0.08);
+}
+
 .dashboard-shiprocket-balance {
     display: flex;
     flex-wrap: wrap;
@@ -2866,9 +2932,20 @@ a:focus-visible .stat-card {
     color: #146c43;
 }
 
-.dashboard-hardware-status-pill--exception {
+.dashboard-hardware-status-pill--exception,
+.dashboard-hardware-status-pill--rto {
     background: rgba(220, 53, 69, 0.14);
     color: #b02a37;
+}
+
+.dashboard-hardware-status-pill--ndr {
+    background: rgba(253, 126, 20, 0.18);
+    color: #9a3412;
+}
+
+.dashboard-hardware-status-pill--delayed {
+    background: rgba(255, 193, 7, 0.24);
+    color: #997404;
 }
 
 .dashboard-hardware-review-claimed {
@@ -3323,6 +3400,30 @@ a:focus-visible .stat-card {
     .dashboard-quick-filter {
         flex: 0 0 13.125rem;
         max-width: 13.75rem;
+    }
+
+    .dashboard-cases-toolbar:has(.dashboard-hardware-nav) {
+        flex-wrap: nowrap;
+        align-items: center;
+    }
+
+    .dashboard-hardware-nav {
+        flex-wrap: nowrap;
+        min-width: 0;
+    }
+
+    .dashboard-hardware-nav .dashboard-case-filters.dashboard-hardware-nav__groups,
+    .dashboard-hardware-nav .dashboard-case-filters.dashboard-hardware-nav__filters {
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+        min-width: max-content;
+    }
+
+    .dashboard-cases-toolbar:has(.dashboard-hardware-nav) .dashboard-quick-filter {
+        flex: 1 1 8.5rem;
+        width: auto;
+        max-width: 14rem;
+        min-width: 7.5rem;
     }
 }
 

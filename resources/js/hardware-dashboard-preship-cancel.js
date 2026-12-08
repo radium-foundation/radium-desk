@@ -2,6 +2,7 @@ import * as bootstrap from 'bootstrap';
 import { csrfToken, workspaceFetch } from './workspace/http';
 import { WorkspaceRequestError } from './workspace/error-handler';
 import { showAppToast } from './core/toast';
+import { hardwareControlRoot } from './hardware-dashboard-selection';
 
 const formatInr = (value) => {
     const amount = Number(value);
@@ -95,7 +96,8 @@ export const initHardwareDashboardPreshipCancel = (root = document) => {
         return;
     }
 
-    const cancelButton = workspace.querySelector('[data-hardware-cancel-order]');
+    const controls = hardwareControlRoot(workspace);
+    const cancelButton = controls.querySelector('[data-hardware-cancel-order]');
     const dialog = workspace.querySelector('[data-hardware-preship-cancel-dialog]');
     const form = workspace.querySelector('[data-hardware-preship-cancel-form]');
     const submitButton = workspace.querySelector('[data-hardware-preship-cancel-submit]');

@@ -2,6 +2,7 @@
     use App\Enums\HardwareWorkspaceScope;
     use App\Support\HardwareFulfilment\HardwareWorkspaceActionDisplay;
     use App\Support\HardwareFulfilment\HardwareWorkspaceCustomerDisplay;
+    use App\Support\HardwareFulfilment\HardwareWorkspaceTransitStatus;
 
     $incidentId = $incidentId ?? null;
     $operableFulfilmentIds = $operableFulfilmentIds ?? [];
@@ -99,13 +100,7 @@
     <td class="dashboard-hardware-status-cell">
         @php
             $operatorStatus = $row->operatorStatus();
-            $statusTone = match (true) {
-                $operatorStatus === 'NDR / Exception' => 'exception',
-                $operatorStatus === 'Out for Delivery' => 'delivery',
-                $operatorStatus === 'In Transit' => 'transit',
-                $operatorStatus === 'Picked Up' => 'picked',
-                $operatorStatus === 'Delivered' => 'delivered',
-                $operatorStatus === 'Ready for Pickup' => 'pickup',
+            $statusTone = HardwareWorkspaceTransitStatus::tone($operatorStatus) ?? match (true) {
                 in_array($operatorStatus, ['Blocked', 'Owner HOLD / recovery authorization required', 'Split-tender recovery required'], true) => 'danger',
                 in_array($operatorStatus, ['Awaiting Serial', 'AWB Pending', 'Product mapping required', 'Awaiting handoff'], true) => 'warning',
                 in_array($operatorStatus, ['Completed', 'Ready for Shipment'], true) => 'success',

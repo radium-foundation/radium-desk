@@ -16,6 +16,7 @@ use App\Services\HardwareFulfilment\HardwareSkuMapService;
 use App\Services\Shipping\ShiprocketTrackingNormalizer;
 use App\Services\StatutoryInvoice\BuyerGstin;
 use App\Support\HardwareFulfilment\HardwareFulfilmentActivityTimestamps;
+use App\Support\HardwareFulfilment\HardwareWorkspaceTransitStatus;
 
 final class HardwareFulfilmentOperationalClassifier
 {
@@ -154,6 +155,14 @@ final class HardwareFulfilmentOperationalClassifier
             $section = HardwareOperationsSection::Exceptions;
             $statusLabel = 'Blocked';
         }
+
+        $statusLabel = HardwareWorkspaceTransitStatus::resolve(
+            currentLabel: $statusLabel,
+            normalized: $ready->providerTrackNormalized,
+            providerStatus: $ready->providerTrackStatus,
+            lastScanActivity: $ready->lastScanActivity,
+            edd: $ready->providerEddAt,
+        );
 
         $nextUrl = route('inventory.hardware-fulfilments.show', $fulfilment);
         $mutating = ! $ownerBlocked
