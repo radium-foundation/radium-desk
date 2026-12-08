@@ -39,6 +39,7 @@ final class HardwareDashboardWorkspace
         $filter = $this->resolveFilter($request, $scope);
         $page = max(1, (int) $request->integer('hw_page', $request->integer('page', 1)));
         $sizer = HardwareDashboardPageSizer::fromConfig();
+        $perPage = HardwareDashboardPageSizer::perPageFromRequest($request);
         $range = $this->range($request);
         $cachedCounts = $this->countsCache->cachedTabCounts($range['from'], $range['to'], $search);
 
@@ -64,7 +65,7 @@ final class HardwareDashboardWorkspace
             'shiprocket_balance_pending' => $this->walletBalance->canView($request->user()),
             'unfilteredTotal' => null,
             'page' => $page,
-            'per_page' => $sizer->standardPerPage,
+            'per_page' => $perPage,
             'initial_per_page' => $sizer->initialPerPage,
             'skeleton_row_count' => $sizer->skeletonRowCount,
             'search_debounce_ms' => max(0, (int) config('dashboard.hardware_search_debounce_ms', 300)),
@@ -126,7 +127,7 @@ final class HardwareDashboardWorkspace
             'canDownloadDocuments' => HardwareFulfilmentAccess::allowsDocumentDownload($request->user()),
             'unfilteredTotal' => $dashboard['unfiltered_total'],
             'page' => $dashboard['page'] ?? 1,
-            'per_page' => $dashboard['per_page'] ?? 40,
+            'per_page' => $dashboard['per_page'] ?? HardwareDashboardPageSizer::DEFAULT_PER_PAGE,
             'last_page' => $dashboard['last_page'] ?? 1,
             'progressive' => (bool) ($dashboard['progressive'] ?? false),
             'inspected_fulfilment_count' => $this->workQueue->lastInspectedFulfilmentCount,

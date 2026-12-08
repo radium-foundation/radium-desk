@@ -151,12 +151,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Hardware dashboard progressive row loading
+    | Hardware dashboard row loading
     |--------------------------------------------------------------------------
     |
-    | Initial page size applies when the async client sends hw_progressive=1
-    | (first batch). Later pages use hardware_rows_per_page. Skeleton rows on
-    | the deferred shell use hardware_skeleton_row_count (not real data).
+    | Visible page size is the whitelisted hw_per_page query param (25, 50,
+    | or 100; default 25). Skeleton rows on the deferred shell use
+    | hardware_skeleton_row_count (not real data).
     |
     */
 

@@ -172,6 +172,10 @@
                                 @if(($hardwareWorkspace['filter'] ?? '') !== '' && ($hardwareWorkspace['filter'] ?? 'all') !== 'all')
                                     <input type="hidden" name="hw_filter" value="{{ $hardwareWorkspace['filter'] }}">
                                 @endif
+                                <input type="hidden"
+                                       name="hw_per_page"
+                                       value="{{ \App\Services\HardwareFulfilment\HardwareDashboardPageSizer::resolvePerPage($hardwareWorkspace['per_page'] ?? null) }}"
+                                       data-hardware-per-page-input>
                                 <input type="search"
                                        id="hardware-quick-filter-input"
                                        name="q"

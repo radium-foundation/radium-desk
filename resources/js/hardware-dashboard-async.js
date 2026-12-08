@@ -1,6 +1,12 @@
 import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { initTooltips } from './tooltips';
-import { buildHardwareRowsUrl, parsePositiveInt } from './hardware-dashboard-progressive';
+import {
+    HARDWARE_PER_PAGE_STORAGE_KEY,
+    buildHardwareRowsUrl,
+    parsePositiveInt,
+    readHardwarePerPagePreference,
+    resolveHardwarePerPage,
+} from './hardware-dashboard-progressive';
 import { syncHardwareSelectionScope } from './hardware-dashboard-selection';
 import {
     syncHardwareQueueEmptyState,
@@ -108,11 +114,6 @@ export const deferHardwareTabCountsRefresh = (
     ]),
 ]).then(() => refresh());
 
-const parseChunkSizes = (workspace) => ({
-    first: parsePositiveInt(workspace.dataset.hardwareFirstChunk, 4),
-    followUp: parsePositiveInt(workspace.dataset.hardwareRowChunk, 3),
-});
-
 const fetchRowsPayload = async (workspace, options, signal) => {
     const url = buildHardwareRowsUrl(workspace, options);
     const requestRows = () => fetch(url, {
@@ -191,28 +192,41 @@ const refreshHardwareNavCounts = async (workspace) => {
     }
 };
 
-const syncLoadMoreButton = (workspace, payload) => {
-    const host = workspace.querySelector('[data-hardware-load-more-host]');
-    const button = workspace.querySelector('[data-hardware-load-more]');
-    if (!host && !button) {
-        return;
+const persistHardwarePerPage = (perPage) => {
+    try {
+        window.localStorage?.setItem(HARDWARE_PER_PAGE_STORAGE_KEY, String(perPage));
+    } catch {
+        // Private browsing can reject localStorage writes.
     }
+};
 
-    const chunk = payload?.chunk ?? {};
-    const chunkPending = chunk.enabled === true && chunk.complete === false;
-    const total = Number(payload?.unfiltered_total ?? workspace.dataset.hardwareUnfilteredTotal ?? 0);
-    const loaded = visibleHardwareDataRowCount(workspace.querySelector('#dashboard-hardware-body'));
-    const page = Number(payload?.page ?? workspace.dataset.hardwarePage ?? 1);
-    const lastPage = Number(payload?.last_page ?? workspace.dataset.hardwareLastPage ?? 1);
-    const more = !chunkPending && (loaded < total || page < lastPage);
-    if (host) {
-        host.hidden = !more;
-        host.classList.toggle('d-none', !more);
-    }
-    if (button) {
-        button.hidden = !more;
-        button.disabled = rowsInFlight;
-    }
+const syncHardwarePerPageControl = (root, perPage) => {
+    root.querySelectorAll('[data-hardware-per-page-label]').forEach((label) => {
+        label.textContent = String(perPage);
+    });
+    root.querySelectorAll('[data-hardware-per-page-input]').forEach((input) => {
+        input.value = String(perPage);
+    });
+    root.querySelectorAll('[data-hardware-per-page-option]').forEach((button) => {
+        const active = Number(button.getAttribute('data-hardware-per-page-option')) === perPage;
+        button.classList.toggle('is-active', active);
+        if (active) {
+            button.setAttribute('aria-current', 'true');
+        } else {
+            button.removeAttribute('aria-current');
+        }
+        let check = button.querySelector('[data-hardware-per-page-check]');
+        if (active && !check) {
+            check = button.ownerDocument.createElement('span');
+            check.className = 'dashboard-hardware-per-page__check';
+            check.dataset.hardwarePerPageCheck = '';
+            check.setAttribute('aria-hidden', 'true');
+            check.textContent = '✓';
+            button.append(check);
+        } else if (!active && check) {
+            check.remove();
+        }
+    });
 };
 
 const applyRowsPayload = (workspace, tbody, paginationHost, payload, { appendRows = false, refreshPagination = false } = {}) => {
@@ -238,10 +252,15 @@ const applyRowsPayload = (workspace, tbody, paginationHost, payload, { appendRow
         workspace.dataset.hardwareUnfilteredTotal = String(payload.unfiltered_total);
     }
 
+    if (payload.per_page !== undefined) {
+        const perPage = resolveHardwarePerPage(payload.per_page, resolveHardwarePerPage(workspace.dataset.hardwarePerPage, 25));
+        workspace.dataset.hardwarePerPage = String(perPage);
+        syncHardwarePerPageControl(workspace.closest('.dashboard-service-cases-card') ?? workspace, perPage);
+    }
+
     workspace.dataset.hardwareInspectedCount = String(payload.inspected_fulfilment_count ?? '');
     workspace.dataset.hardwareRowsLoaded = '1';
     updateCounts(workspace, payload.scope_counts ?? {}, payload.filter_counts ?? {});
-    syncLoadMoreButton(workspace, payload);
 };
 
 const syncLocationQuery = (workspace) => {
@@ -269,6 +288,12 @@ const syncLocationQuery = (workspace) => {
     } else {
         url.searchParams.set('hw_page', page);
     }
+
+    const perPage = resolveHardwarePerPage(workspace.dataset.hardwarePerPage, 25);
+    url.searchParams.set('hw_per_page', String(perPage));
+    workspace.ownerDocument?.querySelectorAll('[data-hardware-per-page-input]').forEach((input) => {
+        input.value = String(perPage);
+    });
 
     window.history.replaceState({}, '', url);
 };
@@ -376,6 +401,48 @@ const loadShiprocketBalance = async (workspace) => {
     } catch {
         // Informational widget only.
     }
+};
+
+const bindPerPage = (workspace, loadRows) => {
+    const root = workspace.closest('.dashboard-service-cases-card') ?? workspace.ownerDocument ?? workspace;
+    const chosen = readHardwarePerPagePreference(workspace);
+    workspace.dataset.hardwarePerPage = String(chosen);
+    persistHardwarePerPage(chosen);
+    syncHardwarePerPageControl(root, chosen);
+
+    if (root.dataset?.hardwarePerPageBound === '1') {
+        return;
+    }
+    if (root.dataset) {
+        root.dataset.hardwarePerPageBound = '1';
+    }
+
+    root.addEventListener('click', (event) => {
+        const option = event.target.closest?.('[data-hardware-per-page-option]');
+        if (!option || !root.contains(option)) {
+            return;
+        }
+        event.preventDefault();
+        const next = resolveHardwarePerPage(option.getAttribute('data-hardware-per-page-option'), 0);
+        if (next === 0) {
+            return;
+        }
+        const current = resolveHardwarePerPage(workspace.dataset.hardwarePerPage, 25);
+        const page = workspace.dataset.hardwarePage || '1';
+        if (next === current && page === '1') {
+            return;
+        }
+
+        workspace.dataset.hardwarePerPage = String(next);
+        workspace.dataset.hardwarePage = '1';
+        persistHardwarePerPage(next);
+        syncHardwarePerPageControl(root, next);
+        option.closest('.dropdown')?.classList.remove('show');
+        option.closest('.dropdown-menu')?.classList.remove('show');
+        clearHardwarePageCache(workspace);
+        syncLocationQuery(workspace);
+        void loadRows({ page: '1' });
+    });
 };
 
 const bindPagination = (workspace, loadRows) => {
@@ -574,74 +641,11 @@ export const initHardwareDashboardAsync = (root = document) => {
     const tableWrap = workspace.querySelector('.dashboard-cases-table-wrap');
     const selectAll = workspace.querySelector('[data-hardware-select-all]');
 
-    const loadChunkedPage = async (requestGeneration, page) => {
-        const { first } = parseChunkSizes(workspace);
-        const initialPerPage = parsePositiveInt(workspace.dataset.hardwareInitialPerPage, 10);
-
-        const firstPayload = await fetchRowsPayload(workspace, {
-            page,
-            chunkOffset: 0,
-            chunkLimit: first,
-            origin: window.location.origin,
-        }, rowsAbortController.signal);
-
-        if (requestGeneration !== rowsRequestGeneration) {
-            return null;
-        }
-
-        tableWrap?.classList.remove('dashboard-hardware-table-wrap--loading');
-        applyRowsPayload(workspace, tbody, paginationHost, firstPayload);
-
-        let mergedPayload = { ...firstPayload };
-        const chunk = firstPayload.chunk ?? {};
-
-        if (chunk.complete === false) {
-            const nextOffset = Number(chunk.next_offset ?? first);
-            const pageRowTotal = Number(chunk.page_row_total ?? initialPerPage);
-            const remainder = Math.max(0, pageRowTotal - nextOffset);
-
-            if (remainder > 0) {
-                setChunkLoading(workspace, true);
-
-                const remainderPayload = await fetchRowsPayload(workspace, {
-                    page,
-                    chunkOffset: nextOffset,
-                    chunkLimit: remainder,
-                    skipCounts: true,
-                    origin: window.location.origin,
-                }, rowsAbortController.signal);
-
-                if (requestGeneration !== rowsRequestGeneration) {
-                    return null;
-                }
-
-                applyRowsPayload(workspace, tbody, paginationHost, remainderPayload, { appendRows: true });
-                mergedPayload = {
-                    ...mergedPayload,
-                    inspected_fulfilment_count: remainderPayload.inspected_fulfilment_count,
-                    chunk: remainderPayload.chunk,
-                };
-            }
-        }
-
-        setChunkLoading(workspace, false);
-        if (tbody) {
-            mergedPayload.rows_html = tbody.innerHTML;
-        }
-
-        return mergedPayload;
-    };
-
     function drainHardwareRowsTrail() {
         if (trailingUserLoad) {
             const next = trailingUserLoad;
             trailingUserLoad = null;
             trailingRealtimeRefresh = false;
-            if (next.loadMore) {
-                void loadMore();
-
-                return;
-            }
             void loadRows(next);
 
             return;
@@ -678,76 +682,6 @@ export const initHardwareDashboardAsync = (root = document) => {
             });
         }, wait);
     }
-
-    const loadMore = async () => {
-        if (rowsInFlight) {
-            if (!(trailingUserLoad?.searchChanged || trailingUserLoad?.filterChanged)) {
-                trailingUserLoad = { loadMore: true };
-            }
-
-            return;
-        }
-
-        const currentPage = parsePositiveInt(workspace.dataset.hardwarePage, 1);
-        const lastPage = parsePositiveInt(workspace.dataset.hardwareLastPage, 1);
-        const loaded = visibleHardwareDataRowCount(tbody);
-        const total = Number(workspace.dataset.hardwareUnfilteredTotal ?? 0);
-        if (loaded >= total && currentPage >= lastPage) {
-            return;
-        }
-
-        const requestGeneration = ++rowsRequestGeneration;
-        cancelScheduledPrefetch();
-        rowsAbortController = new AbortController();
-        rowsInFlight = true;
-        lastRowsStartedAt = Date.now();
-        showError(workspace, '', false);
-        setPageLoading(workspace, true);
-        setStatus(workspace, 'Loading more hardware orders.');
-
-        try {
-            const payload = await fetchRowsPayload(workspace, {
-                page: String(currentPage + 1),
-                skipCounts: true,
-                origin: window.location.origin,
-            }, rowsAbortController.signal);
-
-            if (requestGeneration !== rowsRequestGeneration || !payload) {
-                return;
-            }
-
-            applyRowsPayload(workspace, tbody, paginationHost, payload, {
-                appendRows: true,
-                refreshPagination: true,
-            });
-            workspace.dataset.hardwarePage = String(payload.page ?? (currentPage + 1));
-            bindPagination(workspace, loadRows);
-            initTooltips(workspace);
-            workspace.dispatchEvent(new CustomEvent('hardware:rows-loaded', { bubbles: true, detail: payload }));
-
-            const rendered = visibleHardwareDataRowCount(tbody);
-            const matching = Number(payload.unfiltered_total ?? rendered);
-            setStatus(workspace, `Loaded ${rendered} of ${matching > 0 ? matching : rendered} hardware orders.`);
-        } catch (error) {
-            if (error?.name === 'AbortError' || requestGeneration !== rowsRequestGeneration) {
-                return;
-            }
-            showError(workspace, 'More hardware orders could not be loaded. Please retry.', true);
-            setStatus(workspace, 'Hardware queue failed to load more orders.');
-        } finally {
-            if (requestGeneration === rowsRequestGeneration) {
-                setPageLoading(workspace, false);
-                rowsInFlight = false;
-                syncLoadMoreButton(workspace, {
-                    unfiltered_total: Number(workspace.dataset.hardwareUnfilteredTotal ?? 0),
-                    page: Number(workspace.dataset.hardwarePage ?? 1),
-                    last_page: Number(workspace.dataset.hardwareLastPage ?? 1),
-                    chunk: { enabled: true, complete: true },
-                });
-                drainHardwareRowsTrail();
-            }
-        }
-    };
 
     const loadRows = async ({ page, subsequent = false, searchChanged = false, filterChanged = false, realtime = false, fromTrail = false } = {}) => {
         if (realtime && (workspace.dataset.hardwareSearch || '').trim() !== '') {
@@ -814,13 +748,13 @@ export const initHardwareDashboardAsync = (root = document) => {
         }
 
         try {
-            const useChunked = workspace.dataset.hardwareProgressive === '1' && !cached;
             let payload = cached?.payload ?? null;
 
             if (!payload) {
-                payload = useChunked
-                    ? await loadChunkedPage(requestGeneration, pageNum)
-                    : await fetchRowsPayload(workspace, { page: pageNum, origin: window.location.origin }, rowsAbortController.signal);
+                payload = await fetchRowsPayload(workspace, {
+                    page: pageNum,
+                    origin: window.location.origin,
+                }, rowsAbortController.signal);
             }
 
             if (requestGeneration !== rowsRequestGeneration || !payload) {
@@ -831,7 +765,7 @@ export const initHardwareDashboardAsync = (root = document) => {
                 return;
             }
 
-            if (!cached && !useChunked) {
+            if (!cached) {
                 tableWrap?.classList.remove('dashboard-hardware-table-wrap--loading');
                 applyRowsPayload(workspace, tbody, paginationHost, payload);
             }
@@ -893,17 +827,10 @@ export const initHardwareDashboardAsync = (root = document) => {
         void loadRows();
     });
 
+    bindPerPage(workspace, loadRows);
     bindPagination(workspace, loadRows);
     bindDebouncedSearch(workspace, loadRows);
     bindHardwareFilterTabs(workspace, loadRows);
-    workspace.addEventListener('click', (event) => {
-        const button = event.target.closest?.('[data-hardware-load-more]');
-        if (!button || !workspace.contains(button)) {
-            return;
-        }
-        event.preventDefault();
-        void loadMore();
-    });
 
     workspace.addEventListener('hardware:request-reload', () => {
         clearHardwarePageCache(workspace);

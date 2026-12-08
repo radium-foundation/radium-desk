@@ -56,14 +56,14 @@ class HardwareDashboardRowChunkTest extends TestCase
             ->getJson(route('dashboard.hardware.rows', [
                 'hw_filter' => 'all',
                 'hw_progressive' => '1',
-                'hw_chunk_limit' => 6,
+                'hw_chunk_limit' => 8,
                 'hw_chunk_offset' => 4,
                 'hw_skip_counts' => 1,
             ]))
             ->assertOk()
             ->json();
 
-        $this->assertSame(6, substr_count((string) $second['rows_html'], 'data-hardware-select'));
+        $this->assertSame(8, substr_count((string) $second['rows_html'], 'data-hardware-select'));
         $this->assertSame([], $second['filter_counts']);
         $this->assertTrue((bool) ($second['chunk']['complete'] ?? false));
     }

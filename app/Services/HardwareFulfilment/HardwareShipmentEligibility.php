@@ -4,6 +4,7 @@ namespace App\Services\HardwareFulfilment;
 
 use App\Contracts\Shipping\ShiprocketGateway;
 use App\Enums\HardwareFulfilmentPackageEvidenceKind;
+use App\Enums\HardwareFulfilmentSerialStatus;
 use App\Enums\HardwareFulfilmentShippingMethod;
 use App\Enums\HardwareFulfilmentState;
 use App\Models\CommerceOrder;
@@ -980,9 +981,21 @@ class HardwareShipmentEligibility
      */
     private function allocatedSerials(HardwareFulfilment $fulfilment): array
     {
+        $serials = $fulfilment->relationLoaded('serials')
+            ? $fulfilment->serials
+                ->filter(static fn ($row): bool => $row->status === HardwareFulfilmentSerialStatus::Allocated && filled($row->serial_number))
+                ->sortBy([
+                    ['line_no', 'asc'],
+                    ['position', 'asc'],
+                ])
+                ->map(static fn ($row): string => (string) $row->serial_number)
+                ->values()
+                ->all()
+            : $this->workflow->allocatedSerialNumbers($fulfilment);
+
         return array_values(array_map(
             static fn (string $serial): string => InventorySerialNumber::normalize($serial),
-            $this->workflow->allocatedSerialNumbers($fulfilment),
+            $serials,
         ));
     }
 
@@ -1062,8 +1075,10 @@ class HardwareShipmentEligibility
 
     private function existingShipment(HardwareFulfilment $fulfilment): ?Shipment
     {
-        if ($fulfilment->relationLoaded('shipment') && $fulfilment->shipment !== null) {
-            return $fulfilment->shipment;
+        if ($fulfilment->relationLoaded('shipment')) {
+            if ($fulfilment->shipment !== null || $fulfilment->shipment_id === null) {
+                return $fulfilment->shipment;
+            }
         }
 
         if ($fulfilment->shipment_id !== null) {
