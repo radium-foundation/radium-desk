@@ -93,7 +93,7 @@ final class HardwareFulfilmentStepper
             'Request Pickup' => 'Request pickup for the labeled shipment.',
             'Generate Manifest' => 'Pickup has been requested.',
             'Ready' => 'Operational steps are complete.',
-            'View' => $row->blocker ?: 'Hardware cannot start yet.',
+            'View' => filled($row->blocker) ? $row->blocker : '',
             default => $row->blocker ?: '',
         };
     }

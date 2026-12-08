@@ -23457,9 +23457,18 @@ body.customer-360-drawer-open .app-sidebar {
     font-variant-numeric: tabular-nums;
 }
 
-.c360-wallet-aside {
+.c360-wallet-aside,
+.c360-wallet-id {
+    margin: 0;
     text-align: right;
     white-space: nowrap;
+    color: var(--dashboard-color-muted, #64748b);
+    font-size: 0.75rem;
+}
+
+.c360-wallet-id__value {
+    color: #64748b;
+    font-weight: 500;
 }
 
 .c360-wallet-filters {
@@ -23941,11 +23950,142 @@ body.customer-360-drawer-open .app-sidebar {
     min-width: 0;
 }
 
+.c360-review-followup__row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.c360-review-owner {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #737686;
+    font-size: 0.72rem;
+    font-weight: 500;
+}
+
+.c360-review-followup__confirm {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+.c360-review-followup__confirm-form {
+    position: absolute;
+    z-index: 3;
+    top: calc(100% + 0.25rem);
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 11rem;
+    margin: 0;
+    padding: 0.45rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.4rem;
+    background: #fff;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
 .c360-review-followup__field .form-select,
 .c360-review-followup__field .form-control {
-    min-width: 8.5rem;
-    max-width: 12rem;
+    min-width: 0;
+    max-width: none;
+    width: 100%;
     font-size: 0.75rem;
+}
+
+.c360-review-followup__reassign {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.c360-review-agent {
+    width: auto;
+    min-width: 4.4rem;
+    max-width: 5.2rem;
+    padding: 0.1rem 1.4rem 0.1rem 0.4rem;
+    border-color: #c3c6d7;
+    background-color: transparent;
+    color: #434655;
+    font-size: 0.72rem;
+    line-height: 1.2;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-compact-action,
+.c360-review-followup .c360-compact-action {
+    flex: 0 0 auto;
+    padding: 0.1rem 0.4rem;
+    font-size: 0.72rem;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.c360-last-scan-steps {
+    margin: 0;
+}
+
+.c360-last-scan-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    color: #434655;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    cursor: pointer;
+    list-style: none;
+}
+
+.c360-last-scan-toggle::-webkit-details-marker {
+    display: none;
+}
+
+.c360-last-scan-chevron {
+    flex: 0 0 auto;
+    color: #737686;
+    font-size: 0.65rem;
+    transition: transform 0.15s ease;
+}
+
+.c360-last-scan-steps[open] .c360-last-scan-chevron {
+    transform: rotate(180deg);
+}
+
+.c360-last-scan-steps .c360-shipment-milestones {
+    margin-top: 0.35rem;
+}
+
+.c360-last-scan-steps .c360-shipment-milestones__step,
+.c360-last-scan-steps .c360-shipment-milestones__step--completed,
+.c360-last-scan-steps .c360-shipment-milestones__step--current {
+    padding: 0.12rem 0.08rem;
+    border-color: #e5e7eb;
+    background: transparent;
+}
+
+.c360-last-scan-steps .c360-shipment-milestones__label,
+.c360-last-scan-steps .c360-shipment-milestones__detail {
+    color: #737686;
+    font-size: 0.58rem;
+}
+
+.c360-package-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.c360-package-status .bi {
+    font-size: 0.75rem;
+    opacity: 0.8;
 }
 
 .c360-stitch-card-title,
@@ -24404,6 +24544,51 @@ body.customer-360-drawer-open .app-sidebar {
     line-height: 1;
 }
 
+.c360-paid-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: #15803d;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.c360-invoice-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem;
+}
+
+.c360-invoice-number {
+    color: #191b23;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+}
+
+.c360-stitch-wallet-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: #191b23;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.c360-stitch-wallet-summary .bi {
+    color: #434655;
+    font-size: 1rem;
+}
+
 .c360-stitch-owner {
     display: inline-flex;
     flex-direction: row;
@@ -24468,7 +24653,13 @@ body.customer-360-drawer-open .app-sidebar {
 .c360-stitch-card[data-c360-stitch-card="shipment"] [aria-label="Live package status actions"],
 .c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions {
     justify-content: flex-start;
-    gap: 0.5rem;
+    flex-wrap: nowrap;
+    gap: 0.3rem;
+    overflow-x: auto;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions > [data-hardware-document-downloads] {
+    display: contents;
 }
 
 .c360-stitch-card[data-c360-stitch-card="shipment"] .dashboard-hardware-status,

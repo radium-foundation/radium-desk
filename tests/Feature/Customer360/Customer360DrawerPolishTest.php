@@ -86,7 +86,12 @@ class Customer360DrawerPolishTest extends TestCase
         $this->assertStringContainsString('data-c360-invoice-view', $invoice);
         $this->assertStringContainsString('data-c360-invoice-download', $invoice);
         $this->assertStringContainsString('data-c360-invoice-share', $invoice);
-        $this->assertStringContainsString('text-bg-success">Paid', $payment);
+        $this->assertStringContainsString('c360-paid-mark', $payment);
+        $this->assertStringContainsString('title="Paid"', $payment);
+        $this->assertStringContainsString('aria-label="Paid"', $payment);
+        $this->assertStringContainsString('>P</span>', $payment);
+        $this->assertStringNotContainsString('text-bg-success">Paid', $payment);
+        $this->assertStringContainsString('c360-invoice-number', $invoice);
         $this->assertStringContainsString('data-c360-v2-payment-amount', $payment);
         $this->assertStringNotContainsString('bi-telephone', $html);
         $this->assertStringNotContainsString('>Call<', $html);

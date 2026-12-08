@@ -197,9 +197,10 @@ class HardwareReviewFollowupTest extends TestCase
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
             ->assertSee('data-c360-review-owner', false)
-            ->assertSee('Review Owner: Unclaimed', false)
+            ->assertSee('Review Owner · Unclaimed', false)
             ->assertSee('data-hardware-review-claim', false)
-            ->assertSee('data-c360-shipment-journey', false)
+            ->assertDontSee('data-c360-shipment-journey', false)
+            ->assertDontSee('Warehouse Steps', false)
             ->assertSee('Shipment details', false)
             ->assertSee('data-customer-360-timeline-tab', false)
             ->assertDontSee('Shipment Journey', false)
@@ -217,9 +218,10 @@ class HardwareReviewFollowupTest extends TestCase
         $claimed = $this->actingAs($agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('Review Owner: Claimed by Agent Priya', false)
+            ->assertSee('Review Owner · Agent', false)
             ->assertSee('Shipment details', false)
-            ->assertSeeInOrder(['Ordered', 'Serial', 'Shipped', 'Out for Delivery', 'Delivered'], false)
+            ->assertDontSee('Review Owner: Claimed by Agent Priya', false)
+            ->assertDontSee('Ordered', false)
             ->assertDontSee('Shipment Journey', false)
             ->assertSee('data-customer-360-timeline-tab', false)
             ->assertDontSee('data-c360-review-done', false)
@@ -247,10 +249,16 @@ class HardwareReviewFollowupTest extends TestCase
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
             ->assertSee('Shipment details', false)
-            ->assertSee('data-c360-shipment-journey', false)
-            ->assertSee('Review Owner: Claimed by Agent Priya', false)
+            ->assertDontSee('data-c360-shipment-journey', false)
+            ->assertDontSee('Warehouse Steps', false)
+            ->assertSee('Review Owner · Agent', false)
             ->assertSee('data-c360-review-done', false)
             ->assertSee('Mark Review Done', false)
+            ->assertSee('>Done</summary>', false)
+            ->assertSee('data-hardware-review-release', false)
+            ->assertSee('>Release</button>', false)
+            ->assertSee('c360-review-agent', false)
+            ->assertSee('>Reassign</button>', false)
             ->assertSee('Confirm review done', false)
             ->assertSee('5★ Review Taken', false)
             ->assertSee('name="outcome"', false)
@@ -261,7 +269,8 @@ class HardwareReviewFollowupTest extends TestCase
             ->assertDontSee('Shipment Journey', false)
             ->getContent();
 
-        $this->assertSame(1, substr_count($adminHtml, 'data-c360-shipment-journey'));
+        $this->assertSame(0, substr_count($adminHtml, 'data-c360-shipment-journey'));
+        $this->assertSame(1, substr_count($adminHtml, 'data-c360-review-followup'));
         $this->assertSame(1, substr_count($adminHtml, 'Shipment details'));
 
         $superHtml = $this->actingAs($superadmin)

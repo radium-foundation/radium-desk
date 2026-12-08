@@ -13,8 +13,8 @@
     @forelse(($statutoryInvoices ?? []) as $invoice)
         <div class="c360-statutory-invoice-card c360-statutory-invoice-card--compact"
              data-c360-invoice-id="{{ $invoice['id'] }}">
-            <p class="mb-1">
-                <strong>{{ $invoice['invoice_number'] }}</strong>
+            <p class="c360-invoice-line mb-1">
+                <span class="c360-invoice-number">{{ $invoice['invoice_number'] }}</span>
                 @if(filled($invoice['issued_at_label'] ?? null))
                     <span class="text-muted">· {{ $invoice['issued_at_label'] }}</span>
                 @endif

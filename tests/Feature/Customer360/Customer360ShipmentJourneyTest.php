@@ -67,9 +67,17 @@ class Customer360ShipmentJourneyTest extends TestCase
                 'Recent conversations',
             ])
             ->assertSee('data-c360-shipment-journey', false)
+            ->assertSee('data-c360-last-scan-toggle', false)
+            ->assertSee('bi-chevron-down', false)
+            ->assertSee('bi-check-circle', false)
             ->assertSee('data-c360-shipment-step="delivered"', false)
             ->assertSee('data-c360-shipment-state="current"', false)
+            ->assertSee('aria-label="Send Review"', false)
+            ->assertSee('>Review</button>', false)
             ->assertDontSee('Shipment Journey', false)
+            ->assertDontSee('Warehouse Steps', false)
+            ->assertDontSee('Hardware cannot start yet.', false)
+            ->assertDontSee('dashboard-hardware-status', false)
             ->getContent();
 
         $this->assertSame(1, substr_count($html, 'data-c360-shipment-journey'));
@@ -186,6 +194,7 @@ class Customer360ShipmentJourneyTest extends TestCase
             'courier_name' => 'Delhivery',
             'provider_track_normalized' => 'delivered',
             'provider_delivered_at' => $deliveredAt,
+            'last_scan_activity' => 'Delivered',
             'idempotency_key' => 'ship:journey:'.$orderId,
             'correlation_id' => (string) Str::uuid(),
         ]);

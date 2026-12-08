@@ -19,7 +19,7 @@
             @if(filled($paymentMethod))
                 <span data-c360-v2-payment-method>{{ $paymentMethod }}</span>
             @endif
-            <span class="badge text-bg-success">Paid</span>
+            <span class="c360-paid-mark" title="Paid" aria-label="Paid">P</span>
         </p>
     @endif
 
