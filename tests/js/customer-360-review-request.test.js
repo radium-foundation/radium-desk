@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { bindSendReviewPopover, renderReviewPanel } from '../../resources/js/customer-360-review-request';
+
+const REVIEW_URL = 'https://radiumbox.com/review/order/abc123';
+
+const productPayload = (overrides = {}) => ({
+    order_code: 'RBP3060',
+    delivered: true,
+    can_email: true,
+    has_whatsapp: true,
+    products: [
+        {
+            product_id: '22',
+            product_name: 'BluPrints SAMPANN',
+            signed_review_url: REVIEW_URL,
+            review_submitted: false,
+            rating: null,
+            message: `Hello, please share your honest feedback on BluPrints SAMPANN.\n${REVIEW_URL}`,
+            sent_label: null,
+        },
+    ],
+    google_business: null,
+    ...overrides,
+});
+
+const jsonResponse = (body, status = 200) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+});
+
+describe('customer 360 send review popover', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    it('shows a reviewed badge with the returned star rating and hides send actions', () => {
+        const panel = document.createElement('div');
+        renderReviewPanel(panel, productPayload({
+            products: [
+                {
+                    product_id: '11',
+                    product_name: 'MFS110',
+                    signed_review_url: REVIEW_URL,
+                    review_submitted: true,
+                    rating: 4,
+                    message: null,
+                    sent_label: null,
+                },
+            ],
+        }));
+
+        expect(panel.textContent).toContain('✓ Reviewed · 4★');
+        expect(panel.querySelector('[data-review-channel]')).toBeNull();
+    });
+
+    it('shows the sent time pill from the audit log', () => {
+        const panel = document.createElement('div');
+        renderReviewPanel(panel, productPayload({
+            products: [
+                {
+                    ...productPayload().products[0],
+                    sent_label: 'Sent · 17:21',
+                },
+            ],
+        }));
+
+        expect(panel.textContent).toContain('Sent · 17:21');
+    });
+
+    it('asks for confirmation when the shipment is not delivered and then unlocks the actions', () => {
+        document.body.innerHTML = `
+            <meta name="csrf-token" content="csrf-token">
+            <div class="c360-send-review">
+                <button type="button" data-c360-send-review data-review-links-url="https://desk.test/links" data-review-request-url="https://desk.test/requests">Send Review</button>
+                <div data-c360-send-review-panel></div>
+            </div>
+        `;
+
+        const fetchImpl = vi.fn(async () => jsonResponse(productPayload({ delivered: false })));
+        bindSendReviewPopover(document.body, { fetchImpl, clipboard: { writeText: vi.fn() }, openUrl: vi.fn() });
+
+        document.querySelector('[data-c360-send-review]').click();
+
+        return vi.waitFor(() => {
+            expect(document.body.textContent).toContain('Shipment not marked Delivered yet — send anyway?');
+            expect(document.querySelector('[data-review-channel="copy"]').disabled).toBe(true);
+        }).then(() => {
+            document.querySelector('[data-review-confirm]').click();
+            expect(document.querySelector('[data-review-channel="copy"]').disabled).toBe(false);
+        });
+    });
+
+    it('copies the ready message, opens WhatsApp, and posts the email channel', async () => {
+        document.body.innerHTML = `
+            <meta name="csrf-token" content="csrf-token">
+            <div class="c360-send-review">
+                <button type="button" data-c360-send-review data-review-links-url="https://desk.test/links" data-review-request-url="https://desk.test/requests">Send Review</button>
+                <div data-c360-send-review-panel></div>
+            </div>
+        `;
+
+        const clipboard = { writeText: vi.fn(async () => {}) };
+        const openUrl = vi.fn();
+        const fetchImpl = vi.fn(async (url, options = {}) => {
+            if ((options.method || 'GET') === 'GET') {
+                return jsonResponse(productPayload());
+            }
+
+            const body = JSON.parse(options.body);
+
+            return jsonResponse({
+                success: true,
+                channel: body.channel,
+                sent_label: 'Sent · 17:21',
+                message: productPayload().products[0].message,
+                whatsapp_url: body.channel === 'whatsapp' ? 'https://wa.me/919123456700?text=hello' : null,
+            });
+        });
+
+        bindSendReviewPopover(document.body, { fetchImpl, clipboard, openUrl });
+        document.querySelector('[data-c360-send-review]').click();
+        await vi.waitFor(() => expect(document.querySelector('[data-review-channel="copy"]')).not.toBeNull());
+
+        document.querySelector('[data-review-channel="copy"]').click();
+        await vi.waitFor(() => {
+            expect(clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining(REVIEW_URL));
+            expect(document.body.textContent).toContain('Sent · 17:21');
+        });
+
+        document.querySelector('[data-review-channel="whatsapp"]').click();
+        await vi.waitFor(() => expect(openUrl).toHaveBeenCalledWith('https://wa.me/919123456700?text=hello'));
+
+        document.querySelector('[data-review-channel="email"]').click();
+        await vi.waitFor(() => {
+            const emailCall = fetchImpl.mock.calls.find((call) => JSON.parse(call[1]?.body || '{}').channel === 'email');
+            expect(emailCall).toBeTruthy();
+        });
+    });
+});

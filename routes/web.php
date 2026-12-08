@@ -16,6 +16,7 @@ use App\Http\Controllers\CompanyHolidayController;
 use App\Http\Controllers\ConversationWorkspaceController;
 use App\Http\Controllers\Customer360\Customer360InvoiceController;
 use App\Http\Controllers\Customer360Controller;
+use App\Http\Controllers\Customer360ProductReviewController;
 use App\Http\Controllers\CustomerOrderHistoryController;
 use App\Http\Controllers\Dashboard\DashboardOemHandoffSessionController;
 use App\Http\Controllers\DashboardActivityController;
@@ -263,6 +264,12 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('dashboard.service-cases.customer-360.hardware-tracking.email');
     Route::post('dashboard/service-cases/{incident}/customer-360/hardware-tracking/whatsapp', [Customer360Controller::class, 'hardwareTrackingWhatsApp'])
         ->name('dashboard.service-cases.customer-360.hardware-tracking.whatsapp');
+    Route::get('customer-360/orders/{orderCode}/review-links', [Customer360ProductReviewController::class, 'links'])
+        ->where('orderCode', '[A-Za-z0-9\-]+')
+        ->name('customer-360.orders.review-links');
+    Route::post('customer-360/orders/{orderCode}/review-requests', [Customer360ProductReviewController::class, 'store'])
+        ->where('orderCode', '[A-Za-z0-9\-]+')
+        ->name('customer-360.orders.review-requests');
     Route::post('dashboard/service-cases/{incident}/customer-360/commercial-service-restore/{refund}', [CommercialServiceRestorationController::class, 'store'])
         ->middleware('permission:'.RolePermissionSeeder::PERMISSION_COMMERCIAL_SERVICE_RESTORE)
         ->name('dashboard.service-cases.customer-360.commercial-service-restore');

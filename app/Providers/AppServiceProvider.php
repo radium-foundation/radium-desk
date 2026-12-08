@@ -127,6 +127,7 @@ use App\Services\Timeline\Sources\HardwareTrackingShareTimelineEventSource;
 use App\Services\Timeline\Sources\IncomingEmailTimelineEventSource;
 use App\Services\Timeline\Sources\NotificationTimelineEventSource;
 use App\Services\Timeline\Sources\OutgoingEmailTimelineEventSource;
+use App\Services\Timeline\Sources\ProductReviewRequestTimelineEventSource;
 use App\Services\Timeline\Sources\RadiumBoxSyncTimelineEventSource;
 use App\Services\Timeline\Sources\ServiceCaseLifecycleTimelineEventSource;
 use App\Services\Timeline\Sources\StatutoryInvoiceShareTimelineEventSource;
@@ -200,6 +201,7 @@ class AppServiceProvider extends ServiceProvider
                 new ClassTimelineSourceFactory($app, ExternalCustomerCommunicationTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, StatutoryInvoiceShareTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, HardwareTrackingShareTimelineEventSource::class),
+                new ClassTimelineSourceFactory($app, ProductReviewRequestTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CustomerDataCorrectionTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CustomerIdentityProtectionTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CustomerWaitingLifecycleTimelineEventSource::class),

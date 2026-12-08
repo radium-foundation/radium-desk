@@ -24568,3 +24568,27 @@ body.customer-360-drawer-open .app-sidebar {
     font-size: 13px;
     font-weight: 600;
 }
+
+.c360-send-review__menu {
+    width: min(22rem, 80vw);
+    max-height: 24rem;
+    overflow: auto;
+}
+
+.c360-send-review__row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.5rem 0;
+    border-top: 1px solid #e9ecef;
+}
+
+.c360-send-review__row:first-child {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.c360-send-review__sent {
+    font-size: 0.75rem;
+    color: #6c757d;
+}
