@@ -10,18 +10,20 @@ use App\Services\Operations\AgentPerformance\StaffDisplayNames;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\WorkCalendarService;
 use App\Services\Telegram\TelegramBotService;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Group alert and Auto Leave mark for attendance-tracked staff who have no
- * desktop login after their monthly non-login grace. The grace is anchored
- * to each person's shift start: 35, then 25, then 15, then 5 minutes.
- * Mobile sessions do not count. Approved leave, weekly off, holiday, and
- * other off-duty days are skipped. A later desktop login does not clear the
- * mark; HR overrides that from the attendance screen.
+ * Group alert and Auto Leave mark for Agents and Admins with an assigned
+ * shift who have no desktop login after today's cutoff. Super Admin is
+ * exempt. The incident ladder is 20, then 15, then 10, then 5 minutes past
+ * shift start. Three late desktop logins in the month tighten later days to
+ * 10 minutes. Mobile sessions do not count. Approved leave, weekly off,
+ * holiday, and other off-duty days are skipped. A later desktop login does
+ * not clear the mark; HR overrides that from the attendance screen.
  */
 final class ShiftNoLoginTelegramService
 {
@@ -202,6 +204,7 @@ final class ShiftNoLoginTelegramService
         $staff = User::query()
             ->where('is_active', true)
             ->whereHas('roles', fn ($query) => $query->whereIn('name', $this->roles->attendanceTrackedRoleSlugs()))
+            ->whereDoesntHave('roles', fn ($query) => $query->where('name', RolePermissionSeeder::ROLE_SUPERADMIN))
             ->orderBy('id')
             ->get();
         $leave = $this->leave->forDate($workDate);
@@ -215,7 +218,7 @@ final class ShiftNoLoginTelegramService
                 continue;
             }
 
-            if (! $this->roles->isAttendanceTracked($user)) {
+            if (! $this->roles->isAttendanceTracked($user) || $user->hasRole(RolePermissionSeeder::ROLE_SUPERADMIN)) {
                 continue;
             }
 
@@ -244,15 +247,14 @@ final class ShiftNoLoginTelegramService
             ];
         }
 
-        $prior = $this->autoLeave->priorIncidentCounts(
-            array_map(static fn (array $person): int => $person['id'], $awaitingGrace),
-            $workDate,
-        );
+        $awaitingIds = array_map(static fn (array $person): int => $person['id'], $awaitingGrace);
+        $prior = $this->autoLeave->priorIncidentCounts($awaitingIds, $workDate);
+        $lateDays = $this->autoLeave->priorLateLoginDayCounts($awaitingIds, $workDate);
         $candidates = [];
 
         foreach ($awaitingGrace as $person) {
             $previous = $prior[$person['id']] ?? 0;
-            $grace = $this->autoLeave->graceMinutes($previous);
+            $grace = $this->autoLeave->effectiveGraceMinutes($previous, $lateDays[$person['id']] ?? 0);
 
             if ($now->lt($person['start']->copy()->addMinutes($grace))) {
                 continue;
@@ -302,12 +304,24 @@ final class ShiftNoLoginTelegramService
             $people,
         ));
         $lines = array_map(
-            static fn (array $person): string => '• '.($labels[$person['id']] ?? $person['name']).' — Marked Auto Leave due to non-login',
+            fn (array $person): string => $this->personLine($person, $labels[$person['id']] ?? $person['name']),
             $people,
         );
         sort($lines);
 
         return 'Auto Leave · '.$workDate->format('j M Y')."\n\n".implode("\n", $lines);
+    }
+
+    /**
+     * @param  array{id: int, name: string, shift: string, grace: int, prior: int}  $person
+     */
+    private function personLine(array $person, string $label): string
+    {
+        $detail = $this->autoLeave->usesLateLoginLimit($person['prior'], $person['grace'])
+            ? 'late-login limit, '.$person['grace'].' min'
+            : $person['grace'].' min';
+
+        return '• '.$label.' — Marked Auto Leave due to non-login ('.$detail.')';
     }
 
     /**
