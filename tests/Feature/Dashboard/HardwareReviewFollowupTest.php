@@ -367,6 +367,7 @@ class HardwareReviewFollowupTest extends TestCase
             'invoice_eligible' => true,
             'payment_status' => 'paid',
             'currency' => 'INR',
+            'ordered_at' => $createdAt,
             'received_at' => $createdAt,
             'support_order_id' => $order->id,
             'customer_name' => 'Review Buyer',
@@ -387,6 +388,18 @@ class HardwareReviewFollowupTest extends TestCase
             'created_at' => $createdAt,
             'updated_at' => $createdAt,
         ])->save();
+
+        Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Hardware review',
+            'description' => 'Hardware review.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $creator->id,
+            'updated_by' => $creator->id,
+        ]);
 
         return $fulfilment->fresh();
     }

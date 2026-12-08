@@ -567,11 +567,11 @@ final class HardwareNeedsActionSqlQuery
     }
 
     /**
-     * Paid hardware orders created on or after 7 Dec 2026 00:00 IST.
+     * Paid hardware orders placed and ingested on or after 7 Dec 2026 00:00 IST.
      *
-     * Drives from hardware_fulfilments.created_at, then keeps every active
-     * shipment state. Dismissed review follow-ups stay in the audit table
-     * and drop out of this queue.
+     * Drives from hardware_fulfilments.created_at, then probes commerce_orders
+     * by primary key for payment and ordered_at. Dismissed review follow-ups
+     * stay in the audit table and drop out of this queue.
      */
     private function reviewQuery(string $search): Builder
     {

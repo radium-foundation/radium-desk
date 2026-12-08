@@ -6,15 +6,19 @@ use App\Enums\CommerceOrderStatus;
 use App\Enums\HardwareFulfilmentSerialStatus;
 use App\Enums\HardwareFulfilmentState;
 use App\Enums\HardwareReviewFollowupStatus;
+use App\Enums\IncidentSource;
+use App\Enums\IncidentStatus;
 use App\Enums\ShipmentStatus;
 use App\Enums\StatutoryInvoiceChannel;
 use App\Models\CommerceOrder;
 use App\Models\HardwareFulfilment;
 use App\Models\HardwareFulfilmentSerial;
 use App\Models\HardwareReviewFollowup;
+use App\Models\Incident;
 use App\Models\Order;
 use App\Models\Shipment;
 use App\Models\User;
+use App\Services\IncidentReferenceService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -195,6 +199,7 @@ class HardwareDeliveredRecentFilterTest extends TestCase
             'invoice_eligible' => true,
             'payment_status' => $paymentStatus,
             'currency' => 'INR',
+            'ordered_at' => $createdAt,
             'received_at' => $createdAt,
             'support_order_id' => $order->id,
             'customer_name' => $name,
@@ -224,6 +229,18 @@ class HardwareDeliveredRecentFilterTest extends TestCase
             'serial_number' => $serial,
             'status' => HardwareFulfilmentSerialStatus::Allocated,
             'allocated_at' => $createdAt,
+        ]);
+
+        Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Hardware review',
+            'description' => 'Hardware review.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $creator->id,
+            'updated_by' => $creator->id,
         ]);
 
         if ($normalized !== null) {

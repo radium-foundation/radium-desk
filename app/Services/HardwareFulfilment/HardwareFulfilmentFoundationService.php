@@ -43,7 +43,7 @@ class HardwareFulfilmentFoundationService
 
             HardwareFulfilmentCancellationGuard::assertFulfilmentNotBlocked($locked);
 
-            if (! HardwareFulfilmentEligibility::shouldOpenRecord($request)) {
+            if (! HardwareFulfilmentEligibility::shouldOpenRecord($request, $locked)) {
                 return HardwareFulfilment::query()
                     ->where('commerce_order_id', $locked->id)
                     ->first();
