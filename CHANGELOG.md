@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.74 — 2026-12-08 — Calm Reverb flap refresh (P26 (2026-12-08) / PR #533)
+
+- A Reverb socket that flips between connected and connecting every 1–2 seconds no longer restarts Dashboard fallback polling or Hardware row fetches. Dashboard no longer stays on Refreshing, and Hardware Workspace no longer resets to grey skeleton rows.
+- Reconnect catch-up runs only after the socket has been down for at least 15 seconds, and not again for 30 seconds.
+- Three disconnects or connecting transitions inside 60 seconds open a circuit breaker: calm 45-second background polling, a steady indicator, and one reconnect attempt after 5 minutes.
+- A duplicate realtime refresh for the same hardware query no longer aborts the in-flight rows request. A background refresh cannot replace loaded rows with skeleton markup.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change. Frontend JS/CSS only.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. No new environment setting is required. Leave `DASHBOARD_HARDWARE_COUNTS_TTL_SECONDS` unset so the shipped 240-second count cache applies. Leave `DASHBOARD_HARDWARE_ROWS_RATE_LIMIT_PER_MINUTE` unset so the shipped 40-per-minute ceiling applies. Leave `DASHBOARD_HARDWARE_ROWS_INFLIGHT_TTL_SECONDS` unset so the 30-second in-flight lock applies. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave for Agents and Admins on a monthly incident ladder of 20, 15, 10, then 5 minutes after shift start. After three desktop logins more than 10 minutes late in the month, later days are capped at 10 minutes when that is stricter. Super Admin stays exempt. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
+- Rollback target: v4.2.73 / `51641b8b86bc399e9258e22e499582f9522f34d0`.
+- Merge commit (PR #533 squash): `431ec1f5787a428ac3b9de67776a8af84444b2b6`.
+
 ## 4.2.73 — 2026-12-08 — Hardware page size and tighter Auto Leave (P14 (2026-12-08) / PR #531, #532)
 
 - Hardware Workspace replaces the 10-row Load more control with a `25 / 50 / 100` pill beside Actions. The default is 25. `hw_per_page` accepts only 25, 50, and 100; anything else falls back to 25. Each page is one rows request, and the choice is kept in the URL and localStorage.
