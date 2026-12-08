@@ -125,10 +125,11 @@ describe('initUniversalSearch', () => {
         );
 
         expect(fetch).not.toHaveBeenCalled();
-        expect(assign).toHaveBeenCalledWith('/dashboard?q=RD3434509');
+        expect(assign).toHaveBeenCalledTimes(1);
+        expect(assign).toHaveBeenCalledWith('/dashboard?workspace=my_work&q=RD3434509');
     });
 
-    it('routes a hardware workspace search to dashboard results without the workspace filter', () => {
+    it('routes a hardware workspace search to the service-case workspace once', () => {
         const assign = vi.fn();
         Object.defineProperty(window, 'location', {
             configurable: true,
@@ -173,7 +174,8 @@ describe('initUniversalSearch', () => {
         );
 
         expect(fetch).not.toHaveBeenCalled();
-        expect(assign).toHaveBeenCalledWith('/dashboard?q=RD153045');
+        expect(assign).toHaveBeenCalledTimes(1);
+        expect(assign).toHaveBeenCalledWith('/dashboard?workspace=my_work&q=RD153045');
         expect(document.querySelector('[data-universal-search-icon] .spinner-border')).toBeNull();
         expect(document.getElementById('hardware-quick-filter-input')).not.toBeNull();
         expect(document.querySelector('input[name="workspace"]')?.value).toBe('hardware');
@@ -386,5 +388,176 @@ describe('initUniversalSearch', () => {
         });
         expect(restoreDashboard).toHaveBeenCalled();
         expect(document.querySelector('[data-dashboard-search-banner]')?.hidden).toBe(true);
+    });
+
+    it('does not reload the same URL when a hardware-default search has no service-case mount', () => {
+        const assign = vi.fn();
+        Object.defineProperty(window, 'location', {
+            configurable: true,
+            value: {
+                assign,
+                search: '?q=rdp',
+                href: 'http://localhost/dashboard?q=rdp',
+                origin: 'http://localhost',
+                pathname: '/dashboard',
+            },
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form data-search-url="/search" data-dashboard-url="/dashboard">
+                <input id="global-search-input" type="search" value="">
+            </form>
+            <div id="dashboard-page">
+                <div id="dashboard-hardware-workspace" data-hardware-workspace></div>
+            </div>
+        `;
+
+        initUniversalSearch({
+            dashboardIntegration: {
+                pageRoot: document.getElementById('dashboard-page'),
+                searchRowsUrl: '/dashboard/service-cases/search-rows',
+                applyRows: vi.fn(),
+                restoreDashboard: vi.fn(),
+            },
+        });
+
+        expect(assign).not.toHaveBeenCalled();
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('redirects a hardware queue search to the service-case workspace once', () => {
+        const assign = vi.fn();
+        Object.defineProperty(window, 'location', {
+            configurable: true,
+            value: {
+                assign,
+                search: '?hw_filter=needs_action&hw_scope=active&hw_per_page=25',
+                href: 'http://localhost/dashboard?hw_filter=needs_action&hw_scope=active&hw_per_page=25',
+                origin: 'http://localhost',
+                pathname: '/dashboard',
+            },
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form data-search-url="/search" data-dashboard-url="/dashboard">
+                <input id="global-search-input" type="search" value="">
+            </form>
+            <div id="dashboard-page">
+                <div id="dashboard-hardware-workspace" data-hardware-workspace></div>
+            </div>
+        `;
+
+        initUniversalSearch({
+            dashboardIntegration: {
+                pageRoot: document.getElementById('dashboard-page'),
+                searchRowsUrl: '/dashboard/service-cases/search-rows',
+                applyRows: vi.fn(),
+                restoreDashboard: vi.fn(),
+            },
+        });
+
+        document.getElementById('global-search-input').value = 'rdp';
+        document.querySelector('[data-universal-search-form]')?.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+
+        expect(fetch).not.toHaveBeenCalled();
+        expect(assign).toHaveBeenCalledTimes(1);
+        expect(assign).toHaveBeenCalledWith('/dashboard?workspace=my_work&q=rdp');
+    });
+
+    it('searches in place on the service-case workspace', async () => {
+        const assign = vi.fn();
+        Object.defineProperty(window, 'location', {
+            configurable: true,
+            value: {
+                assign,
+                search: '?workspace=my_work',
+                href: 'http://localhost/dashboard?workspace=my_work',
+                origin: 'http://localhost',
+                pathname: '/dashboard',
+            },
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form data-search-url="/search" data-dashboard-url="/dashboard">
+                <input id="global-search-input" type="search" value="">
+            </form>
+            <div id="dashboard-page">
+                <div class="dashboard-service-cases-card">
+                    <div id="dashboard-service-cases-content">
+                        <table>
+                            <tbody id="dashboard-service-cases-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        fetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                match_count: 0,
+                incident_ids: [],
+                results: [],
+            }),
+        });
+
+        initUniversalSearch({
+            dashboardIntegration: {
+                pageRoot: document.getElementById('dashboard-page'),
+                searchRowsUrl: '/dashboard/service-cases/search-rows',
+                applyRows: vi.fn(),
+                restoreDashboard: vi.fn(),
+            },
+        });
+
+        document.getElementById('global-search-input').value = 'rdp';
+        document.querySelector('[data-universal-search-form]')?.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+
+        await vi.waitFor(() => {
+            expect(fetch).toHaveBeenCalledWith('/search?q=rdp', expect.any(Object));
+        });
+        expect(assign).not.toHaveBeenCalled();
+    });
+
+    it('does not assign when the dashboard search URL is already current', () => {
+        const assign = vi.fn();
+        Object.defineProperty(window, 'location', {
+            configurable: true,
+            value: {
+                assign,
+                search: '?q=rdp&workspace=my_work',
+                href: 'http://localhost/dashboard?q=rdp&workspace=my_work',
+                origin: 'http://localhost',
+                pathname: '/dashboard',
+            },
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form data-search-url="/search" data-dashboard-url="/dashboard">
+                <input id="global-search-input" type="search" value="">
+            </form>
+            <div id="dashboard-page"></div>
+        `;
+
+        initUniversalSearch({
+            dashboardIntegration: {
+                pageRoot: document.getElementById('dashboard-page'),
+                searchRowsUrl: '/dashboard/service-cases/search-rows',
+                applyRows: vi.fn(),
+                restoreDashboard: vi.fn(),
+            },
+        });
+
+        document.getElementById('global-search-input').value = 'rdp';
+        document.querySelector('[data-universal-search-form]')?.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+
+        expect(assign).not.toHaveBeenCalled();
+        expect(fetch).not.toHaveBeenCalled();
     });
 });

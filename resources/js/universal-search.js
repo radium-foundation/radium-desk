@@ -205,18 +205,46 @@ const buildSearchRowsUrl = (baseUrl, incidentIds) => {
     return `${baseUrl}?${params.toString()}`;
 };
 
-const isHardwareWorkspaceSearch = () => (
-    new URLSearchParams(window.location.search).get('workspace') === 'hardware'
-);
+const SEARCH_CASE_WORKSPACE = 'my_work';
+
+const isHardwareWorkspaceSearch = () => {
+    const workspace = new URLSearchParams(window.location.search).get('workspace');
+
+    if (workspace === 'hardware') {
+        return true;
+    }
+
+    return Boolean(document.querySelector('#dashboard-hardware-workspace, [data-hardware-workspace]'));
+};
 
 const deskSearchResultsMounted = () => Boolean(
     document.querySelector('#dashboard-service-cases-content [data-dashboard-search-banner], #dashboard-service-cases-body')
 );
 
 const buildDashboardSearchUrl = (dashboardUrl, query) => {
-    const params = new URLSearchParams({ q: query.trim() });
+    const params = new URLSearchParams();
+    params.set('workspace', SEARCH_CASE_WORKSPACE);
+    params.set('q', query.trim());
 
     return `${dashboardUrl}?${params.toString()}`;
+};
+
+const canonicalSearchLocation = (href) => {
+    const url = new URL(href, window.location.origin);
+    const entries = [...url.searchParams.entries()].sort((left, right) => {
+        const keyOrder = left[0].localeCompare(right[0]);
+
+        return keyOrder !== 0 ? keyOrder : left[1].localeCompare(right[1]);
+    });
+    const params = new URLSearchParams();
+
+    entries.forEach(([key, value]) => {
+        params.append(key, value);
+    });
+
+    const query = params.toString();
+
+    return query === '' ? url.pathname : `${url.pathname}?${query}`;
 };
 
 const buildSearchEmptyRowHtml = (card) => {
@@ -296,7 +324,20 @@ export const initUniversalSearch = ({
             return;
         }
 
-        window.location.assign(buildDashboardSearchUrl(dashboardUrl, query));
+        const target = buildDashboardSearchUrl(dashboardUrl, query);
+        const currentHref = window.location?.href;
+
+        if (typeof currentHref === 'string' && currentHref !== '') {
+            try {
+                if (canonicalSearchLocation(target) === canonicalSearchLocation(currentHref)) {
+                    return;
+                }
+            } catch {
+                // A missing or relative location still navigates once below.
+            }
+        }
+
+        window.location.assign(target);
     };
 
     const shouldLeaveInPageUniversalSearch = () => {

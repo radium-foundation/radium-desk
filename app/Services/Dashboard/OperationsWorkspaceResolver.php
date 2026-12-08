@@ -93,6 +93,7 @@ class OperationsWorkspaceResolver
      */
     public function resolve(User $user, Request $request): array
     {
+        $request = $this->requestResolvedForUniversalSearch($user, $request);
         $workspaceParam = $request->query('workspace');
 
         if (is_string($workspaceParam) && $this->isEmbeddedWorkspace($workspaceParam)) {
@@ -142,6 +143,77 @@ class OperationsWorkspaceResolver
             'panel_title' => $this->panelTitle($operationQueue, $serviceCaseFilter),
             'supports_live' => true,
         ];
+    }
+
+    /**
+     * Universal Search without an explicit workspace must land on a service-case
+     * queue. Hardware-default users otherwise render Hardware Workspace, which
+     * has no service-case results mount, and the browser reloads the same URL.
+     *
+     * Hardware navigation params (including the hardware quick filter) stay on
+     * Hardware Workspace. A user with no non-hardware queue is left on their
+     * default workspace and is not redirected.
+     */
+    private function requestResolvedForUniversalSearch(User $user, Request $request): Request
+    {
+        $workspace = $request->query('workspace');
+
+        if (is_string($workspace) && $workspace !== '') {
+            return $request;
+        }
+
+        $search = $request->query('q');
+
+        if (! is_string($search) || trim($search) === '') {
+            return $request;
+        }
+
+        if ($this->requestKeepsImplicitHardwareWorkspace($request)) {
+            return $request;
+        }
+
+        $caseWorkspace = $this->eligibleServiceCaseWorkspace($user);
+
+        if ($caseWorkspace === null) {
+            return $request;
+        }
+
+        $parameters = $request->query();
+        $parameters['workspace'] = $caseWorkspace;
+
+        return Request::create($request->url(), 'GET', $parameters);
+    }
+
+    private function requestKeepsImplicitHardwareWorkspace(Request $request): bool
+    {
+        foreach (['hw_filter', 'hw_scope', 'hw_queue', 'hw_page', 'hw_per_page'] as $key) {
+            if ($request->filled($key)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function eligibleServiceCaseWorkspace(User $user): ?string
+    {
+        if ($this->personalization->defaultQueueFor($user) !== self::WORKSPACE_HARDWARE) {
+            return null;
+        }
+
+        $available = $this->personalization->availableQueuesFor($user);
+
+        if (in_array(self::WORKSPACE_MY_WORK, $available, true)) {
+            return self::WORKSPACE_MY_WORK;
+        }
+
+        foreach ($available as $queue) {
+            if ($queue !== self::WORKSPACE_HARDWARE) {
+                return $queue;
+            }
+        }
+
+        return null;
     }
 
     public function isEmbeddedWorkspace(?string $workspace): bool
