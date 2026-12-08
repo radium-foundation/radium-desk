@@ -24,7 +24,7 @@
     };
 @endphp
 
-<div class="dashboard-kpi-item dashboard-u-surface-card admin-hardware-stuck-kpi @if($stale) admin-hardware-stuck-kpi--stale @endif"
+<div class="dashboard-kpi-item dashboard-u-surface-card dashboard-u-transition dashboard-u-hover-lift admin-hardware-stuck-kpi @if($stale) admin-hardware-stuck-kpi--stale @endif"
      role="group"
      aria-label="Hardware orders today"
      data-hardware-stuck-loaded="1"
@@ -35,7 +35,7 @@
      @if($version > 0) data-hardware-stuck-version="{{ $version }}" @endif
      @if($stale) data-hardware-stuck-stale="1" @endif>
     <a href="{{ $hardwareUrl(HardwareWorkspaceFilter::NeedsAction->value) }}#dashboard-service-cases-panel"
-       class="admin-hardware-stuck-kpi__nav text-decoration-none dashboard-u-hover-lift dashboard-u-focus-ring"
+       class="admin-hardware-stuck-kpi__nav text-decoration-none dashboard-u-focus-ring"
        data-workspace="hardware"
        data-hw-filter="needs_action">
         <div class="dashboard-kpi-icon text-danger">

@@ -292,7 +292,7 @@ const applyRowsPayload = (workspace, tbody, paginationHost, payload, { appendRow
 
     workspace.dataset.hardwareInspectedCount = String(payload.inspected_fulfilment_count ?? '');
     workspace.dataset.hardwareRowsLoaded = '1';
-    updateCounts(workspace, payload.scope_counts ?? {}, payload.filter_counts ?? {});
+    updateCounts(workspace.closest('.dashboard-service-cases-card') ?? workspace, payload.scope_counts ?? {}, payload.filter_counts ?? {});
 
     return { skippedRowHtml: skipRowHtml };
 };
@@ -432,6 +432,15 @@ const loadShiprocketBalance = async (workspace) => {
             return;
         }
         balance.outerHTML = payload.html;
+        const next = card.querySelector('[data-shiprocket-balance]');
+        const brand = next?.querySelector('.dashboard-shiprocket-balance__brand');
+        if (brand) {
+            brand.textContent = 'SR';
+        }
+        if (next) {
+            next.title = 'Shiprocket wallet balance';
+            next.setAttribute('aria-label', 'Shiprocket wallet balance');
+        }
     } catch {
         // Informational widget only.
     }
@@ -546,6 +555,71 @@ const bindDebouncedSearch = (workspace, loadRows) => {
     });
 };
 
+const lifecycleShell = (filter, scope) => {
+    const shell = hardwareFilterShell(filter, scope);
+    if (shell === 'pickup' || shell === 'shipping' || shell === 'completed') {
+        return shell;
+    }
+
+    return null;
+};
+
+const markClickedHardwareChip = (link) => {
+    const tablist = link.closest('[role="tablist"]') ?? link.parentElement;
+    tablist?.querySelectorAll('a.dashboard-case-filter-chip').forEach((chip) => {
+        const active = chip === link;
+        chip.classList.toggle('is-active', active);
+        chip.setAttribute('aria-selected', active ? 'true' : 'false');
+        if (active) {
+            chip.setAttribute('aria-current', 'page');
+        } else {
+            chip.removeAttribute('aria-current');
+        }
+    });
+};
+
+const syncHardwareLifecyclePill = (workspace, filter, scope) => {
+    const nav = workspace.closest('.dashboard-service-cases-card')?.querySelector('[data-hardware-lifecycle]')
+        ?? workspace.ownerDocument?.querySelector('[data-hardware-lifecycle]');
+    if (!nav) {
+        return;
+    }
+
+    const activeShell = lifecycleShell(filter, scope);
+    const shown = activeShell ?? 'shipping';
+    const labels = { pickup: 'Pickup', shipping: 'Shipping', completed: 'Completed' };
+    const keys = { pickup: 'ready_for_pickup', shipping: 'shipping', completed: 'completed' };
+    const label = nav.querySelector('[data-hardware-lifecycle-label]');
+    const count = nav.querySelector('[data-hardware-lifecycle-count]');
+    const toggle = nav.querySelector('[data-hardware-lifecycle-toggle]');
+    if (label) {
+        label.textContent = labels[shown];
+    }
+    if (toggle) {
+        toggle.classList.toggle('is-active', activeShell !== null);
+        toggle.classList.toggle('dashboard-case-filter-chip--primary', shown === 'completed');
+        toggle.classList.toggle('dashboard-case-filter-chip--warning', shown !== 'completed');
+        toggle.setAttribute('aria-selected', activeShell !== null ? 'true' : 'false');
+    }
+    if (count) {
+        count.setAttribute('data-hardware-filter-count', keys[shown]);
+        count.setAttribute('data-hardware-count-key', keys[shown]);
+        const source = nav.querySelector(`[data-hardware-lifecycle-option="${keys[shown]}"] [data-hardware-filter-count]`);
+        if (source && source !== count) {
+            count.textContent = source.textContent;
+        }
+    }
+    nav.querySelectorAll('[data-hardware-lifecycle-option]').forEach((option) => {
+        const active = activeShell !== null && option.getAttribute('data-hardware-lifecycle-option') === keys[shown];
+        option.classList.toggle('is-active', active);
+        if (active) {
+            option.setAttribute('aria-current', 'page');
+        } else {
+            option.removeAttribute('aria-current');
+        }
+    });
+};
+
 const bindHardwareFilterTabs = (workspace, loadRows) => {
     detachHardwareFilterClicks?.();
 
@@ -583,6 +657,9 @@ const bindHardwareFilterTabs = (workspace, loadRows) => {
             workspace.dataset.hardwareScope || 'active',
         );
         if (currentShell !== hardwareFilterShell(filter, scope)) {
+            markClickedHardwareChip(link);
+            syncHardwareLifecyclePill(workspace, filter, scope);
+
             return;
         }
 
@@ -596,17 +673,10 @@ const bindHardwareFilterTabs = (workspace, loadRows) => {
         }
         clearHardwarePageCache(workspace);
 
-        const tablist = link.closest('[role="tablist"]') ?? link.parentElement;
-        tablist?.querySelectorAll('a.dashboard-case-filter-chip').forEach((chip) => {
-            const active = chip === link;
-            chip.classList.toggle('is-active', active);
-            chip.setAttribute('aria-selected', active ? 'true' : 'false');
-            if (active) {
-                chip.setAttribute('aria-current', 'page');
-            } else {
-                chip.removeAttribute('aria-current');
-            }
-        });
+        markClickedHardwareChip(link);
+        syncHardwareLifecyclePill(workspace, filter, scope);
+        link.closest('.dropdown')?.classList.remove('show');
+        link.closest('.dropdown-menu')?.classList.remove('show');
 
         syncLocationQuery(workspace);
         void loadRows({ page: '1', searchChanged: true, filterChanged: true });

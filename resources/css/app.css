@@ -791,9 +791,6 @@ main.app-content:has(#dashboard-page) .app-navigation-breadcrumb {
 
 .dashboard-hardware-nav .dashboard-shiprocket-balance {
     margin-bottom: 0;
-}
-
-.dashboard-hardware-desk-link {
     flex: 0 0 auto;
 }
 
@@ -878,6 +875,37 @@ main.app-content:has(#dashboard-page) .app-navigation-breadcrumb {
 .dashboard-hardware-per-page__check {
     font-size: 0.75rem;
     line-height: 1;
+}
+
+.dashboard-hardware-lifecycle {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+button.dashboard-hardware-lifecycle__toggle {
+    cursor: pointer;
+}
+
+.dashboard-hardware-lifecycle__menu {
+    min-width: 11rem;
+    padding-block: 0.35rem;
+    font-size: 0.8125rem;
+}
+
+.dashboard-hardware-lifecycle__option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.dashboard-hardware-lifecycle__option.is-active {
+    font-weight: 650;
+}
+
+.dashboard-hardware-lifecycle__count {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
 }
 
 .dashboard-hardware-actions__menu {
@@ -2851,11 +2879,35 @@ a.dashboard-hardware-pagination__btn:focus {
     overflow: hidden;
 }
 
+.dashboard-hardware-customer-line {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+}
+
 .dashboard-hardware-customer {
     display: block;
+    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.dashboard-hardware-customer-line .dashboard-hardware-customer {
+    flex: 0 1 auto;
+}
+
+.dashboard-hardware-b2b {
+    flex: 0 0 auto;
+    font-size: 0.62rem;
+    vertical-align: super;
+    margin-left: 2px;
+    line-height: 1;
+    position: relative;
+    top: -0.35em;
 }
 
 .dashboard-hardware-table td.dashboard-hardware-product-cell,
@@ -17309,6 +17361,25 @@ button.agent-kpi-tile {
     align-items: center;
     min-width: 0;
     color: inherit;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+}
+
+.admin-hardware-stuck-kpi__nav:hover,
+.admin-hardware-stuck-kpi__nav:focus,
+.admin-hardware-stuck-kpi__nav:focus-visible,
+.admin-hardware-stuck-kpi__nav.dashboard-u-hover-lift:hover,
+a.admin-hardware-stuck-kpi__nav.dashboard-u-hover-lift:focus-visible {
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+}
+
+.admin-hardware-stuck-kpi.dashboard-u-hover-lift:hover,
+.admin-hardware-stuck-kpi.dashboard-u-hover-lift:focus-within {
+    box-shadow: var(--dashboard-shadow-hover);
+    transform: translateY(-1px);
 }
 
 .admin-hardware-stuck-kpi__value-row {

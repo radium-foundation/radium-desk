@@ -70,14 +70,16 @@
         <div class="fw-semibold">{{ $row->sourceId }}</div>
     </td>
     <td class="dashboard-hardware-customer-cell">
-        <span class="dashboard-hardware-customer"
-              title="{{ $customerFull !== '' ? $customerFull : $row->customer }}"
-              aria-label="Customer {{ $customerFull !== '' ? $customerFull : $row->customer }}">{{ $customerFirst }}</span>
-        @if($row->isB2bCustomer)
-            <sup class="dashboard-hardware-b2b"
-                 title="B2B customer"
-                 aria-label="B2B customer">B</sup>
-        @endif
+        <span class="dashboard-hardware-customer-line">
+            <span class="dashboard-hardware-customer"
+                  title="{{ $customerFull !== '' ? $customerFull : $row->customer }}"
+                  aria-label="Customer {{ $customerFull !== '' ? $customerFull : $row->customer }}">{{ $customerFirst }}</span>
+            @if($row->isB2bCustomer)
+                <sup class="dashboard-hardware-b2b"
+                     title="B2B customer"
+                     aria-label="B2B customer">B</sup>
+            @endif
+        </span>
     </td>
     <td class="d-none d-lg-table-cell dashboard-hardware-datetime-cell dashboard-timeline-cell-wrap">
         <time class="dashboard-timeline-cell dashboard-u-datetime-compact"

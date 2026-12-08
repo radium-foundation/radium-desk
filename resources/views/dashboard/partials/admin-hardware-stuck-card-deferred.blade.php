@@ -2,7 +2,7 @@
     $refreshMs = max(5000, (int) config('dashboard.hardware_counts_ttl_seconds', 240) * 1000);
 @endphp
 
-<div class="dashboard-kpi-item dashboard-u-surface-card admin-hardware-stuck-kpi admin-hardware-stuck-kpi--deferred"
+<div class="dashboard-kpi-item dashboard-u-surface-card dashboard-u-transition dashboard-u-hover-lift admin-hardware-stuck-kpi admin-hardware-stuck-kpi--deferred"
      role="group"
      aria-label="Hardware orders today"
      aria-busy="false"

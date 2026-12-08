@@ -65,8 +65,11 @@ class HardwareDashboardShiprocketBalanceTest extends TestCase
             ->json('html');
         $this->assertStringContainsString('₹9,084.26', $fragment);
         $this->assertStringContainsString('data-shiprocket-balance', $fragment);
-        $this->assertStringContainsString('aria-label="Shiprocket balance ₹9,084.26', $fragment);
-        $this->assertStringContainsString('title="Checked', $fragment);
+        $this->assertStringContainsString('dashboard-shiprocket-balance__brand">SR', $fragment);
+        $this->assertStringContainsString('aria-label="Shiprocket wallet balance"', $fragment);
+        $this->assertStringContainsString('title="Shiprocket wallet balance"', $fragment);
+        $this->assertStringContainsString('Checked', $fragment);
+        $this->assertStringNotContainsString('>Shiprocket<', $fragment);
         $this->assertStringNotContainsString('dashboard-shiprocket-balance__meta', $fragment);
         $this->assertSame(1, $this->gateway->walletBalanceCalls);
     }
