@@ -7,11 +7,11 @@
     <div class="dashboard-shiprocket-balance dashboard-shiprocket-balance--muted dashboard-shiprocket-balance--compact dashboard-shiprocket-balance--loading"
          role="status"
          aria-live="polite"
-         aria-label="Shiprocket balance loading"
-         title="Refreshing Shiprocket wallet balance"
+         aria-label="Shiprocket wallet balance"
+         title="Shiprocket wallet balance"
          data-shiprocket-balance>
         <span class="dashboard-shiprocket-balance__pill">
-            <span class="dashboard-shiprocket-balance__brand">Shiprocket</span>
+            <span class="dashboard-shiprocket-balance__brand">SR</span>
             <span class="dashboard-shiprocket-balance__value">Loading…</span>
         </span>
     </div>
@@ -37,12 +37,6 @@
         if ($shiprocketBalance->isStale) {
             $freshnessLabel = trim(($freshnessLabel ?? '').' · Stale data');
         }
-        $ariaBalance = $shiprocketBalance->showsBalanceAmount()
-            ? 'Shiprocket balance ₹'.number_format((float) $shiprocketBalance->balanceAmount, 2)
-            : 'Shiprocket balance unavailable';
-        $ariaLabel = $freshnessLabel !== null && $freshnessLabel !== ''
-            ? $ariaBalance.'. '.$freshnessLabel
-            : $ariaBalance;
     @endphp
     <div @class([
         'dashboard-shiprocket-balance',
@@ -52,11 +46,14 @@
     ])
          role="status"
          aria-live="polite"
-         aria-label="{{ $ariaLabel }}"
-         @if($freshnessLabel) title="{{ $freshnessLabel }}" @endif
+         aria-label="Shiprocket wallet balance"
+         title="Shiprocket wallet balance"
          data-shiprocket-balance>
         <span class="dashboard-shiprocket-balance__pill">
-            <span class="dashboard-shiprocket-balance__brand">Shiprocket</span>
+            <span class="dashboard-shiprocket-balance__brand">SR</span>
+            @if($freshnessLabel)
+                <span class="visually-hidden">{{ $freshnessLabel }}</span>
+            @endif
             <span class="dashboard-shiprocket-balance__value">
                 @if($shiprocketBalance->showsBalanceAmount())
                     ₹{{ number_format((float) $shiprocketBalance->balanceAmount, 2) }}

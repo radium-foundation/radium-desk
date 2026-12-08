@@ -473,4 +473,94 @@ describe('hardware rows single-flight refresh', () => {
         await settleInFlight();
         expect(rowsFetches()).toBe(before);
     });
+
+    it('keeps SR on the wallet pill and updates the merged shipping dropdown', async () => {
+        const nav = document.querySelector('.dashboard-hardware-nav [role="tablist"]');
+        nav.insertAdjacentHTML('beforeend', `
+            <div data-shiprocket-balance>
+                <span class="dashboard-shiprocket-balance__brand">Shiprocket</span>
+            </div>
+            <div data-hardware-lifecycle>
+                <button type="button" data-hardware-lifecycle-toggle class="dashboard-case-filter-chip dashboard-case-filter-chip--warning" aria-selected="false">
+                    <span data-hardware-lifecycle-label>Shipping</span>
+                    <span data-hardware-lifecycle-count data-hardware-filter-count="shipping" data-hardware-count-key="shipping">(0)</span>
+                </button>
+                <a data-hardware-lifecycle-option="ready_for_pickup" href="/dashboard?workspace=hardware&amp;hw_scope=active&amp;hw_filter=ready_for_pickup">
+                    <span>Pickup</span>
+                    <span data-hardware-filter-count="ready_for_pickup">(0)</span>
+                </a>
+                <a data-hardware-lifecycle-option="shipping" href="/dashboard?workspace=hardware&amp;hw_scope=active&amp;hw_filter=shipping">
+                    <span>Shipping</span>
+                    <span data-hardware-filter-count="shipping">(0)</span>
+                </a>
+                <a data-hardware-lifecycle-option="completed" href="/dashboard?workspace=hardware&amp;hw_scope=shipped&amp;hw_filter=completed">
+                    <span>Completed</span>
+                    <span data-hardware-filter-count="completed">(0)</span>
+                </a>
+            </div>
+        `);
+        const workspace = document.querySelector('[data-hardware-workspace]');
+        workspace.dataset.hardwareShiprocketUrl = '/dashboard/hardware/shiprocket-balance';
+
+        global.fetch = vi.fn(async (url) => {
+            if (String(url).includes('shiprocket-balance')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        html: '<div data-shiprocket-balance title="Checked just now" aria-label="Shiprocket balance ₹2,245.07"><span class="dashboard-shiprocket-balance__brand">Shiprocket</span><span class="dashboard-shiprocket-balance__value">₹2,245.07</span></div>',
+                    }),
+                };
+            }
+
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    ...payload,
+                    filter_counts: {
+                        needs_action: 3,
+                        ready_for_pickup: 4,
+                        shipping: 61,
+                        completed: 12,
+                    },
+                    scope_counts: { active: 80 },
+                }),
+            };
+        });
+
+        const { initHardwareDashboardAsync } = await import('../../resources/js/hardware-dashboard-async');
+        initHardwareDashboardAsync(document);
+        await vi.advanceTimersByTimeAsync(0);
+        await Promise.resolve();
+
+        const balance = document.querySelector('[data-shiprocket-balance]');
+        expect(balance.querySelector('.dashboard-shiprocket-balance__brand').textContent).toBe('SR');
+        expect(balance.getAttribute('title')).toBe('Shiprocket wallet balance');
+        expect(balance.getAttribute('aria-label')).toBe('Shiprocket wallet balance');
+        expect(balance.textContent).toContain('₹2,245.07');
+        expect(document.querySelector('[data-hardware-lifecycle-option="shipping"] [data-hardware-filter-count]').textContent).toBe('(61)');
+        expect(document.querySelector('[data-hardware-lifecycle-option="ready_for_pickup"] [data-hardware-filter-count]').textContent).toBe('(4)');
+        expect(document.querySelector('[data-hardware-lifecycle-option="completed"] [data-hardware-filter-count]').textContent).toBe('(12)');
+
+        document.querySelector('[data-hardware-lifecycle-option="ready_for_pickup"]').click();
+        expect(document.querySelector('[data-hardware-lifecycle-label]').textContent).toBe('Pickup');
+        expect(document.querySelector('[data-hardware-lifecycle-toggle]').classList.contains('is-active')).toBe(true);
+        expect(document.querySelector('[data-hardware-lifecycle-count]').textContent).toBe('(4)');
+        expect(document.querySelector('[data-hardware-lifecycle-count]').getAttribute('data-hardware-filter-count')).toBe('ready_for_pickup');
+        expect(document.querySelector('[data-hardware-lifecycle-option="ready_for_pickup"]').getAttribute('aria-current')).toBe('page');
+        expect(document.querySelector('a[href*="hw_filter=needs_action"]').classList.contains('is-active')).toBe(false);
+
+        workspace.dataset.hardwareFilter = 'shipping';
+        workspace.dataset.hardwareScope = 'active';
+        document.querySelector('[data-hardware-lifecycle-option="shipping"]').click();
+        await vi.advanceTimersByTimeAsync(0);
+        await Promise.resolve();
+        expect(document.querySelector('[data-hardware-lifecycle-label]').textContent).toBe('Shipping');
+        expect(document.querySelector('[data-hardware-lifecycle-toggle]').classList.contains('is-active')).toBe(true);
+        expect(workspace.dataset.hardwareFilter).toBe('shipping');
+        const rowsCalls = global.fetch.mock.calls.filter(([url]) => String(url).includes('/dashboard/hardware/rows'));
+        const lastRowsUrl = new URL(String(rowsCalls.at(-1)[0]), 'https://desk.example');
+        expect(lastRowsUrl.searchParams.get('hw_filter')).toBe('shipping');
+    });
 });

@@ -30,6 +30,15 @@
     $completedOpen = $activeScope === HardwareWorkspaceScope::Shipped->value
         || in_array($activeFilterEnum, [HardwareWorkspaceFilter::Completed, HardwareWorkspaceFilter::Delivered], true);
     $reviewOpen = $activeFilterEnum === HardwareWorkspaceFilter::Review;
+    $lifecycleOpen = $readyForPickupTopOpen || $shippingTopOpen || $completedOpen;
+    $lifecycleLabel = $readyForPickupTopOpen ? 'Pickup' : ($completedOpen ? 'Completed' : 'Shipping');
+    $lifecycleCountKey = $readyForPickupTopOpen ? 'ready_for_pickup' : ($completedOpen ? 'completed' : 'shipping');
+    $lifecycleCountValue = $readyForPickupTopOpen
+        ? ($filterCounts['ready_for_pickup'] ?? null)
+        : ($completedOpen
+            ? ($filterCounts['completed'] ?? $scopeCounts['shipped'] ?? null)
+            : ($filterCounts['shipping'] ?? null));
+    $lifecycleTone = $completedOpen ? 'primary' : 'warning';
     $canOperateHardware = (bool) ($hardwareWorkspace['canOperateHardware'] ?? false);
     $canDownloadDocuments = (bool) ($hardwareWorkspace['canDownloadDocuments'] ?? false);
     $canPreshipCancel = (bool) ($hardwareWorkspace['canPreshipCancel'] ?? false);
@@ -47,11 +56,41 @@
 @endphp
 
 <div class="dashboard-hardware-nav">
-    <a href="{{ route('dashboard') }}"
-       class="dashboard-case-filter-chip dashboard-case-filter-chip--secondary dashboard-case-filter-chip--subtle dashboard-hardware-desk-link"
-       title="Return to Desk dashboard">
-        <span class="dashboard-case-filter-chip__label">← Desk</span>
-    </a>
+    @if($canOperateHardware)
+        @include('dashboard.partials.hardware-workspace-actions', [
+            'canDownloadDocuments' => $canDownloadDocuments,
+            'canPreshipCancel' => $canPreshipCancel,
+        ])
+    @endif
+    <div class="dropdown dashboard-hardware-per-page" data-hardware-per-page-control>
+        <button type="button"
+                class="dashboard-hardware-per-page__toggle"
+                data-hardware-per-page-toggle
+                data-bs-toggle="dropdown"
+                data-bs-auto-close="true"
+                aria-expanded="false"
+                aria-haspopup="menu"
+                aria-label="Rows per page">
+            <span data-hardware-per-page-label>{{ $selectedPerPage }}</span>
+            <span class="dashboard-hardware-actions__caret" aria-hidden="true">▾</span>
+        </button>
+        <ul class="dropdown-menu dashboard-hardware-per-page__menu" data-hardware-per-page-menu>
+            @foreach([25, 50, 100] as $option)
+                <li>
+                    <button type="button"
+                            class="dropdown-item dashboard-hardware-per-page__option @if($option === $selectedPerPage) is-active @endif"
+                            data-hardware-per-page-option="{{ $option }}"
+                            @if($option === $selectedPerPage) aria-current="true" @endif>
+                        <span>{{ $option }} / page</span>
+                        @if($option === $selectedPerPage)
+                            <span class="dashboard-hardware-per-page__check" data-hardware-per-page-check aria-hidden="true">✓</span>
+                        @endif
+                    </button>
+                </li>
+            @endforeach
+        </ul>
+    </div>
+
     @include('dashboard.partials.hardware-shiprocket-balance', ['hardwareWorkspace' => $hardwareWorkspace])
 
     <div class="dashboard-case-filters dashboard-operation-queues dashboard-hardware-nav__groups"
@@ -64,28 +103,60 @@
             <span class="dashboard-case-filter-chip__label">Needs Action</span>
             <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="needs_action"{!! $countAttrs('needs_action', $filterCounts['needs_action'] ?? null) !!}>{{ $countLabel($filterCounts['needs_action'] ?? null) }}</span>
         </a>
-        <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::ReadyForPickup->value]) }}"
-           @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--warning', 'is-active' => $readyForPickupTopOpen])
-           role="tab"
-           title="Ready for Pickup"
-           @if($readyForPickupTopOpen) aria-selected="true" aria-current="page" @else aria-selected="false" @endif>
-            <span class="dashboard-case-filter-chip__label">Pickup</span>
-            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="ready_for_pickup"{!! $countAttrs('ready_for_pickup', $filterCounts['ready_for_pickup'] ?? null) !!}>{{ $countLabel($filterCounts['ready_for_pickup'] ?? null) }}</span>
-        </a>
-        <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::Shipping->value]) }}"
-           @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--warning', 'is-active' => $shippingTopOpen])
-           role="tab"
-           @if($shippingTopOpen) aria-selected="true" aria-current="page" @else aria-selected="false" @endif>
-            <span class="dashboard-case-filter-chip__label">Shipping</span>
-            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="shipping"{!! $countAttrs('shipping', $filterCounts['shipping'] ?? null) !!}>{{ $countLabel($filterCounts['shipping'] ?? null) }}</span>
-        </a>
-        <a href="{{ $hardwareUrl(['hw_scope' => HardwareWorkspaceScope::Shipped->value, 'hw_filter' => HardwareWorkspaceFilter::Completed->value]) }}"
-           @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--primary', 'is-active' => $completedOpen])
-           role="tab"
-           @if($completedOpen) aria-selected="true" aria-current="page" @else aria-selected="false" @endif>
-            <span class="dashboard-case-filter-chip__label">Completed</span>
-            <span class="dashboard-case-filter-chip__count" data-hardware-filter-count="completed"{!! $countAttrs('completed', $filterCounts['completed'] ?? $scopeCounts['shipped'] ?? null) !!}>{{ $countLabel($filterCounts['completed'] ?? $scopeCounts['shipped'] ?? null) }}</span>
-        </a>
+        <div class="dropdown dashboard-hardware-lifecycle" data-hardware-lifecycle>
+            <button type="button"
+                    @class([
+                        'dashboard-case-filter-chip',
+                        'dashboard-hardware-lifecycle__toggle',
+                        'dashboard-case-filter-chip--'.$lifecycleTone,
+                        'is-active' => $lifecycleOpen,
+                    ])
+                    data-hardware-lifecycle-toggle
+                    data-bs-toggle="dropdown"
+                    data-bs-auto-close="true"
+                    aria-expanded="false"
+                    aria-haspopup="menu"
+                    aria-selected="{{ $lifecycleOpen ? 'true' : 'false' }}">
+                <span class="dashboard-case-filter-chip__label" data-hardware-lifecycle-label>{{ $lifecycleLabel }}</span>
+                <span class="dashboard-hardware-actions__caret" aria-hidden="true">▾</span>
+                <span class="dashboard-case-filter-chip__count"
+                      data-hardware-lifecycle-count
+                      data-hardware-filter-count="{{ $lifecycleCountKey }}"{!! $countAttrs($lifecycleCountKey, $lifecycleCountValue) !!}>{{ $countLabel($lifecycleCountValue) }}</span>
+            </button>
+            <ul class="dropdown-menu dashboard-hardware-lifecycle__menu" data-hardware-lifecycle-menu role="menu">
+                <li>
+                    <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::ReadyForPickup->value]) }}"
+                       @class(['dropdown-item', 'dashboard-hardware-lifecycle__option', 'is-active' => $readyForPickupTopOpen])
+                       data-hardware-lifecycle-option="ready_for_pickup"
+                       role="menuitem"
+                       title="Ready for Pickup"
+                       @if($readyForPickupTopOpen) aria-current="page" @endif>
+                        <span>Pickup</span>
+                        <span class="dashboard-hardware-lifecycle__count" data-hardware-filter-count="ready_for_pickup"{!! $countAttrs('ready_for_pickup', $filterCounts['ready_for_pickup'] ?? null) !!}>{{ $countLabel($filterCounts['ready_for_pickup'] ?? null) }}</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::Shipping->value]) }}"
+                       @class(['dropdown-item', 'dashboard-hardware-lifecycle__option', 'is-active' => $shippingTopOpen])
+                       data-hardware-lifecycle-option="shipping"
+                       role="menuitem"
+                       @if($shippingTopOpen) aria-current="page" @endif>
+                        <span>Shipping</span>
+                        <span class="dashboard-hardware-lifecycle__count" data-hardware-filter-count="shipping"{!! $countAttrs('shipping', $filterCounts['shipping'] ?? null) !!}>{{ $countLabel($filterCounts['shipping'] ?? null) }}</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ $hardwareUrl(['hw_scope' => HardwareWorkspaceScope::Shipped->value, 'hw_filter' => HardwareWorkspaceFilter::Completed->value]) }}"
+                       @class(['dropdown-item', 'dashboard-hardware-lifecycle__option', 'is-active' => $completedOpen])
+                       data-hardware-lifecycle-option="completed"
+                       role="menuitem"
+                       @if($completedOpen) aria-current="page" @endif>
+                        <span>Completed</span>
+                        <span class="dashboard-hardware-lifecycle__count" data-hardware-filter-count="completed"{!! $countAttrs('completed', $filterCounts['completed'] ?? $scopeCounts['shipped'] ?? null) !!}>{{ $countLabel($filterCounts['completed'] ?? $scopeCounts['shipped'] ?? null) }}</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
         <a href="{{ $hardwareUrl(['hw_filter' => HardwareWorkspaceFilter::Review->value]) }}"
            @class(['dashboard-case-filter-chip', 'dashboard-case-filter-chip--primary', 'is-active' => $reviewOpen])
            role="tab"
@@ -99,40 +170,6 @@
             <span class="dashboard-case-filter-chip__label">All</span>
             <span class="dashboard-case-filter-chip__count" data-hardware-scope-count="active"{!! $countAttrs('active', $scopeCounts['active'] ?? null) !!}>{{ $countLabel($scopeCounts['active'] ?? null) }}</span>
         </a>
-        @if($canOperateHardware)
-            @include('dashboard.partials.hardware-workspace-actions', [
-                'canDownloadDocuments' => $canDownloadDocuments,
-                'canPreshipCancel' => $canPreshipCancel,
-            ])
-        @endif
-        <div class="dropdown dashboard-hardware-per-page" data-hardware-per-page-control>
-            <button type="button"
-                    class="dashboard-hardware-per-page__toggle"
-                    data-hardware-per-page-toggle
-                    data-bs-toggle="dropdown"
-                    data-bs-auto-close="true"
-                    aria-expanded="false"
-                    aria-haspopup="menu"
-                    aria-label="Rows per page">
-                <span data-hardware-per-page-label>{{ $selectedPerPage }}</span>
-                <span class="dashboard-hardware-actions__caret" aria-hidden="true">▾</span>
-            </button>
-            <ul class="dropdown-menu dashboard-hardware-per-page__menu" data-hardware-per-page-menu>
-                @foreach([25, 50, 100] as $option)
-                    <li>
-                        <button type="button"
-                                class="dropdown-item dashboard-hardware-per-page__option @if($option === $selectedPerPage) is-active @endif"
-                                data-hardware-per-page-option="{{ $option }}"
-                                @if($option === $selectedPerPage) aria-current="true" @endif>
-                            <span>{{ $option }} / page</span>
-                            @if($option === $selectedPerPage)
-                                <span class="dashboard-hardware-per-page__check" data-hardware-per-page-check aria-hidden="true">✓</span>
-                            @endif
-                        </button>
-                    </li>
-                @endforeach
-            </ul>
-        </div>
     </div>
 
     @php
