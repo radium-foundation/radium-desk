@@ -26,12 +26,12 @@
             @if($canClaim)
                 <form method="POST" action="{{ route('dashboard.hardware.review.claim', $fulfilmentId) }}" class="d-inline">
                     @csrf
-                    <button type="submit" class="btn btn-sm btn-outline-primary c360-compact-action" data-hardware-review-claim>Claim</button>
+                    <button type="submit" class="btn btn-sm btn-outline-primary c360-compact-action c360-review-control" data-hardware-review-claim>Claim</button>
                 </form>
             @endif
             @if($canAdminister)
                 <details class="c360-review-followup__confirm" data-c360-review-done>
-                    <summary class="btn btn-sm btn-outline-secondary c360-compact-action" title="Mark Review Done" aria-label="Mark Review Done">Done</summary>
+                    <summary class="btn btn-sm btn-outline-secondary c360-compact-action c360-review-control" title="Mark Review Done" aria-label="Mark Review Done">Done</summary>
                     <form method="POST"
                           action="{{ route('dashboard.hardware.review.dismiss', $fulfilmentId) }}"
                           class="c360-review-followup__confirm-form">
@@ -58,20 +58,20 @@
                 @if($claimed)
                     <form method="POST" action="{{ route('dashboard.hardware.review.release', $fulfilmentId) }}" class="d-inline">
                         @csrf
-                        <button type="submit" class="btn btn-sm btn-outline-secondary c360-compact-action" data-hardware-review-release>Release</button>
+                        <button type="submit" class="btn btn-sm btn-outline-secondary c360-compact-action c360-review-control" data-hardware-review-release>Release</button>
                     </form>
                     <form method="POST" action="{{ route('dashboard.hardware.review.reassign', $fulfilmentId) }}" class="c360-review-followup__reassign">
                         @csrf
                         <label class="c360-review-followup__field">
                             <span class="visually-hidden">Reassign review owner</span>
-                            <select name="assignee_id" class="form-select form-select-sm c360-review-agent" aria-label="Agent" required>
+                            <select name="assignee_id" class="form-select form-select-sm c360-review-agent c360-review-control" aria-label="Agent" required>
                                 <option value="">Agent</option>
                                 @foreach($assignees as $assignee)
                                     <option value="{{ $assignee['id'] }}">{{ $assignee['name'] }}</option>
                                 @endforeach
                             </select>
                         </label>
-                        <button type="submit" class="btn btn-sm btn-outline-secondary c360-compact-action" data-hardware-review-reassign>Reassign</button>
+                        <button type="submit" class="btn btn-sm btn-outline-secondary c360-compact-action c360-review-control" data-hardware-review-reassign>Reassign</button>
                     </form>
                 @endif
             @endif

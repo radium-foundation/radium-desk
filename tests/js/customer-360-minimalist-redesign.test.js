@@ -32,6 +32,9 @@ describe('customer 360 minimalist markup', () => {
         expect(ledger).not.toContain('No Central Wallet transactions recorded yet');
         expect(stepper).not.toContain("'Hardware cannot start yet.'");
         expect(shipment).toContain('data-c360-last-scan-toggle');
+        expect(shipment).toContain('Shipment Timeline');
+        expect(shipment).toContain('c360-shipment-action--review');
+        expect(shipment).not.toContain('<details class="c360-last-scan-steps" open');
         expect(shipment).toContain('bi-chevron-down');
         expect(shipment).toContain('aria-label="Open Fulfilment">Fulfilment</a>');
         expect(shipment).toContain('aria-label="Send Review"');

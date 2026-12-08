@@ -42,22 +42,51 @@
         if (filled($package['last_scan_location'] ?? null)) {
             $lastScanLabel .= ' · '.$package['last_scan_location'];
         }
+        $statusTone = match ($packageNormalized) {
+            'delivered' => 'delivered',
+            'in_transit', 'out_for_delivery' => 'transit',
+            default => match ($packageStatus) {
+                'Delivered' => 'delivered',
+                'In Transit', 'Out for Delivery' => 'transit',
+                default => 'neutral',
+            },
+        };
+        $timelineLabels = [
+            'ordered' => 'Ordered',
+            'serial' => 'Serial Assigned',
+            'shipped' => 'Shipped',
+            'out_for_delivery' => 'Out for Delivery',
+            'delivered' => 'Delivered',
+        ];
+        $timelineTotal = count($journeySteps);
+        $timelineCurrent = 0;
+        $timelineCompleted = 0;
+        foreach ($journeySteps as $index => $step) {
+            $stepState = (string) ($step['state'] ?? '');
+            if ($stepState === 'completed') {
+                $timelineCompleted++;
+            }
+            if ($stepState === 'current') {
+                $timelineCurrent = $index + 1;
+            }
+        }
+        $timelinePosition = $timelineCurrent > 0 ? $timelineCurrent : $timelineCompleted;
     @endphp
     <section id="hardware-fulfilment"
              class="c360-section-card mb-3"
              data-customer-360-section="hardware-fulfilment"
              data-hardware-next-action="{{ $row->nextAction }}">
         <h2 class="h6 mb-2">Hardware &amp; Tracking</h2>
-        <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
-            <div>
-                <div class="fw-semibold">{{ $row->sourceId }}</div>
+        <div class="c360-shipment-head">
+            <div class="c360-shipment-head__main">
+                <div class="c360-shipment-order">{{ $row->sourceId }}</div>
                 @if($row->customer !== '—')
-                    <div class="text-muted small">{{ $row->customer }}</div>
+                    <div class="c360-shipment-customer">{{ $row->customer }}</div>
                 @endif
                 @if($row->productMissing)
-                    <div class="text-danger small">{{ $row->productDisplay() }}</div>
+                    <div class="c360-shipment-product text-danger">{{ $row->productDisplay() }}</div>
                 @elseif($details !== [])
-                    <div class="small">
+                    <div class="c360-shipment-product">
                         {{ collect($details)->map(function (array $line): string {
                             $text = $line['label'];
                             if ($line['qty'] !== null) {
@@ -68,10 +97,10 @@
                         })->implode(', ') }}
                     </div>
                 @else
-                    <div class="small">{{ $row->productDisplay() }}</div>
+                    <div class="c360-shipment-product">{{ $row->productDisplay() }}</div>
                 @endif
                 @if($row->serialDisplay() !== '—')
-                    <div class="text-muted small">
+                    <div class="c360-shipment-serial">
                         Serial
                         @include('inventory.hardware-fulfilments.fragments.serial-summary', [
                             'serials' => $row->allocatedSerials(),
@@ -83,96 +112,140 @@
                     </div>
                 @endif
             </div>
-            @if(($package['visible'] ?? false) !== true)
+            @if(($package['visible'] ?? false) === true)
+                <span class="c360-shipment-status c360-shipment-status--{{ $statusTone }} c360-package-status">
+                    @if($packageStatusIcon)
+                        <i class="bi {{ $packageStatusIcon }}" aria-hidden="true"></i>
+                    @endif
+                    {{ $packageStatus }}
+                </span>
+            @else
                 <span class="dashboard-hardware-status">{{ $row->operatorStatus() }}</span>
             @endif
         </div>
 
         @if(($package['visible'] ?? false) === true)
-            <div class="border rounded p-3 mb-3 bg-light-subtle">
-                <div class="h6 mb-2">Live Package Status</div>
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                    <span class="badge text-bg-secondary c360-package-status">
-                        @if($packageStatusIcon)
-                            <i class="bi {{ $packageStatusIcon }}" aria-hidden="true"></i>
-                        @endif
-                        {{ $packageStatus }}
-                    </span>
-                    @if($package['stale'] ?? false)
-                        <span class="badge text-bg-warning-subtle border text-dark">Stale</span>
-                    @elseif($package['never_synced'] ?? false)
-                        <span class="badge text-bg-light border text-muted">Never synced</span>
-                    @endif
-                </div>
-                <dl class="row small mb-2">
-                    @if(filled($package['courier'] ?? null))
-                        <dt class="col-4">Courier</dt>
-                        <dd class="col-8 mb-1 d-flex align-items-center gap-2">
-                            <span>{{ $package['courier'] }}</span>
-                        </dd>
-                    @endif
-                    @if(filled($package['awb'] ?? null))
-                        <dt class="col-4">AWB</dt>
-                        <dd class="col-8 mb-1">
-                            <button type="button"
-                                    class="btn btn-link btn-sm p-0 align-baseline"
-                                    data-c360-copy-text="{{ $package['awb'] }}">
-                                {{ $package['awb'] }}
-                            </button>
-                        </dd>
-                    @endif
-                    @if($lastScanLabel !== '')
-                        <dt class="col-4">Last scan</dt>
-                        <dd class="col-8 mb-1">
+            <div class="c360-shipment-meta">
+                @if(filled($package['courier'] ?? null))
+                    <div class="c360-shipment-meta__item">
+                        <div class="c360-shipment-meta__label">Courier</div>
+                        <div class="c360-shipment-meta__value">{{ $package['courier'] }}</div>
+                    </div>
+                @endif
+                @if(filled($package['awb'] ?? null))
+                    <div class="c360-shipment-meta__item">
+                        <div class="c360-shipment-meta__label">AWB</div>
+                        <div class="c360-shipment-meta__value">
+                            @if(filled($package['tracking_url'] ?? null))
+                                <a class="c360-shipment-awb"
+                                   href="{{ $package['tracking_url'] }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer">{{ $package['awb'] }}</a>
+                            @else
+                                <button type="button"
+                                        class="c360-shipment-awb"
+                                        data-c360-copy-text="{{ $package['awb'] }}">
+                                    {{ $package['awb'] }}
+                                </button>
+                            @endif
+                        </div>
+                    </div>
+                @endif
+                @if($lastScanLabel !== '')
+                    <div class="c360-shipment-meta__item c360-shipment-meta__item--wide">
+                        <div class="c360-shipment-meta__label">Last scan</div>
+                        <div class="c360-shipment-meta__value">
                             @if($journeySteps !== [])
                                 <details class="c360-last-scan-steps" data-c360-shipment-journey>
                                     <summary class="c360-last-scan-toggle" data-c360-last-scan-toggle>
                                         <span>{{ $lastScanLabel }}</span>
                                         @if(filled($package['last_scan_at_display'] ?? null))
-                                            <span class="text-muted">— {{ $package['last_scan_at_display'] }}</span>
+                                            <span class="c360-shipment-meta__aside">— {{ $package['last_scan_at_display'] }}</span>
                                         @endif
                                         <i class="bi bi-chevron-down c360-last-scan-chevron" aria-hidden="true"></i>
                                     </summary>
-                                    <ol class="c360-shipment-milestones">
-                                        @foreach($journeySteps as $step)
-                                            <li class="c360-shipment-milestones__step c360-shipment-milestones__step--{{ $step['state'] ?? 'upcoming' }}"
-                                                data-c360-shipment-step="{{ $step['key'] ?? '' }}"
-                                                data-c360-shipment-state="{{ $step['state'] ?? 'upcoming' }}">
-                                                <span class="c360-shipment-milestones__label">{{ $step['label'] ?? '' }}</span>
-                                                <span class="c360-shipment-milestones__detail" title="{{ $step['detail'] ?? '' }}">
-                                                    {{ $step['detail'] ?? '' }}
-                                                    @if(($step['key'] ?? '') === 'shipped' && filled($step['tracking_url'] ?? null))
-                                                        <a class="c360-shipment-milestones__track"
-                                                           href="{{ $step['tracking_url'] }}"
-                                                           target="_blank"
-                                                           rel="noopener noreferrer">Track</a>
-                                                    @endif
-                                                </span>
-                                            </li>
-                                        @endforeach
-                                    </ol>
+                                    <div class="c360-shipment-timeline">
+                                        <div class="c360-shipment-timeline__head">
+                                            <span>Shipment Timeline</span>
+                                            <span class="c360-shipment-timeline__count">{{ $timelinePosition }} of {{ $timelineTotal }} stages</span>
+                                        </div>
+                                        <ol class="c360-shipment-timeline__rail">
+                                            @foreach($journeySteps as $step)
+                                                @php
+                                                    $stepState = (string) ($step['state'] ?? 'upcoming');
+                                                    $stepKey = (string) ($step['key'] ?? '');
+                                                    $stepLabel = $timelineLabels[$stepKey] ?? (string) ($step['label'] ?? '');
+                                                    $stepDetail = trim((string) ($step['detail'] ?? ''));
+                                                @endphp
+                                                <li class="c360-shipment-timeline__item c360-shipment-timeline__item--{{ $stepState }}"
+                                                    data-c360-shipment-step="{{ $stepKey }}"
+                                                    data-c360-shipment-state="{{ $stepState }}">
+                                                    <span class="c360-shipment-timeline__dot" aria-hidden="true">
+                                                        @if($stepState === 'completed')
+                                                            <i class="bi bi-check"></i>
+                                                        @endif
+                                                    </span>
+                                                    <span class="c360-shipment-timeline__body">
+                                                        <span class="c360-shipment-timeline__label">{{ $stepLabel }}</span>
+                                                        @if($stepState === 'current')
+                                                            <span class="c360-shipment-timeline__pill">Current status</span>
+                                                        @elseif($stepState === 'upcoming')
+                                                            <span class="c360-shipment-timeline__pending">Pending</span>
+                                                        @endif
+                                                        @if($stepDetail !== '' && $stepDetail !== 'Pending')
+                                                            <span class="c360-shipment-timeline__detail" title="{{ $stepDetail }}">
+                                                                {{ $stepDetail }}
+                                                                @if($stepKey === 'shipped' && filled($step['tracking_url'] ?? null))
+                                                                    <a class="c360-shipment-timeline__track"
+                                                                       href="{{ $step['tracking_url'] }}"
+                                                                       target="_blank"
+                                                                       rel="noopener noreferrer">Track</a>
+                                                                @endif
+                                                            </span>
+                                                        @endif
+                                                    </span>
+                                                </li>
+                                            @endforeach
+                                        </ol>
+                                    </div>
                                 </details>
                             @else
                                 <span>{{ $lastScanLabel }}</span>
                                 @if(filled($package['last_scan_at_display'] ?? null))
-                                    <span class="text-muted">— {{ $package['last_scan_at_display'] }}</span>
+                                    <span class="c360-shipment-meta__aside">— {{ $package['last_scan_at_display'] }}</span>
                                 @endif
                             @endif
-                        </dd>
-                    @endif
-                    @if(filled($package['edd_display'] ?? null))
-                        <dt class="col-4">EDD</dt>
-                        <dd class="col-8 mb-1">{{ $package['edd_display'] }}</dd>
-                    @endif
-                    @if(filled($package['last_synced_display'] ?? null))
-                        <dt class="col-4">Last synced</dt>
-                        <dd class="col-8 mb-1">{{ $package['last_synced_display'] }}</dd>
-                    @endif
-                </dl>
-                <div class="c360-live-package-actions d-flex flex-wrap align-items-center justify-content-start gap-2 mb-2" role="group" aria-label="Live package status actions">
+                        </div>
+                    </div>
+                @endif
+                @if(filled($package['edd_display'] ?? null))
+                    <div class="c360-shipment-meta__item">
+                        <div class="c360-shipment-meta__label">EDD</div>
+                        <div class="c360-shipment-meta__value">{{ $package['edd_display'] }}</div>
+                    </div>
+                @endif
+                @if(filled($package['last_synced_display'] ?? null))
+                    <div class="c360-shipment-meta__item">
+                        <div class="c360-shipment-meta__label">Last synced</div>
+                        <div class="c360-shipment-meta__value">{{ $package['last_synced_display'] }}</div>
+                    </div>
+                @endif
+                @if($package['stale'] ?? false)
+                    <div class="c360-shipment-meta__item">
+                        <div class="c360-shipment-meta__label">Sync</div>
+                        <div class="c360-shipment-meta__value">Stale</div>
+                    </div>
+                @elseif($package['never_synced'] ?? false)
+                    <div class="c360-shipment-meta__item">
+                        <div class="c360-shipment-meta__label">Sync</div>
+                        <div class="c360-shipment-meta__value">Never synced</div>
+                    </div>
+                @endif
+            </div>
+            <div class="c360-shipment-tools c360-live-package-actions d-flex align-items-center justify-content-start gap-2" role="group" aria-label="Live package status actions">
                     @if($trackingRefreshUrl)
                         <button type="button"
-                                class="btn btn-sm btn-outline-secondary"
+                                class="btn btn-sm btn-outline-secondary c360-shipment-tool"
                                 aria-label="Refresh tracking"
                                 title="Refresh tracking"
                                 data-c360-hardware-tracking-refresh="{{ $trackingRefreshUrl }}">
@@ -181,7 +254,7 @@
                     @endif
                     @if(filled($package['copy_summary'] ?? null))
                         <button type="button"
-                                class="btn btn-sm btn-outline-secondary"
+                                class="btn btn-sm btn-outline-secondary c360-shipment-tool"
                                 aria-label="Copy tracking update"
                                 title="Copy tracking update"
                                 data-c360-copy-tracking-update
@@ -194,7 +267,7 @@
                     @endif
                     @if($package['can_email'] ?? false)
                         <button type="button"
-                                class="btn btn-sm btn-outline-secondary"
+                                class="btn btn-sm btn-outline-secondary c360-shipment-tool"
                                 aria-label="Email tracking update"
                                 title="Email tracking update"
                                 data-c360-hardware-tracking-share="{{ $package['email_url'] }}"
@@ -205,7 +278,7 @@
                     @endif
                     @if(($package['whatsapp_mode'] ?? '') === 'template' && filled($package['whatsapp_post_url'] ?? null))
                         <button type="button"
-                                class="btn btn-sm btn-outline-secondary"
+                                class="btn btn-sm btn-outline-secondary c360-shipment-tool"
                                 aria-label="WhatsApp tracking update"
                                 title="WhatsApp tracking update"
                                 data-c360-hardware-tracking-share="{{ $package['whatsapp_post_url'] }}"
@@ -215,7 +288,7 @@
                         </button>
                     @elseif($package['can_whatsapp'] ?? false)
                         <button type="button"
-                                class="btn btn-sm btn-outline-secondary"
+                                class="btn btn-sm btn-outline-secondary c360-shipment-tool"
                                 aria-label="WhatsApp tracking update"
                                 title="WhatsApp tracking update"
                                 data-c360-hardware-tracking-whatsapp="{{ $package['whatsapp_url'] }}">
@@ -223,7 +296,7 @@
                         </button>
                     @endif
                     @if(filled($package['tracking_url'] ?? null))
-                        <a class="btn btn-sm btn-outline-secondary"
+                        <a class="btn btn-sm btn-outline-secondary c360-shipment-tool"
                            href="{{ $package['tracking_url'] }}"
                            target="_blank"
                            rel="noopener noreferrer"
@@ -233,7 +306,6 @@
                         </a>
                     @endif
                 </div>
-            </div>
         @endif
 
         @if($isRin)
@@ -260,7 +332,7 @@
                 <span class="btn btn-sm btn-outline-primary">View</span>
             @endif
             @if($hardwareFulfilment['showUrl'] ?? null)
-                <a class="btn btn-sm btn-outline-secondary c360-compact-action" href="{{ $hardwareFulfilment['showUrl'] }}" title="Open Fulfilment" aria-label="Open Fulfilment">Fulfilment</a>
+                <a class="btn btn-sm btn-outline-secondary c360-compact-action c360-shipment-action" href="{{ $hardwareFulfilment['showUrl'] }}" title="Open Fulfilment" aria-label="Open Fulfilment">Fulfilment</a>
             @endif
             @if(($hardwareFulfilment['canDownloadDocuments'] ?? false) && $ready && $row->fulfilmentId)
                 @include('inventory.hardware-fulfilments.fragments.document-downloads', [
@@ -268,6 +340,7 @@
                     'ready' => $ready,
                     'wrapperClass' => 'mb-0',
                     'compactLabels' => true,
+                    'linkClass' => 'c360-shipment-action',
                     'labelId' => 'c360-hardware-label-download',
                     'manifestId' => 'c360-hardware-manifest-download',
                 ])
@@ -275,7 +348,7 @@
             @if($showSendReview)
                 <div class="dropdown c360-send-review">
                     <button type="button"
-                            class="btn btn-sm btn-outline-primary dropdown-toggle c360-compact-action"
+                            class="btn btn-sm btn-outline-primary dropdown-toggle c360-compact-action c360-shipment-action c360-shipment-action--review"
                             data-c360-send-review
                             data-bs-toggle="dropdown"
                             data-bs-auto-close="outside"

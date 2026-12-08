@@ -50,7 +50,7 @@ class Customer360HardwareFulfilmentAdminGateTest extends TestCase
         $this->actingAs($agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('Live Package Status', false)
+            ->assertSee('c360-shipment-status', false)
             ->assertSee('data-c360-hardware-tracking-share', false)
             ->assertDontSee('id="c360-hardware-label-download"', false);
 

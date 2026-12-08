@@ -48,7 +48,7 @@ class Customer360HardwareDrawerPackageTrackingTest extends TestCase
         $response = $this->actingAs($agent)->get(route('dashboard.service-cases.customer-360', $incident));
 
         $response->assertOk();
-        $response->assertSee('Live Package Status', false);
+        $response->assertSee('c360-shipment-status', false);
         $response->assertSee('14112367185402', false);
         $response->assertSee('data-customer-360-section="hardware-fulfilment"', false);
     }
@@ -75,6 +75,11 @@ class Customer360HardwareDrawerPackageTrackingTest extends TestCase
             ->assertSee('data-c360-last-scan-toggle', false)
             ->assertSee('bi-truck', false)
             ->assertSee('In Transit · Hub', false)
+            ->assertSee('Shipment Timeline', false)
+            ->assertSee('of 5 stages', false)
+            ->assertSee('Current status', false)
+            ->assertSee('Serial Assigned', false)
+            ->assertDontSee('<details class="c360-last-scan-steps" open', false)
             ->assertDontSee('Hardware cannot start yet.', false)
             ->assertDontSee('Warehouse Steps', false)
             ->assertSee('EDD', false);
@@ -98,7 +103,7 @@ class Customer360HardwareDrawerPackageTrackingTest extends TestCase
         $this->actingAs($agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('Live Package Status', false)
+            ->assertSee('c360-shipment-status', false)
             ->assertDontSee('EDD', false);
     }
 
