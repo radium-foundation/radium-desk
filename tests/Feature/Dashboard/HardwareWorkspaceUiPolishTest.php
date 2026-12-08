@@ -4,6 +4,7 @@ namespace Tests\Feature\Dashboard;
 
 use App\Enums\HardwareFulfilmentOperationalStage;
 use App\Enums\HardwareOperationsSection;
+use App\Enums\HardwareWorkspaceFilter;
 use App\Models\User;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalRow;
 use Database\Seeders\RolePermissionSeeder;
@@ -56,6 +57,51 @@ class HardwareWorkspaceUiPolishTest extends TestCase
             ->assertOk()
             ->assertSee('← Desk', false)
             ->assertSee(route('dashboard'), false);
+    }
+
+    public function test_hardware_toolbar_drops_shipping_subpills_and_keeps_actions_after_all(): void
+    {
+        config(['pre_shipment_cancellation.enabled' => true]);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        foreach (['needs_action', 'shipping', 'all', 'review'] as $filter) {
+            $html = $this->actingAs($admin)
+                ->get(route('dashboard', ['workspace' => 'hardware', 'hw_filter' => $filter]))
+                ->assertOk()
+                ->getContent();
+
+            $this->assertStringNotContainsString('aria-label="Shipping queues"', $html);
+            $this->assertStringNotContainsString('>Out for Pickup<', $html);
+            $this->assertStringNotContainsString('>Picked Up<', $html);
+            $this->assertStringNotContainsString('dashboard-hardware-selection', $html);
+            $this->assertStringContainsString('data-hardware-actions-toggle', $html);
+            $this->assertStringContainsString('>Actions<', $html);
+            $this->assertStringContainsString('Download package', $html);
+            $this->assertStringContainsString('Download labels', $html);
+            $this->assertStringContainsString('Download manifests', $html);
+            $this->assertStringContainsString('Print manifest (1-page)', $html);
+            $this->assertStringContainsString('Open selected', $html);
+            $this->assertStringContainsString('Cancel order', $html);
+            $this->assertStringContainsString('Clear selection', $html);
+            $this->assertStringContainsString('data-hardware-download-package', $html);
+            $this->assertStringContainsString('data-hardware-clear-selected', $html);
+
+            $allPos = strpos($html, '>All<');
+            $actionsPos = strpos($html, 'data-hardware-actions-toggle');
+            $searchPos = strpos($html, 'hardware-quick-filter-input');
+            $this->assertNotFalse($allPos);
+            $this->assertNotFalse($actionsPos);
+            $this->assertNotFalse($searchPos);
+            $this->assertLessThan($actionsPos, $allPos);
+            $this->assertLessThan($searchPos, $actionsPos);
+        }
+
+        $this->assertTrue(HardwareWorkspaceFilter::Shipping->showsShippingLifecycleSubNav());
+        $this->assertTrue(HardwareWorkspaceFilter::OutForPickup->isShipping());
+        $this->assertTrue(HardwareWorkspaceFilter::InTransit->isShipping());
+        $this->assertTrue(HardwareWorkspaceFilter::PickedUp->isShipping());
+        $this->assertSame('out_for_pickup', HardwareWorkspaceFilter::OutForPickup->value);
     }
 
     public function test_hardware_row_partial_renders_desk_timeline_product_qty_and_status_pill(): void

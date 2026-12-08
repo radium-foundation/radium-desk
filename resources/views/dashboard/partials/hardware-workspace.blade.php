@@ -43,63 +43,6 @@
      @if($search !== '') data-hardware-search="{{ $search }}" @endif
      @if($canPreshipCancel) data-hardware-preship-cancel-enabled="1" @endif
      @unless($canOperateHardware) data-hardware-read-only="1" @endunless>
-    @if($canOperateHardware || $canDownloadDocuments || $canPreshipCancel)
-    <div class="dashboard-hardware-selection d-none" data-hardware-selection-bar hidden>
-        <span class="dashboard-hardware-selection__count" data-hardware-selection-count>0 selected</span>
-        <span class="dashboard-hardware-selection__eligible text-muted small d-none" data-hardware-selection-eligible></span>
-        @if($canDownloadDocuments)
-            <button type="button"
-                    class="btn btn-sm btn-outline-primary dashboard-btn-compact"
-                    data-hardware-download-labels
-                    disabled
-                    title="Download existing label PDFs only (does not generate new labels)">
-                Download labels
-            </button>
-            <button type="button"
-                    class="btn btn-sm btn-outline-primary dashboard-btn-compact"
-                    data-hardware-download-manifests
-                    disabled
-                    title="Download existing manifest PDFs only (does not generate manifests)">
-                Download manifests
-            </button>
-            <button type="button"
-                    class="btn btn-sm btn-outline-primary dashboard-btn-compact"
-                    data-hardware-print-consolidated-manifest
-                    disabled
-                    title="Download single consolidated Shiprocket manifest PDF for selected manifested orders">
-                Print manifest (1-page)
-            </button>
-            <button type="button"
-                    class="btn btn-sm btn-primary dashboard-btn-compact"
-                    data-hardware-download-package
-                    disabled
-                    title="ZIP of existing labels, manifests, and reconciliation.csv">
-                Download package
-            </button>
-        @endif
-        @if($canPreshipCancel)
-            <button type="button"
-                    class="btn btn-sm btn-outline-danger dashboard-btn-compact"
-                    data-hardware-cancel-order
-                    disabled
-                    title="Select exactly one eligible order to cancel">
-                Cancel order
-            </button>
-        @endif
-        <button type="button"
-                class="btn btn-sm btn-outline-primary dashboard-btn-compact"
-                data-hardware-open-selected
-                disabled>
-            Open selected
-        </button>
-        <button type="button"
-                class="btn btn-sm btn-outline-secondary dashboard-btn-compact"
-                data-hardware-clear-selected>
-            Clear
-        </button>
-    </div>
-    @endif
-
     @if($canDownloadDocuments)
         <div class="dashboard-hardware-bulk-download-dialog card shadow-sm d-none"
              data-hardware-bulk-download-dialog

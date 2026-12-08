@@ -96,6 +96,7 @@ final class HardwareShipmentReadiness
         public readonly ?string $externalNotes = null,
         public readonly ?string $externalCourierCode = null,
         public readonly array $externalCourierCatalog = [],
+        public readonly ?\DateTimeInterface $providerEddAt = null,
     ) {}
 
     public function packagePhotoRecorded(): bool

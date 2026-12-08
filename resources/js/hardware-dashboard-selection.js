@@ -15,6 +15,14 @@ export const hardwareSelectedFulfilmentIdSet = (workspace) => {
 
 export const hardwareSelectedFulfilmentIds = (workspace) => [...hardwareSelectedFulfilmentIdSet(workspace)];
 
+export const hardwareControlRoot = (workspace) => {
+    if (!workspace) {
+        return document;
+    }
+
+    return workspace.closest('#dashboard-service-cases-panel') ?? workspace;
+};
+
 export const clearHardwareSelectedFulfilmentIds = (workspace) => {
     hardwareSelectedFulfilmentIdSet(workspace).clear();
 };
@@ -44,15 +52,18 @@ export const initHardwareDashboardSelection = (root = document) => {
     const selectedIds = hardwareSelectedFulfilmentIdSet(workspace);
     syncHardwareSelectionScope(workspace);
 
-    const bar = workspace.querySelector('[data-hardware-selection-bar]');
-    const countLabel = workspace.querySelector('[data-hardware-selection-count]');
-    const eligibleLabel = workspace.querySelector('[data-hardware-selection-eligible]');
-    const downloadLabels = workspace.querySelector('[data-hardware-download-labels]');
-    const downloadManifests = workspace.querySelector('[data-hardware-download-manifests]');
-    const printConsolidatedManifest = workspace.querySelector('[data-hardware-print-consolidated-manifest]');
-    const downloadPackage = workspace.querySelector('[data-hardware-download-package]');
-    const openSelected = workspace.querySelector('[data-hardware-open-selected]');
-    const clearSelected = workspace.querySelector('[data-hardware-clear-selected]');
+    const controls = hardwareControlRoot(workspace);
+    const countLabel = controls.querySelector('[data-hardware-selection-count]');
+    const eligibleLabel = controls.querySelector('[data-hardware-selection-eligible]');
+    const eligibleJoiner = controls.querySelector('[data-hardware-selection-joiner]');
+    const actionsToggle = controls.querySelector('[data-hardware-actions-toggle]');
+    const actionsLabel = controls.querySelector('[data-hardware-actions-label]');
+    const downloadLabels = controls.querySelector('[data-hardware-download-labels]');
+    const downloadManifests = controls.querySelector('[data-hardware-download-manifests]');
+    const printConsolidatedManifest = controls.querySelector('[data-hardware-print-consolidated-manifest]');
+    const downloadPackage = controls.querySelector('[data-hardware-download-package]');
+    const openSelected = controls.querySelector('[data-hardware-open-selected]');
+    const clearSelected = controls.querySelector('[data-hardware-clear-selected]');
     const selectAll = workspace.querySelector('[data-hardware-select-all]');
 
     const visibleBoxes = () => Array.from(workspace.querySelectorAll('[data-hardware-select]'))
@@ -98,10 +109,11 @@ export const initHardwareDashboardSelection = (root = document) => {
             selectAll.checked = boxes.length > 0 && checked.length === boxes.length;
             selectAll.indeterminate = checked.length > 0 && checked.length < boxes.length;
         }
-        if (bar) {
-            const active = selectedCount > 0;
-            bar.classList.toggle('d-none', !active);
-            bar.hidden = !active;
+        if (actionsToggle) {
+            actionsToggle.disabled = selectedCount === 0;
+        }
+        if (actionsLabel) {
+            actionsLabel.textContent = selectedCount > 0 ? `Actions (${selectedCount})` : 'Actions';
         }
         if (countLabel) {
             countLabel.textContent = selectedLabel(selectedCount);
@@ -116,6 +128,9 @@ export const initHardwareDashboardSelection = (root = document) => {
                 eligibleLabel.textContent = '';
                 eligibleLabel.classList.add('d-none');
             }
+        }
+        if (eligibleJoiner) {
+            eligibleJoiner.hidden = selectedCount === 0;
         }
         if (openSelected) {
             openSelected.disabled = checked.length === 0;

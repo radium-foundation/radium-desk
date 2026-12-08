@@ -258,6 +258,7 @@ class HardwareShipmentEligibility
                 ? (string) $shipment->last_scan_activity
                 : null,
             stockCommitted: $stockCommitted,
+            providerEddAt: $shipment?->provider_edd_at,
         );
     }
 
@@ -584,6 +585,7 @@ class HardwareShipmentEligibility
             providerTrackNormalized: filled($shipment?->provider_track_normalized) ? (string) $shipment->provider_track_normalized : null,
             lastScanActivity: filled($shipment?->last_scan_activity) ? (string) $shipment->last_scan_activity : null,
             stockCommitted: $stockCommitted,
+            providerEddAt: $shipment?->provider_edd_at,
             canConfirmRecommendedCourier: $canConfirmRecommendedCourier,
             canShipAndGenerateLabel: $canShipAndGenerateLabel,
             recommendedCourierLabel: $recommendedCourierLabel,

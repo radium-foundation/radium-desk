@@ -39,12 +39,13 @@ enum ShiprocketTrackNormalized: string
     }
 
     /**
-     * Hardware workspace STATUS pill. NDR and RTO share one exception tone.
+     * Hardware workspace STATUS pill. RTO and failed delivery stay distinct.
      */
     public function workspaceStatusLabel(): string
     {
         return match ($this) {
-            self::Ndr, self::Rto => 'NDR / Exception',
+            self::Ndr => 'NDR / Failed',
+            self::Rto => 'RTO',
             default => $this->dashboardStatusLabel(),
         };
     }

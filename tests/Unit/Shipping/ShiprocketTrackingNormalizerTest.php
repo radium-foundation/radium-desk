@@ -101,6 +101,26 @@ class ShiprocketTrackingNormalizerTest extends TestCase
             awb: '123',
         );
         $this->assertSame(ShiprocketTrackNormalized::Rto, ShiprocketTrackingNormalizer::normalize($rtoDelivered)['normalized']);
+
+        $failed = new ShiprocketTrackResult(
+            provider: 'shiprocket',
+            status: 'exception',
+            activities: [[
+                'current_status' => 'Failed delivery attempt',
+            ]],
+            awb: '123',
+        );
+        $this->assertSame(ShiprocketTrackNormalized::Ndr, ShiprocketTrackingNormalizer::normalize($failed)['normalized']);
+
+        $exception = new ShiprocketTrackResult(
+            provider: 'shiprocket',
+            status: 'exception',
+            activities: [[
+                'current_status' => 'Delivery exception',
+            ]],
+            awb: '123',
+        );
+        $this->assertSame(ShiprocketTrackNormalized::Ndr, ShiprocketTrackingNormalizer::normalize($exception)['normalized']);
     }
 
     public function test_status_id_13_and_pickup_error_label_are_detected(): void
