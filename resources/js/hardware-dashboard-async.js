@@ -22,6 +22,7 @@ import { HARDWARE_WORKSPACE_REFRESH_DEBOUNCE_MS } from './dashboard-staggered-re
 
 let rowsAbortController = null;
 let rowsInFlight = false;
+let inFlightRowsKey = null;
 let rowsRequestGeneration = 0;
 let prefetchIdleHandle = null;
 let prefetchGeneration = 0;
@@ -33,6 +34,32 @@ let searchDebounceTimer = null;
 let detachHardwareFilterClicks = null;
 
 const HARDWARE_ROWS_RETRY_CAP_MS = 1000;
+const HARDWARE_SKELETON_ROW_CLASS = 'dashboard-hardware-skeleton-row';
+
+const hardwareRowsRequestKey = (workspace, page) => [
+    workspace.dataset.hardwareScope || 'active',
+    workspace.dataset.hardwareFilter || 'needs_action',
+    String(page ?? workspace.dataset.hardwarePage ?? '1'),
+    String(resolveHardwarePerPage(workspace.dataset.hardwarePerPage, 25)),
+    (workspace.dataset.hardwareSearch || '').trim(),
+].join('\u0000');
+
+const hardwareRowElements = (root) => Array.from(root?.querySelectorAll?.('tr') ?? []);
+
+const hasLoadedHardwareRows = (tbody) => hardwareRowElements(tbody)
+    .some((row) => ! row.classList.contains(HARDWARE_SKELETON_ROW_CLASS));
+
+const htmlIsSkeletonOnly = (html) => {
+    if (typeof html !== 'string' || html.trim() === '') {
+        return false;
+    }
+
+    const holder = document.createElement('tbody');
+    holder.innerHTML = html;
+    const rows = hardwareRowElements(holder);
+
+    return rows.length > 0 && rows.every((row) => row.classList.contains(HARDWARE_SKELETON_ROW_CLASS));
+};
 
 const queueLatestUserRows = () => {
     trailingRealtimeRefresh = false;
@@ -229,8 +256,13 @@ const syncHardwarePerPageControl = (root, perPage) => {
     });
 };
 
-const applyRowsPayload = (workspace, tbody, paginationHost, payload, { appendRows = false, refreshPagination = false } = {}) => {
-    if (tbody && typeof payload.rows_html === 'string') {
+const applyRowsPayload = (workspace, tbody, paginationHost, payload, { appendRows = false, refreshPagination = false, preserveLoadedRows = false } = {}) => {
+    const skipRowHtml = preserveLoadedRows
+        && hasLoadedHardwareRows(tbody)
+        && typeof payload.rows_html === 'string'
+        && htmlIsSkeletonOnly(payload.rows_html);
+
+    if (tbody && typeof payload.rows_html === 'string' && ! skipRowHtml) {
         if (appendRows) {
             tbody.insertAdjacentHTML('beforeend', payload.rows_html);
         } else {
@@ -261,6 +293,8 @@ const applyRowsPayload = (workspace, tbody, paginationHost, payload, { appendRow
     workspace.dataset.hardwareInspectedCount = String(payload.inspected_fulfilment_count ?? '');
     workspace.dataset.hardwareRowsLoaded = '1';
     updateCounts(workspace, payload.scope_counts ?? {}, payload.filter_counts ?? {});
+
+    return { skippedRowHtml: skipRowHtml };
 };
 
 const syncLocationQuery = (workspace) => {
@@ -690,7 +724,17 @@ export const initHardwareDashboardAsync = (root = document) => {
             return;
         }
 
+        const requestKey = hardwareRowsRequestKey(workspace, page ?? workspace.dataset.hardwarePage ?? '1');
+
         if (rowsInFlight) {
+            if (realtime && requestKey === inFlightRowsKey) {
+                // Same scope/filter/page/per-page/search is already loading.
+                // Ignore the duplicate reconnect trigger and do not abort it.
+                trailingRealtimeRefresh = true;
+
+                return;
+            }
+
             if (realtime) {
                 trailingRealtimeRefresh = true;
             } else if (searchChanged || filterChanged) {
@@ -722,8 +766,10 @@ export const initHardwareDashboardAsync = (root = document) => {
         cancelScheduledPrefetch();
         const requestGeneration = ++rowsRequestGeneration;
         const pageNum = String(page ?? workspace.dataset.hardwarePage ?? '1');
+        const preserveLoadedRows = realtime === true && hasLoadedHardwareRows(tbody);
 
         rowsAbortController = new AbortController();
+        inFlightRowsKey = hardwareRowsRequestKey(workspace, pageNum);
         rowsInFlight = true;
         lastRowsStartedAt = Date.now();
         showError(workspace, '', false);
@@ -732,18 +778,20 @@ export const initHardwareDashboardAsync = (root = document) => {
         // single follow-up refresh into a no-op after the in-flight response.
         const cached = !searchChanged && !realtime ? readHardwarePageCache(workspace, pageNum) : null;
         if (cached) {
-            applyRowsPayload(workspace, tbody, paginationHost, cached.payload);
+            applyRowsPayload(workspace, tbody, paginationHost, cached.payload, { preserveLoadedRows });
             tableWrap?.classList.remove('dashboard-hardware-table-wrap--loading');
             setPageLoading(workspace, false);
             initTooltips(workspace);
             bindPagination(workspace, loadRows);
+        } else if (preserveLoadedRows) {
+            // Background and reconnect refreshes keep the current rows on screen.
         } else if (subsequent) {
             setPageLoading(workspace, true);
             setStatus(workspace, 'Loading next hardware queue page.');
         } else if (searchChanged) {
             tableWrap?.classList.add('dashboard-hardware-table-wrap--loading');
             setStatus(workspace, 'Searching hardware queue.');
-        } else if (workspace.dataset.hardwareRowsLoaded !== '1') {
+        } else if (workspace.dataset.hardwareRowsLoaded !== '1' && ! hasLoadedHardwareRows(tbody)) {
             setStatus(workspace, 'Loading hardware queue rows.');
         }
 
@@ -765,12 +813,18 @@ export const initHardwareDashboardAsync = (root = document) => {
                 return;
             }
 
+            let skippedRowHtml = false;
+
             if (!cached) {
                 tableWrap?.classList.remove('dashboard-hardware-table-wrap--loading');
-                applyRowsPayload(workspace, tbody, paginationHost, payload);
+                skippedRowHtml = applyRowsPayload(workspace, tbody, paginationHost, payload, {
+                    preserveLoadedRows,
+                })?.skippedRowHtml === true;
             }
 
-            writeHardwarePageCache(workspace, pageNum, payload);
+            if (! skippedRowHtml) {
+                writeHardwarePageCache(workspace, pageNum, payload);
+            }
             bindPagination(workspace, loadRows);
 
             if (selectAll) {
@@ -803,8 +857,10 @@ export const initHardwareDashboardAsync = (root = document) => {
             if (trailingUserLoad?.searchChanged || trailingUserLoad?.filterChanged) {
                 return;
             }
-            if (cached) {
-                setStatus(workspace, 'Showing cached hardware page; refresh failed.');
+            if (cached || preserveLoadedRows) {
+                setStatus(workspace, cached
+                    ? 'Showing cached hardware page; refresh failed.'
+                    : 'Showing the current hardware page; background refresh failed.');
             } else {
                 tableWrap?.classList.remove('dashboard-hardware-table-wrap--loading');
                 showError(workspace, 'Hardware queue rows could not be loaded. Please retry.', true);
@@ -816,6 +872,7 @@ export const initHardwareDashboardAsync = (root = document) => {
             setChunkLoading(workspace, false);
             if (requestGeneration === rowsRequestGeneration) {
                 rowsInFlight = false;
+                inFlightRowsKey = null;
                 drainHardwareRowsTrail();
             }
         }
@@ -910,6 +967,7 @@ export const resetHardwareRowsFlightForTests = () => {
     trailingUserLoad = null;
     lastRowsStartedAt = 0;
     rowsInFlight = false;
+    inFlightRowsKey = null;
     rowsRequestGeneration += 1;
     if (realtimeTrailTimer !== null) {
         window.clearTimeout(realtimeTrailTimer);

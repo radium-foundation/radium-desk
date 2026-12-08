@@ -12,6 +12,7 @@ import {
     applyKpis,
     applyPartialDashboardUpdate,
     configureLiveDashboard,
+    refreshDashboard,
 } from './live-dashboard';
 import {
     destroyPolling,
@@ -343,6 +344,123 @@ const REALTIME_LOG_EVENTS = new Set([
 const DEFAULT_STALE_WEBSOCKET_MS = 3 * 60_000;
 const STALE_WEBSOCKET_CHECK_MS = 30_000;
 
+/**
+ * Reconnect catch-up and flap breaker.
+ * A 1–2s connected ↔ connecting flap must not reload the dashboard or hardware table.
+ */
+export const RECONNECT_CATCHUP_MIN_DISCONNECT_MS = 15_000;
+export const RECONNECT_REFRESH_COOLDOWN_MS = 30_000;
+export const FLAP_WINDOW_MS = 60_000;
+export const FLAP_BREAKER_THRESHOLD = 3;
+export const CALM_POLL_INTERVAL_MS = 45_000;
+export const FLAP_BACKOFF_RETRY_MS = 5 * 60_000;
+const CALM_CONNECTION_LABEL = 'Background sync';
+const RECONNECT_CATCHUP_SOURCE = 'reverb-reconnect-catchup';
+
+export const createReverbFlapController = ({ now = () => Date.now() } = {}) => {
+    let sawConnected = false;
+    let disconnectedAt = null;
+    let lastCatchupAt = 0;
+    const instabilityAt = [];
+    let breakerEngaged = false;
+    let calmPollingStarted = false;
+    let cleanRetryArmed = false;
+
+    const prune = (at) => {
+        while (instabilityAt.length > 0 && at - instabilityAt[0] > FLAP_WINDOW_MS) {
+            instabilityAt.shift();
+        }
+    };
+
+    return {
+        noteInstability(kind, at = now()) {
+            prune(at);
+            instabilityAt.push(at);
+
+            if ((kind === 'disconnected' || kind === 'connecting') && sawConnected && disconnectedAt === null) {
+                disconnectedAt = at;
+            }
+
+            const tripped = instabilityAt.length >= FLAP_BREAKER_THRESHOLD;
+            const justTripped = tripped && ! breakerEngaged;
+
+            if (tripped) {
+                breakerEngaged = true;
+            }
+
+            return {
+                breakerEngaged,
+                justTripped,
+                count: instabilityAt.length,
+            };
+        },
+
+        isBreakerEngaged() {
+            return breakerEngaged;
+        },
+
+        shouldStartCalmPolling() {
+            if (! breakerEngaged || calmPollingStarted) {
+                return false;
+            }
+
+            calmPollingStarted = true;
+
+            return true;
+        },
+
+        armCleanRetry() {
+            cleanRetryArmed = true;
+        },
+
+        consumeCleanRetry() {
+            if (! cleanRetryArmed) {
+                return false;
+            }
+
+            cleanRetryArmed = false;
+            breakerEngaged = false;
+            calmPollingStarted = false;
+            instabilityAt.length = 0;
+
+            return true;
+        },
+
+        evaluateReconnectCatchup(at = now()) {
+            const disconnectedFor = disconnectedAt === null ? 0 : Math.max(0, at - disconnectedAt);
+            const reconnect = sawConnected;
+            sawConnected = true;
+            disconnectedAt = null;
+
+            if (! reconnect) {
+                return { refresh: false, reason: 'initial_connection', disconnectedFor };
+            }
+
+            if (disconnectedFor < RECONNECT_CATCHUP_MIN_DISCONNECT_MS) {
+                return { refresh: false, reason: 'short_disconnect', disconnectedFor };
+            }
+
+            if (lastCatchupAt > 0 && at - lastCatchupAt < RECONNECT_REFRESH_COOLDOWN_MS) {
+                return { refresh: false, reason: 'cooldown', disconnectedFor };
+            }
+
+            lastCatchupAt = at;
+
+            return { refresh: true, reason: 'catchup', disconnectedFor };
+        },
+    };
+};
+
+const runReconnectCatchupRefresh = (pageRoot) => {
+    if (pageRoot?.dataset.liveUpdatesEnabled !== '0' && pageRoot?.dataset.liveUrl) {
+        void refreshDashboard(pageRoot, RECONNECT_CATCHUP_SOURCE);
+    }
+
+    if (pageRoot?.dataset.hardwareKpiRefresh === '1' || pageRoot?.dataset.liveQueue === 'hardware') {
+        void refreshHardwareWorkspacePreservingOperatorState(pageRoot);
+    }
+};
+
 let activeRealtimeSession = null;
 let httpAuthSessionExpired = false;
 
@@ -527,6 +645,15 @@ const updateConnectionIndicator = (pageRoot, status, metadata = {}) => {
         return;
     }
 
+    if (status === 'calm') {
+        indicator.innerHTML = '<span class="dashboard-realtime-connection-indicator__dot" aria-hidden="true"></span>';
+        indicator.setAttribute('aria-label', CALM_CONNECTION_LABEL);
+        indicator.title = CALM_CONNECTION_LABEL;
+        indicator.classList.add(`${statusClassPrefix}calm`);
+
+        return;
+    }
+
     if (status === 'connecting' || status === 'polling') {
         indicator.innerHTML = RECONNECTING_ICON_MARKUP;
         indicator.setAttribute('aria-label', RECONNECTING_STATUS_TOOLTIP);
@@ -588,6 +715,8 @@ const bindConnectionHandlers = ({
     setConnected,
     onWebSocketConnected,
     onWebSocketDisconnected,
+    onTransportInstability,
+    onTransportConnected,
 }) => {
     const handlers = [];
 
@@ -642,6 +771,14 @@ const bindConnectionHandlers = ({
         }
 
         logRealtimeLifecycle(pageRoot, 'connected', connectionLifecycleSnapshot(connection));
+        const transport = onTransportConnected?.() ?? { suppress: false };
+
+        if (transport.suppress) {
+            setConnected(false);
+
+            return;
+        }
+
         const wasConnected = getConnected();
         setConnected(true);
         metadata.lastConnectedAt = new Date().toLocaleString();
@@ -669,6 +806,13 @@ const bindConnectionHandlers = ({
 
             return;
         }
+
+        const guard = onTransportInstability?.('disconnected');
+
+        if (guard?.handled) {
+            return;
+        }
+
         const reason = 'WebSocket disconnected';
         metadata.lastDisconnectReason = reason;
         updateConnectionIndicator(pageRoot, 'polling', metadata);
@@ -690,6 +834,12 @@ const bindConnectionHandlers = ({
         updateConnectionIndicator(pageRoot, 'offline', metadata);
         reportRealtimeConnectionStatus(pageRoot, 'error', message, { force: true });
         logRealtime(pageRoot, 'disconnect', { reason: message });
+
+        const guard = onTransportInstability?.('disconnected');
+
+        if (guard?.handled) {
+            return;
+        }
 
         if (! getConnected()) {
             stopPollingFn?.();
@@ -723,6 +873,12 @@ const bindConnectionHandlers = ({
                 previous,
                 ...connectionLifecycleSnapshot(connection),
             });
+
+            const guard = onTransportInstability?.('connecting');
+
+            if (guard?.handled) {
+                return;
+            }
         }
 
         if (states.current === 'connecting') {
@@ -814,6 +970,99 @@ export const initLiveDashboardReverb = ({
     let beforeUnloadHandler = null;
     let authExpiredHandler = null;
     let destroyed = false;
+    const flapController = createReverbFlapController();
+    let calmIndicatorLatched = false;
+    let breakerDisconnectIssued = false;
+    let flapBackoffTimerId = null;
+
+    const showCalmIndicator = () => {
+        if (calmIndicatorLatched) {
+            return;
+        }
+
+        calmIndicatorLatched = true;
+        updateConnectionIndicator(pageRoot, 'calm', metadata);
+    };
+
+    const clearFlapBackoffTimer = () => {
+        if (flapBackoffTimerId === null) {
+            return;
+        }
+
+        window.clearTimeout(flapBackoffTimerId);
+        flapBackoffTimerId = null;
+    };
+
+    const scheduleFlapBackoffRetry = () => {
+        if (flapBackoffTimerId !== null) {
+            return;
+        }
+
+        flapBackoffTimerId = window.setTimeout(() => {
+            flapBackoffTimerId = null;
+
+            if (destroyed || ! flapController.isBreakerEngaged()) {
+                return;
+            }
+
+            flapController.armCleanRetry();
+            breakerDisconnectIssued = false;
+            const liveConnection = echo?.connector?.pusher?.connection;
+            logRealtimeLifecycle(pageRoot, 'flap_backoff_retry', connectionLifecycleSnapshot(liveConnection));
+            liveConnection?.connect?.();
+        }, FLAP_BACKOFF_RETRY_MS);
+    };
+
+    const onTransportInstability = (kind) => {
+        const result = flapController.noteInstability(kind);
+
+        if (! result.breakerEngaged) {
+            return { handled: false };
+        }
+
+        showCalmIndicator();
+
+        if (flapController.shouldStartCalmPolling()) {
+            logRealtimeLifecycle(pageRoot, 'calm_polling_started', {
+                source: 'reverb_flap_breaker',
+                intervalMs: CALM_POLL_INTERVAL_MS,
+            });
+            startFastPolling(pageRoot, CALM_POLL_INTERVAL_MS);
+        }
+
+        if (result.justTripped && ! breakerDisconnectIssued) {
+            breakerDisconnectIssued = true;
+            scheduleFlapBackoffRetry();
+
+            try {
+                echo?.connector?.pusher?.connection?.disconnect?.();
+            } catch (error) {
+                // Ignore re-entrant transport teardown while the breaker engages.
+            }
+        }
+
+        return { handled: true };
+    };
+
+    const onTransportConnected = () => {
+        if (flapController.isBreakerEngaged() && ! flapController.consumeCleanRetry()) {
+            showCalmIndicator();
+
+            return { suppress: true };
+        }
+
+        calmIndicatorLatched = false;
+        const decision = flapController.evaluateReconnectCatchup();
+
+        if (decision.refresh) {
+            logRealtimeLifecycle(pageRoot, 'reconnect_catchup_refresh', {
+                disconnectedFor: decision.disconnectedFor,
+            });
+            runReconnectCatchupRefresh(pageRoot);
+        }
+
+        return { suppress: false, refresh: decision.refresh };
+    };
 
     const staleWebSocketMs = Number(pageRoot.dataset.liveStaleWebsocketMs ?? DEFAULT_STALE_WEBSOCKET_MS);
     let lastWebSocketMessageAt = Date.now();
@@ -958,6 +1207,7 @@ export const initLiveDashboardReverb = ({
         }
 
         destroyed = true;
+        clearFlapBackoffTimer();
         reverbConnected = false;
         setRealtimeTransportConnected(false);
         cancelHybridKpiReconcile();
@@ -1005,6 +1255,14 @@ export const initLiveDashboardReverb = ({
             return;
         }
 
+        if (flapController.isBreakerEngaged()) {
+            logRealtimeLifecycle(pageRoot, 'forceReconnect_suppressed', {
+                reason: 'flap_circuit_breaker',
+            });
+
+            return;
+        }
+
         reverbConnected = false;
         setRealtimeTransportConnected(false);
         const liveConnection = echo.connector?.pusher?.connection;
@@ -1048,12 +1306,20 @@ export const initLiveDashboardReverb = ({
             pageRoot,
             connection: liveConnection,
             metadata,
-            startFastPolling: (root) => {
+            startFastPolling: (root, intervalMs = null) => {
                 logRealtimeLifecycle(pageRoot, 'fast_polling_started', {
                     source: 'startFastPolling_wrapper',
+                    intervalMs,
                     ...connectionLifecycleSnapshot(liveConnection),
                 });
-                startFastPolling(root);
+
+                if (intervalMs == null) {
+                    startFastPolling(root);
+
+                    return;
+                }
+
+                startFastPolling(root, intervalMs);
             },
             stopPolling,
             dashboardLiveUpdates,
@@ -1068,6 +1334,8 @@ export const initLiveDashboardReverb = ({
                 startHeartbeatPolling(pageRoot);
             },
             onWebSocketDisconnected: stopStaleWatchdog,
+            onTransportInstability,
+            onTransportConnected,
         });
 
         updateConnectionIndicator(pageRoot, 'connecting', metadata);
@@ -1096,11 +1364,13 @@ export const initLiveDashboardReverb = ({
                 ...connectionLifecycleSnapshot(liveConnection),
             });
 
-            if (httpAuthSessionExpired || destroyed || ! navigator.onLine) {
+            if (httpAuthSessionExpired || destroyed || ! navigator.onLine || flapController.isBreakerEngaged()) {
                 logRealtimeLifecycle(pageRoot, 'online_event_ignored', {
                     reason: httpAuthSessionExpired
                         ? 'auth_expired'
-                        : (destroyed ? 'destroyed' : 'navigator_offline'),
+                        : (destroyed
+                            ? 'destroyed'
+                            : (flapController.isBreakerEngaged() ? 'flap_circuit_breaker' : 'navigator_offline')),
                     ...connectionLifecycleSnapshot(liveConnection),
                 });
 
