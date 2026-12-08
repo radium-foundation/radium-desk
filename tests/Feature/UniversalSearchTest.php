@@ -510,6 +510,48 @@ class UniversalSearchTest extends TestCase
             ->assertSee('data-dashboard-url', false);
     }
 
+    public function test_hardware_default_search_without_workspace_mounts_service_cases(): void
+    {
+        $operator = User::factory()->create();
+        $operator->assignRole(RolePermissionSeeder::ROLE_HARDWARE_TEAM);
+        $this->withoutVite();
+
+        $this->actingAs($operator)
+            ->get('/dashboard?q=rdp')
+            ->assertOk()
+            ->assertSee('data-live-workspace="my_work"', false)
+            ->assertSee('id="dashboard-service-cases-body"', false)
+            ->assertDontSee('id="dashboard-hardware-workspace"', false);
+    }
+
+    public function test_hardware_default_dashboard_without_query_stays_on_hardware(): void
+    {
+        $operator = User::factory()->create();
+        $operator->assignRole(RolePermissionSeeder::ROLE_HARDWARE_TEAM);
+        $this->withoutVite();
+
+        $this->actingAs($operator)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertSee('data-live-workspace="hardware"', false)
+            ->assertSee('id="dashboard-hardware-workspace"', false)
+            ->assertDontSee('id="dashboard-service-cases-body"', false);
+    }
+
+    public function test_hardware_default_filtered_queue_without_query_stays_on_hardware(): void
+    {
+        $operator = User::factory()->create();
+        $operator->assignRole(RolePermissionSeeder::ROLE_HARDWARE_TEAM);
+        $this->withoutVite();
+
+        $this->actingAs($operator)
+            ->get('/dashboard?hw_filter=needs_action&hw_scope=active&hw_per_page=25')
+            ->assertOk()
+            ->assertSee('data-live-workspace="hardware"', false)
+            ->assertSee('id="dashboard-hardware-workspace"', false)
+            ->assertDontSee('id="dashboard-service-cases-body"', false);
+    }
+
     public function test_hardware_workspace_does_not_mount_desk_search_results(): void
     {
         $admin = User::factory()->create();
