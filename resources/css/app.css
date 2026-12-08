@@ -24037,9 +24037,10 @@ body.customer-360-drawer-open .app-sidebar {
     align-items: center;
     gap: 0.25rem;
     max-width: 100%;
-    color: #434655;
-    font-size: 0.75rem;
-    line-height: 1.3;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
     cursor: pointer;
     list-style: none;
 }
@@ -24086,6 +24087,322 @@ body.customer-360-drawer-open .app-sidebar {
 .c360-package-status .bi {
     font-size: 0.75rem;
     opacity: 0.8;
+}
+
+.c360-shipment-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.c360-shipment-order {
+    color: #0f172a;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.c360-shipment-customer,
+.c360-shipment-product {
+    margin-top: 2px;
+    color: #334155;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.c360-shipment-serial {
+    margin-top: 2px;
+    color: #64748b;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.c360-shipment-status {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 4px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #334155;
+    padding: 2px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.c360-shipment-status--transit {
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.c360-shipment-status--delivered {
+    background: #ecfdf5;
+    color: #166534;
+}
+
+.c360-shipment-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 16px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #f1f5f9;
+}
+
+.c360-shipment-meta__item--wide {
+    grid-column: 1 / -1;
+}
+
+.c360-shipment-meta__label {
+    color: #64748b;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.c360-shipment-meta__value {
+    margin-top: 2px;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+}
+
+.c360-shipment-meta__aside {
+    color: #64748b;
+    font-weight: 400;
+}
+
+.c360-shipment-awb {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #004ac6;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.c360-shipment-awb:hover,
+.c360-shipment-awb:focus-visible {
+    text-decoration: underline;
+}
+
+.c360-shipment-tools {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #f1f5f9;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-shipment-tools .c360-shipment-tool {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #475569;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: none;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-shipment-tools .c360-shipment-tool:hover,
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-shipment-tools .c360-shipment-tool:focus-visible {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+
+.c360-shipment-timeline {
+    margin-top: 10px;
+}
+
+.c360-shipment-timeline__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    color: #0f172a;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.c360-shipment-timeline__count {
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #166534;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.c360-shipment-timeline__rail {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.c360-shipment-timeline__item {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    column-gap: 10px;
+    position: relative;
+    padding: 0 0 12px;
+}
+
+.c360-shipment-timeline__item::before {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 16px;
+    bottom: 0;
+    width: 1px;
+    background: #e5e7eb;
+}
+
+.c360-shipment-timeline__item:last-child::before {
+    display: none;
+}
+
+.c360-shipment-timeline__dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #fff;
+    font-size: 10px;
+    line-height: 1;
+    z-index: 1;
+}
+
+.c360-shipment-timeline__item--completed .c360-shipment-timeline__dot {
+    background: #16a34a;
+}
+
+.c360-shipment-timeline__item--current {
+    margin: 0 -6px;
+    padding: 6px 6px 12px;
+    border-radius: 8px;
+    background: #f0fdf4;
+}
+
+.c360-shipment-timeline__body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    min-width: 0;
+}
+
+.c360-shipment-timeline__label {
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.c360-shipment-timeline__item--upcoming .c360-shipment-timeline__label {
+    color: #64748b;
+    font-weight: 500;
+}
+
+.c360-shipment-timeline__detail {
+    flex-basis: 100%;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.c360-shipment-timeline__pill,
+.c360-shipment-timeline__pending {
+    border-radius: 999px;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.c360-shipment-timeline__pill {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.c360-shipment-timeline__pending {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #f1f5f9;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions .btn,
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions a.btn,
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions .c360-shipment-action {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12.5px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions .c360-shipment-action {
+    border: 1px solid #e5e7eb;
+    background: #fff;
+    color: #0f172a;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions .c360-shipment-action--review {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-send-review {
+    position: relative;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+}
+
+
+.c360-review-followup {
+    border-top-color: #f1f5f9;
+}
+
+.c360-review-followup .c360-review-control {
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    background: #fff;
+    color: #334155;
+    font-size: 12px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+}
+
+.c360-review-followup .c360-review-control:focus-visible {
+    outline: 2px solid #bfdbfe;
+    outline-offset: 1px;
 }
 
 .c360-stitch-card-title,
@@ -24650,12 +24967,29 @@ body.customer-360-drawer-open .app-sidebar {
     border-top: 1px solid #C3C6D7;
 }
 
+.c360-stitch-card[data-c360-stitch-card="shipment"] {
+    overflow: visible;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+}
+
+/*
+ * Review popover clipping: overflow-x:auto on the action row computes
+ * overflow-y to auto as well, so the absolute Bootstrap menu was cut off
+ * inside a short row. The drawer body remains the scroll container.
+ */
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-section-card,
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions,
+.c360-stitch-card[data-c360-stitch-card="shipment"] .c360-send-review,
+.c360-stitch-card[data-c360-stitch-card="shipment"] [aria-label="Live package status actions"] {
+    overflow: visible;
+}
+
 .c360-stitch-card[data-c360-stitch-card="shipment"] [aria-label="Live package status actions"],
 .c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions {
     justify-content: flex-start;
     flex-wrap: nowrap;
     gap: 0.3rem;
-    overflow-x: auto;
 }
 
 .c360-stitch-card[data-c360-stitch-card="shipment"] .c360-fulfilment-actions > [data-hardware-document-downloads] {
@@ -24881,9 +25215,10 @@ body.customer-360-drawer-open .app-sidebar {
 }
 
 .c360-send-review__menu {
+    z-index: 6;
     width: min(22rem, 80vw);
-    max-height: 24rem;
-    overflow: auto;
+    max-height: none;
+    overflow: visible;
 }
 
 .c360-send-review__row {

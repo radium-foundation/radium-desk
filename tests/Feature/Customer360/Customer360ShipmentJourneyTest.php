@@ -67,7 +67,11 @@ class Customer360ShipmentJourneyTest extends TestCase
                 'Recent conversations',
             ])
             ->assertSee('data-c360-shipment-journey', false)
+            ->assertSee('Shipment Timeline', false)
+            ->assertSee('of 5 stages', false)
+            ->assertSee('Current status', false)
             ->assertSee('data-c360-last-scan-toggle', false)
+            ->assertDontSee('<details class="c360-last-scan-steps" open', false)
             ->assertSee('bi-chevron-down', false)
             ->assertSee('bi-check-circle', false)
             ->assertSee('data-c360-shipment-step="delivered"', false)
