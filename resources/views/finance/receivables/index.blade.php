@@ -165,6 +165,7 @@
                                         'scope' => 'company',
                                         'companyName' => $company['name'],
                                         'openInvoicesId' => $openInvoicesId,
+                                        'customerId' => $company['customer_id'],
                                     ])
                                     <script type="application/json" id="{{ $openInvoicesId }}">@json($openInvoices)</script>
                                 @endif

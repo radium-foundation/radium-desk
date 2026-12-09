@@ -12,7 +12,7 @@
         <p class="text-muted mb-0">
             Indian financial year, April–March IST.
             Issued Desk POS product and Desk Service invoices are debits.
-            Finance payment allocations are credits.
+            Finance customer payments are credits (full receipt, including advance).
             @if($customer)
                 {{ $customer->name }}
                 @if($customer->phone) · {{ $customer->phone }} @endif
@@ -65,8 +65,42 @@
             <div class="card-body text-muted">Search by name, phone, or GSTIN, then choose a company or customer.</div>
         </div>
     @else
-        <div class="d-flex justify-content-end mb-3">
-            <a class="btn btn-sm btn-outline-secondary" href="{{ route('finance.customer-ledger.export', $filters) }}">Export CSV</a>
+        @php
+            $ledgerReturnTo = request()->getRequestUri();
+            if (! \App\Support\Finance\FinanceReturnTo::isSafe($ledgerReturnTo)) {
+                $ledgerReturnTo = route('finance.customer-ledger.index', ['customer_id' => $customer->id]);
+            }
+            $ledgerOpenInvoicesId = 'ledger-open-invoices-'.$customer->id;
+            $ledgerOpenInvoicesJson = collect($statement['open_invoices'] ?? [])
+                ->map(fn (array $invoice): array => [
+                    'id' => $invoice['id'],
+                    'number' => $invoice['number'],
+                    'outstanding' => number_format((float) $invoice['outstanding'], 2, '.', ''),
+                    'customer_id' => $invoice['customer_id'],
+                ])
+                ->values();
+        @endphp
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            @if($canRecordPayment && ($statement['open_invoices'] ?? []) !== [])
+                @include('finance.partials.record-payment-button', [
+                    'scope' => 'company',
+                    'companyName' => $customer->name,
+                    'openInvoicesId' => $ledgerOpenInvoicesId,
+                    'customerId' => $customer->id,
+                    'compactLabel' => 'Record lump-sum / advance',
+                ])
+            @endif
+            @if($canRecordPayment && ($statement['open_invoices'] ?? []) !== [])
+                @push('scripts')
+                    <script type="application/json" id="{{ $ledgerOpenInvoicesId }}">@json($ledgerOpenInvoicesJson)</script>
+                @endpush
+            @endif
+            @if(($statement['available_advance'] ?? 0) > 0)
+                <span class="badge rounded-pill text-bg-success-subtle border border-success-subtle text-success-emphasis">
+                    Available advance credit: {{ $money((float) $statement['available_advance']) }}
+                </span>
+            @endif
+            <a class="btn btn-sm btn-outline-secondary ms-auto" href="{{ route('finance.customer-ledger.export', $filters) }}">Export CSV</a>
         </div>
 
         <div class="row g-3 mb-3">
@@ -164,6 +198,13 @@
                                             'invoiceNumber' => $entry['voucher'],
                                             'outstanding' => number_format((float) ($entry['outstanding'] ?? 0), 2, '.', ''),
                                         ])
+                                        @if(($statement['available_advance'] ?? 0) > 0)
+                                            @include('finance.partials.apply-advance-button', [
+                                                'customerId' => $customer->id,
+                                                'invoiceId' => $entry['invoice_id'],
+                                                'returnTo' => $ledgerReturnTo,
+                                            ])
+                                        @endif
                                     @endif
                                 </td>
                             </tr>
@@ -203,7 +244,8 @@
         .customer-ledger-dot--partial { background: #d97706; }
         .customer-ledger-dot--unpaid { background: #dc2626; }
         .customer-ledger-dot--none { background: transparent; }
-        .finance-record-payment-btn {
+        .finance-record-payment-btn,
+        .finance-apply-advance-btn {
             width: 28px;
             height: 28px;
             padding: 0;

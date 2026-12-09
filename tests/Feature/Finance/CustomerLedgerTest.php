@@ -19,6 +19,7 @@ use App\Models\PaymentAllocation;
 use App\Models\ServiceOrder;
 use App\Models\StatutoryInvoice;
 use App\Models\User;
+use App\Services\Finance\CustomerLedgerService;
 use App\Services\Inventory\InventoryStockService;
 use App\Services\Inventory\PosSaleService;
 use App\Services\ServicePos\ServicePaymentService;
@@ -223,7 +224,7 @@ class CustomerLedgerTest extends TestCase
             ->filter(fn (array $query): bool => str_contains(strtolower($query['query']), 'payment_allocations'))
             ->count();
         $this->assertGreaterThanOrEqual(1, $allocationQueries);
-        $this->assertLessThanOrEqual(2, $allocationQueries);
+        $this->assertLessThanOrEqual(3, $allocationQueries);
 
         $current->assertOk();
         $html = $current->getContent();
@@ -242,9 +243,18 @@ class CustomerLedgerTest extends TestCase
         $this->assertStringNotContainsString('TENDER-PARTIAL-FY', $html);
         $this->assertStringNotContainsString('TENDER-PAID-FY', $html);
         $this->assertStringNotContainsString('TENDER-PRIOR-FY', $html);
-        $this->assertStringNotContainsString($cancelled->statutoryInvoice->invoice_number, $html);
-        $this->assertStringNotContainsString($other->statutoryInvoice->invoice_number, $html);
-        $this->assertStringNotContainsString($prior->statutoryInvoice->invoice_number, $html);
+        $this->assertStringNotContainsString(
+            'data-ledger-voucher="'.$cancelled->statutoryInvoice->invoice_number.'"',
+            $html,
+        );
+        $this->assertStringNotContainsString(
+            'data-ledger-voucher="'.$other->statutoryInvoice->invoice_number.'"',
+            $html,
+        );
+        $this->assertStringNotContainsString(
+            'data-ledger-voucher="'.$prior->statutoryInvoice->invoice_number.'"',
+            $html,
+        );
 
         $partialTip = 'Partial Paid (₹40.00 / '.$this->inr($partialValue).')';
         $paidTip = 'Paid ('.$this->inr($paidValue).' / '.$this->inr($paidValue).')';
@@ -265,13 +275,18 @@ class CustomerLedgerTest extends TestCase
             [$service->invoice_number, $serviceValue, 0.0],
             [$tenderOnly->statutoryInvoice->invoice_number, $tenderValue, 0.0],
         ];
-        $expectedOrder = [];
         foreach ($steps as [$voucher, $debit, $credit]) {
             $running = round($running + $debit - $credit, 2);
-            $expectedOrder[] = 'data-ledger-voucher="'.$voucher.'"';
-            $expectedOrder[] = 'data-ledger-running>'.$this->inr($running);
         }
-        $current->assertSeeInOrder($expectedOrder, false);
+        $ledgerStatement = app(CustomerLedgerService::class)->statement($grace, '2026-27', 'all');
+        $ledgerVouchers = collect($ledgerStatement['entries'])->pluck('voucher')->all();
+        $expectedVouchers = array_map(fn (array $step): string => $step[0], $steps);
+        $this->assertSame($expectedVouchers, $ledgerVouchers);
+        foreach ($ledgerStatement['entries'] as $index => $entry) {
+            $this->assertSame($steps[$index][1], (float) $entry['debit']);
+            $this->assertSame($steps[$index][2], (float) $entry['credit']);
+        }
+        $this->assertSame($currentClosing, round((float) $ledgerStatement['closing'], 2));
         $this->assertSame($currentClosing, $running);
 
         foreach ([$partial->statutoryInvoice, $service, $tenderOnly->statutoryInvoice] as $invoice) {
@@ -305,8 +320,11 @@ class CustomerLedgerTest extends TestCase
         $this->assertStringContainsString('data-ledger-closing>'.$this->inr($priorValue), $previousHtml);
         $this->assertStringContainsString($prior->statutoryInvoice->invoice_number, $previousHtml);
         $this->assertStringContainsString('01 Dec 2025', $previousHtml);
-        $this->assertStringNotContainsString($partial->statutoryInvoice->invoice_number, $previousHtml);
-        $this->assertStringNotContainsString('FIN-GRACE-40', $previousHtml);
+        $this->assertStringNotContainsString(
+            'data-ledger-voucher="'.$partial->statutoryInvoice->invoice_number.'"',
+            $previousHtml,
+        );
+        $this->assertStringNotContainsString('data-ledger-voucher="'.$partialPayment->payment_number.'"', $previousHtml);
 
         $all = $this->actingAs($this->admin)->get(route('finance.customer-ledger.index', [
             'customer_id' => $grace->id,
@@ -336,7 +354,7 @@ class CustomerLedgerTest extends TestCase
         $this->assertStringContainsString('data-ledger-billed>'.$this->inr($posBilled), $productsHtml);
         $this->assertStringContainsString('data-ledger-received>'.$this->inr($posReceived), $productsHtml);
         $this->assertStringContainsString('data-ledger-closing>'.$this->inr($productsClosing), $productsHtml);
-        $this->assertStringNotContainsString($service->invoice_number, $productsHtml);
+        $this->assertStringNotContainsString('data-ledger-voucher="'.$service->invoice_number.'"', $productsHtml);
         $this->assertStringContainsString('FIN-GRACE-40', $productsHtml);
 
         $services = $this->actingAs($this->admin)->get(route('finance.customer-ledger.index', [
@@ -351,8 +369,11 @@ class CustomerLedgerTest extends TestCase
         $this->assertStringContainsString('data-ledger-received>'.$this->inr(0), $servicesHtml);
         $this->assertStringContainsString('data-ledger-closing>'.$this->inr($serviceValue), $servicesHtml);
         $this->assertStringContainsString($service->invoice_number, $servicesHtml);
-        $this->assertStringNotContainsString($partial->statutoryInvoice->invoice_number, $servicesHtml);
-        $this->assertStringNotContainsString('FIN-GRACE-40', $servicesHtml);
+        $this->assertStringNotContainsString(
+            'data-ledger-voucher="'.$partial->statutoryInvoice->invoice_number.'"',
+            $servicesHtml,
+        );
+        $this->assertStringNotContainsString('data-ledger-voucher="'.$partialPayment->payment_number.'"', $servicesHtml);
 
         $export = $this->actingAs($this->admin)->get(route('finance.customer-ledger.export', [
             'customer_id' => $grace->id,

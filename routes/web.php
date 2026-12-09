@@ -596,6 +596,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('dashboard', FinanceDashboardController::class)->name('dashboard');
         Route::get('payments', [CustomerPaymentController::class, 'index'])->name('payments.index');
         Route::post('payments', [CustomerPaymentController::class, 'store'])->name('payments.store');
+        Route::post('payments/lump-sum', [CustomerPaymentController::class, 'storeLumpSum'])->name('payments.lump-sum');
+        Route::post('payments/apply-advance', [CustomerPaymentController::class, 'applyAdvance'])->name('payments.apply-advance');
         Route::get('customer-ledger/export', [CustomerLedgerController::class, 'export'])->name('customer-ledger.export');
         Route::get('customer-ledger', [CustomerLedgerController::class, 'index'])->name('customer-ledger.index');
         Route::get('receivables', [ReceivablesController::class, 'index'])->name('receivables.index');
