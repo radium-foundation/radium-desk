@@ -156,7 +156,14 @@
                                 </td>
                                 <td class="text-nowrap">
                                     @if($canRecordPayment && $entry['recordable'] && $entry['invoice_id'])
-                                        <a href="{{ route('finance.payments.index', ['invoice_id' => $entry['invoice_id']]) }}" class="btn btn-sm btn-outline-primary">Record Payment</a>
+                                        @include('finance.partials.record-payment-button', [
+                                            'scope' => 'invoice',
+                                            'companyName' => $customer->name,
+                                            'invoiceId' => $entry['invoice_id'],
+                                            'customerId' => $customer->id,
+                                            'invoiceNumber' => $entry['voucher'],
+                                            'outstanding' => number_format((float) ($entry['outstanding'] ?? 0), 2, '.', ''),
+                                        ])
                                     @endif
                                 </td>
                             </tr>
@@ -179,6 +186,10 @@
         </div>
     @endif
 
+    @if($canRecordPayment)
+        @include('finance.partials.record-payment-modal')
+    @endif
+
     <style>
         .customer-ledger { font-size: 0.875rem; }
         .customer-ledger-dot {
@@ -192,5 +203,14 @@
         .customer-ledger-dot--partial { background: #d97706; }
         .customer-ledger-dot--unpaid { background: #dc2626; }
         .customer-ledger-dot--none { background: transparent; }
+        .finance-record-payment-btn {
+            width: 28px;
+            height: 28px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            vertical-align: middle;
+        }
     </style>
 @endsection

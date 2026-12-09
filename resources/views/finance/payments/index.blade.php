@@ -59,32 +59,29 @@
                         <div class="col-12"><div class="alert alert-info mb-0">Outstanding on selected invoice: <strong>₹{{ number_format($outstanding, 2) }}</strong></div></div>
                     @endif
                     <div class="col-md-3">
-                        <label class="form-label">Amount</label>
-                        <input type="number" step="0.01" min="0.01" name="amount" class="form-control" required value="{{ old('amount') }}">
+                        <label class="form-label" for="payment-amount-input">Amount (₹)</label>
+                        <input type="number" step="0.01" min="0.01" name="amount" id="payment-amount-input" class="form-control" required value="{{ old('amount', $outstanding !== null ? number_format($outstanding, 2, '.', '') : '') }}">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label">Method</label>
-                        <input type="text" name="method" class="form-control" required value="{{ old('method', 'Bank Transfer') }}" id="payment-method-input">
+                        <label class="form-label" for="payment-method-input">Method</label>
+                        <select name="method" class="form-select" required id="payment-method-input">
+                            <option value="">Select method</option>
+                            @foreach(\App\Support\Finance\FinanceReceiptMethod::options() as $method)
+                                <option value="{{ $method }}" @selected(old('method') === $method)>{{ $method }}</option>
+                            @endforeach
+                        </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label">Payment date</label>
-                        <input type="date" name="payment_date" class="form-control" required value="{{ old('payment_date', now()->toDateString()) }}">
+                        <label class="form-label" for="payment-date-input">Payment date</label>
+                        <input type="date" name="payment_date" id="payment-date-input" class="form-control" required value="{{ old('payment_date', now('Asia/Kolkata')->toDateString()) }}">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label">Reference / UTR</label>
-                        <input type="text" name="reference" class="form-control" value="{{ old('reference') }}" id="payment-reference-input">
-                    </div>
-                    <div class="col-md-4 bank-transfer-field">
-                        <label class="form-label">Bank</label>
-                        <input type="text" name="bank_name" class="form-control" value="{{ old('bank_name') }}" id="payment-bank-name-input">
-                    </div>
-                    <div class="col-md-4 bank-transfer-field">
-                        <label class="form-label">Branch</label>
-                        <input type="text" name="bank_branch" class="form-control" value="{{ old('bank_branch') }}" id="payment-bank-branch-input">
+                        <label class="form-label" for="payment-reference-input">Reference / UTR</label>
+                        <input type="text" name="reference" class="form-control" value="{{ old('reference') }}" id="payment-reference-input" maxlength="128" placeholder="UTR / UPI Ref / Cheque # / Details">
                     </div>
                     <div class="col-12">
-                        <label class="form-label">Notes</label>
-                        <textarea name="notes" class="form-control" rows="2">{{ old('notes') }}</textarea>
+                        <label class="form-label" for="payment-notes-input">Notes</label>
+                        <input type="text" name="notes" id="payment-notes-input" class="form-control" maxlength="500" value="{{ old('notes') }}">
                     </div>
                     <div class="col-12"><button class="btn btn-primary">Record payment</button></div>
                 </form>

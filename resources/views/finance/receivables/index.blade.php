@@ -36,6 +36,10 @@
                 <option value="desk_service" @selected($filters['channel'] === 'desk_service')>POS Services</option>
             </select>
         </div>
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="include_internal" value="1" id="receivables-include-internal" @checked($filters['include_internal']) onchange="this.form.submit()">
+            <label class="form-check-label small" for="receivables-include-internal">Include internal transfers</label>
+        </div>
         <div class="px-3">
             <button class="btn btn-outline-secondary px-3">Filter</button>
         </div>
@@ -102,7 +106,12 @@
                     @forelse($companies as $company)
                         <tr data-company-key="{{ $company['key'] }}" data-company-outstanding="{{ number_format($company['outstanding'], 2, '.', '') }}">
                             <td>
-                                <div class="fw-semibold">{{ $company['name'] }}</div>
+                                <div class="fw-semibold">
+                                    {{ $company['name'] }}
+                                    @if($company['internal'])
+                                        <span class="badge text-bg-light border fw-normal ms-1">Internal transfer</span>
+                                    @endif
+                                </div>
                                 <div class="text-muted small">
                                     @if(count($company['gstins']) === 1)
                                         {{ $company['gstins'][0] }}
@@ -126,7 +135,13 @@
                             <td class="text-end text-nowrap">{{ $money($company['billed']) }}</td>
                             <td class="text-end text-nowrap">{{ $money($company['allocated']) }}</td>
                             <td class="text-end text-nowrap">{{ $money($company['outstanding']) }}</td>
-                            <td><span class="badge text-bg-{{ $company['status'] === 'paid' ? 'success' : ($company['status'] === 'partial' ? 'warning' : 'secondary') }}">{{ strtoupper($company['status']) }}</span></td>
+                            <td>
+                                @include('finance.partials.payment-status-dot', [
+                                    'status' => $company['status'],
+                                    'paid' => $company['allocated'],
+                                    'total' => $company['billed'],
+                                ])
+                            </td>
                             <td class="text-nowrap">
                                 @if($company['customer_id'])
                                     <a class="btn btn-sm btn-outline-secondary" href="{{ route('finance.customer-ledger.index', ['customer_id' => $company['customer_id']]) }}">Ledger</a>
@@ -134,7 +149,24 @@
                                     <a class="btn btn-sm btn-outline-secondary" href="{{ route('finance.customer-ledger.index', ['q' => $company['name']]) }}">Ledger</a>
                                 @endif
                                 @if($canRecordPayment && $company['record_invoice_id'])
-                                    <a class="btn btn-sm btn-primary" href="{{ route('finance.payments.index', ['invoice_id' => $company['record_invoice_id']]) }}">Record payment</a>
+                                    @php
+                                        $openInvoices = collect($company['invoices'])
+                                            ->filter(fn (array $invoice): bool => $invoice['outstanding'] > 0)
+                                            ->map(fn (array $invoice): array => [
+                                                'id' => $invoice['id'],
+                                                'number' => $invoice['number'],
+                                                'outstanding' => number_format($invoice['outstanding'], 2, '.', ''),
+                                                'customer_id' => $invoice['customer_id'],
+                                            ])
+                                            ->values();
+                                        $openInvoicesId = 'record-payment-open-'.$loop->index;
+                                    @endphp
+                                    @include('finance.partials.record-payment-button', [
+                                        'scope' => 'company',
+                                        'companyName' => $company['name'],
+                                        'openInvoicesId' => $openInvoicesId,
+                                    ])
+                                    <script type="application/json" id="{{ $openInvoicesId }}">@json($openInvoices)</script>
                                 @endif
                             </td>
                         </tr>
@@ -166,10 +198,23 @@
                                                     <td class="text-end text-nowrap">{{ $money($invoice['value']) }}</td>
                                                     <td class="text-end text-nowrap">{{ $money($invoice['allocated']) }}</td>
                                                     <td class="text-end text-nowrap">{{ $money($invoice['outstanding']) }}</td>
-                                                    <td>{{ strtoupper($invoice['status']) }}</td>
+                                                    <td>
+                                                        @include('finance.partials.payment-status-dot', [
+                                                            'status' => $invoice['status'],
+                                                            'paid' => $invoice['allocated'],
+                                                            'total' => $invoice['value'],
+                                                        ])
+                                                    </td>
                                                     <td class="text-end">
                                                         @if($canRecordPayment && $invoice['outstanding'] > 0)
-                                                            <a href="{{ route('finance.payments.index', ['invoice_id' => $invoice['id']]) }}">Record payment</a>
+                                                            @include('finance.partials.record-payment-button', [
+                                                                'scope' => 'invoice',
+                                                                'companyName' => $company['name'],
+                                                                'invoiceId' => $invoice['id'],
+                                                                'customerId' => $invoice['customer_id'],
+                                                                'invoiceNumber' => $invoice['number'],
+                                                                'outstanding' => number_format($invoice['outstanding'], 2, '.', ''),
+                                                            ])
                                                         @endif
                                                     </td>
                                                 </tr>
@@ -189,4 +234,30 @@
             <div class="card-body border-top">{{ $companies->links() }}</div>
         @endif
     </div>
+
+    @if($canRecordPayment)
+        @include('finance.partials.record-payment-modal')
+    @endif
+
+    <style>
+        .finance-pay-dot {
+            display: inline-block;
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            vertical-align: middle;
+        }
+        .finance-pay-dot--paid { background: #16a34a; }
+        .finance-pay-dot--partial { background: #d97706; }
+        .finance-pay-dot--unpaid { background: #dc2626; }
+        .finance-record-payment-btn {
+            width: 28px;
+            height: 28px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            vertical-align: middle;
+        }
+    </style>
 @endsection

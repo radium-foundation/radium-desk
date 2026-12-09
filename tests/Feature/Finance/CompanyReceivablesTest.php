@@ -109,8 +109,20 @@ class CompanyReceivablesTest extends TestCase
         $page->assertSee('data-receivables-companies>2', false);
         $page->assertSee('data-receivables-open-invoices>3', false);
         $page->assertSee('data-receivables-outstanding>₹1,800.00', false);
-        $page->assertSee('/finance/payments?invoice_id='.$pos->id, false);
-        $page->assertSee('/finance/payments?invoice_id='.$service->id, false);
+        $page->assertSee('data-record-payment-scope="company"', false);
+        $page->assertSee('data-record-payment-scope="invoice"', false);
+        $page->assertSee('data-invoice-id="'.$pos->id.'"', false);
+        $page->assertSee('data-invoice-id="'.$service->id.'"', false);
+        $page->assertSee('"customer_id":'.$delhi->id, false);
+        $page->assertSee('"customer_id":'.$rajasthan->id, false);
+        $page->assertSee('id="recordPaymentModal"', false);
+        $page->assertSee('title="Record payment"', false);
+        $page->assertSee('aria-label="Record payment"', false);
+        $page->assertSee('finance-pay-dot--unpaid', false);
+        $page->assertSee('finance-pay-dot--partial', false);
+        $page->assertSee('#dc2626', false);
+        $page->assertSee('#d97706', false);
+        $page->assertSee('#16a34a', false);
         $page->assertSee('/finance/customer-ledger?customer_id='.$delhi->id, false);
         $this->assertGreaterThanOrEqual(1, $allocationQueries);
         $this->assertLessThanOrEqual(2, $allocationQueries);
@@ -146,6 +158,66 @@ class CompanyReceivablesTest extends TestCase
             ->assertSee('INV-ACME-POS', false)
             ->assertSee('INV-ACME-SVC', false)
             ->assertDontSee('INV-OTHER-PART', false);
+    }
+
+    public function test_own_pan_internal_branch_transfers_are_excluded_until_requested(): void
+    {
+        $this->configureLocationSellerIdentity();
+
+        $external = InventoryCustomer::query()->create([
+            'name' => 'OUTSIDE TRADERS',
+            'phone' => '9812111101',
+            'gstin' => '07AAGCG1234A1Z5',
+        ]);
+        $internal = InventoryCustomer::query()->create([
+            'name' => 'Phil Technologies Mumbai',
+            'phone' => '9812111102',
+            'gstin' => '27AAICP1128M1Z7',
+        ]);
+        $notAGstin = InventoryCustomer::query()->create([
+            'name' => 'PAN TEXT ONLY',
+            'phone' => '9812111103',
+            'gstin' => 'AAICP1128M',
+        ]);
+
+        $this->invoice('INV-EXT-OPEN', StatutoryInvoiceChannel::DeskPos, $external, 1000, '2026-05-02 06:30:00');
+        $this->invoice('INV-INT-BRANCH', StatutoryInvoiceChannel::DeskPos, $internal, 500, '2026-05-03 06:30:00');
+        $this->invoice('INV-NOT-GSTIN', StatutoryInvoiceChannel::DeskService, $notAGstin, 80, '2026-05-04 06:30:00');
+
+        $hidden = $this->actingAs($this->admin)->get(route('finance.receivables.index'));
+        $hidden->assertOk();
+        $hidden->assertSee('INV-EXT-OPEN', false);
+        $hidden->assertSee('INV-NOT-GSTIN', false);
+        $hidden->assertDontSee('INV-INT-BRANCH', false);
+        $hidden->assertDontSee('Phil Technologies Mumbai', false);
+        $hidden->assertDontSee('Internal transfer', false);
+        $hidden->assertSee('Include internal transfers', false);
+        $hidden->assertSee('name="include_internal" value="1"', false);
+        $hidden->assertSee('data-receivables-companies>2', false);
+        $hidden->assertSee('data-receivables-open-invoices>2', false);
+        $hidden->assertSee('data-receivables-billed>₹1,080.00', false);
+        $hidden->assertSee('data-receivables-allocated>₹0.00', false);
+        $hidden->assertSee('data-receivables-outstanding>₹1,080.00', false);
+
+        $shown = $this->actingAs($this->admin)->get(route('finance.receivables.index', ['include_internal' => 1]));
+        $shown->assertOk();
+        $html = $shown->getContent();
+        $this->assertStringContainsString('INV-INT-BRANCH', $html);
+        $this->assertStringContainsString('Phil Technologies Mumbai', $html);
+        $this->assertStringContainsString('Internal transfer', $html);
+        $this->assertStringContainsString('id="receivables-include-internal" checked', $html);
+        $shown->assertSee('data-receivables-companies>3', false);
+        $shown->assertSee('data-receivables-open-invoices>3', false);
+        $shown->assertSee('data-receivables-billed>₹1,580.00', false);
+        $shown->assertSee('data-receivables-allocated>₹0.00', false);
+        $shown->assertSee('data-receivables-outstanding>₹1,580.00', false);
+
+        $externalAt = strpos($html, 'OUTSIDE TRADERS');
+        $internalAt = strpos($html, 'Phil Technologies Mumbai');
+        $this->assertNotFalse($externalAt);
+        $this->assertNotFalse($internalAt);
+        $this->assertGreaterThan($externalAt, $internalAt);
+        $this->assertStringNotContainsString('Internal transfer', substr($html, $externalAt, $internalAt - $externalAt));
     }
 
     public function test_companies_paginate_without_dropping_the_outstanding_total(): void
