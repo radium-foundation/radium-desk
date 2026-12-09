@@ -8,6 +8,7 @@ use App\Http\Requests\MarkAutoLeavePresentRequest;
 use App\Http\Requests\UnlockPayrollMonthRequest;
 use App\Models\User;
 use App\Models\WorkforceAutoLeaveIncident;
+use App\Services\Operations\LateLoginGateService;
 use App\Services\Workforce\AutoLeavePresentOverrideService;
 use App\Services\Workforce\DailyWorkforceEngine;
 use App\Services\Workforce\PayrollMonthLockService;
@@ -27,6 +28,7 @@ class MonthlyAttendanceController extends Controller
         private readonly DailyWorkforceEngine $workforceEngine,
         private readonly PayrollMonthLockService $payrollMonthLockService,
         private readonly ShortAttendanceReviewService $shortAttendanceReviewService,
+        private readonly LateLoginGateService $lateLoginGate,
     ) {
         $this->middleware(function ($request, $next) {
             // Temporary payroll lock: team-performance.view + allowlist.
@@ -41,6 +43,7 @@ class MonthlyAttendanceController extends Controller
         $month = $this->resolveMonth($request->query('month'));
         $user = $request->user();
         $canOverrideAutoLeave = AutoLeaveOverrideAccess::allows($user);
+        $canUnblockLateLogin = $this->lateLoginGate->canUnblock($user);
 
         return view('workforce-management.attendance.index', [
             'report' => $this->workforceEngine->matrix($month),
@@ -52,6 +55,8 @@ class MonthlyAttendanceController extends Controller
             'shortAttendanceTodayPendingCount' => $this->resolveShortAttendanceTodayPendingCount($user),
             'showShortAttendanceMorningReminder' => $this->shortAttendanceReviewService->canView($user)
                 && $this->shortAttendanceReviewService->hasYesterdayPendingReminder(),
+            'canUnblockLateLogin' => $canUnblockLateLogin,
+            'lateLoginBlocks' => $canUnblockLateLogin ? $this->lateLoginGate->todayBlocked() : collect(),
         ]);
     }
 

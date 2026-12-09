@@ -155,7 +155,7 @@ class PresenceEngineTest extends TestCase
 
     public function test_logout_route_closes_session_and_sets_offline(): void
     {
-        Carbon::setTestNow(Carbon::parse('2026-07-06 10:00:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-07-06 09:00:00', 'Asia/Kolkata'));
 
         $agent = $this->createAgentWithSchedule('Route Logout Agent', TeamAvailabilityStatus::Offline);
 

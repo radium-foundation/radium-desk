@@ -10,6 +10,8 @@
         && ($viewer?->can('workforce.recognition.view') ?? false);
     $canShortAttendanceReview = app(\App\Services\Workforce\ShortAttendance\ShortAttendanceReviewService::class)
         ->canView($viewer);
+    $canUnblockLateLogin = app(\App\Services\Operations\LateLoginGateService::class)
+        ->canUnblock($viewer);
 
     $tabs = [
         'attendance' => [
@@ -23,6 +25,12 @@
             'url' => route('workforce-management.short-attendance.index', ['period' => 'today', 'status' => 'pending']),
             'enabled' => true,
             'visible' => $canShortAttendanceReview,
+        ],
+        'late-login-blocks' => [
+            'label' => 'Late-Login Blocks',
+            'url' => route('workforce-management.late-login-blocks.index'),
+            'enabled' => true,
+            'visible' => $canUnblockLateLogin,
         ],
         'payroll' => [
             'label' => 'Payroll',

@@ -46,6 +46,13 @@ class RolePermissionSeeder extends Seeder
     /** Short Attendance Phase 2 — HR review decisions (Shipra / Ops Admin). */
     public const PERMISSION_SHORT_ATTENDANCE_REVIEW = 'workforce.short_attendance.review';
 
+    /**
+     * Unblock a same-day late-login block. Seeded on Operations Admin (Shipra)
+     * and Super Admin. Deploy must run RolePermissionSeeder so existing roles
+     * receive it without a manual permission click.
+     */
+    public const PERMISSION_LATE_LOGIN_UNBLOCK = 'attendance.late_login.unblock';
+
     public const PERMISSION_FINANCE_VIEW = 'finance.view';
 
     public const PERMISSION_FINANCE_DASHBOARD_VIEW = 'finance.dashboard.view';
@@ -714,6 +721,7 @@ class RolePermissionSeeder extends Seeder
             ...self::TODO_ADMIN_PERMISSIONS,
             self::PERMISSION_SHORT_ATTENDANCE_VIEW,
             self::PERMISSION_SHORT_ATTENDANCE_REVIEW,
+            self::PERMISSION_LATE_LOGIN_UNBLOCK,
             self::PERMISSION_WORKFORCE_PAYROLL_MANAGE,
             self::PERMISSION_FINANCE_VIEW,
             self::PERMISSION_FINANCE_INVOICES_ISSUE,
@@ -810,6 +818,7 @@ class RolePermissionSeeder extends Seeder
             ...self::TODO_ADMIN_PERMISSIONS,
             self::PERMISSION_SHORT_ATTENDANCE_VIEW,
             self::PERMISSION_SHORT_ATTENDANCE_REVIEW,
+            self::PERMISSION_LATE_LOGIN_UNBLOCK,
             self::PERMISSION_WORKFORCE_PAYROLL_MANAGE,
             self::PERMISSION_WORKFORCE_PAYROLL_REOPEN,
             self::PERMISSION_FINANCE_VIEW,

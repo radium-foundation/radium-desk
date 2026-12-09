@@ -141,6 +141,8 @@ class PresenceSessionCreationPolicyTest extends TestCase
 
     public function test_browser_login_still_creates_work_session(): void
     {
+        Carbon::setTestNow(Carbon::parse('2026-07-27 09:00:00', 'Asia/Kolkata'));
+
         $agent = $this->createOfflineTrackedUser(
             'Login Agent',
             'login-agent@radiumbox.com',
