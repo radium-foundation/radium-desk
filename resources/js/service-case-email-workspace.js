@@ -97,6 +97,7 @@ const getElements = () => {
         subject: modal.querySelector('[data-sc-email-subject]'),
         body: modal.querySelector('[data-sc-email-body]'),
         template: modal.querySelector('[data-sc-email-template]'),
+        composerTitle: modal.querySelector('[data-sc-email-composer-title]'),
         send: modal.querySelector('[data-sc-email-send]'),
         sendError: modal.querySelector('[data-sc-email-send-error]'),
     };
@@ -127,7 +128,11 @@ const resetComposer = (elements) => {
     elements.replyToggle.dataset.available = 'false';
     elements.replyToggle.hidden = true;
     elements.modal.dataset.replyToId = '';
+    elements.modal.dataset.composeUrl = '';
     elements.modal.dataset.templateKey = 'blank';
+    if (elements.composerTitle) {
+        elements.composerTitle.textContent = 'Reply';
+    }
     if (elements.template instanceof HTMLSelectElement) {
         elements.template.value = 'blank';
     }
@@ -198,9 +203,11 @@ const createBubble = (message) => {
 
     const meta = document.createElement('div');
     meta.className = 'c360-email-bubble-meta';
-    const who = inbound
-        ? (message.from_name || message.from_email || 'Customer')
-        : (message.to_email ? `To ${message.to_email}` : 'Outbound');
+    const who = message.source_label
+        ? message.source_label
+        : (inbound
+            ? (message.from_name || message.from_email || 'Customer')
+            : (message.to_email ? `To ${message.to_email}` : 'Outbound'));
     meta.textContent = [who, message.status_label, formatWhen(message.occurred_at)]
         .filter(Boolean)
         .join(' · ');
@@ -282,7 +289,82 @@ const updateHeaderStats = (elements, payload) => {
     }
 };
 
+const escapeFeedText = (value) => String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+
+const reflectOutboundEmailInConversationFeed = ({ subject, occurredAt }) => {
+    const feed = document.querySelector('[data-c360-v2-feed]');
+
+    if (! feed) {
+        return;
+    }
+
+    feed.querySelector('[data-c360-feed-empty]')?.remove();
+
+    const time = formatWhen(occurredAt) || '';
+    const article = document.createElement('article');
+    article.className = 'c360-v2-feed-row';
+    article.dataset.c360V2FeedRow = '';
+    article.innerHTML = `
+        <details class="c360-feed-comm" data-c360-feed-comm>
+            <summary class="c360-feed-comm-summary">
+                <i class="bi bi-envelope" aria-hidden="true"></i>
+                <span class="c360-feed-comm-line">Email · ${escapeFeedText(subject || 'Email')}${time ? ` · ${escapeFeedText(time)}` : ''}</span>
+                <span class="c360-feed-comm-pill">Sent</span>
+                <i class="bi bi-chevron-down c360-feed-comm-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="c360-feed-comm-details">
+                <p class="mb-0 c360-feed-preview c360-feed-preview--compact">${escapeFeedText(subject || 'Email')}</p>
+            </div>
+        </details>
+    `;
+
+    const firstRow = feed.querySelector('[data-c360-v2-feed-row]');
+    if (firstRow) {
+        feed.insertBefore(article, firstRow);
+    } else {
+        feed.appendChild(article);
+    }
+
+    if (! feed.querySelector('[data-c360-feed-status="email"]')) {
+        const status = document.createElement('p');
+        status.className = 'c360-v2-feed-status mb-2';
+        status.dataset.c360FeedStatus = 'email';
+        status.innerHTML = `<span>Email</span> <span>Sent</span>${time ? ` <time>${escapeFeedText(time)}</time>` : ''}`;
+        feed.prepend(status);
+    }
+};
+
 const applyReplyState = (elements, payload) => {
+    if (payload.can_compose && payload.compose_url && ! payload.reply_to_incoming_email_message_id) {
+        elements.modal.dataset.replyToId = '';
+        elements.modal.dataset.composeUrl = String(payload.compose_url);
+        state.defaultSubject = payload.default_subject || '';
+        elements.subject.value = preferDefaultSubject(
+            elements.subject.value,
+            state.defaultSubject,
+            state.subjectTouched,
+        );
+        elements.replyToggle.dataset.available = 'false';
+        elements.replyToggle.hidden = true;
+        if (elements.composerTitle) {
+            elements.composerTitle.textContent = 'New email';
+        }
+        if (payload.to_email) {
+            elements.replyHint.textContent = `To ${payload.to_email}`;
+            elements.replyHint.hidden = false;
+        }
+        setComposerOpen(elements, true);
+        elements.replyCancel.hidden = true;
+
+        return;
+    }
+
+    elements.modal.dataset.composeUrl = '';
+
     if (! payload.can_reply || ! payload.reply_to_incoming_email_message_id) {
         elements.replyToggle.dataset.available = 'false';
         elements.replyToggle.hidden = true;
@@ -296,6 +378,9 @@ const applyReplyState = (elements, payload) => {
         return;
     }
 
+    if (elements.composerTitle) {
+        elements.composerTitle.textContent = 'Reply';
+    }
     elements.modal.dataset.replyToId = String(payload.reply_to_incoming_email_message_id);
     state.defaultSubject = payload.default_subject || '';
     elements.subject.value = preferDefaultSubject(
@@ -633,8 +718,10 @@ export const openServiceCaseEmailWorkspace = async ({
 
 const sendReply = async (elements) => {
     const messageId = elements.modal.dataset.replyToId;
+    const composeUrl = elements.modal.dataset.composeUrl || '';
+    const endpoint = messageId ? replySendUrl(messageId) : composeUrl;
 
-    if (! messageId || ! canStartSend({ sending: state.sending, body: elements.body.value })) {
+    if (! endpoint || ! canStartSend({ sending: state.sending, body: elements.body.value })) {
         if (! state.sending && String(elements.body.value || '').trim() === '') {
             elements.sendError.textContent = 'Write a message before sending.';
             elements.sendError.hidden = false;
@@ -652,7 +739,7 @@ const sendReply = async (elements) => {
     const draftBody = elements.body.value;
 
     try {
-        const response = await fetch(replySendUrl(messageId), {
+        const response = await fetch(endpoint, {
             method: 'POST',
             headers: {
                 Accept: 'application/json',
@@ -672,9 +759,9 @@ const sendReply = async (elements) => {
         if (! response.ok) {
             elements.subject.value = draftSubject;
             elements.body.value = draftBody;
-            elements.sendError.textContent = payload.error || payload.message || 'Failed to send reply.';
+            elements.sendError.textContent = payload.error || payload.message || (messageId ? 'Failed to send reply.' : 'Failed to send email.');
             elements.sendError.hidden = false;
-            notifyChannelFailure('Email reply failed.');
+            notifyChannelFailure(messageId ? 'Email reply failed.' : 'Email send failed.');
             elements.body.focus();
 
             return;
@@ -694,21 +781,33 @@ const sendReply = async (elements) => {
         };
 
         state.messages = [...state.messages, bubble];
+        elements.empty.hidden = true;
+        elements.thread.hidden = false;
         renderThreadList(elements, [bubble]);
         elements.thread.scrollTop = elements.thread.scrollHeight;
         elements.body.value = '';
         state.subjectTouched = false;
-        setComposerOpen(elements, false);
-        notifyChannelSuccess('Reply sent.');
+        if (messageId) {
+            setComposerOpen(elements, false);
+        } else if (elements.template instanceof HTMLSelectElement) {
+            applyServiceCaseEmailTemplate(elements, 'blank');
+        }
+        reflectOutboundEmailInConversationFeed({
+            subject: draftSubject,
+            occurredAt: bubble.occurred_at,
+        });
+        notifyChannelSuccess(messageId ? 'Reply sent.' : 'Email sent.');
         await refreshCustomer360TimelineAfterEmail();
         const lastBubble = elements.threadList.lastElementChild;
         highlightChannelTarget(lastBubble);
     } catch {
         elements.subject.value = draftSubject;
         elements.body.value = draftBody;
-        elements.sendError.textContent = 'Failed to send reply. Please try again.';
+        elements.sendError.textContent = messageId
+            ? 'Failed to send reply. Please try again.'
+            : 'Failed to send email. Please try again.';
         elements.sendError.hidden = false;
-        notifyChannelFailure('Email reply failed.');
+        notifyChannelFailure(messageId ? 'Email reply failed.' : 'Email send failed.');
         elements.body.focus();
     } finally {
         state.sending = false;

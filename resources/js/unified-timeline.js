@@ -269,6 +269,63 @@ const bindTimelineSearch = (timeline, root) => {
     });
 };
 
+const bindTimelineSearchToggle = (timeline) => {
+    const toggle = timeline.querySelector('[data-timeline-search-toggle]');
+    const input = timeline.querySelector('[data-timeline-search]');
+
+    if (! toggle || ! input || toggle.dataset.timelineSearchToggleBound === 'true') {
+        return;
+    }
+
+    toggle.dataset.timelineSearchToggleBound = 'true';
+
+    const hasQuery = () => String(input.value || '').trim() !== '';
+
+    const openSearch = () => {
+        input.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+        input.focus();
+    };
+
+    const closeSearch = () => {
+        input.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+    };
+
+    if (hasQuery()) {
+        input.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+    }
+
+    toggle.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') === 'true';
+
+        if (open && ! hasQuery()) {
+            closeSearch();
+
+            return;
+        }
+
+        if (! open) {
+            openSearch();
+
+            return;
+        }
+
+        input.focus();
+    });
+
+    input.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || hasQuery()) {
+            return;
+        }
+
+        event.preventDefault();
+        closeSearch();
+        toggle.focus();
+    });
+};
+
 export const initUnifiedTimeline = (root = document) => {
     initIncomingEmailModal(root);
 
@@ -278,6 +335,7 @@ export const initUnifiedTimeline = (root = document) => {
         if (timeline.dataset.timelineBound === 'true') {
             bindTimelineFilters(timeline);
             bindTimelineSearch(timeline, root);
+            bindTimelineSearchToggle(timeline);
 
             return;
         }
@@ -285,6 +343,7 @@ export const initUnifiedTimeline = (root = document) => {
         timeline.dataset.timelineBound = 'true';
         bindTimelineFilters(timeline);
         bindTimelineSearch(timeline, root);
+        bindTimelineSearchToggle(timeline);
 
         timeline.addEventListener('click', async (event) => {
             const button = event.target.closest('[data-timeline-load-more]');

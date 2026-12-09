@@ -12,6 +12,30 @@
     $isIvrCall = $event->type === TimelineEventType::IvrCall;
     $isStructuredSummary = $isWhatsAppSummary || $isWhatsAppTemplateSent;
     $mentionFormatter = app(RemarkMentionFormatter::class);
+    $isCommunicationRow = in_array($event->type, [
+        TimelineEventType::Email,
+        TimelineEventType::OutgoingEmail,
+        TimelineEventType::WhatsApp,
+        TimelineEventType::WhatsAppTemplateSent,
+    ], true);
+    $communicationLine = '';
+    $communicationPill = null;
+    if ($isCommunicationRow) {
+        $channelLabel = $event->type->label();
+        $title = trim($event->title);
+        $communicationLine = str_starts_with($title, $channelLabel)
+            ? $title
+            : trim($channelLabel.' · '.$title, ' ·');
+        $timeLabel = trim($isInternalNote ? '' : $event->relativeTimestamp());
+        if ($timeLabel !== '') {
+            $communicationLine .= ' · '.$timeLabel;
+        }
+        $communicationPill = match (strtoupper(trim((string) $event->statusLabel))) {
+            'SENT' => 'Sent',
+            'FAILED' => 'Failed',
+            default => null,
+        };
+    }
 @endphp
 
 <article @class([
@@ -22,6 +46,18 @@
          role="listitem"
          data-timeline-event
          data-timeline-filter="{{ implode(',', $event->clientFilterTags()) }}">
+    @if($isCommunicationRow)
+        <details class="c360-comm-collapse" data-c360-comm-collapse>
+            <summary class="c360-comm-collapse-summary">
+                <i class="bi {{ $event->iconClass() }}" aria-hidden="true"></i>
+                <span class="c360-comm-collapse-line">{{ $communicationLine }}</span>
+                @if($communicationPill)
+                    <span @class(['c360-comm-collapse-pill', 'is-failed' => $communicationPill === 'Failed'])>{{ $communicationPill }}</span>
+                @endif
+                <i class="bi bi-chevron-down c360-comm-collapse-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="c360-comm-collapse-body">
+    @endif
     <div class="unified-timeline-item-header">
         <div class="unified-timeline-icon unified-timeline-icon--{{ $event->type->value }}" aria-hidden="true">
             <i class="bi {{ $event->iconClass() }}"></i>
@@ -126,4 +162,8 @@
             @endif
         @endif
     </div>
+    @if($isCommunicationRow)
+            </div>
+        </details>
+    @endif
 </article>

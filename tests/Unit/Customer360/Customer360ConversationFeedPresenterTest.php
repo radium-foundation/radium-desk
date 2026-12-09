@@ -12,6 +12,7 @@ class Customer360ConversationFeedPresenterTest extends TestCase
     {
         $presenter = new Customer360ConversationFeedPresenter(
             $this->createMock(IncomingEmailConversationService::class),
+            null,
         );
 
         $feed = $presenter->present([
@@ -53,6 +54,7 @@ class Customer360ConversationFeedPresenterTest extends TestCase
     {
         $presenter = new Customer360ConversationFeedPresenter(
             $this->createMock(IncomingEmailConversationService::class),
+            null,
         );
 
         $feed = $presenter->present([

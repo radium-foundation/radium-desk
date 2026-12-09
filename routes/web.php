@@ -286,6 +286,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('dashboard.service-cases.email-thread');
     Route::post('dashboard/service-cases/{incident}/email-thread/read', [Customer360Controller::class, 'markEmailThreadRead'])
         ->name('dashboard.service-cases.email-thread.read');
+    Route::post('dashboard/service-cases/{incident}/email-thread/compose', [Customer360Controller::class, 'sendCaseEmail'])
+        ->name('dashboard.service-cases.email-thread.compose');
     Route::get('dashboard/service-cases/{incident}/customer-360/ai-workbench', [Customer360Controller::class, 'aiWorkbench'])
         ->name('dashboard.service-cases.customer-360.ai-workbench');
     Route::get('dashboard/service-cases/{incident}/customer-360/executive-summary', [Customer360Controller::class, 'executiveSummary'])

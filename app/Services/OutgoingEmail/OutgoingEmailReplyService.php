@@ -3,6 +3,7 @@
 namespace App\Services\OutgoingEmail;
 
 use App\Enums\OutgoingEmailMessageStatus;
+use App\Models\Incident;
 use App\Models\IncomingEmailMessage;
 use App\Models\OutgoingEmailMessage;
 use App\Models\User;
@@ -20,6 +21,7 @@ class OutgoingEmailReplyService
         private readonly OutgoingEmailTemplatePreviewService $templatePreviewService,
         private readonly GmailApiClient $gmailApiClient,
         private readonly AuditLogService $auditLogService,
+        private readonly OutgoingEmailComposeGate $composeGate,
     ) {}
 
     /**
@@ -58,9 +60,6 @@ class OutgoingEmailReplyService
         return $this->templatePreviewService->preview($message, $templateKey, $user);
     }
 
-    /**
-     * @return OutgoingEmailMessage
-     */
     public function send(
         User $user,
         IncomingEmailMessage $message,
@@ -144,6 +143,116 @@ class OutgoingEmailReplyService
                     'thread_id' => $outgoing->thread_id,
                     'provider_message_id' => $response['id'],
                     'in_reply_to_incoming_email_message_id' => $message->id,
+                    'template_key' => $outgoing->template_key,
+                ],
+            );
+
+            return $outgoing->fresh();
+        } catch (Throwable $exception) {
+            $outgoing->update([
+                'status' => OutgoingEmailMessageStatus::Failed,
+                'error' => $exception->getMessage(),
+            ]);
+
+            $this->auditLogService->log(
+                userId: $user->id,
+                event: 'outgoing_email.failed',
+                auditable: $outgoing->fresh(),
+                newValues: [
+                    'mailbox' => $mailbox,
+                    'to_email' => $toEmail,
+                    'subject' => $subject,
+                    'error' => $exception->getMessage(),
+                ],
+            );
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Send a new customer email when the Service Case has no inbound message to thread.
+     */
+    public function sendStandalone(
+        User $user,
+        Incident $incident,
+        string $subject,
+        string $bodyHtml,
+        ?string $templateKey = null,
+    ): OutgoingEmailMessage {
+        $gate = $this->composeGate->evaluate($user, $incident);
+
+        if (! $gate['allowed']) {
+            abort(403, 'Email is not allowed: '.($gate['reason'] ?? 'denied'));
+        }
+
+        $subject = trim($subject);
+        $bodyHtml = trim($bodyHtml);
+
+        if ($subject === '') {
+            throw new RuntimeException('Email subject is required.');
+        }
+
+        if ($bodyHtml === '' || trim(strip_tags($bodyHtml)) === '') {
+            throw new RuntimeException('Email body is required.');
+        }
+
+        $mailbox = (string) $gate['mailbox'];
+        $toEmail = (string) $gate['to_email'];
+        $bodyText = trim(html_entity_decode(strip_tags($bodyHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $preview = Str::limit($bodyText, 280, '…');
+        $storedTemplateKey = $templateKey !== null && trim($templateKey) !== ''
+            ? trim($templateKey)
+            : null;
+
+        $outgoing = OutgoingEmailMessage::query()->create([
+            'in_reply_to_incoming_email_message_id' => null,
+            'incident_id' => $incident->id,
+            'order_id' => $incident->order_id,
+            'mailbox' => $mailbox,
+            'to_email' => $toEmail,
+            'subject' => $subject,
+            'body_html' => $bodyHtml,
+            'body_text' => $bodyText !== '' ? $bodyText : null,
+            'preview' => $preview,
+            'thread_id' => null,
+            'template_key' => $storedTemplateKey,
+            'sent_by_user_id' => $user->id,
+            'status' => OutgoingEmailMessageStatus::Queued,
+            'provider' => 'gmail',
+        ]);
+
+        try {
+            $raw = $this->mimeBuilder->buildRawBase64Url(
+                fromEmail: $mailbox,
+                toEmail: $toEmail,
+                subject: $subject,
+                bodyHtml: $bodyHtml,
+            );
+
+            $generatedMessageId = $this->mimeBuilder->extractGeneratedMessageId($raw);
+            $response = $this->gmailApiClient->sendRawMessage($mailbox, $raw);
+
+            $outgoing->update([
+                'status' => OutgoingEmailMessageStatus::Sent,
+                'provider_message_id' => $response['id'],
+                'thread_id' => $response['threadId'] !== '' ? $response['threadId'] : null,
+                'rfc_message_id' => $generatedMessageId,
+                'sent_at' => now(),
+                'error' => null,
+            ]);
+
+            $this->auditLogService->log(
+                userId: $user->id,
+                event: 'outgoing_email.sent',
+                auditable: $outgoing->fresh(),
+                newValues: [
+                    'mailbox' => $mailbox,
+                    'to_email' => $toEmail,
+                    'subject' => $subject,
+                    'thread_id' => $outgoing->thread_id,
+                    'provider_message_id' => $response['id'],
+                    'in_reply_to_incoming_email_message_id' => null,
                     'template_key' => $outgoing->template_key,
                 ],
             );

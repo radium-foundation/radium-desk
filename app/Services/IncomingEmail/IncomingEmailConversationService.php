@@ -2,12 +2,17 @@
 
 namespace App\Services\IncomingEmail;
 
+use App\Enums\ExternalCustomerCommunicationChannel;
+use App\Enums\ExternalCustomerCommunicationStatus;
 use App\Enums\IncomingEmailMessageStatus;
 use App\Enums\OutgoingEmailMessageStatus;
+use App\Models\ExternalCustomerCommunication;
 use App\Models\Incident;
 use App\Models\IncomingEmailMessage;
 use App\Models\OutgoingEmailMessage;
 use App\Models\User;
+use App\Services\Integrations\ExternalCustomerCommunicationDeskDuplicateMatcher;
+use App\Services\OutgoingEmail\OutgoingEmailComposeGate;
 use App\Services\OutgoingEmail\OutgoingEmailReplyGate;
 use App\Services\OutgoingEmail\OutgoingEmailReplyService;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,6 +28,8 @@ class IncomingEmailConversationService
         private readonly OutgoingEmailReplyGate $replyGate,
         private readonly OutgoingEmailReplyService $replyService,
         private readonly IncomingEmailWorkspaceReadState $readState,
+        private readonly ExternalCustomerCommunicationDeskDuplicateMatcher $externalCommunications,
+        private readonly OutgoingEmailComposeGate $composeGate,
     ) {}
 
     /**
@@ -99,7 +106,8 @@ class IncomingEmailConversationService
 
         $inbound = $this->inboundMessages($incident);
         $outbound = $this->outboundMessages($incident);
-        $merged = $this->mergeChronologically($inbound, $outbound);
+        $external = $this->externalEmailMessages($incident);
+        $merged = $this->mergeChronologically($inbound, $outbound, $external);
 
         if ($since !== null) {
             $merged = array_values(array_filter(
@@ -207,6 +215,14 @@ class IncomingEmailConversationService
             ->max('id');
 
         $incident->loadMissing(['order', 'assignee']);
+        $compose = $this->composeGate->evaluate($user, $incident);
+        $canCompose = $replyTarget === null && $compose['allowed'];
+
+        if ($canCompose) {
+            $toEmail = $compose['to_email'];
+            $mailbox = $compose['mailbox'];
+            $defaultSubject ??= '';
+        }
 
         return [
             'messages' => $pageMessages,
@@ -214,6 +230,10 @@ class IncomingEmailConversationService
             'is_delta' => $isDelta,
             'reply_to_incoming_email_message_id' => $replyTarget?->id,
             'can_reply' => $canReply,
+            'can_compose' => $canCompose,
+            'compose_url' => $canCompose
+                ? route('dashboard.service-cases.email-thread.compose', $incident)
+                : null,
             'reply_reason' => $replyReason,
             'default_subject' => $defaultSubject,
             'to_email' => $toEmail,
@@ -308,11 +328,28 @@ class IncomingEmailConversationService
     }
 
     /**
+     * @return Collection<int, ExternalCustomerCommunication>
+     */
+    private function externalEmailMessages(Incident $incident): Collection
+    {
+        $incident->loadMissing('order');
+
+        if ($incident->order === null) {
+            return collect();
+        }
+
+        return $this->externalCommunications->visibleRows($incident->order)
+            ->filter(fn (ExternalCustomerCommunication $row): bool => $row->channel === ExternalCustomerCommunicationChannel::Email)
+            ->values();
+    }
+
+    /**
      * @param  Collection<int, IncomingEmailMessage>  $inbound
      * @param  Collection<int, OutgoingEmailMessage>  $outbound
+     * @param  Collection<int, ExternalCustomerCommunication>  $external
      * @return list<array{sort_at: int, sort_id: int, direction: string, payload: array<string, mixed>}>
      */
-    private function mergeChronologically(Collection $inbound, Collection $outbound): array
+    private function mergeChronologically(Collection $inbound, Collection $outbound, Collection $external): array
     {
         $rows = [];
 
@@ -350,6 +387,27 @@ class IncomingEmailConversationService
                     'to_email' => $message->to_email,
                     'status' => $message->status?->value,
                     'status_label' => $message->status?->label(),
+                    'occurred_at' => $occurred?->toIso8601String(),
+                    'can_open' => false,
+                ],
+            ];
+        }
+
+        foreach ($external as $row) {
+            $occurred = $row->sent_at ?? $row->created_at;
+            $failed = $row->status === ExternalCustomerCommunicationStatus::Failed;
+            $rows[] = [
+                'sort_at' => $occurred?->getTimestamp() ?? 0,
+                'sort_id' => $row->id,
+                'direction' => 'automated',
+                'payload' => [
+                    'id' => $row->id,
+                    'direction' => 'automated',
+                    'subject' => trim($row->subject_or_template),
+                    'preview' => filled($row->preview) ? trim((string) $row->preview) : null,
+                    'source_label' => 'Automated · '.$row->source_site->value,
+                    'status' => $row->status->value,
+                    'status_label' => $failed ? 'Failed' : 'Sent',
                     'occurred_at' => $occurred?->toIso8601String(),
                     'can_open' => false,
                 ],

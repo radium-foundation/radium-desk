@@ -2,12 +2,16 @@
 
 namespace App\Support\Customer360;
 
+use App\Enums\ExternalCustomerCommunicationChannel;
+use App\Enums\ExternalCustomerCommunicationStatus;
 use App\Enums\InteraktMessageDirection;
+use App\Models\ExternalCustomerCommunication;
 use App\Models\Incident;
 use App\Models\InteraktMessage;
 use App\Models\Remark;
 use App\Models\User;
 use App\Services\IncomingEmail\IncomingEmailConversationService;
+use App\Services\Integrations\ExternalCustomerCommunicationDeskDuplicateMatcher;
 use App\Support\AppDateFormatter;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
@@ -22,6 +26,7 @@ final class Customer360ConversationFeedPresenter
 
     public function __construct(
         private readonly IncomingEmailConversationService $emailConversations,
+        private readonly ?ExternalCustomerCommunicationDeskDuplicateMatcher $externalCommunications,
     ) {}
 
     /**
@@ -40,6 +45,10 @@ final class Customer360ConversationFeedPresenter
             foreach ($this->emailEntries($incident, $user) as $entry) {
                 $entries[] = $entry;
             }
+        }
+
+        foreach ($this->externalEntries($incident) as $entry) {
+            $entries[] = $entry;
         }
 
         foreach ($this->noteEntries($incident) as $entry) {
@@ -140,6 +149,65 @@ final class Customer360ConversationFeedPresenter
     /**
      * @return list<array<string, mixed>>
      */
+    private function externalEntries(Incident $incident): array
+    {
+        if ($this->externalCommunications === null || $incident->order === null) {
+            return [];
+        }
+
+        return $this->externalCommunications->visibleRows($incident->order)
+            ->map(fn (ExternalCustomerCommunication $row): array => $this->externalEntry($row))
+            ->filter(fn (array $entry): bool => $entry['occurred_at'] !== null)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function externalEntry(ExternalCustomerCommunication $row): array
+    {
+        $subject = trim($row->subject_or_template);
+        $preview = trim((string) ($row->preview ?: $subject));
+        $failed = $row->status === ExternalCustomerCommunicationStatus::Failed;
+        $subjectLabel = $row->channel === ExternalCustomerCommunicationChannel::WhatsApp
+            ? 'Template'
+            : 'Subject';
+
+        $details = [
+            ['label' => 'Recipient', 'value' => trim($row->recipient)],
+            ['label' => $subjectLabel, 'value' => $subject],
+            ['label' => 'Status', 'value' => $failed ? 'Failed' : 'Sent'],
+        ];
+
+        if ($failed && filled($row->failure_reason)) {
+            $details[] = ['label' => 'Failure reason', 'value' => trim((string) $row->failure_reason)];
+        }
+
+        $details[] = ['label' => 'Source', 'value' => $row->source_site->value];
+        $details[] = ['label' => 'Event', 'value' => trim($row->event_type)];
+
+        $entry = $this->entry(
+            channel: $row->channel->label(),
+            occurredAt: $row->sent_at ?? $row->created_at,
+            preview: $preview !== '' ? $preview : $row->channel->label(),
+            attribution: null,
+            viewUrl: null,
+        );
+        $entry['purpose'] = $subject !== '' ? $subject : $row->channel->label();
+        $entry['source'] = $row->source_site->value;
+        $entry['status'] = $row->status->value;
+        if (filled($entry['preview'] ?? null)) {
+            $details[] = ['label' => 'Preview', 'value' => (string) $entry['preview']];
+        }
+        $entry['details'] = $details;
+
+        return $entry;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
     private function noteEntries(Incident $incident): array
     {
         return Remark::query()
@@ -187,6 +255,7 @@ final class Customer360ConversationFeedPresenter
             'preview' => $this->readablePreview($preview),
             'attribution' => filled($attribution) ? $attribution : null,
             'view_url' => $viewUrl,
+            'time_short' => $iso === null ? null : $this->shortTime($iso),
         ];
     }
 
@@ -209,6 +278,15 @@ final class Customer360ConversationFeedPresenter
         $readable = preg_replace('/[ \t]{2,}/', ' ', $readable) ?? $readable;
 
         return trim($readable);
+    }
+
+    private function shortTime(string $iso): ?string
+    {
+        try {
+            return AppDateFormatter::format(Carbon::parse($iso), 'h:i A');
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     private function label(string $iso): string

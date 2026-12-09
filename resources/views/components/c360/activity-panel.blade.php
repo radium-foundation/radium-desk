@@ -42,19 +42,6 @@
         </div>
     @endif
 
-    @if($isBusiness)
-        <div class="c360-activity-panel-search">
-            <label class="visually-hidden" for="c360-timeline-search">Search timeline</label>
-            <input type="search"
-                   id="c360-timeline-search"
-                   class="form-control form-control-sm c360-timeline-search-input"
-                   placeholder="Search timeline…"
-                   value="{{ $activeQuery }}"
-                   data-timeline-search
-                   autocomplete="off">
-        </div>
-    @endif
-
     @if($showFilters)
         <div class="c360-activity-panel-filters unified-timeline-filters"
              role="toolbar"
@@ -76,6 +63,28 @@
                     {{ $filterLabel }}
                 </button>
             @endforeach
+            @if($isBusiness)
+                <div class="c360-timeline-search-toggle">
+                    <button type="button"
+                            class="c360-timeline-search-button"
+                            data-timeline-search-toggle
+                            aria-label="Search timeline"
+                            title="Search timeline"
+                            aria-controls="c360-timeline-search"
+                            aria-expanded="{{ filled($activeQuery) ? 'true' : 'false' }}">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                    </button>
+                    <label class="visually-hidden" for="c360-timeline-search">Search timeline</label>
+                    <input type="search"
+                           id="c360-timeline-search"
+                           class="form-control form-control-sm c360-timeline-search-input"
+                           placeholder="Search timeline…"
+                           value="{{ $activeQuery }}"
+                           data-timeline-search
+                           autocomplete="off"
+                           @if(blank($activeQuery)) hidden @endif>
+                </div>
+            @endif
         </div>
         <div class="c360-empty-state c360-empty-state--compact unified-timeline-filter-empty d-none"
              role="status"

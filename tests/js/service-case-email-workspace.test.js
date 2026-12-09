@@ -176,6 +176,96 @@ describe('service-case-email-workspace open flow', () => {
         expect(JSON.parse(request.body).template_key).toBe('order_confirmation');
     });
 
+    it('shows the template composer for a standalone email when no inbound exists', async () => {
+        setupModal();
+        const modal = document.querySelector('[data-service-case-email-modal]');
+        const title = document.createElement('h3');
+        title.dataset.scEmailComposerTitle = '';
+        title.textContent = 'Reply';
+        const select = document.createElement('select');
+        select.dataset.scEmailTemplate = '';
+        select.innerHTML = `
+            <option value="blank">Blank / Custom</option>
+            <option value="order_confirmation">Order Confirmation / Status Update</option>
+            <option value="hardware_tracking">Hardware Tracking / Dispatch Update</option>
+            <option value="rd_service_activation">RD Service Activation / Serial Required</option>
+            <option value="refund_wallet">Refund / Wallet Update</option>
+        `;
+        const catalog = document.createElement('script');
+        catalog.type = 'application/json';
+        catalog.dataset.scEmailTemplateCatalog = '';
+        catalog.textContent = JSON.stringify([
+            { key: 'blank', label: 'Blank / Custom', subject: '', body: '' },
+            {
+                key: 'order_confirmation',
+                label: 'Order Confirmation / Status Update',
+                subject: 'Update on order {order_id}',
+                body: 'Hello {customer_name}.',
+            },
+        ]);
+        modal.append(title, select, catalog);
+        document.body.insertAdjacentHTML('beforeend', `
+            <div data-c360-v2-feed>
+                <p data-c360-feed-empty>No conversations yet.</p>
+            </div>
+            <button type="button"
+                    data-c360-email-open
+                    data-c360-email-thread-url="/thread"
+                    data-c360-email-customer="Ravi"
+                    data-c360-email-order-id="RDS8165">Email</button>
+        `);
+
+        globalThis.fetch = vi.fn((url, options = {}) => {
+            if (options.method === 'POST') {
+                return Promise.resolve({
+                    ok: true,
+                    json: () => Promise.resolve({
+                        outgoing_email_message: {
+                            id: 9,
+                            to_email: 'buyer@example.com',
+                            status: 'sent',
+                            sent_at: '2026-12-09T08:09:00+05:30',
+                        },
+                    }),
+                });
+            }
+
+            return Promise.resolve({
+                ok: true,
+                json: () => Promise.resolve({
+                    messages: [],
+                    can_reply: false,
+                    reply_to_incoming_email_message_id: null,
+                    can_compose: true,
+                    compose_url: '/dashboard/service-cases/9/email-thread/compose',
+                    to_email: 'buyer@example.com',
+                    default_subject: '',
+                }),
+            });
+        });
+
+        initServiceCaseEmailWorkspace();
+        document.querySelector('[data-c360-email-open]').click();
+
+        await vi.waitFor(() => {
+            expect(modal.querySelector('[data-sc-email-composer]').hidden).toBe(false);
+        });
+
+        expect(select.options).toHaveLength(5);
+        expect(title.textContent).toBe('New email');
+        select.value = 'order_confirmation';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        document.querySelector('[data-sc-email-send]').click();
+
+        await vi.waitFor(() => {
+            expect(document.querySelector('[data-c360-feed-empty]')).toBeNull();
+            expect(document.querySelector('[data-c360-v2-feed]').textContent).toContain('Update on order RDS8165');
+        });
+
+        const [, request] = globalThis.fetch.mock.calls.find(([url]) => String(url).includes('/email-thread/compose'));
+        expect(JSON.parse(request.body).template_key).toBe('order_confirmation');
+    });
+
     it('binds document click listener only once', () => {
         setupModal();
         const addSpy = vi.spyOn(document.body, 'addEventListener');

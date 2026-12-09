@@ -19,11 +19,11 @@
                                 <span class="c360-channel-meta-key">Owner</span>
                                 <span class="c360-channel-meta-value" data-c360-whatsapp-meta-owner>Unassigned</span>
                             </div>
-                            <div class="c360-channel-meta-item" role="listitem">
+                            <div class="c360-channel-meta-item" role="listitem" data-c360-whatsapp-meta-activity hidden>
                                 <span class="c360-channel-meta-key">Last inbound</span>
                                 <span class="c360-channel-meta-value" data-c360-whatsapp-meta-last-in>—</span>
                             </div>
-                            <div class="c360-channel-meta-item" role="listitem">
+                            <div class="c360-channel-meta-item" role="listitem" data-c360-whatsapp-meta-activity hidden>
                                 <span class="c360-channel-meta-key">Last outbound</span>
                                 <span class="c360-channel-meta-value" data-c360-whatsapp-meta-last-out>—</span>
                             </div>
@@ -33,9 +33,6 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body pt-2">
-                <p class="small text-muted mb-3">
-                    WhatsApp conversations continue in Interakt / WhatsApp. This Service Case remains the source of truth — WhatsApp events still appear on the unified Timeline.
-                </p>
                 <div class="d-flex flex-wrap gap-2">
                     <a class="btn btn-sm btn-success"
                        href="#"
