@@ -1,6 +1,6 @@
 # Changelog
 
-## 4.2.88 — 2026-12-09 — Desk Service SAC 998529 and 998313 e-invoice classification (P16 (2026-12-09))
+## 4.2.88 — 2026-12-09 — Desk Service SAC 998529 and 998313 e-invoice classification (P16 (2026-12-09) / PR #547)
 
 - Desk Service invoices billed under SAC `998313` classify as a service (`IsServc = Y`, `Unit = OTH`) even when the line SKU and UQC are empty.
 - Desk Service invoices already issued with SAC `998529` classify the same way and keep `998529` on the IRP line. The code is not rewritten to `998313`.
@@ -13,6 +13,7 @@
 - **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
 - **Protected configuration:** do not edit production `.env`. No new environment setting is required. Standalone compose uses the existing inbound email reply switch and mailbox list. Predefined email templates live in `config/service_case_email_templates.php`. Interakt still uses the existing `INTERAKT_APP_URL`. Leave `REVIEW_GOOGLE_BUSINESS_URL` unset so the Google review row stays hidden. Review links reuse the existing RadiumBox storefront base URL and desk integration token. Leave `DASHBOARD_HARDWARE_COUNTS_TTL_SECONDS` unset so the shipped 240-second count cache applies. Leave `DASHBOARD_HARDWARE_ROWS_RATE_LIMIT_PER_MINUTE` unset so the shipped 40-per-minute ceiling applies. Leave `DASHBOARD_HARDWARE_ROWS_INFLIGHT_TTL_SECONDS` unset so the 30-second in-flight lock applies. Leave `DASHBOARD_HARDWARE_COUNTS_LAST_KNOWN_TTL_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_LAST_KNOWN_TTL_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_LAST_KNOWN_SECONDS` unset so the shipped 24-hour last-known defaults apply. Leave `DASHBOARD_HARDWARE_CHIP_REFRESH_LOCK_SECONDS`, `DASHBOARD_AUDIT_LOG_COUNT_REFRESH_LOCK_SECONDS`, and `INBOUND_EMAIL_DASHBOARD_WIDGET_REFRESH_LOCK_SECONDS` unset so the 120-second refresh lock applies. Leave `DASHBOARD_HARDWARE_NEEDS_ACTION_IDS_TTL_SECONDS` unset so the shipped default of 90 seconds applies. Leave `REALTIME_HARDWARE_WORKSPACE_BROADCAST_ENABLED` unset so it stays on. Leave the Cashfree flags as already deployed. Leave `CASHFREE_MISSED_BATCH_HEAL_EXTRA_ALLOWLIST` unset. Daily leave Telegram is 09:50 IST Monday–Saturday. The no-login checker runs every 5 minutes and marks Auto Leave for Agents and Admins on a monthly incident ladder of 20, 15, 10, then 5 minutes after shift start. After three desktop logins more than 10 minutes late in the month, later days are capped at 10 minutes when that is stricter. Super Admin stays exempt. The weekly group leaderboard is Monday 10:05 IST. The owner weekly mobile DM stays Monday 09:30 IST. Agent-performance, leave, and birthday flags stay as deployed. `CASE_AUTO_CLOSE_ENGINE_ENABLED` stays true. `CASE_LEGACY_BACKLOG_CLEANUP_APPLY_ENABLED` stays false. Leave `HARDWARE_SHIPMENT_TRACKING_*` unset so the shipped defaults apply: batch 50, 6-hour airway-bill cooldown, and a 2-hour schedule.
 - Rollback target: v4.2.87 / `f9a66ded5ddcd19314195f6f27060f2e10d78467`.
+- Merge commit (PR #547 squash): `af5bd27b2e81f40d9eca20ff43dfcbfda7f186d6`.
 
 ## 4.2.87 — 2026-12-09 — Late-login block and Shipra 1-click unblock (P12 (2026-12-09) / PR #546)
 
