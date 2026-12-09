@@ -14,6 +14,7 @@ use App\Support\Finance\FinanceAccess;
 use App\Support\Finance\IndianStates;
 use App\Support\Inventory\InventoryBranchScope;
 use App\Support\Inventory\PosAccess;
+use App\Support\Inventory\PosSaleFinancePaymentBadge;
 use App\Support\Inventory\PosSerialSwapAccess;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\RedirectResponse;
@@ -69,6 +70,7 @@ class SaleController extends Controller
 
         return view('pos.sales.index', [
             'sales' => $sales,
+            'paymentBadges' => PosSaleFinancePaymentBadge::forSales($sales->getCollection()),
             'branches' => InventoryBranchScope::allowedBranches($user, activeOnly: false),
             'filters' => $request->only(['q', 'branch_id', 'status']),
             'canSell' => PosAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_POS_SELL),
