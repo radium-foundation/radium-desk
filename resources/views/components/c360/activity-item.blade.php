@@ -23,6 +23,35 @@
         && str_starts_with($event->dedupeKey ?? '', 'whatsapp:summary:');
     $hasExpandedMetadata = ($event->summaryFields !== [] && ! $isWhatsAppConversationSummary)
         || ($event->detail !== null && ! $isInternalNote);
+    $isCommunicationRow = ! $isNestedRaw && (
+        in_array($event->type, [
+            TimelineEventType::Email,
+            TimelineEventType::OutgoingEmail,
+            TimelineEventType::WhatsApp,
+            TimelineEventType::WhatsAppTemplateSent,
+        ], true)
+        || str_starts_with($event->dedupeKey, 'external-communication:')
+        || str_starts_with($event->dedupeKey, 'incoming_email:')
+        || str_starts_with($event->dedupeKey, 'outgoing_email:')
+    );
+    $communicationLine = '';
+    $communicationPill = null;
+    if ($isCommunicationRow) {
+        $channelLabel = $event->type->label();
+        $title = trim($event->title);
+        $communicationLine = str_starts_with($title, $channelLabel)
+            ? $title
+            : trim($channelLabel.' · '.$title, ' ·');
+        $timeLabel = trim($event->relativeTimestamp());
+        if ($timeLabel !== '') {
+            $communicationLine .= ' · '.$timeLabel;
+        }
+        $communicationPill = match (strtoupper(trim((string) $event->statusLabel))) {
+            'SENT' => 'Sent',
+            'FAILED' => 'Failed',
+            default => null,
+        };
+    }
 @endphp
 
 <article @class([
@@ -39,6 +68,18 @@
              @if($event->storyKey) data-timeline-story-key="{{ $event->storyKey }}" @endif
              data-timeline-filter="{{ implode(',', $event->clientFilterTags()) }}"
          @endif>
+    @if($isCommunicationRow)
+        <details class="c360-comm-collapse" data-c360-comm-collapse>
+            <summary class="c360-comm-collapse-summary">
+                <i class="bi {{ $event->iconClass() }}" aria-hidden="true"></i>
+                <span class="c360-comm-collapse-line">{{ $communicationLine }}</span>
+                @if($communicationPill)
+                    <span @class(['c360-comm-collapse-pill', 'is-failed' => $communicationPill === 'Failed'])>{{ $communicationPill }}</span>
+                @endif
+                <i class="bi bi-chevron-down c360-comm-collapse-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="c360-comm-collapse-body">
+    @endif
     <div class="c360-activity-item-indicator" aria-hidden="true"></div>
 
     <div class="c360-activity-item-body">
@@ -185,4 +226,8 @@
             </button>
         @endif
     </div>
+    @if($isCommunicationRow)
+            </div>
+        </details>
+    @endif
 </article>

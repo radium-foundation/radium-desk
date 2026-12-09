@@ -59,7 +59,7 @@
 
                 <div class="border-top mt-3 pt-3" data-sc-email-composer hidden>
                     <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                        <h3 class="h6 mb-0">Reply</h3>
+                        <h3 class="h6 mb-0" data-sc-email-composer-title>Reply</h3>
                         <button type="button"
                                 class="btn btn-sm btn-outline-secondary"
                                 data-sc-email-reply-cancel

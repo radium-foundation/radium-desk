@@ -59,6 +59,17 @@ export const openServiceCaseWhatsAppPanel = ({
     setText('[data-c360-whatsapp-meta-last-in]', lastIn || '—');
     setText('[data-c360-whatsapp-meta-last-out]', lastOut || '—');
 
+    const blankMeta = (value) => {
+        const text = String(value ?? '').trim();
+
+        return text === '' || text === '—' || text === '-' || text === '–';
+    };
+    const showActivity = ! blankMeta(lastIn) || ! blankMeta(lastOut);
+
+    modal.querySelectorAll('[data-c360-whatsapp-meta-activity]').forEach((item) => {
+        item.hidden = ! showActivity;
+    });
+
     const waLink = modal.querySelector('[data-c360-whatsapp-wa-link]');
     const interaktLink = modal.querySelector('[data-c360-whatsapp-interakt-link]');
 

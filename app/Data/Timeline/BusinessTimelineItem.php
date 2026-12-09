@@ -61,6 +61,66 @@ readonly class BusinessTimelineItem
         return false;
     }
 
+    public function isCommunication(): bool
+    {
+        return match ($this->type) {
+            BusinessMilestoneType::OutboundEmail,
+            BusinessMilestoneType::OutboundWhatsApp,
+            BusinessMilestoneType::CustomerReply => true,
+            default => false,
+        };
+    }
+
+    public function communicationSummaryLine(): string
+    {
+        $channel = $this->type->label();
+        $purpose = null;
+        $source = null;
+
+        foreach ($this->displayFields as $field) {
+            $label = (string) ($field['label'] ?? '');
+            $value = trim((string) ($field['value'] ?? ''));
+
+            if ($value === '') {
+                continue;
+            }
+
+            if ($purpose === null && in_array($label, ['Subject', 'Template'], true)) {
+                $purpose = $value;
+            }
+
+            if ($source === null && $label === 'Source') {
+                $source = $value;
+            }
+        }
+
+        $title = trim($this->title);
+        $head = $title === ''
+            ? $channel
+            : ((str_starts_with($title, $channel.' ·') || $title === $channel) ? $title : $channel.' · '.$title);
+
+        if ($purpose !== null && ! str_contains($head, $purpose)) {
+            $parts = array_map(trim(...), explode('·', $head));
+            array_splice($parts, 1, 0, [$purpose]);
+            $head = implode(' · ', $parts);
+        } elseif ($source !== null && ! str_contains($head, $source)) {
+            $head .= ' · '.$source;
+        }
+
+        return $head;
+    }
+
+    public function communicationStatusLabel(): ?string
+    {
+        $label = strtoupper(trim((string) ($this->rawEvents[0]->statusLabel ?? '')));
+
+        return match ($label) {
+            'SENT' => 'Sent',
+            'FAILED' => 'Failed',
+            default => null,
+        };
+    }
+
     public function timeLabel(): string
     {
         $today = AppDateFormatter::inAppTimezone(now())?->startOfDay();

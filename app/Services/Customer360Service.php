@@ -1014,7 +1014,10 @@ class Customer360Service
         array $summary,
     ): array {
         $warranty = collect($activeServices)->firstWhere('label', 'Warranty')['status'] ?? 'Not Available';
-        $communication = $this->recentCommunicationService->forCustomerPhone($order->customer_phone);
+        $communication = $this->recentCommunicationService->includingExternalForOrder(
+            $order,
+            $this->recentCommunicationService->forCustomerPhone($order->customer_phone),
+        );
         $repeatContact = $this->bonvoiceContactIntelligenceService->forCustomerPhone(
             $order->customer_phone,
             ($summary['open_cases'] ?? 0) > 0,

@@ -54,4 +54,60 @@ describe('service-case-whatsapp-panel portal', () => {
         expect(wa.getAttribute('href')).toBe('https://wa.me/919876543210');
         expect(show).toHaveBeenCalledTimes(1);
     });
+
+    it('hides last inbound and last outbound when both are empty', () => {
+        document.body.innerHTML = `
+            <div class="modal" data-service-case-whatsapp-panel>
+                <span data-c360-whatsapp-meta-customer></span>
+                <span data-c360-whatsapp-meta-owner></span>
+                <div data-c360-whatsapp-meta-activity hidden>
+                    <span data-c360-whatsapp-meta-last-in>—</span>
+                </div>
+                <div data-c360-whatsapp-meta-activity hidden>
+                    <span data-c360-whatsapp-meta-last-out>—</span>
+                </div>
+                <a data-c360-whatsapp-wa-link hidden>Continue in WhatsApp</a>
+                <a data-c360-whatsapp-interakt-link hidden>Open in Interakt</a>
+            </div>
+            <button type="button" data-c360-whatsapp-open data-c360-whatsapp-customer="Ravi" data-c360-whatsapp-owner="Gaurav">WhatsApp</button>
+        `;
+        globalThis.bootstrap = { Modal: { getOrCreateInstance: () => ({ show: () => {} }) } };
+
+        initServiceCaseWhatsAppPanel();
+        document.querySelector('[data-c360-whatsapp-open]').click();
+
+        document.querySelectorAll('[data-c360-whatsapp-meta-activity]').forEach((item) => {
+            expect(item.hidden).toBe(true);
+        });
+        expect(document.querySelector('[data-c360-whatsapp-meta-customer]').textContent).toBe('Ravi');
+        expect(document.querySelector('[data-c360-whatsapp-meta-owner]').textContent).toBe('Gaurav');
+    });
+
+    it('shows last inbound and last outbound when either has a time', () => {
+        document.body.innerHTML = `
+            <div class="modal" data-service-case-whatsapp-panel>
+                <span data-c360-whatsapp-meta-customer></span>
+                <span data-c360-whatsapp-meta-owner></span>
+                <div data-c360-whatsapp-meta-activity hidden>
+                    <span data-c360-whatsapp-meta-last-in>—</span>
+                </div>
+                <div data-c360-whatsapp-meta-activity hidden>
+                    <span data-c360-whatsapp-meta-last-out>—</span>
+                </div>
+            </div>
+            <button type="button"
+                    data-c360-whatsapp-open
+                    data-c360-whatsapp-last-in="08:09 AM"
+                    data-c360-whatsapp-last-out="—">WhatsApp</button>
+        `;
+        globalThis.bootstrap = { Modal: { getOrCreateInstance: () => ({ show: () => {} }) } };
+
+        initServiceCaseWhatsAppPanel();
+        document.querySelector('[data-c360-whatsapp-open]').click();
+
+        document.querySelectorAll('[data-c360-whatsapp-meta-activity]').forEach((item) => {
+            expect(item.hidden).toBe(false);
+        });
+        expect(document.querySelector('[data-c360-whatsapp-meta-last-in]').textContent).toBe('08:09 AM');
+    });
 });

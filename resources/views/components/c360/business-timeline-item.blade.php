@@ -7,6 +7,8 @@
     use App\Support\AppDateFormatter;
 
     $iconClass = $item->iconClass ?? $item->type->icon();
+    $isCommunication = $item->isCommunication();
+    $communicationStatus = $isCommunication ? $item->communicationStatusLabel() : null;
 @endphp
 
 <article class="c360-business-timeline-item"
@@ -16,6 +18,18 @@
          data-timeline-milestone-id="{{ $item->id }}"
          @if($item->unifiedPresentation) data-timeline-unified-email-reopen @endif
          data-timeline-filter="{{ implode(',', $item->filterTags) }}">
+    @if($isCommunication)
+        <details class="c360-comm-collapse" data-c360-comm-collapse>
+            <summary class="c360-comm-collapse-summary">
+                <i class="bi {{ $iconClass }}" aria-hidden="true"></i>
+                <span class="c360-comm-collapse-line">{{ $item->communicationSummaryLine() }} · {{ $item->timeLabel() }}</span>
+                @if($communicationStatus)
+                    <span @class(['c360-comm-collapse-pill', 'is-failed' => $communicationStatus === 'Failed'])>{{ $communicationStatus }}</span>
+                @endif
+                <i class="bi bi-chevron-down c360-comm-collapse-chevron" aria-hidden="true"></i>
+            </summary>
+            <div class="c360-comm-collapse-body">
+    @endif
     <div class="c360-business-timeline-item-main">
         <div class="c360-business-timeline-item-icon" aria-hidden="true">
             <i class="bi {{ $iconClass }}"></i>
@@ -101,4 +115,8 @@
             @endif
         </div>
     </div>
+    @if($isCommunication)
+            </div>
+        </details>
+    @endif
 </article>

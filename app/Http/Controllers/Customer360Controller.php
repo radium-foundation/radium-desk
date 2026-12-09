@@ -16,6 +16,7 @@ use App\Services\Customer360\Customer360HardwareTrackingShareService;
 use App\Services\Customer360Service;
 use App\Services\IncomingEmail\IncomingEmailConversationService;
 use App\Services\IncomingEmail\IncomingEmailWorkspaceReadState;
+use App\Services\OutgoingEmail\OutgoingEmailReplyService;
 use App\Services\RadiumBox\RadiumBoxAutoSyncTriggerService;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentService;
 use App\Services\Wallet\WalletLedgerReadService;
@@ -25,6 +26,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Throwable;
 
 class Customer360Controller extends Controller
 {
@@ -35,6 +38,7 @@ class Customer360Controller extends Controller
         private readonly RadiumBoxOrderEnrichmentService $radiumBoxOrderEnrichmentService,
         private readonly RadiumBoxAutoSyncTriggerService $radiumBoxAutoSyncTriggerService,
         private readonly IncomingEmailConversationService $incomingEmailConversationService,
+        private readonly OutgoingEmailReplyService $outgoingEmailReplyService,
         private readonly WalletLedgerReadService $walletLedgerReadService,
         private readonly Customer360HardwareTrackingRefreshService $hardwareTrackingRefreshService,
         private readonly Customer360HardwareTrackingShareService $hardwareTrackingShareService,
@@ -230,6 +234,50 @@ class Customer360Controller extends Controller
         return response()->json([
             'unread_inbound_count' => app(IncomingEmailWorkspaceReadState::class)
                 ->unreadInboundCount($incident, $this->authenticatedUser()),
+        ]);
+    }
+
+    public function sendCaseEmail(Request $request, Incident $incident): JsonResponse
+    {
+        $this->authorize('view', $incident);
+
+        $validated = $request->validate([
+            'subject' => ['required', 'string', 'max:998'],
+            'body_html' => ['required', 'string'],
+            'template_key' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        try {
+            $outgoing = $this->outgoingEmailReplyService->sendStandalone(
+                $this->authenticatedUser(),
+                $incident,
+                (string) $validated['subject'],
+                (string) $validated['body_html'],
+                isset($validated['template_key']) ? (string) $validated['template_key'] : null,
+            );
+        } catch (HttpException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'message' => 'Failed to send email.',
+                'error' => $exception->getMessage(),
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => 'Email sent.',
+            'outgoing_email_message' => [
+                'id' => $outgoing->id,
+                'status' => $outgoing->status->value,
+                'subject' => $outgoing->subject,
+                'to_email' => $outgoing->to_email,
+                'mailbox' => $outgoing->mailbox,
+                'template_key' => $outgoing->template_key,
+                'in_reply_to_incoming_email_message_id' => $outgoing->in_reply_to_incoming_email_message_id,
+                'sent_at' => $outgoing->sent_at?->toIso8601String(),
+            ],
         ]);
     }
 
