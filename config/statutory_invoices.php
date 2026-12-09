@@ -220,6 +220,9 @@ return [
     | amc match_amcid stays on rdservice spokes only so hardware amcid values
     | on radiumbox_com are not rewritten. Future services must add their own
     | entry with their own SAC. Unmatched lines keep incoming HSN/SAC.
+    | desk_service IT consulting is two exact SAC rows: 998313 going forward
+    | and 998529 for invoices already issued with that code. Neither row has
+    | description needles, so 998529 is not rewritten to 998313.
     */
     'service_sac' => [
         'rd_service' => [
@@ -290,6 +293,35 @@ return [
             'description_needles' => [
                 'consultancy',
             ],
+        ],
+        /*
+         | Forward Desk Service IT consulting / RD support. Exact SAC + channel.
+         | No description needles: the issued 998529 lines use the same
+         | "IT Consulting & Support Service" text and must keep 998529.
+         */
+        'desk_it_consulting' => [
+            'sac' => '998313',
+            'is_servc' => 'Y',
+            'uqc' => 'OTH',
+            'channels' => [
+                'desk_service',
+            ],
+            'skus' => [],
+            'description_needles' => [],
+        ],
+        /*
+         | Already-issued Desk Service invoices (INV-07671179, INV-07671185).
+         | Classify 998529 in place. Do not alias it onto 998313.
+         */
+        'desk_it_consulting_issued_998529' => [
+            'sac' => '998529',
+            'is_servc' => 'Y',
+            'uqc' => 'OTH',
+            'channels' => [
+                'desk_service',
+            ],
+            'skus' => [],
+            'description_needles' => [],
         ],
     ],
 
