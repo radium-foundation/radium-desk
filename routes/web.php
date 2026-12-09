@@ -38,6 +38,7 @@ use App\Http\Controllers\Finance\BankLedgerController;
 use App\Http\Controllers\Finance\CaMonthlyReportController;
 use App\Http\Controllers\Finance\CashAccountController;
 use App\Http\Controllers\Finance\CashLedgerController;
+use App\Http\Controllers\Finance\CustomerLedgerController;
 use App\Http\Controllers\Finance\CustomerPaymentController;
 use App\Http\Controllers\Finance\DailyClosingController;
 use App\Http\Controllers\Finance\DashboardController as FinanceDashboardController;
@@ -595,6 +596,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('dashboard', FinanceDashboardController::class)->name('dashboard');
         Route::get('payments', [CustomerPaymentController::class, 'index'])->name('payments.index');
         Route::post('payments', [CustomerPaymentController::class, 'store'])->name('payments.store');
+        Route::get('customer-ledger/export', [CustomerLedgerController::class, 'export'])->name('customer-ledger.export');
+        Route::get('customer-ledger', [CustomerLedgerController::class, 'index'])->name('customer-ledger.index');
         Route::get('receivables', [ReceivablesController::class, 'index'])->name('receivables.index');
         Route::get('expenses', [FinanceExpenseController::class, 'index'])->name('expenses.index');
         Route::get('expenses/create', [FinanceExpenseController::class, 'create'])->name('expenses.create');

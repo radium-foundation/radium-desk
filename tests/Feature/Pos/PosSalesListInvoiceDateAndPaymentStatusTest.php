@@ -81,13 +81,14 @@ class PosSalesListInvoiceDateAndPaymentStatusTest extends TestCase
 
         $response->assertOk();
         $response->assertSeeInOrder([
+            'Green = Paid · Orange = Partial · Red = Unpaid',
             '>Sale</th>',
             'Invoice Date',
             '>Invoice</th>',
             '>Status</th>',
-            'P = Paid · PP = Partial Paid · U = Unpaid',
-            '>Payment</th>',
         ], false);
+        $response->assertDontSee('>Payment</th>', false);
+        $response->assertDontSee('P = Paid · PP = Partial Paid · U = Unpaid', false);
         $response->assertSeeInOrder([
             $sale->sale_no,
             '09 Dec 2026',
@@ -132,31 +133,31 @@ class PosSalesListInvoiceDateAndPaymentStatusTest extends TestCase
         $response->assertOk();
         $html = $response->getContent();
 
-        $this->assertStringContainsString(
-            'class="pos-sale-pay pos-sale-pay--paid" title="Paid (₹'.number_format($paidTotal, 2, '.', ',').' / ₹'.number_format($paidTotal, 2, '.', ',').')"',
-            $html,
-        );
-        $this->assertStringContainsString('<span class="pos-sale-pay__code">P</span>', $html);
-        $this->assertStringContainsString('.pos-sale-pay--paid .pos-sale-pay__dot { background: #198754; }', $html);
+        $paidTip = 'Paid (₹'.number_format($paidTotal, 2, '.', ',').' / ₹'.number_format($paidTotal, 2, '.', ',').')';
+        $partialTip = 'Partial Paid (₹40.00 / ₹'.number_format($partialTotal, 2, '.', ',').')';
+        $unpaidTip = 'Unpaid (₹0.00 / ₹'.number_format($unpaidTotal, 2, '.', ',').')';
 
-        $this->assertStringContainsString(
-            'class="pos-sale-pay pos-sale-pay--partial" title="Partial Paid (₹40.00 / ₹'.number_format($partialTotal, 2, '.', ',').')"',
-            $html,
-        );
-        $this->assertStringContainsString('<span class="pos-sale-pay__code">PP</span>', $html);
-        $this->assertStringContainsString('.pos-sale-pay--partial .pos-sale-pay__dot { background: #f97316; }', $html);
+        $this->assertStringContainsString('class="pos-sale-pay-dot pos-sale-pay-dot--paid" title="'.$paidTip.'" aria-label="'.$paidTip.'"', $html);
+        $this->assertStringContainsString('class="text-primary">'.$paid->sale_no.'</a>', $html);
+        $this->assertStringContainsString('.pos-sale-pay-dot--paid { background: #16a34a; }', $html);
+        $this->assertStringContainsString('.pos-sale-pay-dot {', $html);
+        $this->assertStringContainsString('width: 9px;', $html);
+        $this->assertStringContainsString('height: 9px;', $html);
 
-        $this->assertStringContainsString(
-            'class="pos-sale-pay pos-sale-pay--unpaid" title="Unpaid (₹0.00 / ₹'.number_format($unpaidTotal, 2, '.', ',').')"',
-            $html,
-        );
-        $this->assertStringContainsString('<span class="pos-sale-pay__code">U</span>', $html);
-        $this->assertStringContainsString('.pos-sale-pay--unpaid .pos-sale-pay__dot { background: #dc3545; }', $html);
+        $this->assertStringContainsString('class="pos-sale-pay-dot pos-sale-pay-dot--partial" title="'.$partialTip.'" aria-label="'.$partialTip.'"', $html);
+        $this->assertStringContainsString('.pos-sale-pay-dot--partial { background: #d97706; }', $html);
+
+        $this->assertStringContainsString('class="pos-sale-pay-dot pos-sale-pay-dot--unpaid" title="'.$unpaidTip.'" aria-label="'.$unpaidTip.'"', $html);
+        $this->assertStringContainsString('.pos-sale-pay-dot--unpaid { background: #dc2626; }', $html);
 
         $this->assertSame(1, substr_count($html, 'title="Paid ('));
         $this->assertSame(1, substr_count($html, 'title="Partial Paid ('));
         $this->assertSame(1, substr_count($html, 'title="Unpaid ('));
-        $this->assertSame(4, substr_count($html, 'pos-sale-pay--none'));
+        $this->assertSame(4, substr_count($html, 'pos-sale-pay-dot pos-sale-pay-dot--none'));
+        $this->assertStringNotContainsString('pos-sale-pay__code', $html);
+        $this->assertStringNotContainsString('>Payment</th>', $html);
+        $this->assertStringNotContainsString('finance/customer-ledger', $html);
+        $this->assertDoesNotMatchRegularExpression('/<a[^>]*style="[^"]*color:/', $html);
         $this->assertStringContainsString($cancelled->sale_no, $html);
         $this->assertStringContainsString($returned->sale_no, $html);
         $this->assertStringContainsString($cancelledInvoice->sale_no, $html);
@@ -191,8 +192,33 @@ class PosSalesListInvoiceDateAndPaymentStatusTest extends TestCase
         $this->actingAs($this->seller)
             ->get(route('pos.sales.index', ['q' => 'no-such-pos-sale']))
             ->assertOk()
-            ->assertSee('colspan="8"', false)
+            ->assertSee('colspan="7"', false)
+            ->assertDontSee('colspan="8"', false)
             ->assertDontSee('colspan="6"', false);
+    }
+
+    public function test_sales_list_links_customer_to_ledger_when_finance_can_view(): void
+    {
+        $sale = $this->completeSale('pos-ledger-link', '9000002401', 'Ledger Buyer', 'Cash', 'TENDER-LEDGER-LINK');
+        $this->assertNotNull($sale->customer_id);
+
+        $ledgerUrl = route('finance.customer-ledger.index', ['customer_id' => $sale->customer_id]);
+
+        $this->actingAs($this->seller)
+            ->get(route('pos.sales.index'))
+            ->assertOk()
+            ->assertDontSee($ledgerUrl, false)
+            ->assertDontSee('>Ledger</a>', false);
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $this->actingAs($admin)
+            ->get(route('pos.sales.index'))
+            ->assertOk()
+            ->assertSee($ledgerUrl, false)
+            ->assertSee('>Ledger</a>', false)
+            ->assertSee('class="text-primary">'.$sale->sale_no.'</a>', false);
     }
 
     /**
