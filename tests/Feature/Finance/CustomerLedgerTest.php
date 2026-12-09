@@ -135,6 +135,29 @@ class CustomerLedgerTest extends TestCase
             ->assertDontSee('SUN TECHNOLOGIES', false);
     }
 
+    public function test_unique_customer_search_opens_that_ledger(): void
+    {
+        InventoryCustomer::query()->create([
+            'name' => 'GRACE INFOLINE',
+            'phone' => '9810001001',
+            'gstin' => '07AAGCG1234A1Z5',
+        ]);
+        InventoryCustomer::query()->create([
+            'name' => 'SUN TECHNOLOGIES',
+            'phone' => '9810001003',
+            'gstin' => '07AADCS9012C1Z2',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('finance.customer-ledger.index', ['q' => 'GRACE INFOLINE']))
+            ->assertOk()
+            ->assertSee('data-ledger-opening', false)
+            ->assertSee('onchange="this.form.submit()"', false)
+            ->assertSee('flex-wrap', false)
+            ->assertSee('class="btn btn-outline-secondary px-3">Filter</button>', false)
+            ->assertDontSee('Search by name, phone, or GSTIN, then choose a company or customer.', false);
+    }
+
     public function test_fy_channel_opening_running_balance_record_payment_and_csv(): void
     {
         $customer = [

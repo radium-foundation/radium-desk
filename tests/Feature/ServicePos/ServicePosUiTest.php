@@ -255,7 +255,7 @@ class ServicePosUiTest extends TestCase
         $this->assertSame(ServiceOrderPaymentStatus::Paid, $order->fresh()->payment_status);
         $this->assertSame(InventorySale::query()->count(), $beforeSales);
 
-        $this->actingAs($this->admin)->get(route('finance.receivables.index'))->assertOk()->assertSee($invoice->invoice_number);
+        $this->actingAs($this->admin)->get(route('finance.receivables.index', ['status' => 'all']))->assertOk()->assertSee($invoice->invoice_number);
     }
 
     public function test_hardware_pos_still_deducts_stock(): void

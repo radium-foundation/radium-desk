@@ -29,6 +29,9 @@ class CustomerLedgerController extends Controller
     {
         $filters = $this->filters($request);
         $customers = $this->ledger->searchCustomers($filters['q'], $filters['customer_id']);
+        if ($filters['customer_id'] === null && $filters['q'] !== '' && $customers->count() === 1) {
+            $filters['customer_id'] = (int) $customers->first()->id;
+        }
         $customer = $filters['customer_id'] !== null
             ? InventoryCustomer::query()->find($filters['customer_id'])
             : null;

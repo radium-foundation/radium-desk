@@ -23,14 +23,14 @@
 
     @include('finance.partials.workspace-nav', ['active' => 'customer_ledger'])
 
-    <form method="GET" action="{{ route('finance.customer-ledger.index') }}" class="row g-2 mb-3">
-        <div class="col-md-3">
+    <form method="GET" action="{{ route('finance.customer-ledger.index') }}" class="d-flex flex-wrap align-items-end gap-2 mb-3">
+        <div style="flex: 1 1 14rem; min-width: 12rem;">
             <label class="form-label small text-muted mb-1" for="ledger-q">Search customer</label>
             <input id="ledger-q" type="text" name="q" class="form-control" placeholder="Name, phone, or GSTIN" value="{{ $filters['q'] }}">
         </div>
-        <div class="col-md-4">
+        <div style="flex: 2 1 18rem; min-width: 14rem;">
             <label class="form-label small text-muted mb-1" for="ledger-customer">Company / Customer</label>
-            <select id="ledger-customer" name="customer_id" class="form-select">
+            <select id="ledger-customer" name="customer_id" class="form-select" onchange="this.form.submit()">
                 <option value="">Select a customer</option>
                 @foreach($customers as $option)
                     <option value="{{ $option->id }}" @selected((int) ($filters['customer_id'] ?? 0) === (int) $option->id)>
@@ -39,24 +39,24 @@
                 @endforeach
             </select>
         </div>
-        <div class="col-md-2">
+        <div style="flex: 0 1 10rem; min-width: 8rem;">
             <label class="form-label small text-muted mb-1" for="ledger-fy">Financial year</label>
-            <select id="ledger-fy" name="fy" class="form-select">
+            <select id="ledger-fy" name="fy" class="form-select" onchange="this.form.submit()">
                 @foreach($financialYears as $year)
                     <option value="{{ $year }}" @selected($filters['fy'] === $year)>{{ $year === 'all' ? 'All years' : $year }}</option>
                 @endforeach
             </select>
         </div>
-        <div class="col-md-2">
+        <div style="flex: 0 1 11rem; min-width: 9rem;">
             <label class="form-label small text-muted mb-1" for="ledger-channel">Channel</label>
-            <select id="ledger-channel" name="channel" class="form-select">
+            <select id="ledger-channel" name="channel" class="form-select" onchange="this.form.submit()">
                 <option value="all" @selected($filters['channel'] === 'all')>All</option>
                 <option value="desk_pos" @selected($filters['channel'] === 'desk_pos')>POS Products</option>
                 <option value="desk_service" @selected($filters['channel'] === 'desk_service')>POS Services</option>
             </select>
         </div>
-        <div class="col-md-1 d-flex align-items-end">
-            <button class="btn btn-outline-secondary w-100">Filter</button>
+        <div class="px-3">
+            <button class="btn btn-outline-secondary px-3">Filter</button>
         </div>
     </form>
 
