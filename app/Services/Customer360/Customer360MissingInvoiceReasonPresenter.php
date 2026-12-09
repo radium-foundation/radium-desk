@@ -28,7 +28,7 @@ class Customer360MissingInvoiceReasonPresenter
         }
 
         if ($commerceOrder !== null && ! (bool) $commerceOrder->invoice_eligible) {
-            return 'Commerce order '.$commerceOrder->source_id.' is not invoice-eligible.';
+            return 'Invoice pending — waiting for admin step.';
         }
 
         if (is_array($mintOutbox)) {

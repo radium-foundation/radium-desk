@@ -100,7 +100,16 @@ class Customer360ConversationPolishTest extends TestCase
             fn (array $entry): bool => ($entry['purpose'] ?? null) === 'Order Confirmation',
         );
 
+        $orderConfirmationRows = collect($feed['entries'])->filter(
+            fn (array $entry): bool => ($entry['channel'] ?? null) === 'Email'
+                && (
+                    ($entry['purpose'] ?? null) === 'Order Confirmation'
+                    || str_contains((string) ($entry['preview'] ?? ''), 'Order Confirmation')
+                ),
+        );
+
         $this->assertCount(1, $deskRows);
+        $this->assertCount(1, $orderConfirmationRows);
         $this->assertNotNull($storefront);
         $this->assertSame('rdservice.in', $storefront['source']);
         $this->assertSame('sent', $storefront['status']);
