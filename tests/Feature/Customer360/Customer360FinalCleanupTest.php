@@ -13,6 +13,8 @@ use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\IncidentReferenceService;
+use App\Services\Timeline\Customer360TimelineSourceRegistry;
+use App\Services\Timeline\Sources\RadiumBoxSyncTimelineEventSource;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -92,6 +94,17 @@ class Customer360FinalCleanupTest extends TestCase
             strpos($html, 'data-c360-stitch-card="activity"'),
             strpos($html, 'data-c360-stitch-card="conversations"'),
         );
+        $this->assertStringNotContainsString('Synchronization history', $html);
+        $this->assertStringNotContainsString('customer-360-sync-history', $html);
+        $this->assertStringContainsString('>Synced<', $html);
+        $this->assertStringContainsString('title="WhatsApp / Interakt"', $html);
+        $this->assertStringContainsString('title="Email thread &amp; compose"', $html);
+        $this->assertStringContainsString('data-c360-email-thread-url="'.route('dashboard.service-cases.email-thread', $incident).'"', $html);
+        $this->assertStringContainsString('data-c360-whatsapp-interakt-url="https://app.interakt.ai"', $html);
+        $this->assertStringContainsString('Open in Interakt', $html);
+        $this->assertStringContainsString('Continue in WhatsApp', $html);
+        $this->assertTrue(collect(app(Customer360TimelineSourceRegistry::class)->sourcesForOrder($order))
+            ->contains(fn ($source): bool => $source instanceof RadiumBoxSyncTimelineEventSource));
 
         $history = view('customer-360.partials.sync-history', [
             'sync_history' => [[

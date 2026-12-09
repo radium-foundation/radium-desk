@@ -15,6 +15,7 @@ use App\Services\Timeline\Sources\WhatsAppTimelineEventSource;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class WhatsAppConversationAggregatorTest extends TestCase
@@ -87,6 +88,16 @@ class WhatsAppConversationAggregatorTest extends TestCase
         $this->assertSame('https://app.interakt.ai/inbox/cust-123', $url);
     }
 
+    public function test_deep_link_falls_back_to_app_url_when_phone_has_no_snapshot(): void
+    {
+        config(['interakt.app_url' => 'https://app.interakt.ai']);
+
+        $url = app(InteraktDeepLinkService::class)->urlForPhone(null, '9876543210');
+
+        $this->assertSame('https://app.interakt.ai', $url);
+        $this->assertNull(app(InteraktDeepLinkService::class)->urlForPhone(null, '   '));
+    }
+
     public function test_timeline_source_emits_one_card_from_runtime_snapshot(): void
     {
         $user = User::factory()->create();
@@ -131,6 +142,6 @@ class WhatsAppConversationAggregatorTest extends TestCase
         $this->assertSame('Open in Interakt', $event->actionLabel);
         $this->assertSame('2 exchanged', collect($event->summaryFields)->firstWhere('label', 'Messages')['value']);
         $this->assertSame('Repair Started', collect($event->summaryFields)->firstWhere('label', 'Template')['value']);
-        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('whatsapp_communication_summaries'));
+        $this->assertFalse(Schema::hasTable('whatsapp_communication_summaries'));
     }
 }

@@ -9,5 +9,4 @@
         'activeServices' => $activeServices ?? [],
         'order' => $order ?? null,
     ])
-    @include('customer-360.partials.sync-history', ['sync_history' => $sync_history ?? []])
 </div>

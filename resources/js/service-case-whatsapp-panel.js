@@ -1,6 +1,38 @@
 /**
  * WhatsApp channel panel — consistent header chrome; opens existing wa.me / Interakt.
  */
+export const relocateServiceCaseWhatsAppPanel = (contentRoot = null) => {
+    const panel = (contentRoot instanceof HTMLElement
+        ? contentRoot.querySelector('[data-service-case-whatsapp-panel]')
+        : null)
+        ?? document.querySelector('[data-service-case-whatsapp-panel]');
+
+    if (! (panel instanceof HTMLElement)) {
+        return null;
+    }
+
+    let host = document.querySelector('[data-c360-whatsapp-modal-portal]');
+    if (! (host instanceof HTMLElement)) {
+        host = document.createElement('div');
+        host.className = 'c360-whatsapp-modal-portal';
+        host.dataset.c360WhatsappModalPortal = '';
+        document.body.appendChild(host);
+    } else if (host.parentElement !== document.body) {
+        document.body.appendChild(host);
+    }
+
+    const previous = host.querySelector('[data-service-case-whatsapp-panel]');
+    if (previous instanceof HTMLElement && previous !== panel) {
+        previous.remove();
+    }
+
+    if (panel.parentElement !== host) {
+        host.appendChild(panel);
+    }
+
+    return panel;
+};
+
 export const openServiceCaseWhatsAppPanel = ({
     customer = 'Customer',
     owner = 'Unassigned',
@@ -9,7 +41,7 @@ export const openServiceCaseWhatsAppPanel = ({
     waUrl = '',
     interaktUrl = '',
 } = {}) => {
-    const modal = document.querySelector('[data-service-case-whatsapp-panel]');
+    const modal = relocateServiceCaseWhatsAppPanel();
 
     if (! modal || ! globalThis.bootstrap?.Modal) {
         return;
@@ -59,7 +91,9 @@ export const initServiceCaseWhatsAppPanel = () => {
     }
 
     document.body.dataset.serviceCaseWhatsAppPanelBound = 'true';
+    relocateServiceCaseWhatsAppPanel();
 
+    // Capture runs before the drawer panel stops the click from bubbling.
     document.body.addEventListener('click', (event) => {
         const openButton = event.target.closest('[data-c360-whatsapp-open]');
 
@@ -76,5 +110,5 @@ export const initServiceCaseWhatsAppPanel = () => {
             waUrl: openButton.dataset.c360WhatsappWaUrl,
             interaktUrl: openButton.dataset.c360WhatsappInteraktUrl,
         });
-    });
+    }, true);
 };

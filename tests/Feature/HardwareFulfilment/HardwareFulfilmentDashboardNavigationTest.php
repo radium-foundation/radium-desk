@@ -122,8 +122,12 @@ class HardwareFulfilmentDashboardNavigationTest extends TestCase
         ])->json('rows_html');
         $this->assertStringContainsString('RDE902040', $allRows);
         $this->assertSame(1, preg_match_all('/\sdata-hardware-select(\s|>)/', $allRows));
+        $needsActionCount = (int) $this->hardwareRowsResponse($admin, [
+            'workspace' => 'hardware',
+            'hw_filter' => 'needs_action',
+        ])->json('filter_counts.needs_action');
         $this->assertStringContainsString(
-            'data-dashboard-case-filter-count="hardware">(1)',
+            'data-dashboard-case-filter-count="hardware">('.$needsActionCount.')',
             $this->actingAs($admin)->get(route('dashboard'))->assertOk()->getContent(),
         );
 

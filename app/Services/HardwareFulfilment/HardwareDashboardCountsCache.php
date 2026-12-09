@@ -373,6 +373,25 @@ final class HardwareDashboardCountsCache
      * A fresh short-TTL value is returned as-is. A stale bucket serves the 24h
      * last-known total and refreshes behind a non-blocking lock.
      */
+    /**
+     * Needs Action integer for the dashboard Hardware queue pill.
+     * Reads the same cached filter bucket as the Hardware workspace tab.
+     * Does not run SQL and does not queue a refresh.
+     */
+    public function cachedNeedsActionCount(Carbon $fromIst, Carbon $toIst): int
+    {
+        $filter = Cache::get($this->filterCountsCacheKey($fromIst, $toIst, ''));
+        if (! is_array($filter)) {
+            $filter = Cache::get($this->filterCountsLastKnownKey(''));
+        }
+
+        if (! is_array($filter)) {
+            return 0;
+        }
+
+        return (int) ($filter[HardwareWorkspaceFilter::NeedsAction->value] ?? 0);
+    }
+
     public function activeChipCount(Carbon $fromIst, Carbon $toIst): int
     {
         $fresh = Cache::get($this->scopeCountsCacheKey($fromIst, $toIst));

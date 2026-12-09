@@ -94,6 +94,88 @@ describe('service-case-email-workspace open flow', () => {
         );
     });
 
+    it('opens from Recent conversations inside a drawer that stops bubbling', async () => {
+        const { show } = setupModal();
+        document.body.insertAdjacentHTML('afterbegin', `
+            <div data-customer-360-panel>
+                <div data-customer-360-content>
+                    <button type="button"
+                            data-c360-email-open
+                            data-c360-email-thread-url="/dashboard/service-cases/9/email-thread"
+                            data-c360-email-read-url="/read"
+                            data-c360-email-customer="Ravi"
+                            data-c360-email-order-id="RD100">Email</button>
+                </div>
+            </div>
+        `);
+        document.querySelector('[data-customer-360-panel]').addEventListener('click', (event) => {
+            event.stopPropagation();
+        });
+
+        initServiceCaseEmailWorkspace();
+        document.querySelector('[data-c360-email-open]').click();
+        await Promise.resolve();
+
+        expect(show).toHaveBeenCalled();
+        expect(document.querySelector('[data-c360-email-modal-portal]').parentElement).toBe(document.body);
+    });
+
+    it('fills subject and body from a template and sends that template_key', async () => {
+        setupModal();
+        const modal = document.querySelector('[data-service-case-email-modal]');
+        const select = document.createElement('select');
+        select.dataset.scEmailTemplate = '';
+        select.innerHTML = `
+            <option value="blank">Blank / Custom</option>
+            <option value="order_confirmation">Order Confirmation / Status Update</option>
+        `;
+        const catalog = document.createElement('script');
+        catalog.type = 'application/json';
+        catalog.dataset.scEmailTemplateCatalog = '';
+        catalog.textContent = JSON.stringify([
+            { key: 'blank', label: 'Blank / Custom', subject: '', body: '' },
+            {
+                key: 'order_confirmation',
+                label: 'Order Confirmation / Status Update',
+                subject: 'Update on order {order_id}',
+                body: 'Hello {customer_name}, order {order_id}.',
+            },
+        ]);
+        modal.append(select, catalog);
+
+        initServiceCaseEmailWorkspace();
+        document.body.insertAdjacentHTML('beforeend', `
+            <button type="button"
+                    data-c360-email-open
+                    data-c360-email-thread-url="/thread"
+                    data-c360-email-customer="Ravi"
+                    data-c360-email-order-id="RD100">Email</button>
+        `);
+        document.querySelector('[data-c360-email-open]').click();
+        modal.dataset.replyToId = '44';
+
+        select.value = 'order_confirmation';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+
+        const subject = modal.querySelector('[data-sc-email-subject]');
+        const body = modal.querySelector('[data-sc-email-body]');
+        body.value = `${body.value}\nEdited by agent.`;
+
+        expect(subject.value).toBe('Update on order RD100');
+        expect(body.value).toContain('Hello Ravi, order RD100.');
+        expect(body.value).toContain('Edited by agent.');
+
+        document.querySelector('[data-sc-email-send]').click();
+
+        await vi.waitFor(() => {
+            const reply = globalThis.fetch.mock.calls.find(([url]) => String(url).includes('/reply'));
+            expect(reply).toBeTruthy();
+        });
+
+        const [, request] = globalThis.fetch.mock.calls.find(([url]) => String(url).includes('/reply'));
+        expect(JSON.parse(request.body).template_key).toBe('order_confirmation');
+    });
+
     it('binds document click listener only once', () => {
         setupModal();
         const addSpy = vi.spyOn(document.body, 'addEventListener');

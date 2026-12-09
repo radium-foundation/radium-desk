@@ -4,7 +4,7 @@ import { initUnifiedTimeline } from './unified-timeline';
 import { initCustomer360Cockpit } from './customer-360-cockpit';
 import { bindC360V2Cards } from './customer-360-v2-cards';
 import { initServiceCaseEmailWorkspace, relocateServiceCaseEmailModalFromContent } from './service-case-email-workspace';
-import { initServiceCaseWhatsAppPanel } from './service-case-whatsapp-panel';
+import { initServiceCaseWhatsAppPanel, relocateServiceCaseWhatsAppPanel } from './service-case-whatsapp-panel';
 import { initMoreMenu, closeMenu as closeMoreMenu, isMoreMenuOpen, openMoreMenuForHost } from './customer-360-more-menu';
 import { initConversationWorkspace } from './conversation-workspace';
 import { handleHttpAuthStatus } from './core/session-lifecycle';
@@ -2030,6 +2030,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     const finalizeDrawerContent = () => {
         try {
             relocateServiceCaseEmailModalFromContent(contentHost);
+            relocateServiceCaseWhatsAppPanel(contentHost);
             bindCockpitInteractions();
             bindDeviceSectionInteractions();
             bindCommercialServiceRestorationActions();

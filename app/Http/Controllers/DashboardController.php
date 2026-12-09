@@ -78,7 +78,7 @@ class DashboardController extends Controller
         $serviceCaseFilterCounts = $user->can('incidents.view') && ! $isHardwareWorkspace
             ? $this->dashboardService->dashboardChipCounts($assignedTo, $user)
             : ($isHardwareWorkspace && $user->can('incidents.view')
-                ? ['hardware' => $this->hardwareDashboard->chipCount()]
+                ? ['hardware' => $this->hardwareDashboard->needsActionQueueCount()]
                 : []);
         $pageSize = $this->dashboardService->serviceCasePageSize();
         $recentServiceCases = $user->can('incidents.view') && ! $isHardwareWorkspace

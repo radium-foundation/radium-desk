@@ -205,9 +205,22 @@ final class HardwareDashboardWorkspace
             return $counts;
         }
 
-        $counts['hardware'] = $this->chipCount();
+        $counts['hardware'] = $this->needsActionQueueCount();
 
         return $counts;
+    }
+
+    /**
+     * Dashboard queue pill beside Ready Queue. Matches the Hardware Orders
+     * Needs Action total, not the active hardware population.
+     */
+    public function needsActionQueueCount(): int
+    {
+        $timezone = HardwareFulfilmentEligibility::CUTOFF_TIMEZONE;
+        $from = HardwareFulfilmentEligibility::cutoffInstant();
+        $to = Carbon::now($timezone);
+
+        return $this->countsCache->cachedNeedsActionCount($from, $to);
     }
 
     public function chipCount(): int
