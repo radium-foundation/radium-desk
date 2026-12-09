@@ -6,6 +6,7 @@ use App\Enums\StatutoryInvoiceChannel;
 use App\Enums\StatutoryInvoiceDocumentType;
 use App\Enums\StatutoryInvoiceSourceType;
 use App\Enums\StatutoryInvoiceStatus;
+use App\Models\CustomerPayment;
 use App\Models\InventoryCustomer;
 use App\Models\PaymentAllocation;
 use App\Models\StatutoryInvoice;
@@ -15,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class FinanceCustomerPaymentOlderInvoiceLookupTest extends TestCase
@@ -57,7 +59,13 @@ class FinanceCustomerPaymentOlderInvoiceLookupTest extends TestCase
             ->assertDontSee('INV-NEW-0001', false)
             ->assertSee('name="q"', false)
             ->assertSee('Search invoice # or buyer name (e.g. INV-0767727)', false)
-            ->assertSee('Outstanding on selected invoice', false);
+            ->assertSee('Outstanding on selected invoice', false)
+            ->assertSee('id="payment-amount-input"', false)
+            ->assertSee('value="118.00"', false)
+            ->assertSee('HDFC M', false)
+            ->assertSee('IndusInd', false)
+            ->assertDontSee('name="bank_name"', false)
+            ->assertDontSee('name="bank_branch"', false);
 
         $this->assertInvoiceOptionSelected($page, $older->id);
 
@@ -135,12 +143,183 @@ class FinanceCustomerPaymentOlderInvoiceLookupTest extends TestCase
         $this->assertInvoiceOptionSelected($unmatched, $older->id);
     }
 
+    /**
+     * @return array<string, array{0: string, 1: ?string, 2: ?string}>
+     */
+    public static function receiptMethods(): array
+    {
+        return [
+            'HDFC M' => ['HDFC M', 'HDFC', 'Mumbai'],
+            'HDFC D' => ['HDFC D', 'HDFC', 'Delhi'],
+            'IndusInd' => ['IndusInd', 'IndusInd', null],
+            'Cash' => ['Cash', null, null],
+            'UPI' => ['UPI', null, null],
+        ];
+    }
+
+    #[DataProvider('receiptMethods')]
+    public function test_receipt_method_stores_bank_defaults_and_returns_to_finance(string $method, ?string $bankName, ?string $bankBranch): void
+    {
+        [$customer, $invoice] = $this->payableInvoice('INV-METHOD-'.substr(md5($method), 0, 6), 250);
+
+        $this->actingAs($this->admin)
+            ->post(route('finance.payments.store'), [
+                'customer_id' => $customer->id,
+                'statutory_invoice_id' => $invoice->id,
+                'amount' => '250.00',
+                'method' => $method,
+                'payment_date' => '2026-12-09',
+                'reference' => 'UTR-'.$method,
+                'notes' => 'Counter receipt',
+                'return_to' => '/finance/receivables?status=open',
+                'idempotency_key' => (string) Str::uuid(),
+            ])
+            ->assertRedirect('/finance/receivables?status=open')
+            ->assertSessionHas('status');
+
+        $payment = CustomerPayment::query()->where('customer_id', $customer->id)->first();
+        $this->assertNotNull($payment);
+        $this->assertSame($method, $payment->method);
+        $this->assertSame($bankName, $payment->bank_name);
+        $this->assertSame($bankBranch, $payment->bank_branch);
+        $this->assertSame('UTR-'.$method, $payment->reference);
+        $this->assertSame('Counter receipt', $payment->notes);
+        $this->assertSame('250.00', number_format((float) $payment->amount, 2, '.', ''));
+    }
+
+    public function test_explicit_bank_fields_and_legacy_bank_transfer_are_preserved(): void
+    {
+        [$customer, $invoice] = $this->payableInvoice('INV-LEGACY-BANK', 80);
+
+        $this->actingAs($this->admin)
+            ->post(route('finance.payments.store'), [
+                'customer_id' => $customer->id,
+                'statutory_invoice_id' => $invoice->id,
+                'amount' => '40.00',
+                'method' => 'HDFC M',
+                'bank_name' => 'Custom Bank',
+                'bank_branch' => 'Custom Branch',
+                'payment_date' => '2026-12-09',
+                'idempotency_key' => (string) Str::uuid(),
+            ])
+            ->assertRedirect();
+
+        $overridden = CustomerPayment::query()->whereNull('reference')->where('method', 'HDFC M')->first();
+        $this->assertNotNull($overridden);
+        $this->assertSame('Custom Bank', $overridden->bank_name);
+        $this->assertSame('Custom Branch', $overridden->bank_branch);
+
+        $this->actingAs($this->admin)
+            ->post(route('finance.payments.store'), [
+                'customer_id' => $customer->id,
+                'statutory_invoice_id' => $invoice->id,
+                'amount' => '40.00',
+                'method' => 'Bank Transfer',
+                'reference' => 'NEFT-LEGACY-1',
+                'bank_name' => 'HDFC Bank',
+                'bank_branch' => 'Connaught Place',
+                'payment_date' => '2026-12-09',
+                'idempotency_key' => (string) Str::uuid(),
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $legacy = CustomerPayment::query()->where('reference', 'NEFT-LEGACY-1')->first();
+        $this->assertNotNull($legacy);
+        $this->assertSame('Bank Transfer', $legacy->method);
+        $this->assertSame('HDFC Bank', $legacy->bank_name);
+        $this->assertSame('Connaught Place', $legacy->bank_branch);
+    }
+
+    public function test_unknown_method_and_external_return_to_are_rejected(): void
+    {
+        [$customer, $invoice] = $this->payableInvoice('INV-REJECT-RETURN', 90);
+
+        $this->actingAs($this->admin)
+            ->from(route('finance.payments.index', ['invoice_id' => $invoice->id]))
+            ->post(route('finance.payments.store'), [
+                'customer_id' => $customer->id,
+                'statutory_invoice_id' => $invoice->id,
+                'amount' => '90.00',
+                'method' => 'CARD',
+                'payment_date' => '2026-12-09',
+                'idempotency_key' => (string) Str::uuid(),
+            ])
+            ->assertRedirect(route('finance.payments.index', ['invoice_id' => $invoice->id]))
+            ->assertSessionHasErrors('method');
+
+        foreach (['https://evil.example/phish', '//evil.example/finance/receivables', '/admin/users', '/finance/../admin'] as $returnTo) {
+            $this->actingAs($this->admin)
+                ->from(route('finance.payments.index', ['invoice_id' => $invoice->id]))
+                ->post(route('finance.payments.store'), [
+                    'customer_id' => $customer->id,
+                    'statutory_invoice_id' => $invoice->id,
+                    'amount' => '90.00',
+                    'method' => 'Cash',
+                    'payment_date' => '2026-12-09',
+                    'return_to' => $returnTo,
+                    'idempotency_key' => (string) Str::uuid(),
+                ])
+                ->assertRedirect(route('finance.payments.index', ['invoice_id' => $invoice->id]))
+                ->assertSessionHasErrors('return_to');
+        }
+
+        $this->assertSame(0, CustomerPayment::query()->count());
+    }
+
+    public function test_customer_query_scopes_the_invoice_list_and_prefills_customer_id(): void
+    {
+        [$customer, $invoice] = $this->payableInvoice('INV-SCOPE-OWN', 40);
+        [$otherCustomer, $otherInvoice] = $this->payableInvoice('INV-SCOPE-OTHER', 70);
+
+        $page = $this->actingAs($this->admin)
+            ->get(route('finance.payments.index', ['customer_id' => $customer->id]));
+
+        $page->assertOk();
+        $html = (string) $page->getContent();
+        $this->assertStringContainsString($invoice->invoice_number, $html);
+        $this->assertStringNotContainsString($otherInvoice->invoice_number, $html);
+        $this->assertMatchesRegularExpression(
+            '/name="customer_id"[^>]*value="'.$customer->id.'"/',
+            $html,
+        );
+        $this->assertNotSame($customer->id, $otherCustomer->id);
+    }
+
     private function assertInvoiceOptionSelected(TestResponse $response, int $invoiceId): void
     {
         $this->assertMatchesRegularExpression(
             '/<option value="'.$invoiceId.'"\s+selected>/',
             (string) $response->getContent(),
         );
+    }
+
+    /**
+     * @return array{0: InventoryCustomer, 1: StatutoryInvoice}
+     */
+    private function payableInvoice(string $number, float $value): array
+    {
+        $phone = '9'.str_pad((string) (abs(crc32($number)) % 1000000000), 9, '0', STR_PAD_LEFT);
+        $customer = InventoryCustomer::query()->create([
+            'name' => 'Buyer '.$number,
+            'phone' => $phone,
+        ]);
+        $invoice = StatutoryInvoice::query()->create([
+            'invoice_number' => $number,
+            'document_type' => StatutoryInvoiceDocumentType::TaxInvoice,
+            'status' => StatutoryInvoiceStatus::Issued,
+            'channel' => StatutoryInvoiceChannel::DeskPos,
+            'source_type' => StatutoryInvoiceSourceType::External,
+            'source_id' => $number,
+            'idempotency_key' => $number,
+            'buyer_name' => $customer->name,
+            'buyer_phone' => $phone,
+            'invoice_value' => $value,
+            'taxable_value' => $value,
+            'issued_at' => Carbon::parse('2026-12-01 10:00:00'),
+        ]);
+
+        return [$customer, $invoice];
     }
 
     /**

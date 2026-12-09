@@ -210,6 +210,7 @@ final class CustomerLedgerService
                 'invoice_id' => (int) $invoice->id,
                 'payment_tone' => $payment['tone'] ?? 'none',
                 'payment_label' => $payment['label'] ?? null,
+                'outstanding' => is_array($payment) ? (float) ($payment['outstanding'] ?? 0) : 0.0,
                 'recordable' => ! $isCreditNote && ($payment['outstanding'] ?? 0) > 0,
             ];
         }
@@ -245,6 +246,7 @@ final class CustomerLedgerService
                 'invoice_id' => null,
                 'payment_tone' => 'none',
                 'payment_label' => null,
+                'outstanding' => 0.0,
                 'recordable' => false,
             ];
         }

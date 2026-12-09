@@ -8,6 +8,7 @@ use App\Enums\StatutoryInvoiceStatus;
 use App\Models\PaymentAllocation;
 use App\Models\StatutoryInvoice;
 use App\Services\StatutoryInvoice\BuyerGstin;
+use App\Support\Finance\OwnSellerPans;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator as Paginator;
@@ -31,7 +32,7 @@ class CompanyReceivablesService
 
     /**
      * @return array{
-     *     filters: array{q: string, status: string, channel: string},
+     *     filters: array{q: string, status: string, channel: string, include_internal: bool},
      *     summary: array{companies: int, open_invoices: int, billed: float, allocated: float, outstanding: float},
      *     companies: LengthAwarePaginator
      * }
@@ -63,7 +64,7 @@ class CompanyReceivablesService
     }
 
     /**
-     * @return array{q: string, status: string, channel: string}
+     * @return array{q: string, status: string, channel: string, include_internal: bool}
      */
     public function filters(Request $request): array
     {
@@ -78,11 +79,12 @@ class CompanyReceivablesService
             'channel' => in_array($channel, [self::CHANNEL_ALL, StatutoryInvoiceChannel::DeskPos->value, StatutoryInvoiceChannel::DeskService->value], true)
                 ? $channel
                 : self::CHANNEL_ALL,
+            'include_internal' => $request->boolean('include_internal'),
         ];
     }
 
     /**
-     * @param  array{q: string, status: string, channel: string}  $filters
+     * @param  array{q: string, status: string, channel: string, include_internal: bool}  $filters
      * @return Collection<int, StatutoryInvoice>
      */
     private function invoices(array $filters): Collection
@@ -124,7 +126,33 @@ class CompanyReceivablesService
 
         $this->applySearch($query, $filters['q']);
 
-        return $query->get();
+        $ownPans = OwnSellerPans::all();
+        $invoices = $query->get();
+        $invoices->each(function (StatutoryInvoice $invoice) use ($ownPans): void {
+            $invoice->setAttribute('internal_transfer', $this->isInternalBranchTransfer($invoice, $ownPans));
+        });
+
+        if (! $filters['include_internal']) {
+            $invoices = $invoices
+                ->reject(fn (StatutoryInvoice $invoice): bool => (bool) $invoice->getAttribute('internal_transfer'))
+                ->values();
+        }
+
+        return $invoices;
+    }
+
+    /**
+     * @param  list<string>  $ownPans
+     */
+    private function isInternalBranchTransfer(StatutoryInvoice $invoice, array $ownPans): bool
+    {
+        if ($ownPans === []) {
+            return false;
+        }
+
+        $pan = OwnSellerPans::panFromGstin($invoice->buyer_gstin);
+
+        return $pan !== null && in_array($pan, $ownPans, true);
     }
 
     private function applySearch($query, string $term): void
@@ -199,8 +227,11 @@ class CompanyReceivablesService
                     'invoices' => [],
                     'record_invoice_id' => null,
                     'name_score' => -1.0,
+                    'internal' => false,
                 ];
             }
+
+            $groups[$key]['internal'] = $groups[$key]['internal'] || (bool) $invoice->getAttribute('internal_transfer');
 
             $groups[$key]['invoice_count']++;
             if ($invoice->channel === StatutoryInvoiceChannel::DeskPos) {
@@ -249,6 +280,7 @@ class CompanyReceivablesService
                 'allocated' => $allocated,
                 'outstanding' => $outstanding,
                 'status' => $this->status($value, $allocated, $outstanding),
+                'customer_id' => $link['id'] ?? null,
             ];
         }
 
@@ -275,6 +307,7 @@ class CompanyReceivablesService
                 'status' => $this->status($group['billed'], $group['allocated'], $group['outstanding']),
                 'invoices' => $group['invoices'],
                 'record_invoice_id' => $group['record_invoice_id'],
+                'internal' => (bool) $group['internal'],
             ];
         })->sortBy([
             ['outstanding', 'desc'],

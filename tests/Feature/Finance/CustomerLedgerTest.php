@@ -275,12 +275,18 @@ class CustomerLedgerTest extends TestCase
         $this->assertSame($currentClosing, $running);
 
         foreach ([$partial->statutoryInvoice, $service, $tenderOnly->statutoryInvoice] as $invoice) {
-            $this->assertStringContainsString(
-                '/finance/payments?invoice_id='.$invoice->id,
-                $html,
-            );
+            $this->assertStringContainsString('data-invoice-id="'.$invoice->id.'"', $html);
+            $this->assertStringContainsString('data-record-payment-scope="invoice"', $html);
         }
-        $this->assertStringNotContainsString('/finance/payments?invoice_id='.$paid->statutoryInvoice->id, $html);
+        $this->assertStringNotContainsString('data-invoice-id="'.$paid->statutoryInvoice->id.'"', $html);
+        $this->assertStringContainsString('title="Record payment"', $html);
+        $this->assertStringContainsString('aria-label="Record payment"', $html);
+        $this->assertStringContainsString('id="recordPaymentModal"', $html);
+        $this->assertStringContainsString('name="method"', $html);
+        $this->assertStringContainsString('HDFC M', $html);
+        $this->assertStringContainsString('HDFC D', $html);
+        $this->assertStringContainsString('IndusInd', $html);
+        $this->assertStringNotContainsString('>Record Payment<', $html);
         $serviceOrderId = ServiceOrder::query()->where('statutory_invoice_id', $service->id)->value('id');
         $this->assertNotNull($serviceOrderId);
         $this->assertStringContainsString('href="'.route('pos.sales.show', $partial).'"', $html);
