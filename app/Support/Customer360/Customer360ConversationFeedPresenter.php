@@ -130,6 +130,11 @@ final class Customer360ConversationFeedPresenter
                 continue;
             }
 
+            // Storefront mail is already rendered by externalEntries, with source and status.
+            if ($this->externalCommunications !== null && ($message['direction'] ?? '') === 'automated') {
+                continue;
+            }
+
             $incoming = ($message['direction'] ?? '') === 'inbound';
             $entries[] = $this->entry(
                 channel: 'Email',

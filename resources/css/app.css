@@ -24547,9 +24547,20 @@ body.customer-360-drawer-open .app-sidebar {
 .c360-business-timeline-item > .c360-comm-collapse,
 .c360-activity-item > .c360-comm-collapse,
 .unified-timeline-item > .c360-comm-collapse {
-    flex: 1 1 auto;
+    flex: 1 1 0%;
     width: 100%;
     min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.c360-feed-comm,
+.c360-comm-collapse,
+.c360-feed-comm-summary,
+.c360-comm-collapse-summary {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
 }
 
 .c360-feed-comm-summary,
@@ -24557,9 +24568,22 @@ body.customer-360-drawer-open .app-sidebar {
     display: flex;
     align-items: center;
     gap: 0.4rem;
+    overflow: hidden;
     cursor: pointer;
     list-style: none;
     color: inherit;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    font-weight: 500;
+}
+
+.c360-feed-comm-summary > .bi,
+.c360-comm-collapse-summary > .bi,
+.c360-feed-comm-pill,
+.c360-comm-collapse-pill,
+.c360-feed-comm-chevron,
+.c360-comm-collapse-chevron {
+    flex-shrink: 0;
 }
 
 .c360-feed-comm-summary::-webkit-details-marker,
@@ -24569,11 +24593,15 @@ body.customer-360-drawer-open .app-sidebar {
 
 .c360-feed-comm-line,
 .c360-comm-collapse-line {
+    flex: 1 1 0%;
     min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    flex: 1 1 auto;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    font-weight: 500;
 }
 
 .c360-feed-comm-pill,
@@ -24610,6 +24638,18 @@ body.customer-360-drawer-open .app-sidebar {
 .c360-feed-comm-details,
 .c360-comm-collapse-body {
     padding-top: 0.5rem;
+    font-size: 0.78rem;
+    line-height: 1.35;
+}
+
+.c360-statutory-invoice-empty,
+.c360-stitch-card .c360-statutory-invoice-empty {
+    margin: 0;
+    padding: 0.15rem 0 0.25rem;
+    color: #64748b;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    font-weight: 400;
 }
 
 .c360-feed-comm-fields {
@@ -24626,13 +24666,13 @@ body.customer-360-drawer-open .app-sidebar {
 
 .c360-feed-comm-fields dt {
     margin: 0;
-    color: #737686;
-    font-size: 12px;
+    color: #64748b;
+    font-size: 0.78rem;
 }
 
 .c360-feed-comm-fields dd {
     margin: 0;
-    font-size: 13px;
+    font-size: 0.78rem;
 }
 
 .customer-360-drawer-panel:has(.c360-stitch-header) {
@@ -25249,6 +25289,24 @@ body.customer-360-drawer-open .app-sidebar {
     font-size: 12px;
     font-weight: 600;
     padding: 0;
+}
+
+.c360-stitch-card[data-c360-stitch-card="activity"],
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-activity-panel,
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-activity-panel-feed,
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-activity-panel-group-items,
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-business-timeline-item,
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-activity-item,
+.c360-stitch-card[data-c360-stitch-card="activity"] .unified-timeline-item,
+.c360-stitch-card[data-c360-stitch-card="conversations"] .c360-v2-feed,
+.c360-stitch-card[data-c360-stitch-card="conversations"] .c360-v2-feed-row {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-activity-panel-group-items {
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .c360-stitch-card[data-c360-stitch-card="activity"] .c360-activity-panel-header {
