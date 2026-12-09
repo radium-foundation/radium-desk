@@ -14,6 +14,7 @@ use App\Models\StatutoryInvoice;
 use App\Models\User;
 use App\Services\AuditLogService;
 use App\Services\StatutoryInvoice\StatutoryInvoicePaymentReconciliationService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -238,6 +239,44 @@ class ServicePaymentService
         return round((float) PaymentAllocation::query()
             ->where('customer_payment_id', $payment->id)
             ->sum('amount'), 2);
+    }
+
+    public function unallocatedForPayment(CustomerPayment $payment): float
+    {
+        return max(0, round((float) $payment->amount - $this->allocatedForPayment($payment), 2));
+    }
+
+    public function availableAdvanceForCustomer(int $customerId): float
+    {
+        $payments = CustomerPayment::query()
+            ->where('customer_id', $customerId)
+            ->get(['id', 'amount']);
+
+        $total = 0.0;
+        foreach ($payments as $payment) {
+            $remaining = $this->unallocatedForPayment($payment);
+            if ($remaining > 0.005) {
+                $total = round($total + $remaining, 2);
+            }
+        }
+
+        return $total;
+    }
+
+    /**
+     * @return Collection<int, CustomerPayment>
+     */
+    public function unallocatedPaymentsFifo(InventoryCustomer $customer): Collection
+    {
+        $payments = CustomerPayment::query()
+            ->where('customer_id', $customer->id)
+            ->orderBy('payment_date')
+            ->orderBy('id')
+            ->get();
+
+        return $payments->filter(function (CustomerPayment $payment): bool {
+            return $this->unallocatedForPayment($payment) > 0.005;
+        })->values();
     }
 
     public function paymentStatusForInvoice(StatutoryInvoice $invoice): ServiceOrderPaymentStatus

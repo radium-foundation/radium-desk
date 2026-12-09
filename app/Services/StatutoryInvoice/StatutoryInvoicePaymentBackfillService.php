@@ -5,6 +5,7 @@ namespace App\Services\StatutoryInvoice;
 use App\Enums\CustomerPaymentSource;
 use App\Enums\PosHistoricalPaymentMethod;
 use App\Enums\StatutoryInvoicePaymentBackfillOutcome;
+use App\Models\CustomerPayment;
 use App\Models\InventoryCustomer;
 use App\Models\StatutoryInvoice;
 use App\Models\StatutoryInvoicePaymentReconciliation;
@@ -142,6 +143,165 @@ final class StatutoryInvoicePaymentBackfillService
 
             return $record->fresh(['recorder']) ?? $record;
         });
+    }
+
+    public function attachExistingCustomerPayment(
+        CustomerPayment $payment,
+        StatutoryInvoice $invoice,
+        User $actor,
+        float $amount,
+        ?string $verificationRemark = null,
+    ): StatutoryInvoicePaymentReconciliation {
+        if (! $this->reconciliation->allowsBackfill($invoice)) {
+            throw ValidationException::withMessages([
+                'invoice' => 'This invoice is not eligible for historical payment backfill.',
+            ]);
+        }
+
+        $invoice->loadMissing('inventorySale.customer');
+        $saleCustomer = $invoice->inventorySale?->customer;
+        if (! $saleCustomer instanceof InventoryCustomer || $saleCustomer->id !== (int) $payment->customer_id) {
+            throw ValidationException::withMessages([
+                'invoice' => 'The linked POS sale customer must match the receipt customer for historical backfill.',
+            ]);
+        }
+
+        $method = $this->historicalMethodFromReceiptLabel((string) $payment->method);
+        if ($method === null) {
+            throw ValidationException::withMessages([
+                'method' => 'Historical POS invoices in this receipt require HDFC M, HDFC D, IndusInd, or Cash.',
+            ]);
+        }
+
+        $amount = round($amount, 2);
+        $invoiceValue = round((float) $invoice->invoice_value, 2);
+        $outstanding = $this->reconciliation->outstandingAmount($invoice);
+        if ($amount <= 0) {
+            throw ValidationException::withMessages([
+                'amount' => 'Verified payment amount must be greater than zero.',
+            ]);
+        }
+
+        if ($amount - $outstanding > 0.001) {
+            throw ValidationException::withMessages([
+                'amount' => 'Verified payment cannot exceed the outstanding invoice balance.',
+            ]);
+        }
+
+        $paymentDate = $payment->payment_date?->toDateString()
+            ?? throw ValidationException::withMessages(['payment_date' => 'Payment date is required.']);
+
+        $reference = $this->nullableString($payment->reference);
+        $bankName = $this->nullableString($payment->bank_name) ?? $method->defaultBankName();
+        $bankBranch = $this->nullableString($payment->bank_branch);
+
+        $this->assertMethodFields($method, $reference, $bankName, $bankBranch);
+
+        $paymentIdempotencyKey = $this->reconciliation->paymentInstallmentIdempotencyKey(
+            invoice: $invoice,
+            paymentDate: $paymentDate,
+            amount: $amount,
+            method: $method,
+            reference: $reference,
+        );
+
+        $remark = $verificationRemark !== null && trim($verificationRemark) !== ''
+            ? trim($verificationRemark)
+            : 'Allocated from Finance lump-sum receipt ('.$payment->method.')';
+
+        return DB::transaction(function () use (
+            $invoice,
+            $actor,
+            $payment,
+            $method,
+            $amount,
+            $invoiceValue,
+            $paymentDate,
+            $reference,
+            $bankName,
+            $bankBranch,
+            $paymentIdempotencyKey,
+            $remark,
+        ): StatutoryInvoicePaymentReconciliation {
+            $this->lockInvoice($invoice);
+
+            $existing = StatutoryInvoicePaymentReconciliation::query()
+                ->where('statutory_invoice_id', $invoice->id)
+                ->first();
+
+            if ($existing !== null && $existing->isLocked()) {
+                if ($existing->outcome === StatutoryInvoicePaymentBackfillOutcome::Unpaid) {
+                    $this->auditUnpaidSuperseded($actor, $invoice, $existing);
+                    $existing->delete();
+                    $existing = null;
+                } elseif ($existing->outcome === StatutoryInvoicePaymentBackfillOutcome::PartiallyPaid
+                    && $this->reconciliation->outstandingAmount($invoice) > 0.001) {
+                    // Continue recording installments against the open partial reconciliation row.
+                } else {
+                    throw ValidationException::withMessages([
+                        'invoice' => 'Historical payment reconciliation was already completed for this invoice.',
+                    ]);
+                }
+            }
+
+            $allocation = $this->payments->allocatePayment(
+                payment: $payment,
+                invoice: $invoice,
+                amount: $amount,
+                actor: $actor,
+                idempotencyKey: 'alloc:'.$paymentIdempotencyKey,
+            );
+
+            $newAllocated = $this->reconciliation->allocatedAmount($invoice);
+            $resolvedOutcome = abs($newAllocated - $invoiceValue) <= 0.001
+                ? StatutoryInvoicePaymentBackfillOutcome::Paid
+                : StatutoryInvoicePaymentBackfillOutcome::PartiallyPaid;
+
+            $attributes = [
+                'outcome' => $resolvedOutcome,
+                'verified_amount' => $newAllocated,
+                'payment_method' => $method->label(),
+                'payment_date' => $paymentDate,
+                'bank_name' => $bankName,
+                'bank_branch' => $bankBranch,
+                'reference' => $reference,
+                'verification_remark' => $remark,
+                'source' => StatutoryInvoicePaymentReconciliation::SOURCE_HISTORICAL_POS_BACKFILL,
+                'customer_payment_id' => $payment->id,
+                'payment_allocation_id' => $allocation->id,
+                'recorded_by' => $actor->id,
+                'idempotency_key' => $paymentIdempotencyKey,
+                'completed_at' => now(),
+                'locked_at' => now(),
+            ];
+
+            if ($existing !== null) {
+                $existing->fill($attributes);
+                $existing->save();
+                $record = $existing->fresh(['payment', 'allocation', 'recorder']) ?? $existing;
+            } else {
+                $record = StatutoryInvoicePaymentReconciliation::query()->create(array_merge(
+                    ['statutory_invoice_id' => $invoice->id],
+                    $attributes,
+                ));
+                $record = $record->fresh(['payment', 'allocation', 'recorder']) ?? $record;
+            }
+
+            $this->auditCompleted($actor, $invoice, $record, $payment->id, $allocation->id);
+
+            return $record;
+        });
+    }
+
+    private function historicalMethodFromReceiptLabel(string $method): ?PosHistoricalPaymentMethod
+    {
+        return match (trim($method)) {
+            'HDFC M' => PosHistoricalPaymentMethod::HdfcM,
+            'HDFC D' => PosHistoricalPaymentMethod::HdfcD,
+            'IndusInd', 'INDUS' => PosHistoricalPaymentMethod::Indus,
+            'Cash', 'CASH' => PosHistoricalPaymentMethod::Cash,
+            default => PosHistoricalPaymentMethod::tryFrom(strtolower(trim($method))),
+        };
     }
 
     /**

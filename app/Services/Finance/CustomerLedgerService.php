@@ -5,10 +5,12 @@ namespace App\Services\Finance;
 use App\Enums\StatutoryInvoiceChannel;
 use App\Enums\StatutoryInvoiceDocumentType;
 use App\Enums\StatutoryInvoiceStatus;
+use App\Models\CustomerPayment;
 use App\Models\InventoryCustomer;
 use App\Models\PaymentAllocation;
 use App\Models\ServiceOrder;
 use App\Models\StatutoryInvoice;
+use App\Services\ServicePos\ServicePaymentService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -17,8 +19,9 @@ use Illuminate\Support\Collection;
  *
  * Debits are issued Desk POS and Desk Service statutory invoices (tax invoices
  * and debit notes). Credit notes reduce the balance. Cancelled invoices are
- * omitted. Credits are Finance payment_allocations on those invoices, never
- * POS checkout tender stored on the sale or the invoice. Dr − Cr is the
+ * omitted. Credits are full Finance customer_payments (one line per receipt,
+ * including unallocated advance), never POS checkout tender stored on the sale
+ * or the invoice. Dr − Cr is the
  * receivable outstanding ServicePaymentService::outstandingForInvoice() would
  * report for the same invoice set.
  */
@@ -147,6 +150,8 @@ final class CustomerLedgerService
      *     billed: float,
      *     received: float,
      *     closing: float,
+     *     available_advance: float,
+     *     open_invoices: list<array{id: int, number: string, outstanding: float, customer_id: int}>,
      *     entries: list<array<string, mixed>>
      * }
      */
@@ -215,15 +220,28 @@ final class CustomerLedgerService
             ];
         }
 
-        foreach ($allocations as $allocation) {
-            $payment = $allocation->payment;
-            if ($payment === null) {
-                continue;
-            }
+        $payments = CustomerPayment::query()
+            ->where('customer_id', $customer->id)
+            ->orderBy('payment_date')
+            ->orderBy('id')
+            ->get();
 
+        foreach ($payments as $payment) {
             $at = $this->paymentInstant($payment->payment_date);
             if ($at === null) {
                 continue;
+            }
+
+            if ($channel === self::CHANNEL_ALL) {
+                $credit = round((float) $payment->amount, 2);
+            } else {
+                $credit = round((float) $allocations
+                    ->where('customer_payment_id', $payment->id)
+                    ->whereIn('statutory_invoice_id', $invoiceIds)
+                    ->sum('amount'), 2);
+                if ($credit <= 0) {
+                    continue;
+                }
             }
 
             $reference = trim((string) $payment->method);
@@ -234,7 +252,7 @@ final class CustomerLedgerService
 
             $movements[] = [
                 'at' => $at,
-                'tie' => (int) $allocation->id,
+                'tie' => (int) $payment->id,
                 'debit_first' => 1,
                 'date_label' => $at->timezone(self::TIMEZONE)->format('d M Y'),
                 'voucher' => (string) ($payment->payment_number ?: 'Payment '.$payment->id),
@@ -242,7 +260,7 @@ final class CustomerLedgerService
                 'type' => 'Payment',
                 'reference' => $reference !== '' ? $reference : '—',
                 'debit' => 0.0,
-                'credit' => round((float) $allocation->amount, 2),
+                'credit' => $credit,
                 'invoice_id' => null,
                 'payment_tone' => 'none',
                 'payment_label' => null,
@@ -294,6 +312,31 @@ final class CustomerLedgerService
             $entries[] = $movement;
         }
 
+        $paymentService = app(ServicePaymentService::class);
+        $openInvoices = [];
+        foreach ($invoices as $invoice) {
+            if ($invoice->document_type === StatutoryInvoiceDocumentType::CreditNote) {
+                continue;
+            }
+            $outstanding = max(0, round((float) $invoice->invoice_value - ($allocatedByInvoice[(int) $invoice->id] ?? 0.0), 2));
+            if ($outstanding <= 0) {
+                continue;
+            }
+            $at = $this->invoiceInstant($invoice);
+            $openInvoices[] = [
+                'id' => (int) $invoice->id,
+                'number' => (string) ($invoice->invoice_number ?: 'Invoice '.$invoice->id),
+                'outstanding' => $outstanding,
+                'customer_id' => $customer->id,
+                'issued_at' => $at?->getTimestamp() ?? 0,
+            ];
+        }
+        usort($openInvoices, fn (array $left, array $right): int => $left['issued_at'] <=> $right['issued_at']);
+        foreach ($openInvoices as &$row) {
+            unset($row['issued_at']);
+        }
+        unset($row);
+
         return [
             'fy' => $fy,
             'channel' => $channel,
@@ -301,6 +344,8 @@ final class CustomerLedgerService
             'billed' => $billed,
             'received' => $received,
             'closing' => $running,
+            'available_advance' => $paymentService->availableAdvanceForCustomer((int) $customer->id),
+            'open_invoices' => $openInvoices,
             'entries' => $entries,
         ];
     }
