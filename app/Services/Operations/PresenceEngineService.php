@@ -14,6 +14,7 @@ use App\Services\Assignment\ReadyQueueAdminAssignmentService;
 use App\Support\Device\DeviceClassResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -475,6 +476,15 @@ class PresenceEngineService
             return;
         }
 
+        $at = $at->copy();
+
+        // Open sessions must never be advanced past real time. A register refresh
+        // that passes endOfDay() would otherwise store that future cursor and
+        // re-accumulate the same lunch/idle interval on the next real tick.
+        if ($session->logout_at === null && $at->gt(now())) {
+            $at = now()->copy();
+        }
+
         if ($session->last_tick_at === null) {
             $session->last_tick_at = $at;
 
@@ -482,6 +492,7 @@ class PresenceEngineService
                 $session->last_activity_at = $at;
             }
 
+            $this->enforceSessionDurationInvariants($session, $at);
             $session->save();
 
             return;
@@ -490,13 +501,13 @@ class PresenceEngineService
         if ($at->lte($session->last_tick_at)) {
             if ($at->lt($session->last_tick_at)) {
                 // A prior tick advanced past a real reference time (e.g. premature endOfDay).
-                // Rewind the tick cursor and clamp active time so later real ticks can accumulate.
+                // Rewind the cursor and clamp every duration. Do not re-accumulate.
                 if ($hasActivity) {
                     $session->last_activity_at = $at;
                 }
 
                 $session->last_tick_at = $at;
-                $this->enforceActiveDurationInvariant($session, $at);
+                $this->enforceSessionDurationInvariants($session, $at);
                 $session->save();
 
                 return;
@@ -504,6 +515,7 @@ class PresenceEngineService
 
             if ($hasActivity) {
                 $session->last_activity_at = $at;
+                $this->enforceSessionDurationInvariants($session, $at);
                 $session->save();
             }
 
@@ -524,7 +536,7 @@ class PresenceEngineService
             $session->last_activity_at = $at;
         }
 
-        $this->enforceActiveDurationInvariant($session, $at);
+        $this->enforceSessionDurationInvariants($session, $at);
         $session->save();
     }
 
@@ -648,16 +660,17 @@ class PresenceEngineService
         $session->logout_at = $at;
         $session->ended_reason = $reason;
         $session->session_duration_seconds = max(0, (int) $session->login_at->diffInSeconds($at));
-        $this->enforceActiveDurationInvariant($session, $at);
+        $this->enforceSessionDurationInvariants($session, $at);
         $session->overtime_seconds = $this->calculateOvertimeSeconds($user, $session, $at);
         $session->save();
     }
 
     /**
-     * Active desk time can never exceed the wall-clock window through logout (or $through).
-     * Guards against inflated last_tick_at from premature endOfDay ticks.
+     * Every recorded bucket stays inside the real wall from login through $through.
+     * Lunch cannot exceed the scheduled lunch overlap. Idle, break, and extra idle
+     * are derived from what remains so a rewound tick cannot leave a 70-day remainder.
      */
-    private function enforceActiveDurationInvariant(WorkSession $session, ?Carbon $through = null): void
+    private function enforceSessionDurationInvariants(WorkSession $session, ?Carbon $through = null): void
     {
         if ($session->login_at === null) {
             return;
@@ -669,12 +682,71 @@ class PresenceEngineService
             return;
         }
 
-        $wallClockSeconds = max(0, (int) $session->login_at->diffInSeconds($end));
+        $end = $end->copy();
+
+        if ($session->work_date !== null) {
+            $endOfWorkDate = $session->work_date->copy()->endOfDay();
+
+            if ($end->gt($endOfWorkDate)) {
+                $end = $endOfWorkDate;
+            }
+        }
+
+        $wallClockSeconds = $end->lte($session->login_at)
+            ? 0
+            : max(0, (int) $session->login_at->diffInSeconds($end));
+
+        $lunchCap = $this->scheduledLunchOverlapSeconds($session, $end);
+        $session->lunch_duration_seconds = min(
+            max(0, (int) $session->lunch_duration_seconds),
+            $lunchCap,
+        );
 
         $session->active_duration_seconds = min(
             max(0, (int) $session->active_duration_seconds),
-            $wallClockSeconds,
+            max(0, $wallClockSeconds - (int) $session->lunch_duration_seconds),
         );
+
+        $session->idle_duration_seconds = min(
+            max(0, (int) $session->idle_duration_seconds),
+            max(0, $wallClockSeconds - (int) $session->lunch_duration_seconds - (int) $session->active_duration_seconds),
+        );
+
+        $session->break_duration_seconds = min(
+            max(0, (int) $session->break_duration_seconds),
+            max(0, (int) $session->idle_duration_seconds),
+            max(0, (int) $session->break_allowance_seconds),
+        );
+
+        $session->extra_idle_duration_seconds = max(
+            0,
+            (int) $session->idle_duration_seconds - (int) $session->break_duration_seconds,
+        );
+    }
+
+    private function scheduledLunchOverlapSeconds(WorkSession $session, Carbon $through): int
+    {
+        $user = $session->user;
+
+        if ($user === null || $session->login_at === null) {
+            return 0;
+        }
+
+        $anchor = $session->work_date?->copy()->startOfDay() ?? $session->login_at->copy();
+        $schedule = $this->workCalendarService->scheduleFor($user, $anchor);
+
+        if ($schedule === null || $schedule->lunch_start_time === null || $schedule->lunch_end_time === null) {
+            return 0;
+        }
+
+        $lunchStart = $this->timeBoundaryOnDate($schedule->lunch_start_time, $anchor);
+        $lunchEnd = $this->timeBoundaryOnDate($schedule->lunch_end_time, $anchor);
+
+        if ($lunchStart === null || $lunchEnd === null || $lunchEnd->lte($lunchStart)) {
+            return 0;
+        }
+
+        return $this->overlapSeconds($session->login_at, $through, $lunchStart, $lunchEnd);
     }
 
     /**
@@ -749,6 +821,10 @@ class PresenceEngineService
             return 0;
         }
 
+        if (! $this->scheduledShiftAllowsOvertime($user, $session)) {
+            return 0;
+        }
+
         // Anchor on shift start for this work_date so overnight schedules
         // (10:00→00:00, 22:00→06:00) resolve the end of THIS day's shift —
         // not yesterday's post-midnight window that startOfDay can fall into.
@@ -771,6 +847,243 @@ class PresenceEngineService
         }
 
         return max(0, (int) $overtimeStart->diffInSeconds($effectiveLogout));
+    }
+
+    /**
+     * Overtime is allowed on weekly off, holiday, and unscheduled days, and on a
+     * normal working day that has no mid-shift manual logout. A manual logout
+     * that leaves scheduled hours unfinished blocks overtime until that in-shift
+     * active time actually meets expected_working_minutes.
+     */
+    private function scheduledShiftAllowsOvertime(User $user, WorkSession $session): bool
+    {
+        if ($session->work_date === null) {
+            return true;
+        }
+
+        $snapshot = $this->shiftWorkSnapshot($user, $session->work_date, $session);
+
+        if (! $snapshot['applies'] || ! $snapshot['manual_logout_gap']) {
+            return true;
+        }
+
+        return $snapshot['requirement_met'];
+    }
+
+    /**
+     * In-shift active time versus post-shift active time for one work date.
+     * After-hours active time does not count toward the shift requirement.
+     *
+     * @return array{
+     *     applies: bool,
+     *     manual_logout_gap: bool,
+     *     requirement_met: bool,
+     *     in_shift_active_seconds: int,
+     *     after_hours_active_seconds: int,
+     *     expected_seconds: int
+     * }
+     */
+    public function shiftWorkSnapshot(User $user, Carbon $workDate, ?WorkSession $current = null): array
+    {
+        $workDate = $workDate->copy()->startOfDay();
+        $empty = [
+            'applies' => false,
+            'manual_logout_gap' => false,
+            'requirement_met' => false,
+            'in_shift_active_seconds' => 0,
+            'after_hours_active_seconds' => 0,
+            'expected_seconds' => 0,
+        ];
+
+        $schedule = $this->workCalendarService->scheduleFor($user, $workDate);
+
+        if ($schedule === null
+            || $this->workCalendarService->isCompanyHoliday($workDate)
+            || ! $this->workCalendarService->isWorkingDay($schedule, $workDate)
+        ) {
+            return $empty;
+        }
+
+        $shiftStart = $this->workCalendarService->expectedWorkStartAt($schedule, $workDate);
+        $shiftEnd = $this->workCalendarService->expectedWorkEndAt($schedule, $shiftStart);
+        $expectedSeconds = $this->workCalendarService->expectedWorkingMinutes($schedule) * 60;
+        $dayEnd = $workDate->copy()->endOfDay();
+        $inShiftActive = 0;
+        $afterHoursActive = 0;
+        $manualLogoutGap = false;
+
+        foreach ($this->sessionsForShiftSnapshot($user, $workDate, $current) as $session) {
+            $bounds = $this->sessionPresenceBounds($session);
+
+            if ($bounds === null) {
+                continue;
+            }
+
+            [$login, $logout] = $bounds;
+            $sessionInShift = $this->activeSecondsOverlapping(
+                session: $session,
+                user: $user,
+                login: $login,
+                logout: $logout,
+                windowStart: $shiftStart,
+                windowEnd: $shiftEnd,
+            );
+            $inShiftActive += $sessionInShift;
+            $afterHoursActive += $this->activeSecondsAfter(
+                session: $session,
+                login: $login,
+                logout: $logout,
+                shiftEnd: $shiftEnd,
+                dayEnd: $dayEnd,
+                inShiftActive: $sessionInShift,
+            );
+
+            if ($session->ended_reason === WorkSessionEndReason::ManualLogout
+                && $session->logout_at !== null
+                && $session->logout_at->gt($shiftStart)
+                && $session->logout_at->lt($shiftEnd)
+            ) {
+                $manualLogoutGap = true;
+            }
+        }
+
+        return [
+            'applies' => true,
+            'manual_logout_gap' => $manualLogoutGap,
+            'requirement_met' => $inShiftActive >= $expectedSeconds,
+            'in_shift_active_seconds' => $inShiftActive,
+            'after_hours_active_seconds' => $afterHoursActive,
+            'expected_seconds' => $expectedSeconds,
+        ];
+    }
+
+    /**
+     * @return Collection<int, WorkSession>
+     */
+    private function sessionsForShiftSnapshot(User $user, Carbon $workDate, ?WorkSession $current): Collection
+    {
+        $sessions = WorkSession::query()
+            ->where('user_id', $user->id)
+            ->whereDate('work_date', $workDate->toDateString())
+            ->orderBy('login_at')
+            ->get()
+            ->filter(fn (WorkSession $session): bool => $session->is_attributable !== false)
+            ->values();
+
+        if ($current === null || $current->work_date === null || ! $current->work_date->isSameDay($workDate)) {
+            return $sessions;
+        }
+
+        if ($current->is_attributable === false) {
+            return $sessions;
+        }
+
+        $replaced = false;
+        $sessions = $sessions->map(function (WorkSession $session) use ($current, &$replaced): WorkSession {
+            if ($current->id !== null && $session->id === $current->id) {
+                $replaced = true;
+
+                return $current;
+            }
+
+            return $session;
+        })->values();
+
+        if (! $replaced) {
+            $sessions->push($current);
+        }
+
+        return $sessions;
+    }
+
+    /**
+     * @return array{0: Carbon, 1: Carbon}|null
+     */
+    private function sessionPresenceBounds(WorkSession $session): ?array
+    {
+        if ($session->login_at === null) {
+            return null;
+        }
+
+        $logout = $session->logout_at ?? $session->last_tick_at ?? $session->login_at;
+
+        if ($logout->lte($session->login_at)) {
+            return null;
+        }
+
+        return [$session->login_at->copy(), $logout->copy()];
+    }
+
+    private function activeSecondsOverlapping(
+        WorkSession $session,
+        User $user,
+        Carbon $login,
+        Carbon $logout,
+        Carbon $windowStart,
+        Carbon $windowEnd,
+    ): int {
+        $overlapStart = $login->greaterThan($windowStart) ? $login->copy() : $windowStart->copy();
+        $overlapEnd = $logout->lessThan($windowEnd) ? $logout->copy() : $windowEnd->copy();
+
+        if ($overlapEnd->lte($overlapStart)) {
+            return 0;
+        }
+
+        $lunch = $this->lunchOverlapForUser($user, $session, $overlapStart, $overlapEnd);
+        $wall = max(0, (int) $overlapStart->diffInSeconds($overlapEnd) - $lunch);
+
+        return min(max(0, (int) $session->active_duration_seconds), $wall);
+    }
+
+    private function activeSecondsAfter(
+        WorkSession $session,
+        Carbon $login,
+        Carbon $logout,
+        Carbon $shiftEnd,
+        Carbon $dayEnd,
+        int $inShiftActive,
+    ): int {
+        $postStart = $login->greaterThan($shiftEnd) ? $login->copy() : $shiftEnd->copy();
+        $postEnd = $logout->lessThan($dayEnd) ? $logout->copy() : $dayEnd->copy();
+
+        if ($postEnd->lte($postStart)) {
+            return 0;
+        }
+
+        $postWall = max(0, (int) $postStart->diffInSeconds($postEnd));
+
+        return min($postWall, max(0, (int) $session->active_duration_seconds - $inShiftActive));
+    }
+
+    private function lunchOverlapForUser(User $user, WorkSession $session, Carbon $start, Carbon $end): int
+    {
+        $anchor = $session->work_date?->copy()->startOfDay() ?? $start->copy();
+        $schedule = $this->workCalendarService->scheduleFor($user, $anchor);
+
+        if ($schedule === null || $schedule->lunch_start_time === null || $schedule->lunch_end_time === null) {
+            return 0;
+        }
+
+        $lunchStart = $this->timeBoundaryOnDate($schedule->lunch_start_time, $anchor);
+        $lunchEnd = $this->timeBoundaryOnDate($schedule->lunch_end_time, $anchor);
+
+        if ($lunchStart === null || $lunchEnd === null || $lunchEnd->lte($lunchStart)) {
+            return 0;
+        }
+
+        return $this->overlapSeconds($start, $end, $lunchStart, $lunchEnd);
+    }
+
+    private function overlapSeconds(Carbon $aStart, Carbon $aEnd, Carbon $bStart, Carbon $bEnd): int
+    {
+        $start = $aStart->greaterThan($bStart) ? $aStart->copy() : $bStart->copy();
+        $end = $aEnd->lessThan($bEnd) ? $aEnd->copy() : $bEnd->copy();
+
+        if ($end->lte($start)) {
+            return 0;
+        }
+
+        return max(0, (int) $start->diffInSeconds($end));
     }
 
     private function incrementAppraisalCounters(WorkSession $session, PresenceActivityType $type): void
