@@ -67,6 +67,20 @@
                             Cancel
                         </button>
                     </div>
+                    @php
+                        $serviceCaseEmailTemplates = app(\App\Support\Customer360\ServiceCaseEmailTemplateCatalog::class)->definitions();
+                    @endphp
+                    <div class="mb-2">
+                        <label class="form-label small mb-1" for="serviceCaseEmailTemplate">Template</label>
+                        <select id="serviceCaseEmailTemplate"
+                                class="form-select form-select-sm"
+                                data-sc-email-template>
+                            @foreach($serviceCaseEmailTemplates as $serviceCaseEmailTemplate)
+                                <option value="{{ $serviceCaseEmailTemplate['key'] }}">{{ $serviceCaseEmailTemplate['label'] }}</option>
+                            @endforeach
+                        </select>
+                        <script type="application/json" data-sc-email-template-catalog>@json($serviceCaseEmailTemplates)</script>
+                    </div>
                     <p class="small text-muted mb-2" data-sc-email-reply-hint hidden></p>
                     <div class="mb-2">
                         <label class="form-label small mb-1" for="serviceCaseEmailSubject">Subject</label>

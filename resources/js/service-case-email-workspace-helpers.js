@@ -39,6 +39,37 @@ export const oldestCursorFromMessages = (messages) => {
     };
 };
 
+export const SERVICE_CASE_EMAIL_TEMPLATE_TOKENS = [
+    'customer_name',
+    'order_id',
+    'case_reference',
+    'serial',
+    'email',
+];
+
+export const safeServiceCaseEmailValue = (value) => {
+    const text = String(value ?? '')
+        .replace(/<[^>]*>/g, '')
+        .replace(/[\u0000-\u001F\u007F]/g, ' ')
+        .trim();
+
+    return text !== '' ? text : '—';
+};
+
+export const interpolateServiceCaseEmailTemplate = (template, context = {}) => SERVICE_CASE_EMAIL_TEMPLATE_TOKENS
+    .reduce(
+        (text, token) => text.split(`{${token}}`).join(safeServiceCaseEmailValue(context?.[token])),
+        String(template ?? ''),
+    );
+
+export const readServiceCaseEmailComposeContext = (button) => ({
+    customer_name: button?.dataset?.c360EmailCustomer || '',
+    order_id: button?.dataset?.c360EmailOrderId || '',
+    case_reference: button?.dataset?.c360EmailCase || '',
+    serial: button?.dataset?.c360EmailSerial || '',
+    email: button?.dataset?.c360EmailAddress || '',
+});
+
 export const newestCursorFromMessages = (messages) => {
     if (! Array.isArray(messages) || messages.length === 0) {
         return null;

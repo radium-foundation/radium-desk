@@ -10,6 +10,8 @@ import {
     oldestCursorFromMessages,
     preferDefaultSubject,
     textToHtml,
+    interpolateServiceCaseEmailTemplate,
+    readServiceCaseEmailComposeContext,
 } from './service-case-email-workspace-helpers';
 
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
@@ -54,6 +56,8 @@ const state = {
     pollTimer: null,
     visibilityBound: false,
     focusIncomingId: null,
+    composeContext: {},
+    templates: [],
 };
 
 const ensureEmailModalPortal = () => {
@@ -92,6 +96,7 @@ const getElements = () => {
         replyCancel: modal.querySelector('[data-sc-email-reply-cancel]'),
         subject: modal.querySelector('[data-sc-email-subject]'),
         body: modal.querySelector('[data-sc-email-body]'),
+        template: modal.querySelector('[data-sc-email-template]'),
         send: modal.querySelector('[data-sc-email-send]'),
         sendError: modal.querySelector('[data-sc-email-send-error]'),
     };
@@ -122,11 +127,66 @@ const resetComposer = (elements) => {
     elements.replyToggle.dataset.available = 'false';
     elements.replyToggle.hidden = true;
     elements.modal.dataset.replyToId = '';
+    elements.modal.dataset.templateKey = 'blank';
+    if (elements.template instanceof HTMLSelectElement) {
+        elements.template.value = 'blank';
+    }
     state.subjectTouched = false;
     state.defaultSubject = '';
     state.sending = false;
     elements.send.disabled = false;
     setComposerOpen(elements, false);
+};
+
+const loadTemplateCatalog = (modal) => {
+    const catalog = modal.querySelector('[data-sc-email-template-catalog]');
+    if (! catalog) {
+        return state.templates;
+    }
+
+    try {
+        const parsed = JSON.parse(catalog.textContent || '[]');
+        state.templates = Array.isArray(parsed) ? parsed : [];
+    } catch {
+        state.templates = [];
+    }
+
+    return state.templates;
+};
+
+const currentTemplateKey = (elements) => {
+    const fromSelect = elements.template instanceof HTMLSelectElement
+        ? elements.template.value
+        : '';
+
+    return (fromSelect || elements.modal.dataset.templateKey || 'blank').trim() || 'blank';
+};
+
+export const applyServiceCaseEmailTemplate = (elements, templateKey) => {
+    if (! elements) {
+        return;
+    }
+
+    const key = (templateKey || 'blank').trim() || 'blank';
+    const catalog = loadTemplateCatalog(elements.modal);
+    const template = catalog.find((item) => item?.key === key);
+    elements.modal.dataset.templateKey = template?.key || (key === 'blank' ? 'blank' : key);
+
+    if (elements.template instanceof HTMLSelectElement) {
+        elements.template.value = elements.modal.dataset.templateKey;
+    }
+
+    if (! template || elements.modal.dataset.templateKey === 'blank') {
+        elements.subject.value = state.defaultSubject || '';
+        elements.body.value = '';
+        state.subjectTouched = false;
+
+        return;
+    }
+
+    elements.subject.value = interpolateServiceCaseEmailTemplate(template.subject || '', state.composeContext);
+    elements.body.value = interpolateServiceCaseEmailTemplate(template.body || '', state.composeContext);
+    state.subjectTouched = true;
 };
 
 const createBubble = (message) => {
@@ -482,6 +542,7 @@ export const openServiceCaseEmailWorkspace = async ({
     threadUrl,
     readUrl = null,
     focusIncomingId = null,
+    composeContext = null,
 } = {}) => {
     if (! threadUrl) {
         notifyChannelFailure('Email conversation is unavailable for this case.');
@@ -504,6 +565,7 @@ export const openServiceCaseEmailWorkspace = async ({
     }
 
     const modalInstance = globalThis.bootstrap.Modal.getOrCreateInstance(elements.modal);
+    state.composeContext = composeContext && typeof composeContext === 'object' ? composeContext : state.composeContext;
     state.threadUrl = threadUrl;
     state.readUrl = readUrl;
     state.focusIncomingId = focusIncomingId;
@@ -601,7 +663,7 @@ const sendReply = async (elements) => {
             body: JSON.stringify({
                 subject: draftSubject,
                 body_html: textToHtml(draftBody),
-                template_key: 'blank',
+                template_key: currentTemplateKey(elements),
             }),
         });
 
@@ -671,14 +733,21 @@ export const initServiceCaseEmailWorkspace = () => {
     document.body.dataset.serviceCaseEmailWorkspaceBound = 'true';
     ensureEmailModalPortal();
 
+    // Capture runs before the drawer panel stops the click from bubbling.
     document.body.addEventListener('click', (event) => {
         const openButton = event.target.closest('[data-c360-email-open]');
 
         if (openButton instanceof HTMLElement) {
             event.preventDefault();
+            const contentRoot = openButton.closest('[data-customer-360-content]');
+            if (contentRoot instanceof HTMLElement) {
+                relocateServiceCaseEmailModalFromContent(contentRoot);
+            }
+            ensureEmailModalPortal();
             openServiceCaseEmailWorkspace({
                 threadUrl: openButton.dataset.c360EmailThreadUrl,
                 readUrl: openButton.dataset.c360EmailReadUrl,
+                composeContext: readServiceCaseEmailComposeContext(openButton),
             });
 
             return;
@@ -743,6 +812,19 @@ export const initServiceCaseEmailWorkspace = () => {
 
         if (event.target.closest('[data-sc-email-send]')) {
             sendReply(elements);
+        }
+    }, true);
+
+    document.body.addEventListener('change', (event) => {
+        const select = event.target;
+
+        if (! (select instanceof HTMLSelectElement) || ! select.matches('[data-sc-email-template]')) {
+            return;
+        }
+
+        const elements = getElements();
+        if (elements) {
+            applyServiceCaseEmailTemplate(elements, select.value);
         }
     });
 

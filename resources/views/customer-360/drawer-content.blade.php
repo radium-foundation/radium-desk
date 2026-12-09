@@ -110,7 +110,6 @@
                 @include('customer-360.partials.device-section', [
                     'device' => $device,
                     'order' => $order,
-                    'sync_history' => $sync_history ?? [],
                     'activeServices' => $activeServicesList,
                 ])
             </section>
@@ -173,7 +172,8 @@
                         data-c360-whatsapp-last-out="{{ $stitchWhatsapp['last_outbound_label'] ?? '—' }}"
                         data-c360-whatsapp-wa-url="{{ $stitchWhatsapp['wa_me_url'] ?? '' }}"
                         data-c360-whatsapp-interakt-url="{{ $stitchWhatsapp['interakt_url'] ?? '' }}"
-                        aria-label="WhatsApp">
+                        title="WhatsApp / Interakt"
+                        aria-label="WhatsApp / Interakt">
                     <i class="bi bi-whatsapp" aria-hidden="true"></i>
                 </button>
                 <button type="button"
@@ -182,7 +182,13 @@
                         data-c360-email-incident-id="{{ $incident->id }}"
                         data-c360-email-thread-url="{{ $stitchEmail['thread_url'] ?? '' }}"
                         data-c360-email-read-url="{{ $stitchEmail['read_url'] ?? '' }}"
-                        aria-label="Email">
+                        data-c360-email-customer="{{ $customerName }}"
+                        data-c360-email-order-id="{{ $orderId }}"
+                        data-c360-email-case="{{ $incident->display_reference }}"
+                        data-c360-email-serial="{{ $serial }}"
+                        data-c360-email-address="{{ $email }}"
+                        title="Email thread &amp; compose"
+                        aria-label="Email thread &amp; compose">
                     <i class="bi bi-envelope" aria-hidden="true"></i>
                 </button>
             </div>

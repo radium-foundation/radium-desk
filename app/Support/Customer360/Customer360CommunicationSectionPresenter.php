@@ -10,6 +10,7 @@ use App\Services\IncomingEmail\IncomingEmailConversationService;
 use App\Services\Interakt\InteraktDeepLinkService;
 use App\Services\Interakt\WhatsAppConversationAggregator;
 use App\Support\AppDateFormatter;
+use Illuminate\Support\Carbon;
 
 class Customer360CommunicationSectionPresenter
 {
@@ -68,9 +69,7 @@ class Customer360CommunicationSectionPresenter
             : null;
 
         $snapshot = filled($phone) ? $this->whatsAppAggregator->forPhone($phone) : null;
-        $interaktUrl = $snapshot !== null
-            ? $this->interaktDeepLinkService->conversationUrl($snapshot)
-            : null;
+        $interaktUrl = $this->interaktDeepLinkService->urlForPhone($snapshot, $phone);
 
         $lastInbound = $this->latestInteraktAt($phone, InteraktMessageDirection::Incoming);
         $lastOutbound = $this->latestInteraktAt($phone, InteraktMessageDirection::Outgoing);
@@ -171,7 +170,7 @@ class Customer360CommunicationSectionPresenter
         }
 
         try {
-            return AppDateFormatter::format(\Illuminate\Support\Carbon::parse($iso), 'd M, h:i A');
+            return AppDateFormatter::format(Carbon::parse($iso), 'd M, h:i A');
         } catch (\Throwable) {
             return '—';
         }
