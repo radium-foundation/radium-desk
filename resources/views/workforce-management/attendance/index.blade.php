@@ -19,6 +19,13 @@
 
         @include('workforce-management.partials.workspace-nav', ['active' => 'attendance'])
 
+        @if ($canUnblockLateLogin ?? false)
+            @include('workforce-management.late-login-blocks.panel', [
+                'blocks' => $lateLoginBlocks ?? collect(),
+                'compact' => true,
+            ])
+        @endif
+
         @if ($showShortAttendanceMorningReminder ?? false)
             <div class="alert alert-warning" role="status">
                 <strong>Morning reminder:</strong>

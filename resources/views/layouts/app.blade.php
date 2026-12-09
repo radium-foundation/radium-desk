@@ -62,6 +62,10 @@
             <main class="app-content">
                 @include('layouts.partials.flash')
 
+                @if (session('late_login_warning'))
+                    <div class="alert alert-warning" role="status">{{ session('late_login_warning') }}</div>
+                @endif
+
                 @include('layouts.partials.navigation-breadcrumb')
 
                 @yield('content')

@@ -92,7 +92,7 @@ class MobileDeskUsageExclusionTest extends TestCase
 
     public function test_desktop_user_agent_keeps_shift_presence_attendance_and_leaderboard(): void
     {
-        Carbon::setTestNow(Carbon::parse('2026-12-03 10:00:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-03 09:00:00', 'Asia/Kolkata'));
         $dev = $this->agent('Dev Desktop', 'dev-real@radiumbox.com');
 
         $this->withHeaders(['User-Agent' => self::DESKTOP_SITE_UA])
@@ -105,7 +105,7 @@ class MobileDeskUsageExclusionTest extends TestCase
 
         $this->assertNotSame('mobile', session(DeviceClassResolver::SESSION_KEY));
 
-        Carbon::setTestNow(Carbon::parse('2026-12-03 10:02:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-03 09:02:00', 'Asia/Kolkata'));
         $this->postJson(route('session.human-activity'), ['source' => 'pointer'])->assertOk();
 
         $session = WorkSession::query()->where('user_id', $dev->id)->whereNull('logout_at')->first();
@@ -141,7 +141,7 @@ class MobileDeskUsageExclusionTest extends TestCase
      */
     private function exerciseMobile(User $user, string $userAgent, array $extra = []): void
     {
-        Carbon::setTestNow(Carbon::parse('2026-12-03 10:00:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-03 09:00:00', 'Asia/Kolkata'));
 
         $this->withHeaders(['User-Agent' => $userAgent])
             ->post(route('login'), array_merge([
@@ -151,10 +151,10 @@ class MobileDeskUsageExclusionTest extends TestCase
             ->assertRedirect(route('dashboard'))
             ->assertSessionHasNoErrors();
 
-        Carbon::setTestNow(Carbon::parse('2026-12-03 10:03:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-03 09:03:00', 'Asia/Kolkata'));
         $this->postJson(route('presence.heartbeat'), ['source' => 'heartbeat'])->assertOk();
 
-        Carbon::setTestNow(Carbon::parse('2026-12-03 10:04:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-03 09:04:00', 'Asia/Kolkata'));
         $this->postJson(route('session.human-activity'), ['source' => 'pointer'])->assertOk();
     }
 

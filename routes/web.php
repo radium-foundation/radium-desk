@@ -146,6 +146,7 @@ use App\Http\Controllers\TodoController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserTelegramSettingsController;
 use App\Http\Controllers\Workforce\EmployeeSalaryController;
+use App\Http\Controllers\Workforce\LateLoginUnblockController;
 use App\Http\Controllers\Workforce\MonthlyAttendanceController;
 use App\Http\Controllers\Workforce\PayrollController;
 use App\Http\Controllers\Workforce\ShortAttendanceReviewController;
@@ -581,6 +582,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('recognition/{review}', [WorkRecognitionController::class, 'show'])->name('recognition.show');
         Route::post('recognition/{review}/decide', [WorkRecognitionController::class, 'decide'])->name('recognition.decide');
         Route::post('recognition/{review}/refresh', [WorkRecognitionController::class, 'refresh'])->name('recognition.refresh');
+        Route::get('late-login-blocks', [LateLoginUnblockController::class, 'index'])->name('late-login-blocks.index');
+        Route::post('late-login-blocks/{lateLoginUnblock}/unblock', [LateLoginUnblockController::class, 'unblock'])->name('late-login-blocks.unblock');
         Route::get('short-attendance', [ShortAttendanceReviewController::class, 'index'])->name('short-attendance.index');
         Route::get('short-attendance/{review}', [ShortAttendanceReviewController::class, 'show'])->name('short-attendance.show');
         Route::post('short-attendance/{review}/decide', [ShortAttendanceReviewController::class, 'decide'])->name('short-attendance.decide');

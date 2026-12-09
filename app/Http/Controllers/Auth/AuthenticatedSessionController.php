@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Services\Auth\HumanInactivityService;
 use App\Services\Operations\IraAssignmentTelegramBatchService;
+use App\Services\Operations\LateLoginGateService;
 use App\Services\Operations\MobileDeskUsageService;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\PresenceEngineService;
@@ -16,6 +17,7 @@ use App\Support\Device\DeviceClassResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AuthenticatedSessionController extends Controller
@@ -27,6 +29,7 @@ class AuthenticatedSessionController extends Controller
         private readonly HumanInactivityService $humanInactivity,
         private readonly DeviceClassResolver $deviceClassResolver,
         private readonly MobileDeskUsageService $mobileUsage,
+        private readonly LateLoginGateService $lateLoginGate,
     ) {}
 
     /**
@@ -59,6 +62,17 @@ class AuthenticatedSessionController extends Controller
 
         $request->authenticate();
 
+        $user = $request->user();
+        $lateLogin = $user !== null ? $this->lateLoginGate->evaluate($user) : null;
+
+        if ($lateLogin?->blocked) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages([
+                'email' => (string) $lateLogin->loginMessage,
+            ]);
+        }
+
         $request->session()->regenerate();
 
         if ($device === DeviceClass::Mobile) {
@@ -68,6 +82,13 @@ class AuthenticatedSessionController extends Controller
         $this->humanInactivity->recordHumanInteraction($request);
 
         $user = $request->user();
+
+        if ($lateLogin?->warningMessage !== null) {
+            $request->session()->flash(
+                LateLoginGateService::WARNING_SESSION_KEY,
+                $lateLogin->warningMessage,
+            );
+        }
 
         if ($user !== null && $this->roleService->isTeamMember($user)) {
             if ($device === DeviceClass::Mobile) {
