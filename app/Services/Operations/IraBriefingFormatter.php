@@ -10,6 +10,7 @@ use App\Data\Operations\IraOperationalSnapshotData;
 use App\Enums\AI\AIRiskLevel;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 class IraBriefingFormatter
 {
@@ -18,6 +19,7 @@ class IraBriefingFormatter
     public function __construct(
         private readonly OperationsRoleService $roleService,
         private readonly WorkCalendarService $workCalendarService,
+        private readonly AwOrderDailyCountService $awOrderDailyCountService,
     ) {}
 
     public function format(
@@ -40,7 +42,7 @@ class IraBriefingFormatter
             teamPresenceCollecting: $teamPresenceCollecting,
             teamLines: $teamLines,
             attentionLines: $attentionLines,
-            suggestion: $suggestion,
+            at: $at,
         );
 
         return new IraBriefingFormatted(
@@ -268,12 +270,12 @@ class IraBriefingFormatter
         bool $teamPresenceCollecting,
         array $teamLines,
         array $attentionLines,
-        ?string $suggestion,
+        Carbon $at,
     ): string {
+        $telegramAttentionLines = $this->telegramAttentionLines($attentionLines);
         $sections = [
             $greeting,
-            '',
-            "📊 Operations\n".$this->bulletLines($operationsLines),
+            "\n\n📊 Operations\n".$this->bulletLines($this->telegramOperationsLines($operationsLines, $at)),
         ];
 
         if ($teamPresenceCollecting) {
@@ -282,12 +284,8 @@ class IraBriefingFormatter
             $sections[] = "\n👥 Team\n".$this->bulletLines($this->telegramTeamLines($teamLines));
         }
 
-        if ($attentionLines !== []) {
-            $sections[] = "\n⚠️ Attention\n".$this->bulletLines($attentionLines);
-        }
-
-        if ($suggestion !== null) {
-            $sections[] = "\n💡 Ira Suggestion\n{$suggestion}";
+        if ($telegramAttentionLines !== []) {
+            $sections[] = "\n⚠️ Attention\n".$this->bulletLines($telegramAttentionLines);
         }
 
         $message = implode('', $sections);
@@ -297,6 +295,46 @@ class IraBriefingFormatter
         }
 
         return $message;
+    }
+
+    /**
+     * Telegram operations keep Ready Queue and Scheduled Today, drop Customer Waiting,
+     * and append the previous-day AW- service-reference count.
+     *
+     * @param  list<string>  $operationsLines
+     * @return list<string>
+     */
+    private function telegramOperationsLines(array $operationsLines, Carbon $at): array
+    {
+        $lines = array_values(array_filter(
+            $operationsLines,
+            static fn (string $line): bool => ! str_starts_with($line, 'Customer Waiting:'),
+        ));
+
+        $reportDate = $this->awOrderDailyCountService->previousReportDate($at);
+        $count = $this->awOrderDailyCountService->countForReportDate($reportDate);
+        $dateLabel = $reportDate->copy()
+            ->timezone($this->awOrderDailyCountService->reportingTimezone())
+            ->format('d M');
+
+        $lines[] = "AWO: {$count} ({$dateLabel})";
+
+        return $lines;
+    }
+
+    /**
+     * Telegram attention keeps monitoring and review lines only.
+     *
+     * @param  list<string>  $attentionLines
+     * @return list<string>
+     */
+    private function telegramAttentionLines(array $attentionLines): array
+    {
+        return array_values(array_filter(
+            $attentionLines,
+            static fn (string $line): bool => str_contains($line, 'being monitored')
+                || str_contains($line, 'should review'),
+        ));
     }
 
     /**
@@ -555,7 +593,7 @@ class IraBriefingFormatter
     }
 
     /**
-     * @return \Illuminate\Support\Collection<int, User>
+     * @return Collection<int, User>
      */
     private function operationalTeamMembers()
     {

@@ -7,8 +7,9 @@ return [
     | AW- order daily Telegram summary (superadmin only)
     |--------------------------------------------------------------------------
     |
-    | Previous IST calendar day AW- service-reference order counts. Default off.
-    | Does not send when disabled — no idempotency receipt is written.
+    | Previous IST calendar day AW- service-reference order counts. The 8 AM Ira
+    | briefing includes this count. The artisan command stays for a manual send,
+    | defaults off, and is not on the scheduler. Disabled runs write no receipt.
     |
     */
 

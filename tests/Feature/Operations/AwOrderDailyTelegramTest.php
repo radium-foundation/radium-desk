@@ -313,7 +313,7 @@ class AwOrderDailyTelegramTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_schedule_is_daily_at_eight_ist(): void
+    public function test_aw_order_daily_telegram_is_not_auto_scheduled(): void
     {
         /** @var Schedule $schedule */
         $schedule = app(Schedule::class);
@@ -321,9 +321,7 @@ class AwOrderDailyTelegramTest extends TestCase
             fn (Event $event): bool => str_contains((string) $event->command, 'operations:send-aw-order-daily-telegram'),
         );
 
-        $this->assertNotNull($event);
-        $this->assertSame('0 8 * * *', $event->getExpression());
-        $this->assertSame(config('app.schedule_timezone', 'Asia/Kolkata'), $event->timezone);
+        $this->assertNull($event);
     }
 
     private function createSuperAdminWithTelegram(string $chatId): User
