@@ -11,13 +11,14 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 /**
- * Finance payment badge for one POS sale-history page.
+ * Finance payment state for one POS sale-history page.
  *
- * Paid amounts are the sum of payment_allocations for the page's statutory
- * invoices, in one grouped query. That is the same figure
- * ServicePaymentService::outstandingForInvoice() uses (invoice value and the
- * allocation sum each rounded to 2 decimals, outstanding never below zero).
- * POS checkout tender on the sale or the invoice is not payment evidence.
+ * The sale list renders a single dot beside POS-XXXX. Paid amounts are the
+ * sum of payment_allocations for the page's statutory invoices, in one grouped
+ * query. That is the same figure ServicePaymentService::outstandingForInvoice()
+ * uses (invoice value and the allocation sum each rounded to 2 decimals,
+ * outstanding never below zero). POS checkout tender on the sale or the
+ * invoice is not payment evidence.
  */
 final class PosSaleFinancePaymentBadge
 {

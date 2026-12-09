@@ -27,6 +27,12 @@
             'url' => route('finance.receivables.index'),
             'visible' => FinanceAccess::allowsReceivables($user),
         ],
+        'customer_ledger' => [
+            'label' => 'Customer Ledger',
+            'url' => route('finance.customer-ledger.index'),
+            'visible' => FinanceAccess::allowsReceivables($user)
+                || FinanceAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_FINANCE_PAYMENTS_VIEW),
+        ],
         'expenses' => [
             'label' => 'Expenses',
             'url' => route('finance.expenses.index'),
@@ -97,6 +103,7 @@
     $primaryKeys = ['dashboard', 'payments', 'expenses', 'cash_book', 'refunds', 'closings'];
     $reportKeys = [
         'receivables',
+        'customer_ledger',
         'cash',
         'bank',
         'vendor_payments',

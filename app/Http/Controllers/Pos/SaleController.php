@@ -74,6 +74,8 @@ class SaleController extends Controller
             'branches' => InventoryBranchScope::allowedBranches($user, activeOnly: false),
             'filters' => $request->only(['q', 'branch_id', 'status']),
             'canSell' => PosAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_POS_SELL),
+            'canViewCustomerLedger' => FinanceAccess::allowsReceivables($user)
+                || FinanceAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_FINANCE_PAYMENTS_VIEW),
             'needsBranchAssignment' => InventoryBranchScope::needsAssignment($user),
         ]);
     }
