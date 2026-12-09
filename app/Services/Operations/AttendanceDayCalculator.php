@@ -147,6 +147,17 @@ class AttendanceDayCalculator
             );
         }
 
+        $shiftSnapshot = $schedule !== null
+            ? app(PresenceEngineService::class)->shiftWorkSnapshot($user, $workDate)
+            : null;
+
+        if ($shiftSnapshot !== null
+            && $shiftSnapshot['manual_logout_gap']
+            && ! $shiftSnapshot['requirement_met']
+        ) {
+            $sessionMetrics['overtime_seconds'] = 0;
+        }
+
         $status = $this->resolveWorkingDayStatus(
             user: $user,
             workDate: $workDate,
@@ -155,6 +166,7 @@ class AttendanceDayCalculator
             referenceAt: $referenceAt,
             sessionMetrics: $sessionMetrics,
             schedule: $schedule,
+            shiftSnapshot: $shiftSnapshot,
         );
 
         return $this->buildResult(
@@ -213,12 +225,15 @@ class AttendanceDayCalculator
      */
     private function flushOpenSessionMetrics(Collection $sessions, Carbon $referenceAt): void
     {
+        $now = now();
+        $tickAt = $referenceAt->gt($now) ? $now->copy() : $referenceAt->copy();
+
         foreach ($sessions as $session) {
             if (! $session->isOpen()) {
                 continue;
             }
 
-            app(PresenceEngineService::class)->tickSession($session, $referenceAt, hasActivity: false);
+            app(PresenceEngineService::class)->tickSession($session, $tickAt, hasActivity: false);
             $session->refresh();
         }
     }
@@ -292,6 +307,7 @@ class AttendanceDayCalculator
     /**
      * @param  Collection<int, WorkSession>  $sessions
      * @param  array<string, mixed>  $sessionMetrics
+     * @param  array<string, mixed>|null  $shiftSnapshot
      */
     private function resolveWorkingDayStatus(
         User $user,
@@ -301,6 +317,7 @@ class AttendanceDayCalculator
         Carbon $referenceAt,
         array $sessionMetrics,
         ?TeamMemberWorkSchedule $schedule,
+        ?array $shiftSnapshot = null,
     ): AttendanceDayStatus {
         if ($openSession !== null) {
             if ($this->isAwayDuringOpenSession($openSession, $referenceAt)) {
@@ -308,6 +325,16 @@ class AttendanceDayCalculator
             }
 
             return AttendanceDayStatus::Active;
+        }
+
+        // A manual logout that leaves the scheduled shift unfinished cannot be
+        // repaired by an after-hours login. In-shift active time is what counts.
+        if ($shiftSnapshot !== null
+            && $shiftSnapshot['manual_logout_gap']
+            && ! $shiftSnapshot['requirement_met']
+            && (int) $shiftSnapshot['after_hours_active_seconds'] > 0
+        ) {
+            return AttendanceDayStatus::ShortAttendance;
         }
 
         // Phase 1: finalize closed days from effective worked time.
