@@ -48,6 +48,12 @@ final class StatutoryInvoicePaymentBackfillService
         }
 
         $outcome = StatutoryInvoicePaymentBackfillOutcome::tryFrom((string) ($input['outcome'] ?? ''));
+        if ($outcome === StatutoryInvoicePaymentBackfillOutcome::Paid
+            || $outcome === StatutoryInvoicePaymentBackfillOutcome::PartiallyPaid) {
+            // Finance receipts choose paid vs partial from the outstanding balance.
+            // Both are verified-payment intents. The stored outcome is resolved from allocations.
+            $outcome = StatutoryInvoicePaymentBackfillOutcome::VerifiedPayment;
+        }
         if ($outcome === null || ! in_array($outcome, StatutoryInvoicePaymentBackfillOutcome::submissionCases(), true)) {
             throw ValidationException::withMessages([
                 'outcome' => 'Select a valid payment status.',

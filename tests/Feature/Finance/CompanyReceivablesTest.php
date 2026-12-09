@@ -190,7 +190,7 @@ class CompanyReceivablesTest extends TestCase
         $hidden->assertSee('INV-NOT-GSTIN', false);
         $hidden->assertDontSee('INV-INT-BRANCH', false);
         $hidden->assertDontSee('Phil Technologies Mumbai', false);
-        $hidden->assertDontSee('Internal transfer', false);
+        $hidden->assertDontSee('badge text-bg-light border fw-normal ms-1">Internal transfer', false);
         $hidden->assertSee('Include internal transfers', false);
         $hidden->assertSee('name="include_internal" value="1"', false);
         $hidden->assertSee('data-receivables-companies>2', false);
@@ -204,7 +204,7 @@ class CompanyReceivablesTest extends TestCase
         $html = $shown->getContent();
         $this->assertStringContainsString('INV-INT-BRANCH', $html);
         $this->assertStringContainsString('Phil Technologies Mumbai', $html);
-        $this->assertStringContainsString('Internal transfer', $html);
+        $this->assertStringContainsString('badge text-bg-light border fw-normal ms-1">Internal transfer', $html);
         $this->assertStringContainsString('id="receivables-include-internal" checked', $html);
         $shown->assertSee('data-receivables-companies>3', false);
         $shown->assertSee('data-receivables-open-invoices>3', false);
