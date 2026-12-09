@@ -17,11 +17,30 @@
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body">
                 <h2 class="h6">Record payment &amp; allocation</h2>
+                <form method="GET" action="{{ route('finance.payments.index') }}" class="row g-2 mb-3" id="payment-invoice-search">
+                    @if($selectedInvoice)
+                        <input type="hidden" name="invoice_id" value="{{ $selectedInvoice->id }}">
+                    @endif
+                    <div class="col-md-6">
+                        <label class="form-label" for="payment-invoice-search-input">Find invoice</label>
+                        <div class="input-group">
+                            <input
+                                type="search"
+                                name="q"
+                                id="payment-invoice-search-input"
+                                class="form-control"
+                                value="{{ $invoiceQuery }}"
+                                placeholder="Search invoice # or buyer name (e.g. INV-0767727)"
+                            >
+                            <button class="btn btn-outline-secondary" type="submit">Search</button>
+                        </div>
+                    </div>
+                </form>
                 <form method="POST" action="{{ route('finance.payments.store') }}" class="row g-3" id="finance-payment-form">
                     @csrf
                     <input type="hidden" name="idempotency_key" value="{{ \Illuminate\Support\Str::uuid() }}">
                     <div class="col-md-6">
-                        <label class="form-label">Statutory invoice</label>
+                        <label class="form-label" for="payment-invoice-select">Statutory invoice</label>
                         <select name="statutory_invoice_id" class="form-select" required id="payment-invoice-select">
                             <option value="">Select invoice</option>
                             @foreach($payableInvoices as $invoice)

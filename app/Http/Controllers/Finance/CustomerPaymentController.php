@@ -9,6 +9,7 @@ use App\Models\StatutoryInvoice;
 use App\Services\ServicePos\ServicePaymentService;
 use App\Support\Finance\FinanceAccess;
 use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -59,22 +60,53 @@ class CustomerPaymentController extends Controller
             }
         }
 
-        $payableInvoices = StatutoryInvoice::query()
-            ->whereIn('channel', [
-                StatutoryInvoiceChannel::DeskService,
-                StatutoryInvoiceChannel::DeskPos,
-            ])
-            ->orderByDesc('issued_at')
-            ->limit(100)
-            ->get();
+        $invoiceQuery = $this->invoiceLookupQuery($request);
+        $payableInvoices = $this->payableInvoiceOptions($invoiceQuery);
+
+        if ($selectedInvoice !== null && $payableInvoices->doesntContain('id', $selectedInvoice->id)) {
+            $payableInvoices->prepend($selectedInvoice);
+        }
 
         return view('finance.payments.index', [
             'payableInvoices' => $payableInvoices,
             'selectedInvoice' => $selectedInvoice,
             'selectedCustomerId' => $selectedCustomerId,
             'outstanding' => $outstanding,
+            'invoiceQuery' => $invoiceQuery,
             'canRecord' => FinanceAccess::allowsPaymentRecord($request->user()),
         ]);
+    }
+
+    private function invoiceLookupQuery(Request $request): string
+    {
+        $query = $request->query('q');
+
+        return is_string($query) ? trim($query) : '';
+    }
+
+    /**
+     * @return Collection<int, StatutoryInvoice>
+     */
+    private function payableInvoiceOptions(string $invoiceQuery): Collection
+    {
+        $payableInvoices = StatutoryInvoice::query()
+            ->whereIn('channel', [
+                StatutoryInvoiceChannel::DeskService,
+                StatutoryInvoiceChannel::DeskPos,
+            ]);
+
+        if ($invoiceQuery !== '') {
+            $like = '%'.mb_strtolower($invoiceQuery, 'UTF-8').'%';
+            $payableInvoices->where(function ($inner) use ($like): void {
+                $inner->whereRaw("LOWER(COALESCE(invoice_number, '')) LIKE ?", [$like])
+                    ->orWhereRaw("LOWER(COALESCE(buyer_name, '')) LIKE ?", [$like]);
+            });
+        }
+
+        return $payableInvoices
+            ->orderByDesc('issued_at')
+            ->limit(100)
+            ->get();
     }
 
     public function store(Request $request): RedirectResponse
