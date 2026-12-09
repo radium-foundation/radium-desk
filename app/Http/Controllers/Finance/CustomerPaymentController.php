@@ -2,11 +2,17 @@
 
 namespace App\Http\Controllers\Finance;
 
+use App\Enums\PosHistoricalPaymentMethod;
 use App\Enums\StatutoryInvoiceChannel;
+use App\Enums\StatutoryInvoicePaymentBackfillOutcome;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryCustomer;
 use App\Models\StatutoryInvoice;
+use App\Models\StatutoryInvoicePaymentReconciliation;
+use App\Models\User;
 use App\Services\ServicePos\ServicePaymentService;
+use App\Services\StatutoryInvoice\StatutoryInvoicePaymentBackfillService;
+use App\Services\StatutoryInvoice\StatutoryInvoicePaymentReconciliationService;
 use App\Support\Finance\FinanceAccess;
 use App\Support\Finance\FinanceReceiptMethod;
 use App\Support\Finance\FinanceReturnTo;
@@ -22,6 +28,8 @@ class CustomerPaymentController extends Controller
 {
     public function __construct(
         private readonly ServicePaymentService $payments,
+        private readonly StatutoryInvoicePaymentReconciliationService $reconciliation,
+        private readonly StatutoryInvoicePaymentBackfillService $backfill,
     ) {
         $this->middleware(function ($request, $next) {
             abort_unless(
@@ -179,6 +187,23 @@ class CustomerPaymentController extends Controller
         $bankBranch = $data['bank_branch'] ?? $bankDefaults['bank_branch'];
 
         try {
+            if ($this->shouldBridgeHistoricalBackfill($request->user(), $invoice)) {
+                $historicalMethod = $this->historicalBackfillMethod($data['method']);
+                if ($historicalMethod !== null) {
+                    $record = $this->backfill->backfill(
+                        $invoice,
+                        $request->user(),
+                        $this->historicalBackfillPayload($invoice, $data, $bankName, $bankBranch, $historicalMethod),
+                    );
+
+                    return $this->redirectWithStatus(
+                        $invoice,
+                        $data['return_to'] ?? null,
+                        $this->historicalBackfillStatus($record),
+                    );
+                }
+            }
+
             $this->payments->assertInvoiceSupportsPaymentRecording($invoice);
             $this->payments->assertNormalPaymentRecordingAllowed($invoice);
 
@@ -209,8 +234,86 @@ class CustomerPaymentController extends Controller
         }
 
         $remaining = $this->payments->outstandingForInvoice($invoice->fresh() ?? $invoice);
-        $status = 'Payment recorded. Outstanding: ₹'.number_format($remaining, 2);
-        $returnTo = $data['return_to'] ?? null;
+
+        return $this->redirectWithStatus(
+            $invoice,
+            $data['return_to'] ?? null,
+            'Payment recorded. Outstanding: ₹'.number_format($remaining, 2),
+        );
+    }
+
+    private function shouldBridgeHistoricalBackfill(?User $user, StatutoryInvoice $invoice): bool
+    {
+        return $this->reconciliation->requiresReconciliation($invoice)
+            && $this->reconciliation->allowsBackfill($invoice)
+            && FinanceAccess::allowsPaymentBackfill($user);
+    }
+
+    /**
+     * Maps a Finance receipt method onto a historical backfill case.
+     * UPI and legacy Bank Transfer are not in {@see PosHistoricalPaymentMethod::backfillCases()}.
+     */
+    private function historicalBackfillMethod(string $method): ?PosHistoricalPaymentMethod
+    {
+        $mapped = match ($method) {
+            FinanceReceiptMethod::HDFC_M => PosHistoricalPaymentMethod::HdfcM,
+            FinanceReceiptMethod::HDFC_D => PosHistoricalPaymentMethod::HdfcD,
+            FinanceReceiptMethod::INDUSIND => PosHistoricalPaymentMethod::Indus,
+            FinanceReceiptMethod::CASH => PosHistoricalPaymentMethod::Cash,
+            default => null,
+        };
+
+        if ($mapped === null || ! $mapped->isAllowedForHistoricalBackfill()) {
+            return null;
+        }
+
+        return $mapped;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function historicalBackfillPayload(
+        StatutoryInvoice $invoice,
+        array $data,
+        ?string $bankName,
+        ?string $bankBranch,
+        PosHistoricalPaymentMethod $method,
+    ): array {
+        $amount = round((float) $data['amount'], 2);
+        $outstanding = $this->reconciliation->outstandingAmount($invoice);
+        $outcome = $amount >= ($outstanding - 0.005)
+            ? StatutoryInvoicePaymentBackfillOutcome::Paid
+            : StatutoryInvoicePaymentBackfillOutcome::PartiallyPaid;
+        $notes = isset($data['notes']) ? trim((string) $data['notes']) : '';
+
+        return [
+            'outcome' => $outcome->value,
+            'amount' => $amount,
+            'payment_date' => $data['payment_date'],
+            'payment_method' => $method->value,
+            'bank_name' => $bankName,
+            'bank_branch' => $bankBranch,
+            'reference' => $data['reference'] ?? null,
+            'verification_remark' => $notes !== ''
+                ? $notes
+                : 'Recorded via Finance Customer Payments ('.$data['method'].')',
+            'confirm' => true,
+        ];
+    }
+
+    private function historicalBackfillStatus(StatutoryInvoicePaymentReconciliation $record): string
+    {
+        if ($record->outcome === StatutoryInvoicePaymentBackfillOutcome::Paid) {
+            return 'Historical payment recorded. Invoice marked paid.';
+        }
+
+        return 'Historical payment recorded. Invoice remains partially paid.';
+    }
+
+    private function redirectWithStatus(StatutoryInvoice $invoice, mixed $returnTo, string $status): RedirectResponse
+    {
         if (is_string($returnTo) && FinanceReturnTo::isSafe($returnTo)) {
             return redirect()->to($returnTo)->with('status', $status);
         }

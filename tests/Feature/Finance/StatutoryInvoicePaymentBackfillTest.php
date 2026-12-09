@@ -25,6 +25,7 @@ use App\Services\StatutoryInvoice\StatutoryInvoicePaymentReadService;
 use App\Services\StatutoryInvoice\StatutoryInvoicePaymentReconciliationService;
 use App\Services\StatutoryInvoice\StatutoryInvoiceRefundReviewService;
 use App\Services\StatutoryInvoice\StatutoryInvoiceService;
+use App\Support\Finance\FinanceAccess;
 use Database\Seeders\FinanceMasterDataSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -647,6 +648,223 @@ class StatutoryInvoicePaymentBackfillTest extends TestCase
         ));
     }
 
+    public function test_finance_payments_backfills_historical_pos_invoice_and_returns_to_receivables(): void
+    {
+        $finance = $this->financeUser(backfill: true);
+        $invoice = $this->historicalInvoiceIssuedOn('MODAL-FULL-16');
+        $customer = $invoice->inventorySale?->customer;
+        $this->assertNotNull($customer);
+        $this->assertTrue(FinanceAccess::allowsPaymentRecord($finance));
+        $this->assertTrue(FinanceAccess::allowsPaymentBackfill($finance));
+
+        $this->actingAs($finance)
+            ->post(route('finance.payments.store'), $this->financePaymentPayload($customer, $invoice))
+            ->assertRedirect('/finance/receivables')
+            ->assertSessionHas('status', 'Historical payment recorded. Invoice marked paid.');
+
+        $record = StatutoryInvoicePaymentReconciliation::query()->where('statutory_invoice_id', $invoice->id)->first();
+        $payment = CustomerPayment::query()->first();
+        $allocation = PaymentAllocation::query()->first();
+        $this->assertNotNull($record);
+        $this->assertNotNull($payment);
+        $this->assertNotNull($allocation);
+        $this->assertSame(StatutoryInvoicePaymentBackfillOutcome::Paid, $record->outcome);
+        $this->assertNotNull($record->locked_at);
+        $this->assertSame(StatutoryInvoicePaymentReconciliation::SOURCE_HISTORICAL_POS_BACKFILL, $record->source);
+        $this->assertSame('HDFC M', $record->payment_method);
+        $this->assertSame('HDFC', $record->bank_name);
+        $this->assertSame('Mumbai', $record->bank_branch);
+        $this->assertSame('UTR-HDFC-M-0916', $record->reference);
+        $this->assertSame('2026-09-16', $record->payment_date?->toDateString());
+        $this->assertSame('Recorded via Finance Customer Payments (HDFC M)', $record->verification_remark);
+        $this->assertSame($finance->id, $record->recorded_by);
+        $this->assertSame(CustomerPaymentSource::HistoricalPosBackfill, $payment->source);
+        $this->assertSame('HDFC M', $payment->method);
+        $this->assertSame('HDFC', $payment->bank_name);
+        $this->assertSame('Mumbai', $payment->bank_branch);
+        $this->assertSame(118.00, round((float) $allocation->amount, 2));
+        $this->assertSame($invoice->id, $allocation->statutory_invoice_id);
+
+        $idempotencyKey = app(StatutoryInvoicePaymentReconciliationService::class)->paymentInstallmentIdempotencyKey(
+            invoice: $invoice,
+            paymentDate: '2026-09-16',
+            amount: 118.00,
+            method: PosHistoricalPaymentMethod::HdfcM,
+            reference: 'UTR-HDFC-M-0916',
+        );
+        $this->assertSame($idempotencyKey, $record->idempotency_key);
+        $this->assertSame('payment:'.$idempotencyKey, $payment->idempotency_key);
+        $this->assertSame('alloc:'.$idempotencyKey, $allocation->idempotency_key);
+        $this->assertSame(
+            1,
+            AuditLog::query()->where('event', StatutoryInvoicePaymentBackfillService::EVENT_COMPLETED)->count(),
+        );
+
+        $summary = app(StatutoryInvoicePaymentReadService::class)->summary($invoice->fresh());
+        $this->assertSame(StatutoryInvoicePaymentStatus::Paid, $summary->status);
+        $this->assertSame(0.0, $summary->amountOutstanding);
+        $this->assertFalse($summary->reconciliationRequired);
+    }
+
+    public function test_finance_payments_records_partial_then_final_historical_installments_and_rejects_overpayment(): void
+    {
+        $finance = $this->financeUser(backfill: true);
+        $invoice = $this->historicalInvoiceIssuedOn('MODAL-PART-16');
+        $customer = $invoice->inventorySale?->customer;
+        $this->assertNotNull($customer);
+
+        $this->actingAs($finance)
+            ->post(route('finance.payments.store'), $this->financePaymentPayload($customer, $invoice, [
+                'amount' => '50.00',
+                'reference' => 'UTR-PART-1',
+                'notes' => 'Counter receipt',
+                'return_to' => '/finance/customer-ledger',
+            ]))
+            ->assertRedirect('/finance/customer-ledger')
+            ->assertSessionHas('status', 'Historical payment recorded. Invoice remains partially paid.');
+
+        $summary = app(StatutoryInvoicePaymentReadService::class)->summary($invoice->fresh());
+        $this->assertSame(StatutoryInvoicePaymentStatus::PartiallyPaid, $summary->status);
+        $this->assertSame(68.00, $summary->amountOutstanding);
+        $this->assertSame(
+            StatutoryInvoicePaymentBackfillOutcome::PartiallyPaid,
+            StatutoryInvoicePaymentReconciliation::query()->where('statutory_invoice_id', $invoice->id)->value('outcome'),
+        );
+        $this->assertSame(
+            'Counter receipt',
+            StatutoryInvoicePaymentReconciliation::query()->where('statutory_invoice_id', $invoice->id)->value('verification_remark'),
+        );
+
+        $this->actingAs($finance)
+            ->from('/finance/receivables')
+            ->post(route('finance.payments.store'), $this->financePaymentPayload($customer, $invoice, [
+                'amount' => '80.00',
+                'reference' => 'UTR-OVER-1',
+                'payment_date' => '2026-09-17',
+            ]))
+            ->assertRedirect('/finance/receivables')
+            ->assertSessionHasErrors('amount');
+
+        $this->assertSame(1, CustomerPayment::query()->count());
+        $this->assertSame(1, PaymentAllocation::query()->count());
+        $stillPartial = app(StatutoryInvoicePaymentReadService::class)->summary($invoice->fresh());
+        $this->assertSame(StatutoryInvoicePaymentStatus::PartiallyPaid, $stillPartial->status);
+        $this->assertSame(68.00, $stillPartial->amountOutstanding);
+
+        $this->actingAs($finance)
+            ->post(route('finance.payments.store'), $this->financePaymentPayload($customer, $invoice, [
+                'amount' => '68.00',
+                'reference' => 'UTR-PART-2',
+                'payment_date' => '2026-09-18',
+            ]))
+            ->assertRedirect('/finance/receivables')
+            ->assertSessionHas('status', 'Historical payment recorded. Invoice marked paid.');
+
+        $summary = app(StatutoryInvoicePaymentReadService::class)->summary($invoice->fresh());
+        $this->assertSame(StatutoryInvoicePaymentStatus::Paid, $summary->status);
+        $this->assertSame(0.0, $summary->amountOutstanding);
+        $this->assertSame(2, CustomerPayment::query()->count());
+        $this->assertSame(2, PaymentAllocation::query()->count());
+        $this->assertSame(1, StatutoryInvoicePaymentReconciliation::query()->count());
+        $this->assertSame(
+            StatutoryInvoicePaymentBackfillOutcome::Paid,
+            StatutoryInvoicePaymentReconciliation::query()->where('statutory_invoice_id', $invoice->id)->value('outcome'),
+        );
+    }
+
+    public function test_payment_recorder_without_backfill_permission_cannot_record_unreconciled_historical_pos_invoice(): void
+    {
+        $recorder = $this->financeUser(backfill: false);
+        $invoice = $this->historicalInvoiceIssuedOn('MODAL-DENY-16');
+        $customer = $invoice->inventorySale?->customer;
+        $this->assertNotNull($customer);
+        $this->assertTrue(FinanceAccess::allowsPaymentRecord($recorder));
+        $this->assertFalse(FinanceAccess::allowsPaymentBackfill($recorder));
+
+        $response = $this->actingAs($recorder)
+            ->from('/finance/receivables')
+            ->post(route('finance.payments.store'), $this->financePaymentPayload($customer, $invoice));
+
+        $response->assertRedirect('/finance/receivables')
+            ->assertSessionHasErrors('invoice');
+        $this->assertSame(
+            'Historical payment reconciliation is required before Finance payment receipt can be recorded.',
+            session('errors')->first('invoice'),
+        );
+        $this->assertSame(0, CustomerPayment::query()->count());
+        $this->assertSame(0, PaymentAllocation::query()->count());
+        $this->assertSame(0, StatutoryInvoicePaymentReconciliation::query()->count());
+    }
+
+    public function test_unpaid_historical_lock_still_blocks_the_finance_payment_modal(): void
+    {
+        $finance = $this->financeUser(backfill: true);
+        $invoice = $this->historicalInvoiceIssuedOn('MODAL-LOCK-16');
+        $customer = $invoice->inventorySale?->customer;
+        $this->assertNotNull($customer);
+        $this->backfill->backfill($invoice, $this->admin, $this->unpaidPayload());
+
+        $this->actingAs($finance)
+            ->from('/finance/receivables')
+            ->post(route('finance.payments.store'), $this->financePaymentPayload($customer, $invoice))
+            ->assertRedirect('/finance/receivables')
+            ->assertSessionHasErrors([
+                'invoice' => 'This invoice was locked as unpaid during historical payment reconciliation.',
+            ]);
+
+        $this->assertSame(0, CustomerPayment::query()->count());
+        $this->assertSame(
+            StatutoryInvoicePaymentBackfillOutcome::Unpaid,
+            StatutoryInvoicePaymentReconciliation::query()->where('statutory_invoice_id', $invoice->id)->value('outcome'),
+        );
+    }
+
+    public function test_pre_september_pos_invoice_still_uses_a_normal_finance_receipt(): void
+    {
+        $finance = $this->financeUser(backfill: true);
+        $invoice = $this->issueHistoricalPosInvoice('Cash', 'MODAL-PRE-16');
+        DB::table('statutory_invoices')->where('id', $invoice->id)->update([
+            'issued_at' => '2026-08-15 09:00:00',
+        ]);
+        $invoice = $invoice->fresh(['inventorySale.customer']) ?? $invoice;
+        $customer = $invoice->inventorySale?->customer;
+        $this->assertNotNull($customer);
+
+        $this->actingAs($finance)
+            ->post(route('finance.payments.store'), $this->financePaymentPayload($customer, $invoice, [
+                'method' => 'Cash',
+                'reference' => null,
+            ]))
+            ->assertRedirect('/finance/receivables')
+            ->assertSessionHas('status', 'Payment recorded. Outstanding: ₹0.00');
+
+        $payment = CustomerPayment::query()->first();
+        $this->assertNotNull($payment);
+        $this->assertSame(CustomerPaymentSource::FinanceReceipt, $payment->source);
+        $this->assertSame('Cash', $payment->method);
+        $this->assertSame(0, StatutoryInvoicePaymentReconciliation::query()->count());
+    }
+
+    public function test_invoice_backfill_route_still_rejects_resolved_paid_outcome(): void
+    {
+        $invoice = $this->issueHistoricalPosInvoice('Cash', 'ROUTE-PAID-1');
+
+        $this->actingAs($this->admin)
+            ->from(route('finance.invoices.show', $invoice))
+            ->post(route('finance.invoices.payment-backfill', $invoice), [
+                'outcome' => StatutoryInvoicePaymentBackfillOutcome::Paid->value,
+                'amount' => 118,
+                'payment_date' => '2026-09-16',
+                'payment_method' => PosHistoricalPaymentMethod::Cash->value,
+                'confirm' => '1',
+            ])
+            ->assertRedirect(route('finance.invoices.show', $invoice))
+            ->assertSessionHasErrors('outcome');
+
+        $this->assertSame(0, CustomerPayment::query()->count());
+        $this->assertSame(0, StatutoryInvoicePaymentReconciliation::query()->count());
+    }
+
     public function test_invoice_show_backfill_modal_lists_only_allowed_methods(): void
     {
         $invoice = $this->issueHistoricalPosInvoice('Bank Transfer', 'UI-METHODS-1');
@@ -749,6 +967,49 @@ class StatutoryInvoicePaymentBackfillTest extends TestCase
         ]);
 
         return $invoice->fresh(['inventorySale.customer']) ?? $invoice;
+    }
+
+    private function historicalInvoiceIssuedOn(string $marker, string $issuedAt = '2026-09-16 11:30:00'): StatutoryInvoice
+    {
+        $invoice = $this->issueHistoricalPosInvoice('Cash', $marker);
+        DB::table('statutory_invoices')->where('id', $invoice->id)->update([
+            'issued_at' => $issuedAt,
+        ]);
+
+        return $invoice->fresh(['inventorySale.customer']) ?? $invoice;
+    }
+
+    private function financeUser(bool $backfill): User
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $permissions = [
+            RolePermissionSeeder::PERMISSION_FINANCE_VIEW,
+            RolePermissionSeeder::PERMISSION_FINANCE_PAYMENTS_VIEW,
+            RolePermissionSeeder::PERMISSION_FINANCE_PAYMENTS_RECORD,
+        ];
+        if ($backfill) {
+            $permissions[] = RolePermissionSeeder::PERMISSION_FINANCE_INVOICES_PAYMENT_BACKFILL;
+        }
+        $user->givePermissionTo($permissions);
+
+        return $user;
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function financePaymentPayload(InventoryCustomer $customer, StatutoryInvoice $invoice, array $overrides = []): array
+    {
+        return array_merge([
+            'customer_id' => $customer->id,
+            'statutory_invoice_id' => $invoice->id,
+            'amount' => '118.00',
+            'method' => 'HDFC M',
+            'reference' => 'UTR-HDFC-M-0916',
+            'payment_date' => '2026-09-16',
+            'return_to' => '/finance/receivables',
+        ], $overrides);
     }
 
     private function recordNormalPayment(
