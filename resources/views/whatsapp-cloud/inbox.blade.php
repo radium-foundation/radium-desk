@@ -700,8 +700,75 @@
                     return '';
                 }
 
-                function mediaMarkup(msg) {
+                const loadedMediaIds = new Set();
+
+                function formatMediaSize(bytes) {
+                    const n = Number(bytes);
+                    if (!n || n < 1) return '';
+                    if (n >= 1048576) return (Math.round((n / 1048576) * 10) / 10) + ' MB';
+                    if (n >= 1024) return (Math.round((n / 1024) * 10) / 10) + ' KB';
+                    return n + ' B';
+                }
+
+                function mediaLoadInfo(msg) {
                     const mime = (msg.media_mime || '').toLowerCase();
+                    const messageType = (msg.message_type || '').toLowerCase();
+                    if (messageType === 'sticker') {
+                        return { label: 'Sticker', loadLabel: 'Load Sticker', kind: 'image', icon: '🏷️' };
+                    }
+                    if (mime.startsWith('image/')) {
+                        return { label: 'Photo', loadLabel: 'Load Photo', kind: 'image', icon: '📷' };
+                    }
+                    if (mime.startsWith('video/')) {
+                        return { label: 'Video', loadLabel: 'Load Video', kind: 'video', icon: '🎬' };
+                    }
+                    if (mime.startsWith('audio/')) {
+                        return { label: 'Audio', loadLabel: 'Load Audio', kind: 'audio', icon: '🎵' };
+                    }
+                    return null;
+                }
+
+                function loadedMediaHtml(url, kind) {
+                    const safeUrl = escapeHtml(url);
+                    if (kind === 'image') {
+                        return '<a href="' + safeUrl + '" target="_blank" rel="noopener"><img src="' + safeUrl + '" class="wa-inbox-media-img" alt="WhatsApp media"></a>';
+                    }
+                    if (kind === 'video') {
+                        return '<video controls autoplay playsinline class="wa-inbox-media-video" src="' + safeUrl + '"></video>';
+                    }
+                    if (kind === 'audio') {
+                        return '<audio controls autoplay class="wa-inbox-media-audio" src="' + safeUrl + '"></audio>';
+                    }
+                    return '';
+                }
+
+                function mediaPlaceholderMarkup(msg, url) {
+                    const info = mediaLoadInfo(msg);
+                    if (info) {
+                        const sizeLabel = formatMediaSize(msg.media_size_bytes);
+                        return '<div class="wa-inbox-media-placeholder">' +
+                            '<span class="wa-inbox-media-placeholder__icon" aria-hidden="true">' + info.icon + '</span>' +
+                            '<span class="wa-inbox-media-placeholder__body">' +
+                            '<span class="wa-inbox-media-placeholder__label">' + escapeHtml(info.label) + '</span>' +
+                            (sizeLabel ? '<span class="wa-inbox-media-placeholder__meta">' + escapeHtml(sizeLabel) + '</span>' : '') +
+                            '<button type="button" class="wa-inbox-media-placeholder__load" data-wa-load-media data-media-url="' + escapeHtml(url) + '" data-media-kind="' + escapeHtml(info.kind) + '">' + escapeHtml(info.loadLabel) + '</button>' +
+                            '</span></div>';
+                    }
+                    const mime = (msg.media_mime || '').toLowerCase();
+                    const name = escapeHtml(msg.media_filename || 'Document');
+                    const sizeLabel = formatMediaSize(msg.media_size_bytes);
+                    const meta = sizeLabel ? name + ' · ' + escapeHtml(sizeLabel) : name;
+                    const openLabel = mime.includes('pdf') ? 'Open PDF' : 'Open File';
+                    return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" class="wa-inbox-media-placeholder wa-inbox-media-placeholder--file">' +
+                        '<span class="wa-inbox-media-placeholder__icon" aria-hidden="true">📄</span>' +
+                        '<span class="wa-inbox-media-placeholder__body">' +
+                        '<span class="wa-inbox-media-placeholder__label">Document</span>' +
+                        '<span class="wa-inbox-media-placeholder__meta">' + meta + '</span>' +
+                        '<span class="wa-inbox-media-placeholder__action">' + escapeHtml(openLabel) + '</span>' +
+                        '</span></a>';
+                }
+
+                function mediaMarkup(msg) {
                     const url = msg.media_url;
                     const status = msg.media_status;
                     if (status === 'pending') return '<div class="wa-inbox-media-badge">Syncing media…</div>';
@@ -709,18 +776,11 @@
                     if (status === 'expired') return '<div class="wa-inbox-media-badge">Media expired</div>';
                     if (status === 'failed') return '<div class="wa-inbox-media-badge">Media sync failed</div>';
                     if (status !== 'synced' || !url) return '';
-                    if (mime.startsWith('image/')) {
-                        return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener"><img loading="lazy" src="' + escapeHtml(url) + '" style="max-width:260px; max-height:260px; border-radius:8px;" alt=""></a>';
+                    if (loadedMediaIds.has(String(msg.id))) {
+                        const info = mediaLoadInfo(msg);
+                        if (info) return loadedMediaHtml(url, info.kind);
                     }
-                    if (mime.startsWith('audio/')) {
-                        return '<audio controls preload="none" src="' + escapeHtml(url) + '"></audio>';
-                    }
-                    if (mime.startsWith('video/')) {
-                        return '<video controls preload="none" style="max-width:280px" src="' + escapeHtml(url) + '"></video>';
-                    }
-                    const name = escapeHtml(msg.media_filename || 'Document');
-                    const size = msg.media_size_bytes ? ' · ' + Math.round(msg.media_size_bytes / 1024) + ' KB' : '';
-                    return '<div class="wa-inbox-doc-chip"><span>' + name + size + '</span><a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">View / Download</a></div>';
+                    return mediaPlaceholderMarkup(msg, url);
                 }
 
                 function senderMarkup(msg) {
@@ -744,6 +804,23 @@
                         '<div class="wa-inbox-bubble-meta"><span>' + formatTime(msg.created_at) + '</span>' + deliveryMarkup(msg) + '</div>' +
                         '</div>';
                 }
+
+                listEl.addEventListener('click', function (event) {
+                    const btn = event.target.closest('[data-wa-load-media]');
+                    if (!btn) return;
+                    event.preventDefault();
+                    const url = btn.getAttribute('data-media-url');
+                    const kind = btn.getAttribute('data-media-kind');
+                    const bubble = btn.closest('[data-msg-id]');
+                    const msgId = bubble?.dataset.msgId;
+                    if (msgId) loadedMediaIds.add(msgId);
+                    const placeholder = btn.closest('.wa-inbox-media-placeholder');
+                    if (!placeholder || !url || !kind) return;
+                    const mount = document.createElement('div');
+                    mount.innerHTML = loadedMediaHtml(url, kind);
+                    const node = mount.firstElementChild;
+                    if (node) placeholder.replaceWith(node);
+                });
 
                 function mergeMessages(messages) {
                     const existing = new Map();

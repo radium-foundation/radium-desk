@@ -25484,4 +25484,17 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-bubble-badge-auto { font-size: .62rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: #6c757d; background: rgba(0,0,0,.06); border-radius: 4px; padding: .05rem .3rem; }
 .wa-inbox-placeholder { flex: 1; display: grid; place-items: center; }
 .wa-inbox-media-badge { font-size: .75rem; color: var(--bs-secondary-color); font-style: italic; }
+.wa-inbox-media-placeholder { display: flex; align-items: flex-start; gap: .55rem; max-width: 280px; padding: .5rem .6rem; border-radius: 10px; border: 1px solid var(--bs-border-color); background: rgba(0,0,0,.03); font-size: .82rem; line-height: 1.35; }
+.wa-inbox-media-placeholder--file { text-decoration: none; color: inherit; transition: background .15s ease, border-color .15s ease; }
+.wa-inbox-media-placeholder--file:hover { background: rgba(0,0,0,.05); border-color: rgba(25,135,84,.35); color: inherit; }
+.wa-inbox-media-placeholder__icon { flex-shrink: 0; font-size: 1.1rem; line-height: 1.2; }
+.wa-inbox-media-placeholder__body { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.wa-inbox-media-placeholder__label { font-weight: 600; font-size: .78rem; }
+.wa-inbox-media-placeholder__meta { font-size: .72rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.wa-inbox-media-placeholder__load { align-self: flex-start; margin-top: .15rem; padding: .2rem .55rem; font-size: .74rem; font-weight: 600; border-radius: 6px; border: 1px solid rgba(25,135,84,.35); background: rgba(25,135,84,.08); color: var(--bs-primary); cursor: pointer; }
+.wa-inbox-media-placeholder__load:hover { background: rgba(25,135,84,.14); }
+.wa-inbox-media-placeholder__action { font-size: .74rem; font-weight: 600; color: var(--bs-primary); margin-top: .1rem; }
+.wa-inbox-media-img { display: block; max-width: 260px; max-height: 260px; border-radius: 8px; }
+.wa-inbox-media-video { display: block; max-width: 280px; border-radius: 8px; }
+.wa-inbox-media-audio { display: block; width: min(280px, 100%); }
 .wa-inbox-doc-chip { display: inline-flex; align-items: center; gap: .5rem; padding: .35rem .5rem; border-radius: 8px; background: rgba(0,0,0,.04); font-size: .85rem; }

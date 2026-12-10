@@ -99,6 +99,9 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertSee('Ravi Test', false);
         $response->assertSee('Hello', false);
         $response->assertSee(route('whatsapp-cloud.media', $imageDoc), false);
+        $response->assertSee('data-wa-load-media', false);
+        $response->assertSee('Load Photo', false);
+        $response->assertDontSee('<img loading="lazy"', false);
 
         $searchResponse = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', [
             'tab' => 'unknown',
@@ -197,6 +200,82 @@ class WhatsAppCloudInboxTest extends TestCase
         ]);
 
         $this->actingAs($user)->get(route('whatsapp-cloud.media', $expired))->assertNotFound();
+    }
+
+    public function test_synced_media_in_inbox_uses_click_to_load_not_auto_embeds(): void
+    {
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.CTL', 'Media thread', now()->subMinute());
+
+        $image = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.IMGCTL',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'inbound',
+            'message_type' => 'image',
+            'media_mime' => 'image/jpeg',
+            'media_r2_key' => 'whatsapp/2026/img.jpg',
+            'media_status' => 'synced',
+        ]);
+
+        $video = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.VIDCTL',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'inbound',
+            'message_type' => 'video',
+            'media_mime' => 'video/mp4',
+            'media_r2_key' => 'whatsapp/2026/vid.mp4',
+            'media_status' => 'synced',
+        ]);
+
+        $audio = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.AUDCTL',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'inbound',
+            'message_type' => 'audio',
+            'media_mime' => 'audio/ogg',
+            'media_r2_key' => 'whatsapp/2026/aud.ogg',
+            'media_status' => 'synced',
+        ]);
+
+        $pdf = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.PDFCTL',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'inbound',
+            'message_type' => 'document',
+            'media_mime' => 'application/pdf',
+            'media_filename' => 'invoice.pdf',
+            'media_size_bytes' => 1500000,
+            'media_r2_key' => 'whatsapp/2026/invoice.pdf',
+            'media_status' => 'synced',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+
+        $response->assertOk();
+        $response->assertDontSee('<img loading="lazy"', false);
+        $response->assertDontSee('<video controls preload="none"', false);
+        $response->assertDontSee('<audio controls preload="none"', false);
+        $response->assertSee('data-wa-load-media', false);
+        $response->assertSee('data-media-url="'.route('whatsapp-cloud.media', $image).'"', false);
+        $response->assertSee('data-media-url="'.route('whatsapp-cloud.media', $video).'"', false);
+        $response->assertSee('data-media-url="'.route('whatsapp-cloud.media', $audio).'"', false);
+        $response->assertSee('Load Photo', false);
+        $response->assertSee('Load Video', false);
+        $response->assertSee('Load Audio', false);
+        $response->assertSee('wa-inbox-media-placeholder--file', false);
+        $response->assertSee('target="_blank"', false);
+        $response->assertSee(route('whatsapp-cloud.media', $pdf), false);
+        $response->assertSee('Open PDF', false);
+        $response->assertSee('invoice.pdf', false);
+        $response->assertSee('1.4 MB', false);
     }
 
     public function test_threads_split_across_tabs_with_counts_and_needs_reply_filter(): void
