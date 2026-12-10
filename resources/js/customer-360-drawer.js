@@ -38,6 +38,80 @@ const logCustomer360Failure = (endpoint, status, context, error = null) => {
     });
 };
 
+export const cleanupOrphanedBootstrapModalChrome = () => {
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => backdrop.remove());
+    document.body.classList.remove('modal-open');
+    document.body.style.removeProperty('overflow');
+    document.body.style.removeProperty('padding-right');
+};
+
+export const disposeCommercialRestoreModalElement = (modalEl) => {
+    if (!(modalEl instanceof HTMLElement)) {
+        return;
+    }
+
+    const Modal = globalThis.bootstrap?.Modal;
+    const instance = Modal?.getInstance(modalEl);
+
+    if (instance) {
+        instance.dispose();
+    }
+
+    modalEl.classList.remove('show');
+    modalEl.removeAttribute('aria-modal');
+    modalEl.setAttribute('aria-hidden', 'true');
+    modalEl.style.removeProperty('display');
+    modalEl.remove();
+};
+
+export const teardownCommercialRestoreModals = () => {
+    document.querySelectorAll('[data-commercial-restore-modal]').forEach(disposeCommercialRestoreModalElement);
+    cleanupOrphanedBootstrapModalChrome();
+};
+
+export const relocateCommercialRestoreModalFromContent = (contentRoot) => {
+    if (!(contentRoot instanceof HTMLElement)) {
+        return null;
+    }
+
+    document.querySelectorAll('[data-commercial-restore-modal]').forEach((existing) => {
+        if (!contentRoot.contains(existing)) {
+            disposeCommercialRestoreModalElement(existing);
+        }
+    });
+
+    cleanupOrphanedBootstrapModalChrome();
+
+    const modal = contentRoot.querySelector('[data-commercial-restore-modal]');
+
+    if (!(modal instanceof HTMLElement)) {
+        return null;
+    }
+
+    let host = document.querySelector('[data-c360-commercial-restore-modal-portal]');
+
+    if (!(host instanceof HTMLElement)) {
+        host = document.createElement('div');
+        host.className = 'c360-commercial-restore-modal-portal';
+        host.dataset.c360CommercialRestoreModalPortal = '';
+        document.body.appendChild(host);
+    } else if (host.parentElement !== document.body) {
+        document.body.appendChild(host);
+    }
+
+    host.querySelectorAll('[data-commercial-restore-modal]').forEach((stale) => {
+        if (stale !== modal) {
+            disposeCommercialRestoreModalElement(stale);
+        }
+    });
+
+    if (modal.parentElement !== host) {
+        host.appendChild(modal);
+    }
+
+    return modal;
+};
+
 const drawerContentUrl = (baseUrl, incidentId, options = {}) => {
     const url = new URL(`${baseUrl}/${incidentId}/customer-360`, window.location.origin);
 
@@ -1279,7 +1353,15 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     };
 
     const bindCommercialServiceRestorationActions = () => {
-        contentHost.querySelectorAll('[data-commercial-restore-form]').forEach((form) => {
+        const restoreForms = [];
+
+        document.querySelectorAll('[data-commercial-restore-modal]').forEach((modal) => {
+            modal.querySelectorAll('[data-commercial-restore-form]').forEach((form) => {
+                restoreForms.push(form);
+            });
+        });
+
+        restoreForms.forEach((form) => {
             if (!(form instanceof HTMLFormElement) || form.dataset.bound === '1') {
                 return;
             }
@@ -1332,9 +1414,10 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                         return;
                     }
 
-                    const modalElement = form.closest('.modal');
-                    if (modalElement && window.bootstrap?.Modal) {
-                        window.bootstrap.Modal.getInstance(modalElement)?.hide();
+                    const modalElement = form.closest('[data-commercial-restore-modal]');
+                    if (modalElement instanceof HTMLElement) {
+                        disposeCommercialRestoreModalElement(modalElement);
+                        cleanupOrphanedBootstrapModalChrome();
                     }
 
                     showToast?.(payload.message ?? 'Commercial service restored.');
@@ -2031,6 +2114,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         try {
             relocateServiceCaseEmailModalFromContent(contentHost);
             relocateServiceCaseWhatsAppPanel(contentHost);
+            relocateCommercialRestoreModalFromContent(contentHost);
             bindCockpitInteractions();
             bindDeviceSectionInteractions();
             bindCommercialServiceRestorationActions();
@@ -2096,6 +2180,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
 
         setError('');
         closeMoreMenu();
+        teardownCommercialRestoreModals();
         clearContent();
         setLoading(true);
 
@@ -2154,6 +2239,8 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         const previousHtml = contentHost.innerHTML;
 
         try {
+            teardownCommercialRestoreModals();
+
             const response = await c360Fetch(url, {
                 method: 'GET',
                 headers: {
@@ -2215,6 +2302,8 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         getWorkspaceSession().release(SESSION_REASON);
 
         closeMoreMenu();
+
+        teardownCommercialRestoreModals();
 
         cockpitApi?.destroy?.();
         cockpitApi = null;

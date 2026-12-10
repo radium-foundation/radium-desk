@@ -7197,7 +7197,8 @@ a.dashboard-hardware-pagination__btn:focus {
 }
 
 body.customer-360-drawer-open .c360-email-modal-portal .modal.show,
-body.customer-360-drawer-open .c360-whatsapp-modal-portal .modal.show {
+body.customer-360-drawer-open .c360-whatsapp-modal-portal .modal.show,
+body.customer-360-drawer-open .c360-commercial-restore-modal-portal .modal.show {
     z-index: 1095;
 }
 
