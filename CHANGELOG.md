@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.95 — 2026-12-10 — Meta WhatsApp Cloud API + R2 media sync (WA-1 / PR #554)
+
+- Isolated Meta Cloud API path separate from Interakt: verified webhook ingest at `GET/POST /api/webhooks/meta-whatsapp`, signature verification, outbound text client, SigV4 R2 storage client, queue-driven async media sync, and expiry prune command. Feature-gated via `META_WHATSAPP_ENABLED` (default false). Interakt paths unchanged.
+- **Migrations:** `2026_12_10_120000_create_whatsapp_cloud_messages_table` (deploy runs `php artisan migrate --force`).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `META_WHATSAPP_ENABLED=false` for this deploy. Do not add Meta or R2 secrets in production until Owner authorizes cutover. Interakt still uses the existing `INTERAKT_APP_URL`. Seller PANs, dashboard hardware, Cashfree, case auto-close, and hardware shipment tracking flags remain as deployed on v4.2.94.
+- Rollback target: v4.2.94 / `fae37bb8170231bef791632fca155e67d1b4c051`.
+- Merge commit (PR #554 squash): `ebeb7700490555e61e9415275df538d9c23504a9`.
+
 ## 4.2.94 — 2026-12-09 — Multi-invoice lump-sum receipts and unallocated advance credit (P23 (2026-12-09) / PR #553)
 
 - `POST /finance/payments/lump-sum` records one `CustomerPayment` for a single UTR or reference, optionally splits it across many open invoices via `PaymentAllocation` rows, and leaves any remainder as unallocated advance on that same receipt. `POST /finance/payments/apply-advance` spends that FIFO advance against an outstanding invoice without creating a second bank receipt.
