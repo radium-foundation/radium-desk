@@ -103,6 +103,37 @@ class WhatsAppCloudClientTest extends TestCase
         ]);
     }
 
+    public function test_list_approved_templates_requests_waba_message_templates_endpoint(): void
+    {
+        config(['whatsapp_cloud.waba_id' => 'waba-list-1']);
+
+        Http::fake([
+            'graph.facebook.com/v25.0/waba-list-1/message_templates*' => Http::response([
+                'data' => [
+                    [
+                        'name' => 'hello_world',
+                        'language' => 'en_US',
+                        'category' => 'UTILITY',
+                        'status' => 'APPROVED',
+                        'components' => [['type' => 'BODY', 'text' => 'Hello World']],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $rows = app(WhatsAppCloudClient::class)->listApprovedTemplates();
+
+        $this->assertCount(1, $rows);
+        $this->assertSame('hello_world', $rows[0]['name']);
+        $this->assertSame('en_US', $rows[0]['language']);
+
+        Http::assertSent(function ($request): bool {
+            return str_contains($request->url(), '/waba-list-1/message_templates')
+                && str_contains($request->url(), 'status=APPROVED')
+                && str_contains($request->url(), 'fields=name,language,category,status,components');
+        });
+    }
+
     public function test_send_media_uploads_to_meta_media_endpoint_messages_and_r2(): void
     {
         $this->mock(CloudflareR2Client::class, function ($mock): void {

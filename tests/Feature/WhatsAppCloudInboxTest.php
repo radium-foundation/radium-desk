@@ -15,6 +15,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -538,6 +539,98 @@ class WhatsAppCloudInboxTest extends TestCase
         $closed->assertSee('24-hour free reply window has expired.', false);
         $closed->assertSee('id="waTemplatesExpiredBtn"', false);
         $closed->assertSee('Send a Template', false);
+    }
+
+    public function test_inbox_loads_meta_approved_templates_and_sends_exact_language_code(): void
+    {
+        Cache::flush();
+
+        config(['whatsapp_cloud.waba_id' => 'waba-999']);
+
+        Http::fake([
+            'graph.facebook.com/v25.0/waba-999/message_templates*' => Http::response([
+                'data' => [
+                    [
+                        'name' => 'hello_world',
+                        'language' => 'en_US',
+                        'category' => 'UTILITY',
+                        'status' => 'APPROVED',
+                        'components' => [['type' => 'BODY', 'text' => 'Hello World']],
+                    ],
+                    [
+                        'name' => 'order_tracking_update',
+                        'language' => 'en',
+                        'category' => 'UTILITY',
+                        'status' => 'APPROVED',
+                        'components' => [['type' => 'BODY', 'text' => 'Hi {{1}}, your order {{2}} for {{3}} is on the way.']],
+                    ],
+                ],
+            ], 200),
+            'graph.facebook.com/v25.0/555666777/messages' => Http::response([
+                'messages' => [['id' => 'wamid.TPL_LANG']],
+            ], 200),
+        ]);
+
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.META_TPL', 'Hi', now()->subHours(40));
+
+        $inbox = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+        $inbox->assertOk();
+        $inbox->assertSee('"name":"hello_world"', false);
+        $inbox->assertSee('"language":"en_US"', false);
+        $inbox->assertDontSee('driver_installation_guide', false);
+
+        $this->actingAs($user)->postJson(
+            route('whatsapp-cloud.threads.template', self::WA_ID),
+            ['template_name' => 'hello_world', 'parameters' => []],
+        )->assertOk();
+
+        Http::assertSent(function ($request): bool {
+            if (! str_contains($request->url(), '/messages')) {
+                return false;
+            }
+            $json = $request->data();
+
+            return ($json['template']['language']['code'] ?? null) === 'en_US';
+        });
+    }
+
+    public function test_template_context_null_device_model_is_not_literal_null_string(): void
+    {
+        $user = $this->agent();
+
+        Order::query()->create([
+            'order_id' => 'RD-NULL-DM',
+            'serial_number' => 'SN-NULL',
+            'product_name' => 'MFS 110',
+            'device_model' => null,
+            'transaction_id' => 'TXN-NULL',
+            'customer_name' => 'Null Device Cust',
+            'customer_email' => 'null@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        $this->seedInbound(self::WA_ID, 'wamid.NULL_DM', 'Context', now()->subHour());
+
+        $response = $this->actingAs($user)->getJson(route('whatsapp-cloud.threads.messages', self::WA_ID));
+        $response->assertOk();
+        $response->assertJsonPath('template_context.device_model', '');
+
+        $inbox = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+        $inbox->assertOk();
+        $inbox->assertDontSee('"device_model":"null"', false);
+        $inbox->assertSee('"device_model":""', false);
+    }
+
+    public function test_whatsapp_inbox_js_wires_enter_key_to_open_customer_360(): void
+    {
+        $js = file_get_contents(resource_path('js/pages/whatsapp-inbox.js'));
+        $this->assertIsString($js);
+        $this->assertStringContainsString('initWaCustomer360EnterShortcut', $js);
+        $this->assertStringContainsString('waOpenCustomer360', $js);
+        $this->assertStringContainsString("event.key !== 'Enter'", $js);
     }
 
     public function test_thread_messages_json_includes_template_context_from_desk_order(): void

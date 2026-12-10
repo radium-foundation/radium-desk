@@ -133,6 +133,58 @@ const initWaImageLightbox = () => {
     });
 };
 
+const isWaInboxTypingTarget = (element) => {
+    if (!(element instanceof HTMLElement)) {
+        return false;
+    }
+
+    const tag = element.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') {
+        return true;
+    }
+
+    return element.isContentEditable;
+};
+
+const isWaInboxOverlayOpen = () => {
+    const lightbox = document.getElementById('waInboxImageLightbox');
+    if (lightbox && !lightbox.hidden) {
+        return true;
+    }
+
+    const drawer = document.querySelector('[data-customer-360-drawer].is-open');
+    if (drawer) {
+        return true;
+    }
+
+    const templatesPanel = document.getElementById('waTemplatesPanel');
+    if (templatesPanel && !templatesPanel.hidden) {
+        return true;
+    }
+
+    if (document.querySelector('.modal.show, [role="dialog"]:not([hidden])')) {
+        return true;
+    }
+
+    return false;
+};
+
+const openWaCustomer360FromButton = (button) => {
+    const incidentId = button.getAttribute('data-incident-id');
+    if (!incidentId) {
+        return;
+    }
+
+    const referenceLabel = button.getAttribute('data-reference-label') ?? '';
+
+    document.dispatchEvent(new CustomEvent('customer360:open', {
+        detail: {
+            incidentId,
+            referenceLabel,
+        },
+    }));
+};
+
 const initWaCustomer360Button = () => {
     const button = document.getElementById('waOpenCustomer360');
     if (!button) {
@@ -140,19 +192,31 @@ const initWaCustomer360Button = () => {
     }
 
     button.addEventListener('click', () => {
-        const incidentId = button.getAttribute('data-incident-id');
-        if (!incidentId) {
+        openWaCustomer360FromButton(button);
+    });
+};
+
+const initWaCustomer360EnterShortcut = () => {
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.defaultPrevented) {
             return;
         }
 
-        const referenceLabel = button.getAttribute('data-reference-label') ?? '';
+        if (isWaInboxTypingTarget(document.activeElement)) {
+            return;
+        }
 
-        document.dispatchEvent(new CustomEvent('customer360:open', {
-            detail: {
-                incidentId,
-                referenceLabel,
-            },
-        }));
+        if (isWaInboxOverlayOpen()) {
+            return;
+        }
+
+        const button = document.getElementById('waOpenCustomer360');
+        if (!button || button.disabled) {
+            return;
+        }
+
+        event.preventDefault();
+        openWaCustomer360FromButton(button);
     });
 };
 
@@ -171,4 +235,5 @@ document.addEventListener('DOMContentLoaded', () => {
     initWaWindowCountdown();
     initWaImageLightbox();
     initWaCustomer360Button();
+    initWaCustomer360EnterShortcut();
 });

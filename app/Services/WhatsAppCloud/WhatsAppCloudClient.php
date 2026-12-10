@@ -327,6 +327,43 @@ class WhatsAppCloudClient
      * @param  null|array{link: string, filename?: string}  $documentHeader
      * @param  null|list<string>  $urlButtonParameters
      */
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function listApprovedTemplates(): array
+    {
+        $wabaId = (string) config('whatsapp_cloud.waba_id');
+        $graphVersion = (string) config('whatsapp_cloud.graph_version');
+        $token = (string) config('whatsapp_cloud.access_token');
+
+        if ($wabaId === '' || $token === '') {
+            throw new RuntimeException('Meta WhatsApp WABA ID or access token is not configured.');
+        }
+
+        $url = sprintf(
+            'https://graph.facebook.com/%s/%s/message_templates?status=APPROVED&limit=100&fields=name,language,category,status,components',
+            $graphVersion,
+            $wabaId,
+        );
+
+        $response = Http::withToken($token)
+            ->acceptJson()
+            ->timeout(30)
+            ->get($url);
+
+        if (! $response->successful()) {
+            throw new RuntimeException(sprintf(
+                'Meta WhatsApp template list failed: HTTP %d %s',
+                $response->status(),
+                $response->body(),
+            ));
+        }
+
+        $data = $response->json('data');
+
+        return is_array($data) ? $data : [];
+    }
+
     private function compactTemplatePreview(
         array $bodyParameters,
         ?array $documentHeader,
