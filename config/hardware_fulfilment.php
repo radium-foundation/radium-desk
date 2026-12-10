@@ -169,6 +169,13 @@ return [
                 'desk_sku' => 'RBIBK2121U',
                 'notes' => 'Iritech IriShield USB BK 2121U Dual IRIS Scanner (Box hardware model_id 566)',
             ],
+            [
+                'model_id' => 348,
+                'channel_sku' => '348',
+                'catalog_sku' => 'PGECT30SCR',
+                'desk_sku' => 'RBGEMACT30',
+                'notes' => 'Gemalto IDBridge CT30 USB Smart Card Reader',
+            ],
         ],
     ],
 
