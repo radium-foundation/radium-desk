@@ -1,3 +1,12 @@
+## 4.2.103 — 2026-12-10 — WA-4 outbound WhatsApp provider switch (P18 / PR #563)
+
+- **P18 (PR #563):** Env-gated outbound template routing: `WHATSAPP_OUTBOUND_PROVIDER=interakt|meta_cloud` (default **`interakt`**) in `InteraktOutboundProcessorService`; when `meta_cloud` and `META_WHATSAPP_ENABLED`, `WhatsAppCloudTemplateDispatchAdapter` maps dispatch payloads to `WhatsAppCloudClient::sendTemplate()` and returns `InteraktSendResult` for existing outbox completion/retry. Meta disabled with `meta_cloud` fails cleanly without Interakt fallback. No `InteraktService` / webhook / Interakt table changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `WHATSAPP_OUTBOUND_PROVIDER=interakt` and `META_WHATSAPP_ENABLED=false`. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.102 / `7539a861b` (short `7539a861`).
+- Merge commit (PR #563): `a3f6a89c4e112ec0a199002a2dad8bca4884854e`.
+
 ## 4.2.102 — 2026-12-10 — WA-3b zero-clutter WhatsApp composer (P17 / PR #562)
 
 - **P17 (PR #562):** Zero-clutter `/whatsapp-inbox` composer: `/` slash quick replies, ⚡ Quick Replies popover, 📄 Templates popover with Customer 360 `template_context` auto-fill, live preview, and `POST …/template` sends outside the 24-hour window; structured `quick_replies` and `templates` catalogs in `config/whatsapp_cloud.php`. No `Interakt*` changes.
