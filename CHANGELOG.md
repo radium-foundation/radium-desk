@@ -1,3 +1,12 @@
+## 4.2.106 — 2026-12-10 — WhatsApp inbox in-page Customer 360, 24h countdown, compact thread list (P28 / PR #566)
+
+- **P28 (PR #566):** Customer 360 slide-over drawer on `/whatsapp-inbox` (same drawer host as dashboard; `customer360:open` with matched `incident_id`); live 24h reply-window countdown pill (`data-wa-window-expires-at`, 60s tick, green / amber / expired); compact Customer 360 (`bi-person-vcard`) and Spam / restore icon header actions; thread list prefers `order->order_id` for desk reference, inline case-owner initials on one metadata line, blue needs-reply dot only (no green 24h dot or stacked Case pill). No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `WHATSAPP_OUTBOUND_PROVIDER=interakt` and `META_WHATSAPP_ENABLED=false`. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.105 / `edcb6c902` (short `edcb6c90`).
+- Merge commit (PR #566): `dfb034734e48504586439ccf6026bbed432377b6`.
+
 ## 4.2.105 — 2026-12-10 — WhatsApp C360 URL, refresh-icon media pills, inbound high-priority dot (P27 / PR #565)
 
 - **P27 (PR #565):** Open **Customer 360 →** from `/whatsapp-inbox` links to `/dashboard?open_customer_360={incident_id}` (styled dashboard drawer) instead of the raw customer-360 partial route; synced photo/video/audio/sticker media uses compact single-row click-to-load pills with type/size and a subtle refresh icon (no visible “Load Photo” text); non-spam inbound WhatsApp messages set `incidents.high_priority` on the newest operational RD case matched via WA phone variants (IVR/email parity; sticky until resolve/close). No `Interakt*` changes.
