@@ -17,7 +17,7 @@ class OrderSerialService
         private readonly OrderIdentityLifecycleService $identityLifecycle,
     ) {}
 
-    public function assignSerialNumber(Order $order, string $serialNumber, User $actor): Order
+    public function assignSerialNumber(Order $order, string $serialNumber, User $actor, ?string $previousSerial = null): Order
     {
         if ($order->isSerialLocked()) {
             throw ValidationException::withMessages([
@@ -52,9 +52,9 @@ class OrderSerialService
             ]);
         }
 
-        return DB::transaction(function () use ($order, $serialNumber, $originalSerial, $validation, $actor): Order {
+        return DB::transaction(function () use ($order, $serialNumber, $originalSerial, $validation, $actor, $previousSerial): Order {
             $oldValues = [
-                'serial_number' => $order->serial_number,
+                'serial_number' => $previousSerial ?? $order->serial_number,
             ];
 
             $now = now();

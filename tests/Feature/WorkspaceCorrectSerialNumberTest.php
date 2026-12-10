@@ -7,7 +7,9 @@ use App\Enums\IncidentStatus;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
+use App\Models\AuditLog;
 use App\Services\IncidentReferenceService;
+use App\Services\OrderActivityTimelineService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -99,12 +101,25 @@ class WorkspaceCorrectSerialNumberTest extends TestCase
         $order = $incident->order->fresh();
         $this->assertSame('7881954', $order->serial_number);
 
-        $this->assertDatabaseHas('audit_logs', [
-            'event' => 'serial.assigned',
-            'auditable_type' => $order->getMorphClass(),
-            'auditable_id' => $order->id,
-            'user_id' => $admin->id,
-        ]);
+        $auditLog = AuditLog::query()
+            ->where('event', 'serial.assigned')
+            ->where('auditable_type', $order->getMorphClass())
+            ->where('auditable_id', $order->id)
+            ->where('user_id', $admin->id)
+            ->latest('id')
+            ->first();
+
+        $this->assertNotNull($auditLog);
+        $this->assertSame('7881953', $auditLog->old_values['serial_number'] ?? null);
+        $this->assertSame('7881954', $auditLog->new_values['serial_number'] ?? null);
+
+        $timeline = app(OrderActivityTimelineService::class)->forOrder($order->fresh());
+        $serialEntry = $timeline->first(
+            fn ($entry) => $entry->title === 'Serial Number Corrected',
+        );
+
+        $this->assertNotNull($serialEntry);
+        $this->assertSame('7881953 → 7881954', $serialEntry->detail);
     }
 
     public function test_correction_rejects_duplicate_serial(): void

@@ -270,4 +270,20 @@ class DashboardGlobalSearchTest extends TestCase
         $this->assertStringContainsString('q=RD3437143', (string) $location);
         $this->assertStringContainsString('queue=hardware', (string) $location);
     }
+
+    public function test_workspace_redirect_preserves_q_when_admin_queue_is_rewritten(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $this->actingAs($admin)
+            ->get(route('dashboard', [
+                'workspace' => 'my_work',
+                'q' => 'RD34757',
+            ]))
+            ->assertRedirect(route('dashboard', [
+                'workspace' => 'action_required',
+                'q' => 'RD34757',
+            ]));
+    }
 }

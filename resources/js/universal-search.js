@@ -290,6 +290,44 @@ const highlightSearchMatch = (card, incidentId) => {
     }
 };
 
+const normalizeSearchOrderId = (value) => {
+    if (typeof value !== 'string') {
+        return '';
+    }
+
+    return value.trim().toUpperCase();
+};
+
+export const resolveUniqueExactOrderIdIncidentId = (results, query) => {
+    const normalizedQuery = normalizeSearchOrderId(query);
+
+    if (normalizedQuery === '') {
+        return null;
+    }
+
+    const exactMatches = results.filter((result) => {
+        if (result?.type !== 'service_case') {
+            return false;
+        }
+
+        const orderId = normalizeSearchOrderId(result.order_id);
+
+        return orderId !== '' && orderId !== '—' && orderId === normalizedQuery;
+    });
+
+    if (exactMatches.length !== 1) {
+        return null;
+    }
+
+    const incidentId = exactMatches[0]?.incident_id;
+
+    if (incidentId === undefined || incidentId === null || incidentId === '') {
+        return null;
+    }
+
+    return incidentId;
+};
+
 export const initUniversalSearch = ({
     dashboardIntegration = null,
     showToast = null,
@@ -615,17 +653,30 @@ export const initUniversalSearch = ({
         });
         dashboardIntegration.onRowsUpdated?.();
 
-        if (matchCount === 1 && incidentIds.length === 1 && !suppressNextAutoOpen) {
-            const incidentId = incidentIds[0];
+        let autoOpenIncidentId = null;
+
+        if (!suppressNextAutoOpen) {
+            if (matchCount === 1 && incidentIds.length === 1) {
+                autoOpenIncidentId = incidentIds[0];
+            } else {
+                autoOpenIncidentId = resolveUniqueExactOrderIdIncidentId(results, query);
+            }
+        }
+
+        if (autoOpenIncidentId !== null) {
+            const incidentId = autoOpenIncidentId;
             highlightSearchMatch(card, incidentId);
 
             const row = document.getElementById(`service-case-row-${incidentId}`);
             const referenceLabel = row?.getAttribute('data-customer-360-label')?.trim()
                 || row?.querySelector('.case-reference-link')?.textContent?.trim()
                 || '';
-            const historicalInvoice = typeof results[0]?.actions?.historical_invoice === 'string'
-                && results[0].actions.historical_invoice !== ''
-                ? results[0].actions.historical_invoice
+            const matchedResult = results.find(
+                (result) => Number(result?.incident_id) === Number(incidentId),
+            ) ?? results[0];
+            const historicalInvoice = typeof matchedResult?.actions?.historical_invoice === 'string'
+                && matchedResult.actions.historical_invoice !== ''
+                ? matchedResult.actions.historical_invoice
                 : null;
 
             if (historicalInvoice) {
