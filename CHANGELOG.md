@@ -1,3 +1,12 @@
+## 4.2.108 — 2026-12-10 — WhatsApp inbox bubble emphasis, composer placeholder, 360° icon (P30 / PR #568)
+
+- **P30 (PR #568):** Deeper message pane (`#eef1f5`) with crisp inbound customer bubbles and muted outbound agent tints; shorter reply placeholder (`Type a reply…  /`) with muted color that hides on focus; primary-blue Customer 360 `360°` sweep-arrow header icon. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `WHATSAPP_OUTBOUND_PROVIDER=interakt` and `META_WHATSAPP_ENABLED=false`. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.107 / `521e17c3e` (short `521e17c`).
+- Merge commit (PR #568): `467a16764e48504586439ccf6026bbed432377b6`.
+
 ## 4.2.107 — 2026-12-10 — WhatsApp inbox 360° icon, phone dedup, image lightbox (P29 / PR #567)
 
 - **P29 (PR #567):** Custom inline `360°` arc SVG on Customer 360 header button; single formatted phone line (no duplicate `wa_id` + `customer_phone`); Spam / restore icon beside identity; right header actions limited to 24h countdown + 360; in-page image lightbox for loaded chat photos (PDFs still open in new tab). Click-to-load media unchanged. No `Interakt*` changes.
