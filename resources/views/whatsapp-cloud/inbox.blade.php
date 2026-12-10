@@ -79,9 +79,11 @@
                     @forelse($threads as $thread)
                         @php
                             $isActive = $activeWaId === $thread['wa_id'];
-                            $label = filled($thread['contact_name'] ?? null)
-                                ? $thread['contact_name']
-                                : ('+'.$thread['wa_id']);
+                            $threadTitle = $thread['display_title'] ?? ($thread['contact_name'] ?? ('+'.$thread['wa_id']));
+                            $threadSubtitle = $thread['display_subtitle'] ?? null;
+                            $caseOwnerTitle = filled($thread['case_owner_name'] ?? null)
+                                ? 'Case owner '.$thread['case_owner_name']
+                                : null;
                             $threadHref = route('whatsapp-cloud.inbox', array_filter([
                                 'wa_id' => $thread['wa_id'],
                                 'tab' => $tab,
@@ -91,25 +93,13 @@
                         @endphp
                         <li>
                             <a href="{{ $threadHref }}"
-                               @class(['wa-inbox-thread-item', 'is-active' => $isActive])>
+                               @class(['wa-inbox-thread', 'wa-inbox-thread-item', 'is-active' => $isActive])>
                                 <div class="wa-inbox-thread-top">
-                                    <span class="wa-inbox-thread-title">{{ $label }}</span>
+                                    <span class="wa-inbox-thread-title" @if($caseOwnerTitle) title="{{ $caseOwnerTitle }}" @endif>{{ $threadTitle }}</span>
                                     <span class="wa-inbox-thread-time">{{ $formatInboxTime($thread['created_at']) }}</span>
                                 </div>
-                                @php
-                                    $deskLineParts = array_filter([
-                                        $tab === 'customers' ? ($thread['desk_customer_name'] ?? null) : null,
-                                        $tab === 'customers' ? ($thread['desk_reference'] ?? null) : null,
-                                        filled($thread['case_owner_initials'] ?? null) ? $thread['case_owner_initials'] : null,
-                                    ], static fn ($part): bool => filled($part));
-                                    $deskLineTitle = filled($thread['case_owner_name'] ?? null)
-                                        ? 'Case owner '.$thread['case_owner_name']
-                                        : null;
-                                @endphp
-                                @if($deskLineParts !== [])
-                                    <div class="wa-inbox-thread-desk text-muted small" @if($deskLineTitle) title="{{ $deskLineTitle }}" @endif>
-                                        {{ implode(' · ', $deskLineParts) }}
-                                    </div>
+                                @if(filled($threadSubtitle))
+                                    <div class="wa-inbox-thread-desk text-muted small">{{ $threadSubtitle }}</div>
                                 @endif
                                 <div class="wa-inbox-thread-bottom">
                                     <span class="wa-inbox-thread-preview">{{ Str::limit($thread['preview'], 72) }}</span>
@@ -909,9 +899,12 @@
                 function bubbleHtml(msg) {
                     const outbound = msg.direction === 'outbound';
                     const body = escapeHtml(msg.body || '').replace(/\n/g, '<br>');
+                    const templateTag = msg.body_is_template
+                        ? '<span class="wa-inbox-bubble-template-tag">Template</span>'
+                        : '';
                     return '<div class="wa-inbox-bubble ' + (outbound ? 'wa-inbox-bubble--out' : 'wa-inbox-bubble--in') + '" data-msg-id="' + msg.id + '">' +
                         senderMarkup(msg) +
-                        (body ? '<div class="wa-inbox-bubble-body">' + body + '</div>' : '') +
+                        (body ? '<div class="wa-inbox-bubble-body">' + body + '</div>' + templateTag : '') +
                         mediaMarkup(msg) +
                         '<div class="wa-inbox-bubble-meta"><span>' + formatTime(msg.created_at) + '</span>' + deliveryMarkup(msg) + '</div>' +
                         '</div>';

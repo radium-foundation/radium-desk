@@ -35,6 +35,9 @@
     @endif
     @if(filled($msg['body'] ?? null))
         <div class="wa-inbox-bubble-body">{!! nl2br(e($msg['body'])) !!}</div>
+        @if(! empty($msg['body_is_template']))
+            <span class="wa-inbox-bubble-template-tag">Template</span>
+        @endif
     @endif
 
     @if($mediaStatus === 'pending')

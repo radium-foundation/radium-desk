@@ -163,21 +163,34 @@
                 $stitchEmail = collect($stitchChannels)->firstWhere('key', 'email') ?? [];
                 $stitchWhatsapp = collect($stitchChannels)->firstWhere('key', 'whatsapp') ?? [];
             @endphp
+            @php
+                $stitchWaInboxUrl = $stitchWhatsapp['whatsapp_inbox_url'] ?? '';
+                $stitchWaDirectInbox = config('whatsapp_cloud.enabled') && filled($stitchWaInboxUrl);
+            @endphp
             <div class="c360-stitch-actions">
-                <button type="button"
-                        class="c360-v2-icon-btn"
-                        data-c360-whatsapp-open
-                        data-c360-whatsapp-customer="{{ $stitchWhatsapp['customer_label'] ?? '' }}"
-                        data-c360-whatsapp-owner="{{ $stitchWhatsapp['owner_label'] ?? '' }}"
-                        data-c360-whatsapp-last-in="{{ $stitchWhatsapp['last_inbound_label'] ?? '—' }}"
-                        data-c360-whatsapp-last-out="{{ $stitchWhatsapp['last_outbound_label'] ?? '—' }}"
-                        data-c360-whatsapp-wa-url="{{ $stitchWhatsapp['wa_me_url'] ?? '' }}"
-                        data-c360-whatsapp-inbox-url="{{ $stitchWhatsapp['whatsapp_inbox_url'] ?? '' }}"
-                        data-c360-whatsapp-interakt-url="{{ $stitchWhatsapp['interakt_url'] ?? '' }}"
-                        title="{{ config('whatsapp_cloud.enabled') ? 'WhatsApp' : 'WhatsApp / Interakt' }}"
-                        aria-label="{{ config('whatsapp_cloud.enabled') ? 'WhatsApp' : 'WhatsApp / Interakt' }}">
-                    <i class="bi bi-whatsapp" aria-hidden="true"></i>
-                </button>
+                @if($stitchWaDirectInbox)
+                    <a href="{{ $stitchWaInboxUrl }}"
+                       class="c360-v2-icon-btn"
+                       title="WhatsApp"
+                       aria-label="WhatsApp">
+                        <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                    </a>
+                @else
+                    <button type="button"
+                            class="c360-v2-icon-btn"
+                            data-c360-whatsapp-open
+                            data-c360-whatsapp-customer="{{ $stitchWhatsapp['customer_label'] ?? '' }}"
+                            data-c360-whatsapp-owner="{{ $stitchWhatsapp['owner_label'] ?? '' }}"
+                            data-c360-whatsapp-last-in="{{ $stitchWhatsapp['last_inbound_label'] ?? '—' }}"
+                            data-c360-whatsapp-last-out="{{ $stitchWhatsapp['last_outbound_label'] ?? '—' }}"
+                            data-c360-whatsapp-wa-url="{{ $stitchWhatsapp['wa_me_url'] ?? '' }}"
+                            data-c360-whatsapp-inbox-url="{{ $stitchWhatsapp['whatsapp_inbox_url'] ?? '' }}"
+                            data-c360-whatsapp-interakt-url="{{ $stitchWhatsapp['interakt_url'] ?? '' }}"
+                            title="{{ config('whatsapp_cloud.enabled') ? 'WhatsApp' : 'WhatsApp / Interakt' }}"
+                            aria-label="{{ config('whatsapp_cloud.enabled') ? 'WhatsApp' : 'WhatsApp / Interakt' }}">
+                        <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                    </button>
+                @endif
                 <button type="button"
                         class="c360-v2-icon-btn"
                         data-c360-email-open

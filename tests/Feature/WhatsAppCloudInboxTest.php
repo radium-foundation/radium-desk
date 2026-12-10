@@ -512,7 +512,7 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
         $response->assertOk();
-        $response->assertSee(' · JR', false);
+        $response->assertSee('title="Case owner Jyotsana Ravi"', false);
         $response->assertDontSee('Case: JR', false);
         $response->assertSee('Jyotsana Ravi', false);
     }
@@ -630,7 +630,8 @@ class WhatsAppCloudInboxTest extends TestCase
         $this->assertIsString($js);
         $this->assertStringContainsString('initWaCustomer360EnterShortcut', $js);
         $this->assertStringContainsString('waOpenCustomer360', $js);
-        $this->assertStringContainsString("event.key !== 'Enter'", $js);
+        $this->assertStringContainsString('wa-inbox-thread', $js);
+        $this->assertStringContainsString('canWaInboxEnterOpenCustomer360', $js);
     }
 
     public function test_thread_messages_json_includes_template_context_from_desk_order(): void
@@ -1002,6 +1003,140 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertOk();
         $response->assertSee('WhatsApp Chat', false);
         $response->assertSee(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]), false);
+    }
+
+    public function test_thread_list_shows_desk_name_and_reference_phone_for_customers(): void
+    {
+        $user = $this->agent();
+
+        Order::query()->create([
+            'order_id' => 'SC85745',
+            'serial_number' => 'SN-NAME',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-NAME',
+            'customer_name' => 'Desk Customer Name',
+            'customer_email' => 'desk@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        $this->seedInbound(self::WA_ID, 'wamid.NAME1', 'Hi', now()->subMinute(), 'WhatsApp Profile Name');
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'wa_id' => self::WA_ID]));
+        $response->assertOk();
+        $response->assertSee('Desk Customer Name', false);
+        $response->assertSee('SC85745 · +91 98765 43210', false);
+        $response->assertDontSee('WhatsApp Profile Name ·', false);
+    }
+
+    public function test_thread_list_unknown_tab_uses_profile_name_with_phone_subtitle(): void
+    {
+        $user = $this->agent();
+        $unknownWaId = '918888888888';
+        $this->seedInbound($unknownWaId, 'wamid.UNK1', 'Ping', now()->subMinute(), 'Unknown Friend', '8888888888');
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'unknown', 'wa_id' => $unknownWaId]));
+        $response->assertOk();
+        $response->assertSee('Unknown Friend', false);
+        $response->assertSee('+91 88888 88888', false);
+    }
+
+    public function test_send_template_stores_human_readable_body_without_legacy_prefix(): void
+    {
+        Http::fake([
+            'graph.facebook.com/v25.0/555666777/messages' => Http::response([
+                'messages' => [['id' => 'wamid.HUMAN_TPL']],
+            ], 200),
+        ]);
+
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.HUMAN_IN', 'Hi', now()->subHour());
+
+        $this->actingAs($user)->postJson(
+            route('whatsapp-cloud.threads.template', self::WA_ID),
+            [
+                'template_name' => 'request_serial_number',
+                'parameters' => ['Vishal', 'MFS 110', 'SC85745'],
+            ],
+        )->assertOk();
+
+        $stored = WhatsAppCloudMessage::query()->where('wamid', 'wamid.HUMAN_TPL')->value('body');
+        $this->assertIsString($stored);
+        $this->assertStringNotContainsString('[Template:', $stored);
+        $this->assertStringContainsString('Vishal', $stored);
+        $this->assertStringContainsString('SC85745', $stored);
+    }
+
+    public function test_legacy_template_body_renders_cleanly_with_template_tag(): void
+    {
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.LEG_IN', 'Help', now()->subHour());
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.LEG_TPL',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'outbound',
+            'message_type' => 'template',
+            'body' => '[Template: support_schedule_followup] body:Mani|RDS9423; btn:tracking',
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+            'sent_at' => now(),
+            'sent_by_user_id' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+        $response->assertOk();
+        $response->assertSee('Hi Mani, following up on support request RDS9423.', false);
+        $response->assertSee('wa-inbox-bubble-template-tag', false);
+        $response->assertDontSee('[Template:', false);
+        $response->assertDontSee('btn:tracking', false);
+    }
+
+    public function test_needs_reply_counts_exclude_spam_and_sidebar_shows_dot_without_digits(): void
+    {
+        Cache::flush();
+        $user = $this->agent();
+
+        $this->seedInbound(self::WA_ID, 'wamid.NR1', 'Customer ping', now()->subMinutes(4));
+        $this->seedInbound('918888888888', 'wamid.NR2', 'Unknown ping', now()->subMinutes(3), contactName: 'Stranger', customerPhone: '8888888888');
+
+        Order::query()->create([
+            'order_id' => 'NR-CUST',
+            'serial_number' => 'SN-NR',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-NR',
+            'customer_name' => 'Needs Reply Cust',
+            'customer_email' => 'nr@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        WhatsAppCloudContact::query()->create([
+            'wa_id' => '917777777777',
+            'customer_phone' => '7777777777',
+            'is_spam' => true,
+        ]);
+        $this->seedInbound('917777777777', 'wamid.NR_SPAM', 'Spam ping', now()->subMinutes(2), contactName: 'Spammy', customerPhone: '7777777777');
+
+        $counts = app(WhatsAppCloudInboxService::class)->needsReplyCounts();
+        $this->assertSame(2, $counts['total']);
+        $this->assertSame(1, $counts['customers']);
+        $this->assertSame(1, $counts['unknown']);
+
+        $this->assertTrue(app(WhatsAppCloudInboxService::class)->sidebarShowsNeedsReplyDot());
+
+        $inbox = $this->actingAs($user)->get(route('whatsapp-cloud.inbox'));
+        $inbox->assertOk();
+        $inbox->assertSee('app-sidebar-wa-dot', false);
+        $inbox->assertDontSee('app-sidebar-wa-badge', false);
+        $inbox->assertSee('WhatsApp Inbox', false);
+        $inbox->assertSee('needs reply', false);
     }
 
     private function agent(): User

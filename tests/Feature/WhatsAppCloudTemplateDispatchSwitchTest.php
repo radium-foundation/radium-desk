@@ -93,6 +93,8 @@ class WhatsAppCloudTemplateDispatchSwitchTest extends TestCase
         $this->assertNotNull($record);
         $this->assertSame($user->id, $record->sent_by_user_id);
         $this->assertSame('template', $record->message_type);
+        $this->assertStringNotContainsString('[Template:', (string) $record->body);
+        $this->assertStringContainsString('Jane Doe', (string) $record->body);
 
         Http::assertSent(function (Request $request): bool {
             $json = $request->data();

@@ -51,19 +51,31 @@
                             @endif
                         </button>
                     @elseif($key === 'whatsapp')
-                        <button type="button"
-                                class="btn btn-sm btn-primary"
-                                @disabled(! $available)
-                                data-c360-whatsapp-open
-                                data-c360-whatsapp-customer="{{ $channel['customer_label'] ?? '' }}"
-                                data-c360-whatsapp-owner="{{ $channel['owner_label'] ?? '' }}"
-                                data-c360-whatsapp-last-in="{{ $channel['last_inbound_label'] ?? '—' }}"
-                                data-c360-whatsapp-last-out="{{ $channel['last_outbound_label'] ?? '—' }}"
-                                data-c360-whatsapp-wa-url="{{ $channel['wa_me_url'] ?? '' }}"
-                                data-c360-whatsapp-inbox-url="{{ $channel['whatsapp_inbox_url'] ?? '' }}"
-                                data-c360-whatsapp-interakt-url="{{ $channel['interakt_url'] ?? '' }}">
-                            Open WhatsApp
-                        </button>
+                        @php
+                            $channelWaInboxUrl = $channel['whatsapp_inbox_url'] ?? '';
+                            $channelWaDirectInbox = config('whatsapp_cloud.enabled') && filled($channelWaInboxUrl);
+                        @endphp
+                        @if($channelWaDirectInbox)
+                            <a href="{{ $channelWaInboxUrl }}"
+                               class="btn btn-sm btn-primary @if(! $available) disabled @endif"
+                               @if(! $available) aria-disabled="true" tabindex="-1" @endif>
+                                Open WhatsApp
+                            </a>
+                        @else
+                            <button type="button"
+                                    class="btn btn-sm btn-primary"
+                                    @disabled(! $available)
+                                    data-c360-whatsapp-open
+                                    data-c360-whatsapp-customer="{{ $channel['customer_label'] ?? '' }}"
+                                    data-c360-whatsapp-owner="{{ $channel['owner_label'] ?? '' }}"
+                                    data-c360-whatsapp-last-in="{{ $channel['last_inbound_label'] ?? '—' }}"
+                                    data-c360-whatsapp-last-out="{{ $channel['last_outbound_label'] ?? '—' }}"
+                                    data-c360-whatsapp-wa-url="{{ $channel['wa_me_url'] ?? '' }}"
+                                    data-c360-whatsapp-inbox-url="{{ $channel['whatsapp_inbox_url'] ?? '' }}"
+                                    data-c360-whatsapp-interakt-url="{{ $channel['interakt_url'] ?? '' }}">
+                                Open WhatsApp
+                            </button>
+                        @endif
                     @endif
 
                     @if(! $available && filled($channel['unavailable_reason'] ?? null))

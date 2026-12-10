@@ -18,6 +18,10 @@ class WhatsAppCloudInboxService
 {
     private const TABS = ['customers', 'unknown', 'spam'];
 
+    private const NEEDS_REPLY_CACHE_KEY = 'wa_cloud_needs_reply_counts';
+
+    private const NEEDS_REPLY_CACHE_SECONDS = 45;
+
     /** @var list<string> */
     private const PRIORITY_TEMPLATE_NAMES = [
         'driver_guides',
@@ -134,11 +138,21 @@ class WhatsAppCloudInboxService
 
                 $desk = $classification['desk_by_wa_id'][$message->wa_id] ?? null;
                 $caseOwner = $classification['case_owner_by_wa_id'][$message->wa_id] ?? null;
+                $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
+                $displayLines = $this->threadListDisplayLines(
+                    $bucket,
+                    $message->wa_id,
+                    $message->customer_phone,
+                    $message->contact_name,
+                    is_array($desk) ? $desk : null,
+                );
 
                 return [
                     'wa_id' => $message->wa_id,
                     'customer_phone' => $message->customer_phone,
                     'contact_name' => $message->contact_name,
+                    'display_title' => $displayLines['title'],
+                    'display_subtitle' => $displayLines['subtitle'],
                     'preview' => $this->messagePreview($message),
                     'created_at' => $message->created_at,
                     'latest_direction' => $message->direction,
@@ -146,8 +160,8 @@ class WhatsAppCloudInboxService
                     'needs_reply' => $this->threadNeedsReply($message),
                     'last_inbound_at' => $lastInboundAt,
                     'within_24h_window' => $lastInboundAt !== null && $lastInboundAt->greaterThanOrEqualTo($windowStart),
-                    'desk_customer_name' => $desk['customer_name'] ?? null,
-                    'desk_reference' => $desk['reference'] ?? null,
+                    'desk_customer_name' => is_array($desk) ? ($desk['customer_name'] ?? null) : null,
+                    'desk_reference' => is_array($desk) ? ($desk['reference'] ?? null) : null,
                     'case_owner_name' => $caseOwner['case_owner_name'] ?? null,
                     'case_owner_initials' => $caseOwner['case_owner_initials'] ?? null,
                     'is_spam' => ($classification['bucket_by_wa_id'][$message->wa_id] ?? '') === 'spam',
@@ -791,11 +805,17 @@ class WhatsAppCloudInboxService
      */
     public function serializeMessage(WhatsAppCloudMessage $message): array
     {
+        $display = $this->displayBodyForStoredText(
+            (string) ($message->body ?? ''),
+            (string) ($message->message_type ?? ''),
+        );
+
         return [
             'id' => $message->id,
             'direction' => $message->direction,
             'message_type' => $message->message_type,
-            'body' => $message->body,
+            'body' => $display['text'],
+            'body_is_template' => $display['is_template'],
             'media_mime' => $message->media_mime,
             'media_filename' => $message->media_filename,
             'media_size_bytes' => $message->media_size_bytes,
@@ -860,13 +880,303 @@ class WhatsAppCloudInboxService
             return '[Photo]';
         }
 
+        $previewBody = match ($message->message_type) {
+            'template' => $this->displayBodyForStoredText(
+                (string) ($message->body ?? ''),
+                'template',
+            )['text'],
+            default => null,
+        };
+
         return match ($message->message_type) {
             'image' => '[Photo]',
             'video' => '[Video]',
             'audio' => '[Audio]',
             'document' => '[Document]',
-            default => filled($message->body) ? (string) $message->body : '[Message]',
+            default => filled($previewBody)
+                ? $previewBody
+                : (filled($message->body) ? (string) $message->body : '[Message]'),
         };
+    }
+
+    /**
+     * @return array{total: int, customers: int, unknown: int}
+     */
+    public function needsReplyCounts(): array
+    {
+        if (! config('whatsapp_cloud.enabled')) {
+            return ['total' => 0, 'customers' => 0, 'unknown' => 0];
+        }
+
+        try {
+            return Cache::remember(
+                self::NEEDS_REPLY_CACHE_KEY,
+                self::NEEDS_REPLY_CACHE_SECONDS,
+                fn (): array => $this->computeNeedsReplyCounts(),
+            );
+        } catch (Throwable) {
+            return $this->computeNeedsReplyCounts();
+        }
+    }
+
+    public function forgetNeedsReplyCountsCache(): void
+    {
+        Cache::forget(self::NEEDS_REPLY_CACHE_KEY);
+    }
+
+    public function sidebarShowsNeedsReplyDot(): bool
+    {
+        return (int) ($this->needsReplyCounts()['total'] ?? 0) > 0;
+    }
+
+    /**
+     * @return array{
+     *     title: string,
+     *     needs_attention: int,
+     *     url: string,
+     *     severity: string,
+     *     hover: array{needs_reply: list<array{label: string, count: int}>}
+     * }|null
+     */
+    public function dashboardWidget(): ?array
+    {
+        if (! config('whatsapp_cloud.enabled')) {
+            return null;
+        }
+
+        $counts = $this->needsReplyCounts();
+        $total = (int) ($counts['total'] ?? 0);
+
+        return [
+            'title' => 'WhatsApp',
+            'needs_attention' => $total,
+            'url' => route('whatsapp-cloud.inbox', ['needs_reply' => 1]),
+            'severity' => $total > 0 ? 'amber' : 'blue',
+            'hover' => [
+                'needs_reply' => [
+                    ['label' => 'Customers', 'count' => (int) ($counts['customers'] ?? 0)],
+                    ['label' => 'Unknown', 'count' => (int) ($counts['unknown'] ?? 0)],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $bodyParameters
+     */
+    public function formatTemplateBodyForStorage(string $templateName, array $bodyParameters): string
+    {
+        $templateName = trim($templateName);
+        $bodyParameters = array_values(array_map(
+            static fn (mixed $value): string => trim((string) $value),
+            $bodyParameters,
+        ));
+
+        $template = $this->configuredTemplate($templateName);
+        $bodyTemplate = trim((string) ($template['preview'] ?? ''));
+        if ($bodyTemplate !== '' && preg_match('/\{\{\d+\}\}/', $bodyTemplate) === 1) {
+            return $this->substituteTemplateVariables($bodyTemplate, $bodyParameters);
+        }
+
+        $label = trim((string) ($template['label'] ?? ''));
+        if ($label === '') {
+            $label = Str::headline(str_replace('_', ' ', $templateName));
+        }
+
+        $paramSummary = implode(', ', array_values(array_filter($bodyParameters, static fn (string $v): bool => $v !== '')));
+        if ($paramSummary === '') {
+            return 'Sent template: '.$label;
+        }
+
+        return sprintf('Sent template: %s (%s)', $label, $paramSummary);
+    }
+
+    /**
+     * @return array{text: string, is_template: bool}
+     */
+    public function displayBodyForStoredText(string $storedBody, string $messageType = ''): array
+    {
+        $storedBody = trim($storedBody);
+        if ($storedBody === '') {
+            return ['text' => '', 'is_template' => false];
+        }
+
+        $legacy = $this->parseLegacyTemplateStoredBody($storedBody);
+        if ($legacy !== null) {
+            $resolved = $this->resolveLegacyTemplateDisplayText($legacy['name'], $legacy['body_parameters']);
+
+            return ['text' => $resolved, 'is_template' => true];
+        }
+
+        if ($messageType === 'template') {
+            return ['text' => $storedBody, 'is_template' => true];
+        }
+
+        return ['text' => $storedBody, 'is_template' => false];
+    }
+
+    /**
+     * @param  list<string>  $bodyParameters
+     */
+    public function substituteTemplateVariables(string $bodyTemplate, array $bodyParameters): string
+    {
+        $result = $bodyTemplate;
+        foreach ($bodyParameters as $index => $value) {
+            $placeholder = '{{'.($index + 1).'}}';
+            $result = str_replace($placeholder, $value, $result);
+        }
+
+        return $result;
+    }
+
+    public function formatDisplayPhone(?string $waId, ?string $customerPhone): string
+    {
+        $waDigits = preg_replace('/\D+/', '', (string) ($waId ?? ''));
+        $localDigits = preg_replace('/\D+/', '', (string) ($customerPhone ?? ''));
+        if (strlen($localDigits) === 10) {
+            return '+91 '.substr($localDigits, 0, 5).' '.substr($localDigits, 5);
+        }
+        if (strlen($waDigits) === 12 && str_starts_with($waDigits, '91')) {
+            $indianLocal = substr($waDigits, 2);
+            if (strlen($indianLocal) === 10) {
+                return '+91 '.substr($indianLocal, 0, 5).' '.substr($indianLocal, 5);
+            }
+        }
+        if ($waDigits !== '') {
+            return '+'.$waDigits;
+        }
+
+        return '';
+    }
+
+    /**
+     * @param  null|array{customer_name: ?string, reference: ?string}  $desk
+     * @return array{title: string, subtitle: ?string}
+     */
+    private function threadListDisplayLines(
+        string $bucket,
+        string $waId,
+        ?string $customerPhone,
+        ?string $contactName,
+        ?array $desk,
+    ): array {
+        $phone = $this->formatDisplayPhone($waId, $customerPhone);
+        $contactName = trim((string) $contactName);
+
+        if ($bucket === 'customers') {
+            $deskName = trim((string) ($desk['customer_name'] ?? ''));
+            $title = $deskName !== '' ? $deskName : ($contactName !== '' ? $contactName : $phone);
+            $reference = trim((string) ($desk['reference'] ?? ''));
+            $subtitleParts = array_filter([$reference !== '' ? $reference : null, $phone !== '' ? $phone : null]);
+            $subtitle = $subtitleParts !== [] ? implode(' · ', $subtitleParts) : null;
+
+            return ['title' => $title !== '' ? $title : $phone, 'subtitle' => $subtitle];
+        }
+
+        $title = $contactName !== '' ? $contactName : $phone;
+        $subtitle = ($contactName !== '' && $phone !== '') ? $phone : null;
+
+        return ['title' => $title !== '' ? $title : $phone, 'subtitle' => $subtitle];
+    }
+
+    /**
+     * @return array{total: int, customers: int, unknown: int}
+     */
+    private function computeNeedsReplyCounts(): array
+    {
+        $latestIdSub = $this->threadBaseQuery('')
+            ->selectRaw('MAX(id) as latest_id')
+            ->groupBy('wa_id');
+
+        /** @var Collection<int, WhatsAppCloudMessage> $latestMessages */
+        $latestMessages = WhatsAppCloudMessage::query()
+            ->joinSub($latestIdSub, 'latest_threads', function ($join): void {
+                $join->on('whatsapp_cloud_messages.id', '=', 'latest_threads.latest_id');
+            })
+            ->get([
+                'whatsapp_cloud_messages.id',
+                'whatsapp_cloud_messages.wa_id',
+                'whatsapp_cloud_messages.direction',
+                'whatsapp_cloud_messages.is_auto_reply',
+            ]);
+
+        if ($latestMessages->isEmpty()) {
+            return ['total' => 0, 'customers' => 0, 'unknown' => 0];
+        }
+
+        $classification = $this->classifyThreads($latestMessages);
+        $customers = 0;
+        $unknown = 0;
+
+        foreach ($latestMessages as $message) {
+            if (! $this->threadNeedsReply($message)) {
+                continue;
+            }
+
+            $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
+            if ($bucket === 'spam') {
+                continue;
+            }
+
+            if ($bucket === 'customers') {
+                $customers++;
+            } else {
+                $unknown++;
+            }
+        }
+
+        return [
+            'total' => $customers + $unknown,
+            'customers' => $customers,
+            'unknown' => $unknown,
+        ];
+    }
+
+    /**
+     * @return null|array{name: string, body_parameters: list<string>}
+     */
+    private function parseLegacyTemplateStoredBody(string $storedBody): ?array
+    {
+        if (preg_match('/^\[Template:\s*([^\]]+)\]\s*body:(.+)$/i', $storedBody, $matches) !== 1) {
+            return null;
+        }
+
+        $name = trim($matches[1]);
+        $bodyPart = preg_replace('/;\s*btn:.*$/i', '', trim($matches[2])) ?? trim($matches[2]);
+        $bodyPart = preg_replace('/;\s*doc:.*$/i', '', $bodyPart) ?? $bodyPart;
+
+        $parameters = $bodyPart === ''
+            ? []
+            : array_values(array_map('trim', explode('|', $bodyPart)));
+
+        return [
+            'name' => $name,
+            'body_parameters' => $parameters,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $bodyParameters
+     */
+    private function resolveLegacyTemplateDisplayText(string $templateName, array $bodyParameters): string
+    {
+        $formatted = $this->formatTemplateBodyForStorage($templateName, $bodyParameters);
+        if (! str_starts_with(strtolower($formatted), 'sent template:')) {
+            return $formatted;
+        }
+
+        $template = $this->configuredTemplate($templateName);
+        $label = trim((string) ($template['label'] ?? ''));
+        if ($label === '') {
+            $label = Str::headline(str_replace('_', ' ', $templateName));
+        }
+
+        $paramSummary = implode(', ', array_values(array_filter($bodyParameters, static fn (string $v): bool => $v !== '')));
+        if ($paramSummary === '') {
+            return $label;
+        }
+
+        return $label.' · '.$paramSummary;
     }
 
     private function isImageMime(WhatsAppCloudMessage $message): bool

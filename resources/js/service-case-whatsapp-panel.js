@@ -124,6 +124,16 @@ export const initServiceCaseWhatsAppPanel = () => {
             return;
         }
 
+        const inboxUrl = String(openButton.dataset.c360WhatsappInboxUrl ?? '').trim();
+        const directInbox = openButton.dataset.c360WhatsappDirectInbox === '1';
+
+        if (directInbox && inboxUrl !== '') {
+            event.preventDefault();
+            globalThis.location.assign(inboxUrl);
+
+            return;
+        }
+
         event.preventDefault();
         openServiceCaseWhatsAppPanel({
             customer: openButton.dataset.c360WhatsappCustomer,
@@ -131,7 +141,7 @@ export const initServiceCaseWhatsAppPanel = () => {
             lastIn: openButton.dataset.c360WhatsappLastIn,
             lastOut: openButton.dataset.c360WhatsappLastOut,
             waUrl: openButton.dataset.c360WhatsappWaUrl,
-            inboxUrl: openButton.dataset.c360WhatsappInboxUrl,
+            inboxUrl,
             interaktUrl: openButton.dataset.c360WhatsappInteraktUrl,
         });
     }, true);

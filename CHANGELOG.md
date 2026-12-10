@@ -1,3 +1,12 @@
+## 4.2.111 — 2026-12-10 — WhatsApp inbox UX polish: C360 direct link, needs-reply dot/KPI, human templates (P34 / PR #571)
+
+- **P34 (PR #571):** Customer 360 opens WhatsApp Inbox directly when Cloud is enabled (no modal); **Enter** on `/whatsapp-inbox` opens Customer 360 from focused thread links; cleaner thread list names for Customers vs Unknown; sidebar **subtle dot** (no count) when needs reply; dashboard **WhatsApp** KPI with exact needs-reply count + hover breakdown; human-readable stored/displayed template bodies with muted Template tag. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `WHATSAPP_OUTBOUND_PROVIDER=interakt` and `META_WHATSAPP_ENABLED=false`. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.110 / `b14fe7fcf` (short `b14fe7f`).
+- Merge commit (PR #571): pending merge.
+
 ## 4.2.110 — 2026-12-10 — Customer 360 WhatsApp Cloud Inbox integration (P33 / PR #570)
 
 - **P33 (PR #570):** When `META_WHATSAPP_ENABLED` is true, Customer 360 WhatsApp channel meta, Recent Conversations, Timeline, and overflow actions deep-link to Desk WhatsApp Cloud Inbox (`/whatsapp-inbox`) using `whatsapp_cloud_messages`, with legacy `interakt_messages` as read-only fallback per direction when Cloud has no row yet. Neutral WhatsApp copy in action dialogs. No `Interakt*` service/webhook changes.

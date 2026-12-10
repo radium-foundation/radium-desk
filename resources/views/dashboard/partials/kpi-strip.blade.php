@@ -159,6 +159,12 @@
         ])
     @endif
 
+    @if(is_array($stats['whatsapp_inbox_widget'] ?? null))
+        @include('dashboard.partials.whatsapp-inbox-kpi-card', [
+            'widget' => $stats['whatsapp_inbox_widget'],
+        ])
+    @endif
+
     @if($kpiPending && ! isset($stats['todo_widget']))
         @include('dashboard.partials.kpi-strip-item', [
             'label' => 'To-Do',
