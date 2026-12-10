@@ -48,6 +48,20 @@ return [
                 'dileep@radiumbox.com,avinash@radiumbox.com',
             )),
         ))),
+        'support_max_one_emails' => array_values(array_filter(array_map(
+            static fn (string $email): string => strtolower(trim($email)),
+            explode(',', (string) env(
+                'WORKFORCE_LEAVE_SUPPORT_MAX_ONE_EMAILS',
+                '',
+            )),
+        ))),
+        'mumbai_pair_emails' => array_values(array_filter(array_map(
+            static fn (string $email): string => strtolower(trim($email)),
+            explode(',', (string) env(
+                'WORKFORCE_LEAVE_MUMBAI_PAIR_EMAILS',
+                '',
+            )),
+        ))),
     ],
 
     /*

@@ -37,6 +37,79 @@ class LeaveCoverageGuard
         $this->assertTriadGroupReadyForMember($requester);
         $this->assertTriadCoverage($requester, $effectiveStart, $effectiveEnd, $excludeLeaveRequestIds, $countPendingPeerLeaves);
         $this->assertAdminPairCoverage($requester, $effectiveStart, $effectiveEnd, $excludeLeaveRequestIds, $countPendingPeerLeaves);
+        $this->assertMaxOneGroupCoverage(
+            config('leave_policy.coverage.support_max_one_emails', []),
+            'Support team',
+            $requester,
+            $effectiveStart,
+            $effectiveEnd,
+            $excludeLeaveRequestIds,
+            $countPendingPeerLeaves,
+        );
+        $this->assertMaxOneGroupCoverage(
+            config('leave_policy.coverage.mumbai_pair_emails', []),
+            'Mumbai office',
+            $requester,
+            $effectiveStart,
+            $effectiveEnd,
+            $excludeLeaveRequestIds,
+            $countPendingPeerLeaves,
+        );
+    }
+
+    /**
+     * @param  list<string>  $groupEmails
+     * @param  list<int>  $excludeLeaveRequestIds
+     */
+    public function assertMaxOneGroupCoverage(
+        array $groupEmails,
+        string $groupLabel,
+        User $requester,
+        Carbon $effectiveStart,
+        Carbon $effectiveEnd,
+        array $excludeLeaveRequestIds,
+        bool $countPendingPeerLeaves,
+    ): void {
+        if ($groupEmails === []) {
+            return;
+        }
+
+        $groupIds = $this->resolveUserIdsFromEmails($groupEmails);
+        if (count($groupIds) < 2) {
+            return;
+        }
+
+        if (! in_array((int) $requester->id, $groupIds, true)) {
+            return;
+        }
+
+        $cursor = $effectiveStart->copy()->startOfDay();
+        $end = $effectiveEnd->copy()->startOfDay();
+
+        while ($cursor->lte($end)) {
+            $dayKey = $cursor->toDateString();
+
+            foreach ($groupIds as $peerId) {
+                if ((int) $peerId === (int) $requester->id) {
+                    continue;
+                }
+
+                if ($this->userHasActiveLeaveCovering(
+                    $peerId,
+                    $dayKey,
+                    $excludeLeaveRequestIds,
+                    $countPendingPeerLeaves,
+                    (int) $requester->id,
+                )) {
+                    throw ValidationException::withMessages([
+                        'start_date' => "{$groupLabel} coverage rule: only 1 team member can be on leave on "
+                            .$dayKey.'. Submit a manual exception for Management review.',
+                    ]);
+                }
+            }
+
+            $cursor->addDay();
+        }
     }
 
     /**
@@ -274,6 +347,8 @@ class LeaveCoverageGuard
         $ids = array_unique(array_merge(
             $this->resolveTriadUserIds(),
             $this->resolveAdminPairUserIds(),
+            $this->resolveUserIdsFromEmails(config('leave_policy.coverage.support_max_one_emails', [])),
+            $this->resolveUserIdsFromEmails(config('leave_policy.coverage.mumbai_pair_emails', [])),
             [(int) $requester->id],
         ));
 
