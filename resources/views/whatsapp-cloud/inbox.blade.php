@@ -179,10 +179,10 @@
                                         @if(filled($customer360Reference)) data-reference-label="{{ $customer360Reference }}" @endif
                                         title="Open Customer 360"
                                         aria-label="Open Customer 360">
-                                    <svg class="wa-inbox-icon-360" width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                                        <path d="M3.5 15.2a9.5 9.5 0 1 1 15.8-7.1" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
-                                        <path d="M18.8 5.5l1.2 3.1 3.1-1.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
-                                        <text x="12" y="14.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" font-family="system-ui, -apple-system, sans-serif">360°</text>
+                                    <svg class="wa-inbox-icon-360" width="24" height="20" viewBox="0 0 28 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                        <text x="14" y="8.5" text-anchor="middle" font-size="7.25" font-weight="700" fill="currentColor" font-family="system-ui, -apple-system, sans-serif">360°</text>
+                                        <path d="M4.5 17.25a10.25 10.25 0 0 1 19 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                        <path d="M21.25 15.25 23.75 17.5 21.5 19.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                                     </svg>
                                 </button>
                             @elseif(filled($findOrderUrl))
@@ -216,7 +216,7 @@
                                           id="waComposerTextarea"
                                           class="form-control"
                                           rows="2"
-                                          placeholder="Type a reply… or / for quick replies"
+                                          placeholder="Type a reply…  /"
                                           required
                                           maxlength="4096"></textarea>
                                 <div class="wa-inbox-composer-actions">
