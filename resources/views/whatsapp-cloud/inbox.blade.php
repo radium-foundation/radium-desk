@@ -7,7 +7,9 @@
         $withinWindow = (bool) ($activeThread['within_24h_window'] ?? false);
         $contactName = $activeThread['contact_name'] ?? null;
         $customerPhone = $activeThread['customer_phone'] ?? null;
-        $customer360Url = $activeThread['customer_360_url'] ?? null;
+        $incidentId = $activeThread['incident_id'] ?? null;
+        $customer360Reference = $activeThread['order_id'] ?? ($activeThread['template_context']['order_id'] ?? null);
+        $windowExpiresAt = $activeThread['window_expires_at'] ?? null;
         $findOrderUrl = $activeThread['find_order_url'] ?? null;
         $isSpamThread = (bool) ($activeThread['is_spam'] ?? false);
         $inboxQuery = static function (array $extra = []) use ($search, $tab, $needsReply, $activeWaId): array {
@@ -20,7 +22,9 @@
         };
     @endphp
 
-    <div class="wa-inbox-page">
+    <div class="wa-inbox-page"
+         id="whatsapp-inbox-page"
+         data-customer-360-url="{{ url('dashboard/service-cases') }}">
         <div class="wa-inbox-shell">
             <aside class="wa-inbox-threads" aria-label="WhatsApp threads">
                 <nav class="wa-inbox-tabs" aria-label="Thread categories">
@@ -73,23 +77,25 @@
                                     <span class="wa-inbox-thread-title">{{ $label }}</span>
                                     <span class="wa-inbox-thread-time">{{ $formatInboxTime($thread['created_at']) }}</span>
                                 </div>
-                                @if($tab === 'customers' && (filled($thread['desk_customer_name'] ?? null) || filled($thread['desk_reference'] ?? null)))
-                                    <div class="wa-inbox-thread-desk text-muted small">
-                                        {{ trim(($thread['desk_customer_name'] ?? '').' · '.($thread['desk_reference'] ?? ''), ' ·') }}
+                                @php
+                                    $deskLineParts = array_filter([
+                                        $tab === 'customers' ? ($thread['desk_customer_name'] ?? null) : null,
+                                        $tab === 'customers' ? ($thread['desk_reference'] ?? null) : null,
+                                        filled($thread['case_owner_initials'] ?? null) ? $thread['case_owner_initials'] : null,
+                                    ], static fn ($part): bool => filled($part));
+                                    $deskLineTitle = filled($thread['case_owner_name'] ?? null)
+                                        ? 'Case owner '.$thread['case_owner_name']
+                                        : null;
+                                @endphp
+                                @if($deskLineParts !== [])
+                                    <div class="wa-inbox-thread-desk text-muted small" @if($deskLineTitle) title="{{ $deskLineTitle }}" @endif>
+                                        {{ implode(' · ', $deskLineParts) }}
                                     </div>
-                                @endif
-                                @if(filled($thread['case_owner_initials'] ?? null))
-                                    <span class="wa-inbox-case-owner-pill" title="Case owner {{ $thread['case_owner_name'] ?? '' }}">
-                                        Case: {{ $thread['case_owner_initials'] }}
-                                    </span>
                                 @endif
                                 <div class="wa-inbox-thread-bottom">
                                     <span class="wa-inbox-thread-preview">{{ Str::limit($thread['preview'], 72) }}</span>
                                     @if(! empty($thread['needs_reply']))
                                         <span class="wa-inbox-unread-dot" title="Needs reply" aria-hidden="true"></span>
-                                    @endif
-                                    @if($thread['within_24h_window'])
-                                        <span class="wa-inbox-window-dot" title="24-hour reply window active" aria-hidden="true"></span>
                                     @endif
                                 </div>
                             </a>
@@ -107,18 +113,26 @@
                             <h1 class="h6 mb-0">{{ filled($contactName) ? $contactName : ('+'.$activeWaId) }}</h1>
                             <div class="text-muted small">+{{ $activeWaId }}@if($customerPhone) · {{ $customerPhone }}@endif</div>
                         </div>
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            @if($withinWindow)
-                                <span class="badge text-bg-success">24h window open</span>
-                            @else
-                                <span class="badge text-bg-secondary">24h window closed</span>
-                            @endif
-                            @if(filled($customer360Url))
-                                <a href="{{ $customer360Url }}" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener">
-                                    Open Customer 360 →
-                                </a>
+                        <div class="d-flex align-items-center gap-2 flex-wrap wa-inbox-chat-header__actions">
+                            <span class="wa-inbox-window-countdown"
+                                  id="waWindowCountdown"
+                                  data-wa-window-expires-at="{{ $windowExpiresAt }}"
+                                  aria-live="polite">⏱ …</span>
+                            @if(filled($incidentId))
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn"
+                                        id="waOpenCustomer360"
+                                        data-incident-id="{{ $incidentId }}"
+                                        @if(filled($customer360Reference)) data-reference-label="{{ $customer360Reference }}" @endif
+                                        title="Open Customer 360"
+                                        aria-label="Open Customer 360">
+                                    <i class="bi bi-person-vcard" aria-hidden="true"></i>
+                                </button>
                             @elseif(filled($findOrderUrl))
-                                <a href="{{ $findOrderUrl }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">
+                                <a href="{{ $findOrderUrl }}"
+                                   class="btn btn-sm btn-outline-secondary"
+                                   target="_blank"
+                                   rel="noopener">
                                     Find Order / Case →
                                 </a>
                             @endif
@@ -128,8 +142,11 @@
                                 @csrf
                                 <input type="hidden" name="q" value="{{ $search }}">
                                 <input type="hidden" name="needs_reply" value="{{ $needsReply ? '1' : '' }}">
-                                <button type="submit" class="btn btn-sm {{ $isSpamThread ? 'btn-outline-secondary' : 'btn-outline-danger' }}">
-                                    {{ $isSpamThread ? 'Restore from Spam' : 'Mark Spam' }}
+                                <button type="submit"
+                                        class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn {{ $isSpamThread ? '' : 'text-danger' }}"
+                                        title="{{ $isSpamThread ? 'Restore from Spam' : 'Mark Spam' }}"
+                                        aria-label="{{ $isSpamThread ? 'Restore from Spam' : 'Mark Spam' }}">
+                                    <i class="bi {{ $isSpamThread ? 'bi-arrow-counterclockwise' : 'bi-slash-circle' }}" aria-hidden="true"></i>
                                 </button>
                             </form>
                         </div>
@@ -219,6 +236,12 @@
             </section>
         </div>
     </div>
+
+    @include('dashboard.partials.customer-360-drawer-host')
+
+    @push('vite')
+        @vite('resources/js/pages/whatsapp-inbox.js')
+    @endpush
 
     @if($activeWaId)
         <script>
