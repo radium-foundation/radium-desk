@@ -12,6 +12,7 @@ use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -98,6 +99,9 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertSee('Ravi Test', false);
         $response->assertSee('Hello', false);
         $response->assertSee(route('whatsapp-cloud.media', $imageDoc), false);
+        $response->assertSee('data-wa-load-media', false);
+        $response->assertSee('Load Photo', false);
+        $response->assertDontSee('<img loading="lazy"', false);
 
         $searchResponse = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', [
             'tab' => 'unknown',
@@ -196,6 +200,82 @@ class WhatsAppCloudInboxTest extends TestCase
         ]);
 
         $this->actingAs($user)->get(route('whatsapp-cloud.media', $expired))->assertNotFound();
+    }
+
+    public function test_synced_media_in_inbox_uses_click_to_load_not_auto_embeds(): void
+    {
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.CTL', 'Media thread', now()->subMinute());
+
+        $image = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.IMGCTL',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'inbound',
+            'message_type' => 'image',
+            'media_mime' => 'image/jpeg',
+            'media_r2_key' => 'whatsapp/2026/img.jpg',
+            'media_status' => 'synced',
+        ]);
+
+        $video = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.VIDCTL',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'inbound',
+            'message_type' => 'video',
+            'media_mime' => 'video/mp4',
+            'media_r2_key' => 'whatsapp/2026/vid.mp4',
+            'media_status' => 'synced',
+        ]);
+
+        $audio = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.AUDCTL',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'inbound',
+            'message_type' => 'audio',
+            'media_mime' => 'audio/ogg',
+            'media_r2_key' => 'whatsapp/2026/aud.ogg',
+            'media_status' => 'synced',
+        ]);
+
+        $pdf = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.PDFCTL',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'inbound',
+            'message_type' => 'document',
+            'media_mime' => 'application/pdf',
+            'media_filename' => 'invoice.pdf',
+            'media_size_bytes' => 1500000,
+            'media_r2_key' => 'whatsapp/2026/invoice.pdf',
+            'media_status' => 'synced',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+
+        $response->assertOk();
+        $response->assertDontSee('<img loading="lazy"', false);
+        $response->assertDontSee('<video controls preload="none"', false);
+        $response->assertDontSee('<audio controls preload="none"', false);
+        $response->assertSee('data-wa-load-media', false);
+        $response->assertSee('data-media-url="'.route('whatsapp-cloud.media', $image).'"', false);
+        $response->assertSee('data-media-url="'.route('whatsapp-cloud.media', $video).'"', false);
+        $response->assertSee('data-media-url="'.route('whatsapp-cloud.media', $audio).'"', false);
+        $response->assertSee('Load Photo', false);
+        $response->assertSee('Load Video', false);
+        $response->assertSee('Load Audio', false);
+        $response->assertSee('wa-inbox-media-placeholder--file', false);
+        $response->assertSee('target="_blank"', false);
+        $response->assertSee(route('whatsapp-cloud.media', $pdf), false);
+        $response->assertSee('Open PDF', false);
+        $response->assertSee('invoice.pdf', false);
+        $response->assertSee('1.4 MB', false);
     }
 
     public function test_threads_split_across_tabs_with_counts_and_needs_reply_filter(): void
@@ -522,6 +602,128 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertStatus(422);
         $response->assertJsonStructure(['errors' => ['template_name']]);
         Http::assertNothingSent();
+    }
+
+    public function test_inbox_blade_has_no_inline_style_block(): void
+    {
+        $blade = file_get_contents(resource_path('views/whatsapp-cloud/inbox.blade.php'));
+        $this->assertIsString($blade);
+        $this->assertStringNotContainsString('<style>', $blade);
+    }
+
+    public function test_reply_meta_oauth_400_returns_422_json_without_outbound_row(): void
+    {
+        $metaError = 'Invalid OAuth access token - Cannot parse access token';
+
+        Http::fake([
+            'graph.facebook.com/v25.0/555666777/messages' => Http::response([
+                'error' => [
+                    'message' => $metaError,
+                    'type' => 'OAuthException',
+                    'code' => 190,
+                ],
+            ], 400),
+        ]);
+
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.META_FAIL', 'Help', now()->subHour());
+
+        $response = $this->actingAs($user)->postJson(
+            route('whatsapp-cloud.threads.reply', self::WA_ID),
+            ['body' => 'Hello'],
+        );
+
+        $response->assertUnprocessable();
+        $response->assertJsonPath('message', $metaError);
+        $response->assertJsonPath('errors.body.0', $metaError);
+        $this->assertSame(0, WhatsAppCloudMessage::query()->where('direction', 'outbound')->count());
+    }
+
+    public function test_reply_meta_oauth_400_redirects_with_errors_for_form_post(): void
+    {
+        $metaError = 'Invalid OAuth access token - Cannot parse access token';
+
+        Http::fake([
+            'graph.facebook.com/v25.0/555666777/messages' => Http::response([
+                'error' => [
+                    'message' => $metaError,
+                    'type' => 'OAuthException',
+                    'code' => 190,
+                ],
+            ], 400),
+        ]);
+
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.META_FAIL_FORM', 'Help', now()->subHour());
+
+        $response = $this->actingAs($user)->post(
+            route('whatsapp-cloud.threads.reply', self::WA_ID),
+            ['body' => 'Hello'],
+        );
+
+        $response->assertRedirect(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+        $response->assertSessionHasErrors(['body' => $metaError]);
+        $this->assertSame(0, WhatsAppCloudMessage::query()->where('direction', 'outbound')->count());
+    }
+
+    public function test_send_template_meta_400_returns_422_without_outbound_row(): void
+    {
+        $metaError = 'Template name does not exist in the translation';
+
+        Http::fake([
+            'graph.facebook.com/v25.0/555666777/messages' => Http::response([
+                'error' => [
+                    'message' => $metaError,
+                    'type' => 'OAuthException',
+                    'code' => 100,
+                ],
+            ], 400),
+        ]);
+
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.TPL_META_FAIL', 'Old inbound', now()->subHours(40));
+
+        $response = $this->actingAs($user)->postJson(
+            route('whatsapp-cloud.threads.template', self::WA_ID),
+            ['template_name' => 'hello_world', 'parameters' => []],
+        );
+
+        $response->assertUnprocessable();
+        $response->assertJsonPath('message', $metaError);
+        $response->assertJsonPath('errors.template_name.0', $metaError);
+        $this->assertSame(0, WhatsAppCloudMessage::query()->where('direction', 'outbound')->count());
+    }
+
+    public function test_send_media_meta_400_returns_422_without_outbound_row(): void
+    {
+        $metaError = 'Unsupported post request. Object with ID does not exist';
+
+        Http::fake([
+            'graph.facebook.com/v25.0/555666777/media' => Http::response(['id' => 'meta-media-id'], 200),
+            'graph.facebook.com/v25.0/555666777/messages' => Http::response([
+                'error' => [
+                    'message' => $metaError,
+                    'type' => 'OAuthException',
+                    'code' => 100,
+                ],
+            ], 400),
+        ]);
+
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.MEDIA_META_FAIL', 'Photo please', now()->subHour());
+
+        $file = UploadedFile::fake()->image('scan.jpg');
+
+        $response = $this->actingAs($user)->post(
+            route('whatsapp-cloud.threads.media', self::WA_ID),
+            ['file' => $file],
+            ['Accept' => 'application/json'],
+        );
+
+        $response->assertUnprocessable();
+        $response->assertJsonPath('message', $metaError);
+        $response->assertJsonPath('errors.file.0', $metaError);
+        $this->assertSame(0, WhatsAppCloudMessage::query()->where('direction', 'outbound')->count());
     }
 
     public function test_customer_360_shows_whatsapp_chat_link_when_messages_exist(): void

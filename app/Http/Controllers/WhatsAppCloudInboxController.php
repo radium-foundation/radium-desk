@@ -12,7 +12,10 @@ use App\Support\AppDateFormatter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Throwable;
 
 class WhatsAppCloudInboxController extends Controller
 {
@@ -104,11 +107,20 @@ class WhatsAppCloudInboxController extends Controller
                 ->withErrors(['body' => $message]);
         }
 
-        $this->whatsAppCloudClient->sendText(
-            $waId,
-            $validated['body'],
-            sentByUserId: $request->user()?->id,
-        );
+        try {
+            $this->whatsAppCloudClient->sendText(
+                $waId,
+                $validated['body'],
+                sentByUserId: $request->user()?->id,
+            );
+        } catch (Throwable $exception) {
+            return $this->respondToWhatsAppCloudSendFailure(
+                $request,
+                $waId,
+                $exception,
+                errorKey: 'body',
+            );
+        }
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -152,15 +164,24 @@ class WhatsAppCloudInboxController extends Controller
         $bytes = $file->get();
         $filename = (string) $file->getClientOriginalName();
 
-        $this->whatsAppCloudClient->sendMedia(
-            $waId,
-            $mediaType,
-            $bytes,
-            $mime,
-            $filename,
-            isset($validated['caption']) ? (string) $validated['caption'] : null,
-            sentByUserId: $request->user()?->id,
-        );
+        try {
+            $this->whatsAppCloudClient->sendMedia(
+                $waId,
+                $mediaType,
+                $bytes,
+                $mime,
+                $filename,
+                isset($validated['caption']) ? (string) $validated['caption'] : null,
+                sentByUserId: $request->user()?->id,
+            );
+        } catch (Throwable $exception) {
+            return $this->respondToWhatsAppCloudSendFailure(
+                $request,
+                $waId,
+                $exception,
+                errorKey: 'file',
+            );
+        }
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -203,13 +224,22 @@ class WhatsAppCloudInboxController extends Controller
             $validated['parameters'] ?? [],
         ));
 
-        $this->whatsAppCloudClient->sendTemplate(
-            $waId,
-            (string) $template['name'],
-            (string) ($template['language'] ?? 'en'),
-            $parameters,
-            sentByUserId: $request->user()?->id,
-        );
+        try {
+            $this->whatsAppCloudClient->sendTemplate(
+                $waId,
+                (string) $template['name'],
+                (string) ($template['language'] ?? 'en'),
+                $parameters,
+                sentByUserId: $request->user()?->id,
+            );
+        } catch (Throwable $exception) {
+            return $this->respondToWhatsAppCloudSendFailure(
+                $request,
+                $waId,
+                $exception,
+                errorKey: 'template_name',
+            );
+        }
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -277,5 +307,67 @@ class WhatsAppCloudInboxController extends Controller
         if (! config('whatsapp_cloud.enabled')) {
             abort(404);
         }
+    }
+
+    private function respondToWhatsAppCloudSendFailure(
+        Request $request,
+        string $waId,
+        Throwable $exception,
+        string $errorKey,
+    ): JsonResponse|RedirectResponse {
+        $friendlyMessage = $this->friendlyWhatsAppCloudErrorMessage($exception);
+
+        Log::warning('WhatsApp Cloud inbox outbound send failed', [
+            'wa_id' => $waId,
+            'user_id' => $request->user()?->id,
+            'error' => $friendlyMessage,
+        ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $friendlyMessage,
+                'errors' => [$errorKey => [$friendlyMessage]],
+            ], 422);
+        }
+
+        return redirect()
+            ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+            ->withErrors([$errorKey => $friendlyMessage])
+            ->withInput();
+    }
+
+    private function friendlyWhatsAppCloudErrorMessage(Throwable $exception): string
+    {
+        $raw = trim($exception->getMessage());
+        if ($raw === '') {
+            return 'Could not send the message. Please try again.';
+        }
+
+        if (preg_match('/HTTP \d{3}\s+(\{.*\})\s*$/s', $raw, $matches) === 1) {
+            $json = json_decode($matches[1], true);
+            if (is_array($json)) {
+                $metaMessage = $json['error']['message'] ?? $json['message'] ?? null;
+                if (is_string($metaMessage) && $metaMessage !== '') {
+                    return $metaMessage;
+                }
+            }
+        }
+
+        $accessToken = (string) config('whatsapp_cloud.access_token');
+        if ($accessToken !== '' && str_contains($raw, $accessToken)) {
+            return 'Could not send the message. Please verify WhatsApp Cloud credentials and try again.';
+        }
+
+        $sanitized = preg_replace('/Bearer\s+\S+/i', 'Bearer [redacted]', $raw) ?? $raw;
+        $sanitized = preg_replace('/access_token[=:]\s*\S+/i', 'access_token=[redacted]', $sanitized) ?? $sanitized;
+
+        if (preg_match('/^Meta WhatsApp .* failed: HTTP (\d{3})/', $sanitized, $statusMatch) === 1) {
+            return sprintf(
+                'WhatsApp could not send your message (Meta error %s). Please try again.',
+                $statusMatch[1],
+            );
+        }
+
+        return Str::limit($sanitized, 500);
     }
 }
