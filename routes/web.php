@@ -204,6 +204,9 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/whatsapp-inbox/threads/{waId}/reply', [WhatsAppCloudInboxController::class, 'reply'])
         ->middleware('throttle:30,1')
         ->name('whatsapp-cloud.threads.reply');
+    Route::post('/whatsapp-inbox/threads/{waId}/media', [WhatsAppCloudInboxController::class, 'sendMedia'])
+        ->middleware('throttle:20,1')
+        ->name('whatsapp-cloud.threads.media');
     Route::post('/whatsapp-inbox/threads/{waId}/spam', [WhatsAppCloudInboxController::class, 'toggleSpam'])
         ->name('whatsapp-cloud.threads.spam');
     Route::get('/whatsapp-inbox/media/{message}', [WhatsAppCloudInboxController::class, 'media'])

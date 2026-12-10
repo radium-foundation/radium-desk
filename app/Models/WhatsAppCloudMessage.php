@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class WhatsAppCloudMessage extends Model
 {
@@ -34,6 +35,8 @@ class WhatsAppCloudMessage extends Model
         'read_at',
         'media_expires_at',
         'raw_payload',
+        'sent_by_user_id',
+        'is_auto_reply',
     ];
 
     /** @return array<string, string> */
@@ -46,6 +49,12 @@ class WhatsAppCloudMessage extends Model
             'read_at' => 'datetime',
             'media_expires_at' => 'datetime',
             'media_size_bytes' => 'integer',
+            'is_auto_reply' => 'boolean',
         ];
+    }
+
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_by_user_id');
     }
 }

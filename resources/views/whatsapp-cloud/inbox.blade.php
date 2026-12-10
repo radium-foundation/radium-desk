@@ -78,9 +78,14 @@
                                         {{ trim(($thread['desk_customer_name'] ?? '').' · '.($thread['desk_reference'] ?? ''), ' ·') }}
                                     </div>
                                 @endif
+                                @if(filled($thread['case_owner_initials'] ?? null))
+                                    <span class="wa-inbox-case-owner-pill" title="Case owner {{ $thread['case_owner_name'] ?? '' }}">
+                                        Case: {{ $thread['case_owner_initials'] }}
+                                    </span>
+                                @endif
                                 <div class="wa-inbox-thread-bottom">
                                     <span class="wa-inbox-thread-preview">{{ Str::limit($thread['preview'], 72) }}</span>
-                                    @if(($thread['latest_direction'] ?? '') === 'inbound')
+                                    @if(! empty($thread['needs_reply']))
                                         <span class="wa-inbox-unread-dot" title="Needs reply" aria-hidden="true"></span>
                                     @endif
                                     @if($thread['within_24h_window'])
@@ -136,10 +141,21 @@
                         @endforeach
                     </div>
 
+                    @if($withinWindow && ! empty($quickReplies))
+                        <div class="wa-inbox-quick-replies" id="waQuickReplies">
+                            @foreach($quickReplies as $quickReply)
+                                <button type="button" class="wa-inbox-quick-reply-chip" data-quick-reply="{{ $quickReply }}">
+                                    {{ Str::limit($quickReply, 36) }}
+                                </button>
+                            @endforeach
+                        </div>
+                    @endif
+
                     <form method="post"
                           action="{{ route('whatsapp-cloud.threads.reply', $activeWaId) }}"
                           class="wa-inbox-composer"
-                          id="waInboxComposer">
+                          id="waInboxComposer"
+                          enctype="multipart/form-data">
                         @csrf
                         <textarea name="body"
                                   class="form-control"
@@ -148,7 +164,15 @@
                                   @disabled(! $withinWindow)
                                   required
                                   maxlength="4096"></textarea>
-                        <button type="submit" class="btn btn-success" @disabled(! $withinWindow)>Send</button>
+                        <div class="wa-inbox-composer-actions">
+                            @if($withinWindow)
+                                <label class="wa-inbox-attach btn btn-outline-secondary" title="Attach image or PDF (max 10 MB)">
+                                    📎
+                                    <input type="file" name="file" id="waMediaInput" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" hidden>
+                                </label>
+                            @endif
+                            <button type="submit" class="btn btn-success" @disabled(! $withinWindow)>Send</button>
+                        </div>
                         @if(! $withinWindow)
                             <p class="wa-inbox-composer-hint text-muted small mb-0">
                                 The 24-hour free reply window has expired. Template replies arrive in a later release.
@@ -185,6 +209,7 @@
         .wa-inbox-thread-item.is-active { background: rgba(25,135,84,.08); }
         .wa-inbox-thread-top, .wa-inbox-thread-bottom { display: flex; justify-content: space-between; gap: .5rem; align-items: center; }
         .wa-inbox-thread-desk { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: .15rem; }
+        .wa-inbox-case-owner-pill { display: inline-block; margin: 0 0 .2rem; font-size: .65rem; font-weight: 600; color: var(--bs-secondary-color); background: rgba(0,0,0,.04); border-radius: 999px; padding: .1rem .45rem; }
         .wa-inbox-thread-title { font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .wa-inbox-thread-time { font-size: .72rem; color: var(--bs-secondary-color); white-space: nowrap; }
         .wa-inbox-thread-preview { font-size: .8rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
@@ -200,9 +225,16 @@
         .wa-inbox-ticks { letter-spacing: -1px; }
         .wa-inbox-ticks--read { color: #0d6efd; }
         .wa-inbox-ticks--failed { color: #dc3545; font-weight: 600; }
+        .wa-inbox-quick-replies { display: flex; flex-wrap: wrap; gap: .35rem; padding: .5rem 1rem 0; border-top: 1px solid var(--bs-border-color); }
+        .wa-inbox-quick-reply-chip { border: 1px solid var(--bs-border-color); background: #fff; border-radius: 999px; font-size: .72rem; padding: .2rem .55rem; cursor: pointer; color: var(--bs-body-color); }
+        .wa-inbox-quick-reply-chip:hover { background: rgba(25,135,84,.08); border-color: rgba(25,135,84,.25); }
         .wa-inbox-composer { padding: .75rem 1rem; border-top: 1px solid var(--bs-border-color); display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: end; }
-        .wa-inbox-composer textarea { resize: vertical; min-height: 2.5rem; }
+        .wa-inbox-composer textarea { resize: vertical; min-height: 2.5rem; grid-column: 1 / 2; }
+        .wa-inbox-composer-actions { display: flex; align-items: center; gap: .35rem; }
+        .wa-inbox-attach { margin: 0; line-height: 1; padding: .45rem .55rem; cursor: pointer; }
         .wa-inbox-composer-hint, .wa-inbox-composer .text-danger { grid-column: 1 / -1; }
+        .wa-inbox-bubble-sender { font-size: .68rem; font-weight: 600; color: rgba(0,0,0,.45); margin-bottom: .2rem; }
+        .wa-inbox-bubble-badge-auto { font-size: .62rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: #6c757d; background: rgba(0,0,0,.06); border-radius: 4px; padding: .05rem .3rem; }
         .wa-inbox-placeholder { flex: 1; display: grid; place-items: center; }
         .wa-inbox-media-badge { font-size: .75rem; color: var(--bs-secondary-color); font-style: italic; }
         .wa-inbox-doc-chip { display: inline-flex; align-items: center; gap: .5rem; padding: .35rem .5rem; border-radius: 8px; background: rgba(0,0,0,.04); font-size: .85rem; }
@@ -218,7 +250,41 @@
                 const messagesUrl = listEl?.dataset.messagesUrl;
                 const composer = document.getElementById('waInboxComposer');
                 const textarea = composer?.querySelector('textarea');
+                const mediaInput = document.getElementById('waMediaInput');
+                const mediaUrl = @json(route('whatsapp-cloud.threads.media', $activeWaId));
+                const csrf = composer?.querySelector('input[name="_token"]')?.value;
                 if (!messagesUrl || !listEl) return;
+
+                document.getElementById('waQuickReplies')?.addEventListener('click', function (event) {
+                    const chip = event.target.closest('[data-quick-reply]');
+                    if (!chip || !textarea) return;
+                    textarea.value = chip.getAttribute('data-quick-reply') || '';
+                    textarea.focus();
+                });
+
+                mediaInput?.addEventListener('change', async function () {
+                    const file = mediaInput.files?.[0];
+                    if (!file || !csrf) return;
+                    const formData = new FormData();
+                    formData.append('_token', csrf);
+                    formData.append('file', file);
+                    try {
+                        const response = await fetch(mediaUrl, {
+                            method: 'POST',
+                            body: formData,
+                            credentials: 'same-origin',
+                            headers: { 'Accept': 'application/json' },
+                        });
+                        if (response.ok) {
+                            const data = await response.json();
+                            if (Array.isArray(data.thread?.messages)) mergeMessages(data.thread.messages);
+                        }
+                    } catch (e) {
+                        /* ignore */
+                    } finally {
+                        mediaInput.value = '';
+                    }
+                });
 
                 textarea?.addEventListener('keydown', function (event) {
                     if (event.key === 'Enter' && !event.shiftKey) {
@@ -280,10 +346,22 @@
                     return '<div class="wa-inbox-doc-chip"><span>' + name + size + '</span><a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">View / Download</a></div>';
                 }
 
+                function senderMarkup(msg) {
+                    if (msg.direction !== 'outbound') return '';
+                    if (msg.is_auto_reply) {
+                        return '<div class="wa-inbox-bubble-sender"><span class="wa-inbox-bubble-badge-auto">Auto-reply</span></div>';
+                    }
+                    if (msg.sender_name) {
+                        return '<div class="wa-inbox-bubble-sender">' + escapeHtml(msg.sender_name) + '</div>';
+                    }
+                    return '';
+                }
+
                 function bubbleHtml(msg) {
                     const outbound = msg.direction === 'outbound';
                     const body = escapeHtml(msg.body || '').replace(/\n/g, '<br>');
                     return '<div class="wa-inbox-bubble ' + (outbound ? 'wa-inbox-bubble--out' : 'wa-inbox-bubble--in') + '" data-msg-id="' + msg.id + '">' +
+                        senderMarkup(msg) +
                         (body ? '<div class="wa-inbox-bubble-body">' + body + '</div>' : '') +
                         mediaMarkup(msg) +
                         '<div class="wa-inbox-bubble-meta"><span>' + formatTime(msg.created_at) + '</span>' + deliveryMarkup(msg) + '</div>' +

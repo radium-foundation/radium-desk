@@ -128,6 +128,8 @@ class WhatsAppCloudInboxTest extends TestCase
             'wa_id' => self::WA_ID,
             'direction' => 'outbound',
             'body' => 'On it',
+            'sent_by_user_id' => $user->id,
+            'is_auto_reply' => 0,
         ]);
     }
 
@@ -313,6 +315,117 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertSee('Unknown (1)', false);
         $response->assertSee('Deep link', false);
         $response->assertSee('Find Order / Case', false);
+    }
+
+    public function test_needs_reply_includes_threads_whose_latest_message_is_auto_reply_until_human_replies(): void
+    {
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.NEEDS1', 'Morning ping', now()->subMinutes(10));
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.AUTO_GREET',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Offline greeting',
+            'is_auto_reply' => true,
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+            'created_at' => now(),
+        ]);
+
+        Order::query()->create([
+            'order_id' => 'RD-AUTO-REPLY',
+            'serial_number' => 'SN-AR',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-AR',
+            'customer_name' => 'Auto Reply Cust',
+            'customer_email' => 'ar@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        $needsReply = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'needs_reply' => 1]));
+        $needsReply->assertOk();
+        $needsReply->assertSee('Offline greeting', false);
+        $needsReply->assertDontSee('No conversations in this tab', false);
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.HUMAN',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Human reply',
+            'is_auto_reply' => false,
+            'sent_by_user_id' => $user->id,
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+            'created_at' => now()->addSecond(),
+        ]);
+
+        $cleared = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'needs_reply' => 1]));
+        $cleared->assertOk();
+        $cleared->assertSee('No conversations in this tab', false);
+    }
+
+    public function test_inbox_shows_sender_attribution_and_case_owner_pill(): void
+    {
+        $user = User::factory()->create(['name' => 'Jyotsana Ravi']);
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $order = Order::query()->create([
+            'order_id' => 'RD-CASE-PILL',
+            'serial_number' => 'SN-PILL',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-PILL',
+            'customer_name' => 'Pill Customer',
+            'customer_email' => 'pill@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Open case',
+            'description' => 'Open case.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $user->id,
+            'updated_by' => $user->id,
+            'assigned_to_user_id' => $user->id,
+        ]);
+
+        $this->seedInbound(self::WA_ID, 'wamid.PILL', 'Need case owner', now()->subMinutes(2));
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.ATTR',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'contact_name' => 'Pill Customer',
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Agent line',
+            'sent_by_user_id' => $user->id,
+            'is_auto_reply' => false,
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+            'created_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+        $response->assertOk();
+        $response->assertSee('Case: JR', false);
+        $response->assertSee('Jyotsana Ravi', false);
     }
 
     public function test_customer_360_shows_whatsapp_chat_link_when_messages_exist(): void

@@ -66,6 +66,7 @@ class WhatsAppCloudInboxController extends Controller
             'activeThread' => $activeThread,
             'activeMessages' => $activeMessages,
             'formatInboxTime' => static fn ($at): string => AppDateFormatter::format($at, 'd M, h:i A'),
+            'quickReplies' => config('whatsapp_cloud.quick_replies', []),
         ]);
     }
 
@@ -101,7 +102,11 @@ class WhatsAppCloudInboxController extends Controller
                 ->withErrors(['body' => $message]);
         }
 
-        $this->whatsAppCloudClient->sendText($waId, $validated['body']);
+        $this->whatsAppCloudClient->sendText(
+            $waId,
+            $validated['body'],
+            sentByUserId: $request->user()?->id,
+        );
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -113,6 +118,58 @@ class WhatsAppCloudInboxController extends Controller
         return redirect()
             ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
             ->with('status', 'Message sent.');
+    }
+
+    public function sendMedia(Request $request, string $waId): JsonResponse|RedirectResponse
+    {
+        $this->assertEnabled();
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'max:10240', 'mimes:jpg,jpeg,png,webp,pdf'],
+            'caption' => ['nullable', 'string', 'max:1024'],
+        ]);
+
+        if (! $this->inboxService->within24HourReplyWindow($waId)) {
+            $message = 'The 24-hour free reply window has expired for this contact. Template messages will be available in a later release.';
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $message,
+                    'errors' => ['file' => [$message]],
+                ], 422);
+            }
+
+            return redirect()
+                ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+                ->withErrors(['file' => $message]);
+        }
+
+        $file = $validated['file'];
+        $mime = (string) $file->getMimeType();
+        $mediaType = str_starts_with($mime, 'image/') ? 'image' : 'document';
+        $bytes = $file->get();
+        $filename = (string) $file->getClientOriginalName();
+
+        $this->whatsAppCloudClient->sendMedia(
+            $waId,
+            $mediaType,
+            $bytes,
+            $mime,
+            $filename,
+            isset($validated['caption']) ? (string) $validated['caption'] : null,
+            sentByUserId: $request->user()?->id,
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'thread' => $this->inboxService->threadMessages($waId),
+            ]);
+        }
+
+        return redirect()
+            ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+            ->with('status', 'Media sent.');
     }
 
     public function toggleSpam(Request $request, string $waId): RedirectResponse
