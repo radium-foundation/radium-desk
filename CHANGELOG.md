@@ -1,3 +1,12 @@
+## 4.2.109 — 2026-12-10 — WhatsApp live Meta templates, null-safe pre-fill, Enter → Customer 360 (P31 / PR #569)
+
+- **P31 (PR #569):** Load **APPROVED** Meta WABA templates (15-minute cache, config fallback); send templates with exact Meta `language` codes; normalize Customer 360 template context so missing values never render as literal `"null"`; live template preview on selection with unfilled `{{n}}` placeholders; **Enter** opens in-page Customer 360 for linked incident threads when focus is not in controls/overlays. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `WHATSAPP_OUTBOUND_PROVIDER=interakt` and `META_WHATSAPP_ENABLED=false`. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.108 / `72519f3c3` (short `72519f3`).
+- Merge commit (PR #569): `3a6800b32b42becd308486f7c3c6728e13ec6c8f`.
+
 ## 4.2.108 — 2026-12-10 — WhatsApp inbox bubble emphasis, composer placeholder, 360° icon (P30 / PR #568)
 
 - **P30 (PR #568):** Deeper message pane (`#eef1f5`) with crisp inbound customer bubbles and muted outbound agent tints; shorter reply placeholder (`Type a reply…  /`) with muted color that hides on focus; primary-blue Customer 360 `360°` sweep-arrow header icon. No `Interakt*` changes.
