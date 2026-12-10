@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.97 — 2026-12-10 — WhatsApp Cloud inbox Customers / Unknown / Spam tabs, needs-reply, spam R2 skip (WA-2b / PR #556)
+
+- Feature-gated `/whatsapp-inbox` thread list tabs for linked customers, unknown numbers, and spam; needs-reply filter; contact moderation (`whatsapp_cloud_contacts`) with block/spam toggle; batched thread classification; webhook path skips async R2 media sync for blocked/spam numbers. Still gated by `META_WHATSAPP_ENABLED` (default false). No `Interakt*` changes.
+- **Migrations:** `2026_12_10_130000_create_whatsapp_cloud_contacts_table` (deploy runs `php artisan migrate --force`).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `META_WHATSAPP_ENABLED=false` for this deploy. Interakt still uses the existing `INTERAKT_APP_URL`. Seller PANs, dashboard hardware, Cashfree, case auto-close, and hardware shipment tracking flags remain as deployed on v4.2.96.
+- Rollback target: v4.2.96 / `fd3cdebac3ee6c9ec83c911535fd957d4046156f`.
+- Merge commit (PR #556): `489c6811a055d5a84edc96a9f2cf0c2ce913042e`.
+
 ## 4.2.96 — 2026-12-10 — WhatsApp Cloud inbox, R2 media viewer, Customer 360 link (WA-2 / PR #555)
 
 - Feature-gated `/whatsapp-inbox` split-pane UI with thread search, 24h-window reply composer, delivery ticks, and 10s JSON polling for the active thread. `WhatsAppCloudInboxService` and controller routes for messages, throttled reply, and auth-gated R2 presigned media redirect (15 min). Customer 360 shows a compact **WhatsApp Chat** pill when Cloud messages exist for the customer phone; sidebar link when `META_WHATSAPP_ENABLED` is true. No `Interakt*` changes.
