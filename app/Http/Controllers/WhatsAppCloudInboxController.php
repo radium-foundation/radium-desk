@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
+use App\Services\WhatsAppCloud\WhatsAppCloudPhoneNormalizer;
 use App\Services\Storage\CloudflareR2Client;
 use App\Services\WhatsAppCloud\WhatsAppCloudClient;
 use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
@@ -18,16 +20,33 @@ class WhatsAppCloudInboxController extends Controller
         private readonly WhatsAppCloudInboxService $inboxService,
         private readonly WhatsAppCloudClient $whatsAppCloudClient,
         private readonly CloudflareR2Client $r2Client,
+        private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
     ) {}
 
     public function index(Request $request): View
     {
         $this->assertEnabled();
 
-        $search = $request->string('search')->trim()->toString();
+        $search = trim($request->string('q')->toString());
+        if ($search === '') {
+            $search = trim($request->string('search')->toString());
+        }
+
+        $tab = $request->string('tab')->toString();
+        if (! in_array($tab, ['customers', 'unknown', 'spam'], true)) {
+            $tab = 'customers';
+        }
+
+        $needsReply = $request->boolean('needs_reply');
         $activeWaId = $request->string('wa_id')->trim()->toString();
 
-        $threads = $this->inboxService->threads($search !== '' ? $search : null);
+        $threadPayload = $this->inboxService->threads(
+            search: $search !== '' ? $search : null,
+            tab: $tab,
+            needsReplyOnly: $needsReply,
+            preferredWaId: $activeWaId !== '' ? $activeWaId : null,
+            inferTabFromPreferredWaId: $activeWaId !== '' && ! $request->has('tab'),
+        );
 
         $activeThread = null;
         $activeMessages = [];
@@ -39,7 +58,10 @@ class WhatsAppCloudInboxController extends Controller
 
         return view('whatsapp-cloud.inbox', [
             'search' => $search,
-            'threads' => $threads,
+            'tab' => $threadPayload['active_tab'],
+            'tabCounts' => $threadPayload['tab_counts'],
+            'needsReply' => $needsReply,
+            'threads' => $threadPayload['threads'],
             'activeWaId' => $activeWaId !== '' ? $activeWaId : null,
             'activeThread' => $activeThread,
             'activeMessages' => $activeMessages,
@@ -91,6 +113,40 @@ class WhatsAppCloudInboxController extends Controller
         return redirect()
             ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
             ->with('status', 'Message sent.');
+    }
+
+    public function toggleSpam(Request $request, string $waId): RedirectResponse
+    {
+        $this->assertEnabled();
+
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+        $customerPhone = $this->phoneNormalizer->customerPhoneFromWaId($waId);
+
+        $existing = WhatsAppCloudContact::query()->where('wa_id', $waId)->first();
+        $markAsSpam = $existing === null || ! $existing->is_spam;
+
+        WhatsAppCloudContact::query()->updateOrCreate(
+            ['wa_id' => $waId],
+            [
+                'customer_phone' => $customerPhone,
+                'is_spam' => $markAsSpam,
+                'marked_spam_by' => $markAsSpam ? $request->user()?->id : null,
+                'marked_spam_at' => $markAsSpam ? now() : null,
+            ],
+        );
+
+        $status = $markAsSpam
+            ? 'Contact marked as spam.'
+            : 'Contact restored from spam.';
+
+        return redirect()
+            ->route('whatsapp-cloud.inbox', array_filter([
+                'wa_id' => $waId,
+                'tab' => $markAsSpam ? 'spam' : $this->inboxService->tabForWaId($waId),
+                'q' => trim($request->string('q')->toString()) ?: null,
+                'needs_reply' => $request->boolean('needs_reply') ? '1' : null,
+            ]))
+            ->with('status', $status);
     }
 
     public function media(WhatsAppCloudMessage $message): RedirectResponse

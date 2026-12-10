@@ -4,6 +4,7 @@ namespace App\Services\WhatsAppCloud;
 
 use App\Models\Incident;
 use App\Models\Order;
+use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -11,17 +12,30 @@ use Illuminate\Support\Collection;
 
 class WhatsAppCloudInboxService
 {
+    private const TABS = ['customers', 'unknown', 'spam'];
+
     public function __construct(
         private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
     ) {}
 
     /**
-     * @return list<array<string, mixed>>
+     * @return array{
+     *     threads: list<array<string, mixed>>,
+     *     tab_counts: array{customers: int, unknown: int, spam: int},
+     *     active_tab: string,
+     * }
      */
-    public function threads(?string $search = null, int $limit = 40): array
-    {
+    public function threads(
+        ?string $search = null,
+        string $tab = 'customers',
+        bool $needsReplyOnly = false,
+        int $limit = 40,
+        ?string $preferredWaId = null,
+        bool $inferTabFromPreferredWaId = false,
+    ): array {
         $limit = max(1, min(100, $limit));
         $search = $search !== null ? trim($search) : '';
+        $tab = in_array($tab, self::TABS, true) ? $tab : 'customers';
 
         $latestIdSub = $this->threadBaseQuery($search)
             ->selectRaw('MAX(id) as latest_id')
@@ -33,12 +47,12 @@ class WhatsAppCloudInboxService
                 $join->on('whatsapp_cloud_messages.id', '=', 'latest_threads.latest_id');
             })
             ->orderByDesc('whatsapp_cloud_messages.created_at')
-            ->limit($limit)
             ->get([
                 'whatsapp_cloud_messages.id',
                 'whatsapp_cloud_messages.wa_id',
                 'whatsapp_cloud_messages.customer_phone',
                 'whatsapp_cloud_messages.contact_name',
+                'whatsapp_cloud_messages.direction',
                 'whatsapp_cloud_messages.message_type',
                 'whatsapp_cloud_messages.body',
                 'whatsapp_cloud_messages.media_mime',
@@ -46,7 +60,24 @@ class WhatsAppCloudInboxService
             ]);
 
         if ($latestMessages->isEmpty()) {
-            return [];
+            return [
+                'threads' => [],
+                'tab_counts' => ['customers' => 0, 'unknown' => 0, 'spam' => 0],
+                'active_tab' => $tab,
+            ];
+        }
+
+        $classification = $this->classifyThreads($latestMessages);
+
+        $tabCounts = ['customers' => 0, 'unknown' => 0, 'spam' => 0];
+        foreach ($classification['bucket_by_wa_id'] as $bucket) {
+            $tabCounts[$bucket]++;
+        }
+
+        if ($inferTabFromPreferredWaId && $preferredWaId !== null && $preferredWaId !== '') {
+            $normalizedPreferred = $this->phoneNormalizer->normalizeWaId($preferredWaId);
+            $inferred = $classification['bucket_by_wa_id'][$normalizedPreferred] ?? 'customers';
+            $tab = $inferred;
         }
 
         $waIds = $latestMessages->pluck('wa_id')->unique()->values()->all();
@@ -60,12 +91,30 @@ class WhatsAppCloudInboxService
 
         $windowStart = now()->subHours(24);
 
-        return $latestMessages
-            ->map(function (WhatsAppCloudMessage $message) use ($lastInboundByWaId, $windowStart): array {
+        $filtered = $latestMessages
+            ->filter(function (WhatsAppCloudMessage $message) use ($classification, $tab, $needsReplyOnly): bool {
+                $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
+                if ($bucket !== $tab) {
+                    return false;
+                }
+
+                if ($needsReplyOnly && $message->direction !== 'inbound') {
+                    return false;
+                }
+
+                return true;
+            })
+            ->take($limit)
+            ->values();
+
+        $threads = $filtered
+            ->map(function (WhatsAppCloudMessage $message) use ($lastInboundByWaId, $windowStart, $classification): array {
                 $lastInboundRaw = $lastInboundByWaId->get($message->wa_id);
                 $lastInboundAt = $lastInboundRaw !== null
                     ? Carbon::parse($lastInboundRaw)
                     : null;
+
+                $desk = $classification['desk_by_wa_id'][$message->wa_id] ?? null;
 
                 return [
                     'wa_id' => $message->wa_id,
@@ -73,12 +122,166 @@ class WhatsAppCloudInboxService
                     'contact_name' => $message->contact_name,
                     'preview' => $this->messagePreview($message),
                     'created_at' => $message->created_at,
+                    'latest_direction' => $message->direction,
                     'last_inbound_at' => $lastInboundAt,
                     'within_24h_window' => $lastInboundAt !== null && $lastInboundAt->greaterThanOrEqualTo($windowStart),
+                    'desk_customer_name' => $desk['customer_name'] ?? null,
+                    'desk_reference' => $desk['reference'] ?? null,
+                    'is_spam' => ($classification['bucket_by_wa_id'][$message->wa_id] ?? '') === 'spam',
                 ];
             })
             ->values()
             ->all();
+
+        return [
+            'threads' => $threads,
+            'tab_counts' => $tabCounts,
+            'active_tab' => $tab,
+        ];
+    }
+
+    public function tabForWaId(string $waId): string
+    {
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+        $message = WhatsAppCloudMessage::query()
+            ->where('wa_id', $waId)
+            ->orderByDesc('id')
+            ->first();
+
+        if ($message === null) {
+            return 'customers';
+        }
+
+        $classification = $this->classifyThreads(collect([$message]));
+
+        return $classification['bucket_by_wa_id'][$waId] ?? 'unknown';
+    }
+
+    /**
+     * @param  Collection<int, WhatsAppCloudMessage>  $latestMessages
+     * @return array{
+     *     bucket_by_wa_id: array<string, string>,
+     *     desk_by_wa_id: array<string, array{customer_name: ?string, reference: ?string}>,
+     * }
+     */
+    private function classifyThreads(Collection $latestMessages): array
+    {
+        $waIds = $latestMessages->pluck('wa_id')->unique()->values()->all();
+
+        $spamWaIds = WhatsAppCloudContact::query()
+            ->whereIn('wa_id', $waIds)
+            ->where('is_spam', true)
+            ->pluck('wa_id')
+            ->flip();
+
+        $phoneLookup = $this->phoneLookupMap($latestMessages);
+        $allPhones = [];
+        foreach ($phoneLookup as $variants) {
+            foreach ($variants as $phone) {
+                $allPhones[] = $phone;
+            }
+        }
+        $allPhones = array_values(array_unique($allPhones));
+
+        $matchedPhoneSet = [];
+        if ($allPhones !== []) {
+            $matchedPhoneSet = Order::query()
+                ->whereIn('customer_phone', $allPhones)
+                ->pluck('customer_phone')
+                ->unique()
+                ->flip()
+                ->all();
+        }
+
+        $deskByPhone = [];
+        if ($matchedPhoneSet !== []) {
+            $phones = array_keys($matchedPhoneSet);
+
+            $incidents = Incident::query()
+                ->whereHas('order', static function (Builder $query) use ($phones): void {
+                    $query->whereIn('customer_phone', $phones);
+                })
+                ->with(['order:id,customer_phone,customer_name,order_id'])
+                ->orderByDesc('id')
+                ->get(['id', 'order_id', 'reference_no']);
+
+            foreach ($incidents as $incident) {
+                $phone = (string) ($incident->order?->customer_phone ?? '');
+                if ($phone === '' || isset($deskByPhone[$phone])) {
+                    continue;
+                }
+                $deskByPhone[$phone] = [
+                    'customer_name' => $incident->order?->customer_name,
+                    'reference' => $incident->reference_no ?? $incident->order?->order_id,
+                ];
+            }
+
+            $orders = Order::query()
+                ->whereIn('customer_phone', $phones)
+                ->orderByDesc('id')
+                ->get(['id', 'customer_phone', 'customer_name', 'order_id']);
+
+            foreach ($orders as $order) {
+                $phone = (string) $order->customer_phone;
+                if (isset($deskByPhone[$phone])) {
+                    continue;
+                }
+                $deskByPhone[$phone] = [
+                    'customer_name' => $order->customer_name,
+                    'reference' => $order->order_id,
+                ];
+            }
+        }
+
+        $bucketByWaId = [];
+        $deskByWaId = [];
+
+        foreach ($latestMessages as $message) {
+            $waId = $message->wa_id;
+            if (isset($spamWaIds[$waId])) {
+                $bucketByWaId[$waId] = 'spam';
+
+                continue;
+            }
+
+            $isCustomer = false;
+            $deskMeta = null;
+            foreach ($phoneLookup[$waId] ?? [] as $phone) {
+                if (isset($matchedPhoneSet[$phone])) {
+                    $isCustomer = true;
+                    $deskMeta = $deskByPhone[$phone] ?? $deskMeta;
+                }
+            }
+
+            $bucketByWaId[$waId] = $isCustomer ? 'customers' : 'unknown';
+            if ($deskMeta !== null) {
+                $deskByWaId[$waId] = $deskMeta;
+            }
+        }
+
+        return [
+            'bucket_by_wa_id' => $bucketByWaId,
+            'desk_by_wa_id' => $deskByWaId,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, WhatsAppCloudMessage>  $latestMessages
+     * @return array<string, list<string>>
+     */
+    private function phoneLookupMap(Collection $latestMessages): array
+    {
+        $map = [];
+        foreach ($latestMessages as $message) {
+            $variants = array_values(array_unique(array_filter([
+                trim((string) $message->customer_phone),
+                $this->phoneNormalizer->customerPhoneFromWaId($message->wa_id),
+                $message->wa_id,
+            ], static fn (string $v): bool => $v !== '')));
+            $map[$message->wa_id] = $variants;
+        }
+
+        return $map;
     }
 
     /**
@@ -88,6 +291,8 @@ class WhatsAppCloudInboxService
      *     within_24h_window: bool,
      *     contact_name: ?string,
      *     customer_phone: ?string,
+     *     is_spam: bool,
+     *     find_order_url: ?string,
      * }
      */
     public function threadMessages(string $waId, int $limit = 100): array
@@ -114,12 +319,25 @@ class WhatsAppCloudInboxService
         $contactName = $rows->sortByDesc('id')->first(fn (WhatsAppCloudMessage $m): bool => filled($m->contact_name))?->contact_name;
         $customerPhone = $rows->sortByDesc('id')->first()?->customer_phone;
 
+        $customer360Url = $this->resolveCustomer360Url($customerPhone);
+        $isSpam = WhatsAppCloudContact::query()
+            ->where('wa_id', $waId)
+            ->where('is_spam', true)
+            ->exists();
+
+        $findOrderUrl = null;
+        if ($customer360Url === null && filled($customerPhone)) {
+            $findOrderUrl = route('dashboard', ['q' => trim((string) $customerPhone)]);
+        }
+
         return [
             'messages' => $rows->map(fn (WhatsAppCloudMessage $m): array => $this->serializeMessage($m))->all(),
-            'customer_360_url' => $this->resolveCustomer360Url($customerPhone),
+            'customer_360_url' => $customer360Url,
             'within_24h_window' => $withinWindow,
             'contact_name' => $contactName,
             'customer_phone' => $customerPhone,
+            'is_spam' => $isSpam,
+            'find_order_url' => $findOrderUrl,
         ];
     }
 

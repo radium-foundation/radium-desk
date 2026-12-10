@@ -3,6 +3,7 @@
 namespace App\Services\WhatsAppCloud;
 
 use App\Jobs\SyncWhatsAppCloudMediaJob;
+use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use Carbon\Carbon;
 
@@ -115,7 +116,13 @@ class WhatsAppCloudWebhookProcessor
         $messageType = (string) ($message['type'] ?? 'unsupported');
         $parsed = $this->parseMessageBodyAndMedia($message, $messageType);
         $existing = WhatsAppCloudMessage::query()->where('wamid', $wamid)->first();
+        $isSpamContact = WhatsAppCloudContact::query()
+            ->where('wa_id', $waId)
+            ->where('is_spam', true)
+            ->exists();
+
         $shouldDispatchMedia = $parsed['media_id'] !== null
+            && ! $isSpamContact
             && ($existing === null || in_array($existing->media_status, ['none', 'failed'], true));
 
         $attributes = [
@@ -139,7 +146,7 @@ class WhatsAppCloudWebhookProcessor
         ];
 
         if ($parsed['media_id'] !== null && ($existing === null || in_array($existing->media_status, ['none', 'failed'], true))) {
-            $attributes['media_status'] = 'pending';
+            $attributes['media_status'] = $isSpamContact ? 'ignored' : 'pending';
         }
 
         $record = WhatsAppCloudMessage::query()->updateOrCreate(
