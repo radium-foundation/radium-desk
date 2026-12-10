@@ -525,7 +525,7 @@ class WhatsAppCloudInboxTest extends TestCase
         $open->assertOk();
         $open->assertDontSee('id="waQuickReplies"', false);
         $open->assertSee('id="waComposerBoot"', false);
-        $open->assertSee('Type a reply… or / for quick replies', false);
+        $open->assertSee('Type a reply…  /', false);
         $open->assertSee('"shortcut":"order"', false);
         $open->assertSee('"name":"hello_world"', false);
         $open->assertSee('id="waTemplatesBtn"', false);

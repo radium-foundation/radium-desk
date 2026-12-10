@@ -25442,7 +25442,9 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-spam-btn { border-color: transparent; color: var(--bs-secondary-color); background: transparent; }
 .wa-inbox-spam-btn:hover { background: rgba(0,0,0,.04); }
 .wa-inbox-spam-btn--mark:hover { color: #dc3545; border-color: rgba(220,53,69,.35); background: rgba(220,53,69,.08); }
-.wa-inbox-icon-360 { display: block; }
+.wa-inbox-icon-360 { display: block; color: #0d6efd; }
+#waOpenCustomer360:hover { background: #eff6ff; border-color: rgba(13, 110, 253, 0.35); }
+#waOpenCustomer360:hover .wa-inbox-icon-360 { color: #0a58ca; }
 .wa-inbox-chat-header__actions { flex-shrink: 0; }
 .wa-inbox-header-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; }
 .wa-inbox-window-countdown { font-size: .72rem; font-weight: 600; line-height: 1; padding: .35rem .55rem; border-radius: 999px; border: 1px solid var(--bs-border-color); color: var(--bs-secondary-color); background: rgba(0,0,0,.02); white-space: nowrap; }
@@ -25455,10 +25457,10 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-unread-dot { width: 8px; height: 8px; border-radius: 50%; background: #0d6efd; flex-shrink: 0; }
 .wa-inbox-chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .wa-inbox-chat-header { padding: .85rem 1rem; border-bottom: 1px solid var(--bs-border-color); display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
-.wa-inbox-messages { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .65rem; background: #f8f9fa; }
+.wa-inbox-messages { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .65rem; background: #eef1f5; }
 .wa-inbox-bubble { max-width: min(520px, 82%); padding: .55rem .75rem; border-radius: 12px; position: relative; }
-.wa-inbox-bubble--in { align-self: flex-start; background: #fff; border: 1px solid rgba(0,0,0,.06); }
-.wa-inbox-bubble--out { align-self: flex-end; background: #dcf8c6; border: 1px solid rgba(25,135,84,.12); }
+.wa-inbox-bubble--in { align-self: flex-start; background: #ffffff; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); }
+.wa-inbox-bubble--out { align-self: flex-end; background: #edf5ee; border: 1px solid #d4e6d7; }
 .wa-inbox-bubble-meta { margin-top: .35rem; font-size: .72rem; color: var(--bs-secondary-color); display: flex; align-items: center; gap: .35rem; justify-content: flex-end; }
 .wa-inbox-ticks { letter-spacing: -1px; }
 .wa-inbox-ticks--read { color: #0d6efd; }
@@ -25466,6 +25468,8 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-composer-shell { position: relative; border-top: 1px solid var(--bs-border-color); }
 .wa-inbox-composer { padding: .75rem 1rem; display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: end; }
 .wa-inbox-composer textarea { resize: vertical; min-height: 2.5rem; grid-column: 1 / 2; }
+.wa-inbox-composer textarea::placeholder { color: #9ca3af; }
+.wa-inbox-composer textarea:focus::placeholder { color: transparent; }
 .wa-inbox-composer-actions { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
 .wa-inbox-attach, .wa-icon-btn { margin: 0; line-height: 1; padding: .45rem .55rem; cursor: pointer; }
 .wa-inbox-composer .text-danger { grid-column: 1 / -1; }
