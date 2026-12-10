@@ -65,6 +65,7 @@
             :communicationSection="$communicationSection ?? []"
             :canViewWalletLedger="$canViewWalletLedger"
             :walletTabDisabled="$walletTabDisabled"
+            :whatsappCloudInboxUrl="$whatsappCloudInboxUrl ?? null"
         />
     @endif
 

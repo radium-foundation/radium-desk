@@ -30,6 +30,17 @@
                     </li>
                 @endif
             @endforeach
+            @if(config('whatsapp_cloud.enabled'))
+                <li class="nav-item">
+                    <a @class(['nav-link', 'active' => request()->routeIs('whatsapp-cloud.*')])
+                       href="{{ route('whatsapp-cloud.inbox') }}"
+                       title="WhatsApp Inbox"
+                       data-nav-key="whatsapp_cloud.inbox">
+                        <i class="bi bi-whatsapp nav-icon me-2"></i>
+                        <span class="nav-label">WhatsApp Inbox</span>
+                    </a>
+                </li>
+            @endif
         </ul>
     </nav>
 

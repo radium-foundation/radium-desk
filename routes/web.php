@@ -146,6 +146,7 @@ use App\Http\Controllers\TeamWorkScheduleController;
 use App\Http\Controllers\TodoController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserTelegramSettingsController;
+use App\Http\Controllers\WhatsAppCloudInboxController;
 use App\Http\Controllers\Workforce\EmployeeSalaryController;
 use App\Http\Controllers\Workforce\LateLoginUnblockController;
 use App\Http\Controllers\Workforce\MonthlyAttendanceController;
@@ -196,6 +197,16 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('/complete-media', [RadiumBoxDriverManagementController::class, 'completeMediaQuarantine'])->name('complete-media');
             Route::post('/publish', [RadiumBoxDriverManagementController::class, 'publish'])->name('publish');
         });
+
+    Route::get('/whatsapp-inbox', [WhatsAppCloudInboxController::class, 'index'])->name('whatsapp-cloud.inbox');
+    Route::get('/whatsapp-inbox/threads/{waId}/messages', [WhatsAppCloudInboxController::class, 'messages'])
+        ->name('whatsapp-cloud.threads.messages');
+    Route::post('/whatsapp-inbox/threads/{waId}/reply', [WhatsAppCloudInboxController::class, 'reply'])
+        ->middleware('throttle:30,1')
+        ->name('whatsapp-cloud.threads.reply');
+    Route::get('/whatsapp-inbox/media/{message}', [WhatsAppCloudInboxController::class, 'media'])
+        ->whereNumber('message')
+        ->name('whatsapp-cloud.media');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/live', [DashboardLiveController::class, 'refresh'])->name('dashboard.live');
