@@ -1,3 +1,12 @@
+## 4.2.107 — 2026-12-10 — WhatsApp inbox 360° icon, phone dedup, image lightbox (P29 / PR #567)
+
+- **P29 (PR #567):** Custom inline `360°` arc SVG on Customer 360 header button; single formatted phone line (no duplicate `wa_id` + `customer_phone`); Spam / restore icon beside identity; right header actions limited to 24h countdown + 360; in-page image lightbox for loaded chat photos (PDFs still open in new tab). Click-to-load media unchanged. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `WHATSAPP_OUTBOUND_PROVIDER=interakt` and `META_WHATSAPP_ENABLED=false`. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.106 / `a6f9fb0c2` (short `a6f9fb0`).
+- Merge commit (PR #567): `704506b55e48504586439ccf6026bbed432377b6`.
+
 ## 4.2.106 — 2026-12-10 — WhatsApp inbox in-page Customer 360, 24h countdown, compact thread list (P28 / PR #566)
 
 - **P28 (PR #566):** Customer 360 slide-over drawer on `/whatsapp-inbox` (same drawer host as dashboard; `customer360:open` with matched `incident_id`); live 24h reply-window countdown pill (`data-wa-window-expires-at`, 60s tick, green / amber / expired); compact Customer 360 (`bi-person-vcard`) and Spam / restore icon header actions; thread list prefers `order->order_id` for desk reference, inline case-owner initials on one metadata line, blue needs-reply dot only (no green 24h dot or stacked Case pill). No `Interakt*` changes.
