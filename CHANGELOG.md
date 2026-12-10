@@ -1,3 +1,12 @@
+## 4.2.110 — 2026-12-10 — Customer 360 WhatsApp Cloud Inbox integration (P33 / PR #570)
+
+- **P33 (PR #570):** When `META_WHATSAPP_ENABLED` is true, Customer 360 WhatsApp channel meta, Recent Conversations, Timeline, and overflow actions deep-link to Desk WhatsApp Cloud Inbox (`/whatsapp-inbox`) using `whatsapp_cloud_messages`, with legacy `interakt_messages` as read-only fallback per direction when Cloud has no row yet. Neutral WhatsApp copy in action dialogs. No `Interakt*` service/webhook changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `WHATSAPP_OUTBOUND_PROVIDER=interakt` and `META_WHATSAPP_ENABLED=false`. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.109 / `5f8890a89` (short `5f8890a`).
+- Merge commit (PR #570): `42f9e472f43a62898cfc4a6ea91d4f8fd93f7a54`.
+
 ## 4.2.109 — 2026-12-10 — WhatsApp live Meta templates, null-safe pre-fill, Enter → Customer 360 (P31 / PR #569)
 
 - **P31 (PR #569):** Load **APPROVED** Meta WABA templates (15-minute cache, config fallback); send templates with exact Meta `language` codes; normalize Customer 360 template context so missing values never render as literal `"null"`; live template preview on selection with unfilled `{{n}}` placeholders; **Enter** opens in-page Customer 360 for linked incident threads when focus is not in controls/overlays. No `Interakt*` changes.
