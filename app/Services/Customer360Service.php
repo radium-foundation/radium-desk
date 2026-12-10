@@ -17,6 +17,7 @@ use App\Models\CommerceOrder;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
+use App\Models\WhatsAppCloudMessage;
 use App\Services\AI\AIService;
 use App\Services\AI\AIWorkbenchService;
 use App\Services\AI\CustomerScopeQueryCache;
@@ -46,6 +47,7 @@ use App\Services\RadiumBox\RadiumBoxOrderEnrichmentSyncStore;
 use App\Services\RadiumBox\RadiumBoxSyncTimelineService;
 use App\Services\StatutoryInvoice\CommerceOrderBuyerGstVerificationService;
 use App\Services\Timeline\Customer360TimelineService;
+use App\Services\WhatsAppCloud\WhatsAppCloudPhoneNormalizer;
 use App\Support\AppDateFormatter;
 use App\Support\Commercial\CommercialStatePresenter;
 use App\Support\ConversationWorkspace\ConversationWorkspacePresenter;
@@ -151,6 +153,8 @@ class Customer360Service
                 is_array($data['statutoryMintOutbox'] ?? null) ? $data['statutoryMintOutbox'] : null,
             )
             : null;
+
+        $data['whatsappCloudInboxUrl'] = $this->whatsappCloudInboxUrlForIncident($incident, $data['order'] ?? null);
 
         return $data;
     }
@@ -1358,5 +1362,33 @@ class Customer360Service
                 ? route('finance.invoices.historical.print', $number)
                 : null,
         ];
+    }
+
+    private function whatsappCloudInboxUrlForIncident(Incident $incident, mixed $order): ?string
+    {
+        if (! config('whatsapp_cloud.enabled')) {
+            return null;
+        }
+
+        $phone = trim((string) (($order instanceof Order ? $order->customer_phone : null) ?? $incident->order?->customer_phone ?? ''));
+        if ($phone === '') {
+            return null;
+        }
+
+        $normalized = app(WhatsAppCloudPhoneNormalizer::class)->customerPhoneFromWaId($phone);
+
+        $latest = WhatsAppCloudMessage::query()
+            ->where(static function ($query) use ($normalized, $phone): void {
+                $query->where('customer_phone', $normalized)
+                    ->orWhere('customer_phone', $phone);
+            })
+            ->latest('id')
+            ->first(['wa_id']);
+
+        if ($latest === null) {
+            return null;
+        }
+
+        return route('whatsapp-cloud.inbox', ['wa_id' => $latest->wa_id]);
     }
 }

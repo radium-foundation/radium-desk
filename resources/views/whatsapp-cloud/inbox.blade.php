@@ -1,0 +1,268 @@
+@extends('layouts.app')
+
+@section('title', 'WhatsApp Inbox')
+
+@section('content')
+    @php
+        $withinWindow = (bool) ($activeThread['within_24h_window'] ?? false);
+        $contactName = $activeThread['contact_name'] ?? null;
+        $customerPhone = $activeThread['customer_phone'] ?? null;
+        $customer360Url = $activeThread['customer_360_url'] ?? null;
+    @endphp
+
+    <div class="wa-inbox-page">
+        <div class="wa-inbox-shell">
+            <aside class="wa-inbox-threads" aria-label="WhatsApp threads">
+                <form method="get" action="{{ route('whatsapp-cloud.inbox') }}" class="wa-inbox-search">
+                    @if($activeWaId)
+                        <input type="hidden" name="wa_id" value="{{ $activeWaId }}">
+                    @endif
+                    <input type="search"
+                           name="search"
+                           value="{{ $search }}"
+                           class="form-control form-control-sm"
+                           placeholder="Search phone or name…"
+                           autocomplete="off">
+                </form>
+                <ul class="wa-inbox-thread-list list-unstyled mb-0">
+                    @forelse($threads as $thread)
+                        @php
+                            $isActive = $activeWaId === $thread['wa_id'];
+                            $label = filled($thread['contact_name'] ?? null)
+                                ? $thread['contact_name']
+                                : ('+'.$thread['wa_id']);
+                        @endphp
+                        <li>
+                            <a href="{{ route('whatsapp-cloud.inbox', array_filter(['wa_id' => $thread['wa_id'], 'search' => $search ?: null])) }}"
+                               @class(['wa-inbox-thread-item', 'is-active' => $isActive])>
+                                <div class="wa-inbox-thread-top">
+                                    <span class="wa-inbox-thread-title">{{ $label }}</span>
+                                    <span class="wa-inbox-thread-time">{{ $formatInboxTime($thread['created_at']) }}</span>
+                                </div>
+                                <div class="wa-inbox-thread-bottom">
+                                    <span class="wa-inbox-thread-preview">{{ Str::limit($thread['preview'], 72) }}</span>
+                                    @if($thread['within_24h_window'])
+                                        <span class="wa-inbox-window-dot" title="24-hour reply window active" aria-hidden="true"></span>
+                                    @endif
+                                </div>
+                            </a>
+                        </li>
+                    @empty
+                        <li class="wa-inbox-empty p-3 text-muted small">No WhatsApp conversations yet.</li>
+                    @endforelse
+                </ul>
+            </aside>
+
+            <section class="wa-inbox-chat" @if($activeWaId) data-wa-active-id="{{ $activeWaId }}" @endif>
+                @if($activeWaId && is_array($activeThread))
+                    <header class="wa-inbox-chat-header">
+                        <div>
+                            <h1 class="h6 mb-0">{{ filled($contactName) ? $contactName : ('+'.$activeWaId) }}</h1>
+                            <div class="text-muted small">+{{ $activeWaId }}@if($customerPhone) · {{ $customerPhone }}@endif</div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            @if($withinWindow)
+                                <span class="badge text-bg-success">24h window open</span>
+                            @else
+                                <span class="badge text-bg-secondary">24h window closed</span>
+                            @endif
+                            @if(filled($customer360Url))
+                                <a href="{{ $customer360Url }}" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener">
+                                    Open Customer 360
+                                </a>
+                            @endif
+                        </div>
+                    </header>
+
+                    <div class="wa-inbox-messages" id="waInboxMessages" data-messages-url="{{ route('whatsapp-cloud.threads.messages', $activeWaId) }}">
+                        @foreach($activeMessages as $msg)
+                            @include('whatsapp-cloud.partials.message-bubble', ['msg' => $msg, 'formatInboxTime' => $formatInboxTime])
+                        @endforeach
+                    </div>
+
+                    <form method="post"
+                          action="{{ route('whatsapp-cloud.threads.reply', $activeWaId) }}"
+                          class="wa-inbox-composer"
+                          id="waInboxComposer">
+                        @csrf
+                        <textarea name="body"
+                                  class="form-control"
+                                  rows="2"
+                                  placeholder="{{ $withinWindow ? 'Type a reply…' : 'Reply window closed' }}"
+                                  @disabled(! $withinWindow)
+                                  required
+                                  maxlength="4096"></textarea>
+                        <button type="submit" class="btn btn-success" @disabled(! $withinWindow)>Send</button>
+                        @if(! $withinWindow)
+                            <p class="wa-inbox-composer-hint text-muted small mb-0">
+                                The 24-hour free reply window has expired. Template replies arrive in a later release.
+                            </p>
+                        @endif
+                        @error('body')
+                            <p class="text-danger small mb-0">{{ $message }}</p>
+                        @enderror
+                    </form>
+                @else
+                    <div class="wa-inbox-placeholder">
+                        <p class="text-muted mb-0">Select a conversation to view messages.</p>
+                    </div>
+                @endif
+            </section>
+        </div>
+    </div>
+
+    <style>
+        .wa-inbox-page { height: calc(100vh - 7rem); min-height: 420px; }
+        .wa-inbox-shell { display: flex; height: 100%; border: 1px solid var(--bs-border-color); border-radius: 12px; overflow: hidden; background: var(--bs-body-bg); }
+        .wa-inbox-threads { width: 300px; max-width: 36%; border-right: 1px solid var(--bs-border-color); display: flex; flex-direction: column; }
+        .wa-inbox-search { padding: .75rem; border-bottom: 1px solid var(--bs-border-color); }
+        .wa-inbox-thread-list { overflow-y: auto; flex: 1; }
+        .wa-inbox-thread-item { display: block; padding: .65rem .75rem; text-decoration: none; color: inherit; border-bottom: 1px solid rgba(0,0,0,.04); }
+        .wa-inbox-thread-item:hover { background: rgba(0,0,0,.03); }
+        .wa-inbox-thread-item.is-active { background: rgba(25,135,84,.08); }
+        .wa-inbox-thread-top, .wa-inbox-thread-bottom { display: flex; justify-content: space-between; gap: .5rem; align-items: center; }
+        .wa-inbox-thread-title { font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .wa-inbox-thread-time { font-size: .72rem; color: var(--bs-secondary-color); white-space: nowrap; }
+        .wa-inbox-thread-preview { font-size: .8rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+        .wa-inbox-window-dot { width: 8px; height: 8px; border-radius: 50%; background: #198754; flex-shrink: 0; }
+        .wa-inbox-chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+        .wa-inbox-chat-header { padding: .85rem 1rem; border-bottom: 1px solid var(--bs-border-color); display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+        .wa-inbox-messages { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .65rem; background: #f8f9fa; }
+        .wa-inbox-bubble { max-width: min(520px, 82%); padding: .55rem .75rem; border-radius: 12px; position: relative; }
+        .wa-inbox-bubble--in { align-self: flex-start; background: #fff; border: 1px solid rgba(0,0,0,.06); }
+        .wa-inbox-bubble--out { align-self: flex-end; background: #dcf8c6; border: 1px solid rgba(25,135,84,.12); }
+        .wa-inbox-bubble-meta { margin-top: .35rem; font-size: .72rem; color: var(--bs-secondary-color); display: flex; align-items: center; gap: .35rem; justify-content: flex-end; }
+        .wa-inbox-ticks { letter-spacing: -1px; }
+        .wa-inbox-ticks--read { color: #0d6efd; }
+        .wa-inbox-ticks--failed { color: #dc3545; font-weight: 600; }
+        .wa-inbox-composer { padding: .75rem 1rem; border-top: 1px solid var(--bs-border-color); display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: end; }
+        .wa-inbox-composer textarea { resize: vertical; min-height: 2.5rem; }
+        .wa-inbox-composer-hint, .wa-inbox-composer .text-danger { grid-column: 1 / -1; }
+        .wa-inbox-placeholder { flex: 1; display: grid; place-items: center; }
+        .wa-inbox-media-badge { font-size: .75rem; color: var(--bs-secondary-color); font-style: italic; }
+        .wa-inbox-doc-chip { display: inline-flex; align-items: center; gap: .5rem; padding: .35rem .5rem; border-radius: 8px; background: rgba(0,0,0,.04); font-size: .85rem; }
+    </style>
+
+    @if($activeWaId)
+        <script>
+            (function () {
+                const root = document.querySelector('[data-wa-active-id]');
+                if (!root) return;
+                const waId = root.dataset.waActiveId;
+                const listEl = document.getElementById('waInboxMessages');
+                const messagesUrl = listEl?.dataset.messagesUrl;
+                const composer = document.getElementById('waInboxComposer');
+                const textarea = composer?.querySelector('textarea');
+                if (!messagesUrl || !listEl) return;
+
+                textarea?.addEventListener('keydown', function (event) {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                        event.preventDefault();
+                        if (!textarea.disabled) composer.requestSubmit();
+                    }
+                });
+
+                let refreshTimer = null;
+
+                function escapeHtml(value) {
+                    return String(value ?? '').replace(/[&<>"']/g, function (ch) {
+                        return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch];
+                    });
+                }
+
+                function formatTime(iso) {
+                    if (!iso) return '';
+                    try {
+                        return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+                    } catch (e) {
+                        return '';
+                    }
+                }
+
+                function deliveryMarkup(msg) {
+                    if (msg.direction !== 'outbound') return '';
+                    const status = msg.delivery_status || '';
+                    if (status === 'read') return '<span class="wa-inbox-ticks wa-inbox-ticks--read" title="Read">✓✓</span>';
+                    if (status === 'delivered') return '<span class="wa-inbox-ticks" title="Delivered">✓✓</span>';
+                    if (status === 'sent') return '<span class="wa-inbox-ticks" title="Sent">✓</span>';
+                    if (status === 'failed') {
+                        const err = escapeHtml(msg.error_message || 'Failed');
+                        return '<span class="wa-inbox-ticks wa-inbox-ticks--failed" title="' + err + '">failed</span>';
+                    }
+                    return '';
+                }
+
+                function mediaMarkup(msg) {
+                    const mime = (msg.media_mime || '').toLowerCase();
+                    const url = msg.media_url;
+                    const status = msg.media_status;
+                    if (status === 'pending') return '<div class="wa-inbox-media-badge">Syncing media…</div>';
+                    if (status === 'expired') return '<div class="wa-inbox-media-badge">Media expired</div>';
+                    if (status === 'failed') return '<div class="wa-inbox-media-badge">Media sync failed</div>';
+                    if (status !== 'synced' || !url) return '';
+                    if (mime.startsWith('image/')) {
+                        return '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener"><img loading="lazy" src="' + escapeHtml(url) + '" style="max-width:260px; max-height:260px; border-radius:8px;" alt=""></a>';
+                    }
+                    if (mime.startsWith('audio/')) {
+                        return '<audio controls preload="none" src="' + escapeHtml(url) + '"></audio>';
+                    }
+                    if (mime.startsWith('video/')) {
+                        return '<video controls preload="none" style="max-width:280px" src="' + escapeHtml(url) + '"></video>';
+                    }
+                    const name = escapeHtml(msg.media_filename || 'Document');
+                    const size = msg.media_size_bytes ? ' · ' + Math.round(msg.media_size_bytes / 1024) + ' KB' : '';
+                    return '<div class="wa-inbox-doc-chip"><span>' + name + size + '</span><a href="' + escapeHtml(url) + '" target="_blank" rel="noopener">View / Download</a></div>';
+                }
+
+                function bubbleHtml(msg) {
+                    const outbound = msg.direction === 'outbound';
+                    const body = escapeHtml(msg.body || '').replace(/\n/g, '<br>');
+                    return '<div class="wa-inbox-bubble ' + (outbound ? 'wa-inbox-bubble--out' : 'wa-inbox-bubble--in') + '" data-msg-id="' + msg.id + '">' +
+                        (body ? '<div class="wa-inbox-bubble-body">' + body + '</div>' : '') +
+                        mediaMarkup(msg) +
+                        '<div class="wa-inbox-bubble-meta"><span>' + formatTime(msg.created_at) + '</span>' + deliveryMarkup(msg) + '</div>' +
+                        '</div>';
+                }
+
+                function mergeMessages(messages) {
+                    const existing = new Map();
+                    listEl.querySelectorAll('[data-msg-id]').forEach(function (node) {
+                        existing.set(node.dataset.msgId, node);
+                    });
+                    messages.forEach(function (msg) {
+                        const html = bubbleHtml(msg);
+                        const current = existing.get(String(msg.id));
+                        if (current) {
+                            const wrapper = document.createElement('div');
+                            wrapper.innerHTML = html;
+                            const next = wrapper.firstElementChild;
+                            if (next) current.replaceWith(next);
+                        } else {
+                            listEl.insertAdjacentHTML('beforeend', html);
+                        }
+                    });
+                }
+
+                async function refresh() {
+                    if (document.visibilityState !== 'visible') return;
+                    try {
+                        const response = await fetch(messagesUrl, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+                        if (!response.ok) return;
+                        const data = await response.json();
+                        if (Array.isArray(data.messages)) mergeMessages(data.messages);
+                    } catch (e) {
+                        /* ignore transient network errors */
+                    }
+                }
+
+                function schedule() {
+                    clearInterval(refreshTimer);
+                    refreshTimer = setInterval(refresh, 10000);
+                }
+
+                document.addEventListener('visibilitychange', schedule);
+                schedule();
+            })();
+        </script>
+    @endif
+@endsection

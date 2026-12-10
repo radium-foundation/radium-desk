@@ -121,6 +121,10 @@ class NavigationContextResolver
     {
         $hubTab = (string) $request->query('hub_tab', 'today');
 
+        if ($request->routeIs('whatsapp-cloud.*')) {
+            return [NavigationMenu::HomeDesk, 'home_desk.destination', 'WhatsApp Inbox'];
+        }
+
         if ($request->routeIs(
             'dashboard',
             'search.*',

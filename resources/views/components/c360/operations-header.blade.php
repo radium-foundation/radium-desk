@@ -13,6 +13,7 @@
     'communicationSection' => [],
     'canViewWalletLedger' => false,
     'walletTabDisabled' => true,
+    'whatsappCloudInboxUrl' => null,
 ])
 
 @php
@@ -149,6 +150,14 @@
     </div>
     <div class="c360-stitch-contact-row" aria-label="Customer identity">
         <span class="c360-stitch-contact-cluster">
+            @if(filled($whatsappCloudInboxUrl))
+                <a href="{{ $whatsappCloudInboxUrl }}"
+                   class="badge rounded-pill text-bg-success text-decoration-none"
+                   target="_blank"
+                   rel="noopener">
+                    <i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp Chat
+                </a>
+            @endif
             @if($phone !== '')
                 <x-customer-360-inline-copy :value="$phone" label="Customer Phone" copy-key="phone" />
             @else
