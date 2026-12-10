@@ -3,6 +3,7 @@
 namespace Tests\Feature\Webhooks;
 
 use App\Jobs\SyncWhatsAppCloudMediaJob;
+use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -126,6 +127,50 @@ class MetaWhatsAppWebhookTest extends TestCase
         $this->assertNotNull($message);
         $this->assertSame('pending', $message->media_status);
         $this->assertSame('media-1', $message->media_id);
+    }
+
+    public function test_inbound_image_from_spam_contact_sets_ignored_media_and_skips_sync_job(): void
+    {
+        Queue::fake();
+
+        WhatsAppCloudContact::query()->create([
+            'wa_id' => '919876543210',
+            'customer_phone' => '9876543210',
+            'is_spam' => true,
+        ]);
+
+        $payload = [
+            'object' => 'whatsapp_business_account',
+            'entry' => [[
+                'changes' => [[
+                    'field' => 'messages',
+                    'value' => [
+                        'metadata' => ['phone_number_id' => '100200300'],
+                        'messages' => [[
+                            'from' => '919876543210',
+                            'id' => 'wamid.SPAMIMG',
+                            'timestamp' => '1700000000',
+                            'type' => 'image',
+                            'image' => [
+                                'id' => 'media-spam',
+                                'mime_type' => 'image/jpeg',
+                                'sha256' => 'abc',
+                            ],
+                        ]],
+                    ],
+                ]],
+            ]],
+        ];
+
+        $body = json_encode($payload, JSON_THROW_ON_ERROR);
+        $this->signedPost($body)->assertOk();
+
+        $message = WhatsAppCloudMessage::query()->where('wamid', 'wamid.SPAMIMG')->first();
+        $this->assertNotNull($message);
+        $this->assertSame('ignored', $message->media_status);
+        $this->assertSame('media-spam', $message->media_id);
+
+        Queue::assertNotPushed(SyncWhatsAppCloudMediaJob::class);
     }
 
     public function test_status_webhook_updates_delivery_fields(): void

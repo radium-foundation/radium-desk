@@ -15,6 +15,8 @@
 
     @if($mediaStatus === 'pending')
         <div class="wa-inbox-media-badge">Syncing media…</div>
+    @elseif($mediaStatus === 'ignored')
+        <div class="wa-inbox-media-badge">Media skipped (spam)</div>
     @elseif($mediaStatus === 'expired')
         <div class="wa-inbox-media-badge">Media expired</div>
     @elseif($mediaStatus === 'failed')

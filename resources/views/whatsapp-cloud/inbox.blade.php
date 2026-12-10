@@ -8,22 +8,50 @@
         $contactName = $activeThread['contact_name'] ?? null;
         $customerPhone = $activeThread['customer_phone'] ?? null;
         $customer360Url = $activeThread['customer_360_url'] ?? null;
+        $findOrderUrl = $activeThread['find_order_url'] ?? null;
+        $isSpamThread = (bool) ($activeThread['is_spam'] ?? false);
+        $inboxQuery = static function (array $extra = []) use ($search, $tab, $needsReply, $activeWaId): array {
+            return array_filter(array_merge([
+                'q' => $search !== '' ? $search : null,
+                'tab' => $tab,
+                'needs_reply' => $needsReply ? '1' : null,
+                'wa_id' => $activeWaId,
+            ], $extra));
+        };
     @endphp
 
     <div class="wa-inbox-page">
         <div class="wa-inbox-shell">
             <aside class="wa-inbox-threads" aria-label="WhatsApp threads">
-                <form method="get" action="{{ route('whatsapp-cloud.inbox') }}" class="wa-inbox-search">
-                    @if($activeWaId)
-                        <input type="hidden" name="wa_id" value="{{ $activeWaId }}">
-                    @endif
-                    <input type="search"
-                           name="search"
-                           value="{{ $search }}"
-                           class="form-control form-control-sm"
-                           placeholder="Search phone or name…"
-                           autocomplete="off">
-                </form>
+                <nav class="wa-inbox-tabs" aria-label="Thread categories">
+                    @foreach(['customers' => 'Customers', 'unknown' => 'Unknown', 'spam' => 'Spam'] as $tabKey => $tabLabel)
+                        <a href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['tab' => $tabKey, 'wa_id' => null])) }}"
+                           @class(['wa-inbox-tab', 'is-active' => $tab === $tabKey])>
+                            {{ $tabLabel }} ({{ (int) ($tabCounts[$tabKey] ?? 0) }})
+                        </a>
+                    @endforeach
+                </nav>
+                <div class="wa-inbox-toolbar">
+                    <form method="get" action="{{ route('whatsapp-cloud.inbox') }}" class="wa-inbox-search flex-grow-1 mb-0">
+                        <input type="hidden" name="tab" value="{{ $tab }}">
+                        @if($needsReply)
+                            <input type="hidden" name="needs_reply" value="1">
+                        @endif
+                        @if($activeWaId)
+                            <input type="hidden" name="wa_id" value="{{ $activeWaId }}">
+                        @endif
+                        <input type="search"
+                               name="q"
+                               value="{{ $search }}"
+                               class="form-control form-control-sm"
+                               placeholder="Search phone or name…"
+                               autocomplete="off">
+                    </form>
+                    <a href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['needs_reply' => $needsReply ? null : '1', 'wa_id' => $activeWaId])) }}"
+                       @class(['wa-inbox-needs-reply', 'is-active' => $needsReply])>
+                        Needs Reply
+                    </a>
+                </div>
                 <ul class="wa-inbox-thread-list list-unstyled mb-0">
                     @forelse($threads as $thread)
                         @php
@@ -31,16 +59,30 @@
                             $label = filled($thread['contact_name'] ?? null)
                                 ? $thread['contact_name']
                                 : ('+'.$thread['wa_id']);
+                            $threadHref = route('whatsapp-cloud.inbox', array_filter([
+                                'wa_id' => $thread['wa_id'],
+                                'tab' => $tab,
+                                'q' => $search !== '' ? $search : null,
+                                'needs_reply' => $needsReply ? '1' : null,
+                            ]));
                         @endphp
                         <li>
-                            <a href="{{ route('whatsapp-cloud.inbox', array_filter(['wa_id' => $thread['wa_id'], 'search' => $search ?: null])) }}"
+                            <a href="{{ $threadHref }}"
                                @class(['wa-inbox-thread-item', 'is-active' => $isActive])>
                                 <div class="wa-inbox-thread-top">
                                     <span class="wa-inbox-thread-title">{{ $label }}</span>
                                     <span class="wa-inbox-thread-time">{{ $formatInboxTime($thread['created_at']) }}</span>
                                 </div>
+                                @if($tab === 'customers' && (filled($thread['desk_customer_name'] ?? null) || filled($thread['desk_reference'] ?? null)))
+                                    <div class="wa-inbox-thread-desk text-muted small">
+                                        {{ trim(($thread['desk_customer_name'] ?? '').' · '.($thread['desk_reference'] ?? ''), ' ·') }}
+                                    </div>
+                                @endif
                                 <div class="wa-inbox-thread-bottom">
                                     <span class="wa-inbox-thread-preview">{{ Str::limit($thread['preview'], 72) }}</span>
+                                    @if(($thread['latest_direction'] ?? '') === 'inbound')
+                                        <span class="wa-inbox-unread-dot" title="Needs reply" aria-hidden="true"></span>
+                                    @endif
                                     @if($thread['within_24h_window'])
                                         <span class="wa-inbox-window-dot" title="24-hour reply window active" aria-hidden="true"></span>
                                     @endif
@@ -48,7 +90,7 @@
                             </a>
                         </li>
                     @empty
-                        <li class="wa-inbox-empty p-3 text-muted small">No WhatsApp conversations yet.</li>
+                        <li class="wa-inbox-empty p-3 text-muted small">No conversations in this tab.</li>
                     @endforelse
                 </ul>
             </aside>
@@ -68,9 +110,23 @@
                             @endif
                             @if(filled($customer360Url))
                                 <a href="{{ $customer360Url }}" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener">
-                                    Open Customer 360
+                                    Open Customer 360 →
+                                </a>
+                            @elseif(filled($findOrderUrl))
+                                <a href="{{ $findOrderUrl }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">
+                                    Find Order / Case →
                                 </a>
                             @endif
+                            <form method="post"
+                                  action="{{ route('whatsapp-cloud.threads.spam', $activeWaId) }}"
+                                  class="d-inline">
+                                @csrf
+                                <input type="hidden" name="q" value="{{ $search }}">
+                                <input type="hidden" name="needs_reply" value="{{ $needsReply ? '1' : '' }}">
+                                <button type="submit" class="btn btn-sm {{ $isSpamThread ? 'btn-outline-secondary' : 'btn-outline-danger' }}">
+                                    {{ $isSpamThread ? 'Restore from Spam' : 'Mark Spam' }}
+                                </button>
+                            </form>
                         </div>
                     </header>
 
@@ -115,15 +171,24 @@
         .wa-inbox-page { height: calc(100vh - 7rem); min-height: 420px; }
         .wa-inbox-shell { display: flex; height: 100%; border: 1px solid var(--bs-border-color); border-radius: 12px; overflow: hidden; background: var(--bs-body-bg); }
         .wa-inbox-threads { width: 300px; max-width: 36%; border-right: 1px solid var(--bs-border-color); display: flex; flex-direction: column; }
-        .wa-inbox-search { padding: .75rem; border-bottom: 1px solid var(--bs-border-color); }
+        .wa-inbox-tabs { display: flex; border-bottom: 1px solid var(--bs-border-color); }
+        .wa-inbox-tab { flex: 1; padding: .45rem .25rem; text-align: center; font-size: .68rem; font-weight: 600; text-decoration: none; color: var(--bs-secondary-color); border-bottom: 2px solid transparent; }
+        .wa-inbox-tab:hover { color: inherit; background: rgba(0,0,0,.02); }
+        .wa-inbox-tab.is-active { color: var(--bs-primary); border-bottom-color: var(--bs-primary); }
+        .wa-inbox-toolbar { display: flex; align-items: center; gap: .5rem; padding: .65rem .75rem; border-bottom: 1px solid var(--bs-border-color); }
+        .wa-inbox-search { padding: 0; border: 0; }
+        .wa-inbox-needs-reply { font-size: .72rem; font-weight: 600; padding: .25rem .55rem; border-radius: 999px; border: 1px solid var(--bs-border-color); text-decoration: none; color: var(--bs-secondary-color); white-space: nowrap; }
+        .wa-inbox-needs-reply.is-active { background: rgba(25,135,84,.12); border-color: rgba(25,135,84,.35); color: #146c43; }
         .wa-inbox-thread-list { overflow-y: auto; flex: 1; }
         .wa-inbox-thread-item { display: block; padding: .65rem .75rem; text-decoration: none; color: inherit; border-bottom: 1px solid rgba(0,0,0,.04); }
         .wa-inbox-thread-item:hover { background: rgba(0,0,0,.03); }
         .wa-inbox-thread-item.is-active { background: rgba(25,135,84,.08); }
         .wa-inbox-thread-top, .wa-inbox-thread-bottom { display: flex; justify-content: space-between; gap: .5rem; align-items: center; }
+        .wa-inbox-thread-desk { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: .15rem; }
         .wa-inbox-thread-title { font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .wa-inbox-thread-time { font-size: .72rem; color: var(--bs-secondary-color); white-space: nowrap; }
         .wa-inbox-thread-preview { font-size: .8rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+        .wa-inbox-unread-dot { width: 8px; height: 8px; border-radius: 50%; background: #0d6efd; flex-shrink: 0; }
         .wa-inbox-window-dot { width: 8px; height: 8px; border-radius: 50%; background: #198754; flex-shrink: 0; }
         .wa-inbox-chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
         .wa-inbox-chat-header { padding: .85rem 1rem; border-bottom: 1px solid var(--bs-border-color); display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
@@ -197,6 +262,7 @@
                     const url = msg.media_url;
                     const status = msg.media_status;
                     if (status === 'pending') return '<div class="wa-inbox-media-badge">Syncing media…</div>';
+                    if (status === 'ignored') return '<div class="wa-inbox-media-badge">Media skipped (spam)</div>';
                     if (status === 'expired') return '<div class="wa-inbox-media-badge">Media expired</div>';
                     if (status === 'failed') return '<div class="wa-inbox-media-badge">Media sync failed</div>';
                     if (status !== 'synced' || !url) return '';

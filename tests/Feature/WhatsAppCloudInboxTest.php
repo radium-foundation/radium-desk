@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
+use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\IncidentReferenceService;
 use App\Enums\IncidentSource;
@@ -98,7 +99,10 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertSee('Hello', false);
         $response->assertSee(route('whatsapp-cloud.media', $imageDoc), false);
 
-        $searchResponse = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['search' => 'Other']));
+        $searchResponse = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', [
+            'tab' => 'unknown',
+            'q' => 'Other',
+        ]));
         $searchResponse->assertOk();
         $searchResponse->assertSee('Other Person', false);
         $searchResponse->assertDontSee('Ravi Test', false);
@@ -190,6 +194,125 @@ class WhatsAppCloudInboxTest extends TestCase
         ]);
 
         $this->actingAs($user)->get(route('whatsapp-cloud.media', $expired))->assertNotFound();
+    }
+
+    public function test_threads_split_across_tabs_with_counts_and_needs_reply_filter(): void
+    {
+        $user = $this->agent();
+        $agent = $user;
+
+        $customerWa = self::WA_ID;
+        $unknownWa = '919111222333';
+        $spamWa = '919555666777';
+
+        $this->seedInbound($customerWa, 'wamid.CUST', 'Customer ping', now()->subMinutes(3));
+        $this->seedInbound($unknownWa, 'wamid.UNK', 'Unknown ping', now()->subMinutes(2), 'Unknown', '9111222333');
+        $this->seedInbound($spamWa, 'wamid.SPAM', 'Spam ping', now()->subMinute(), 'Spammer', '9555666777');
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.CUST_OUT',
+            'phone_number_id' => '100',
+            'wa_id' => $customerWa,
+            'customer_phone' => '9876543210',
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'We replied',
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+            'created_at' => now(),
+        ]);
+
+        Order::query()->create([
+            'order_id' => 'RD-TAB-CUST',
+            'serial_number' => 'SN-TAB',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-TAB',
+            'customer_name' => 'Desk Match',
+            'customer_email' => 'tab@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $agent->id,
+        ]);
+
+        WhatsAppCloudContact::query()->create([
+            'wa_id' => $spamWa,
+            'customer_phone' => '9555666777',
+            'is_spam' => true,
+            'marked_spam_by' => $agent->id,
+            'marked_spam_at' => now(),
+        ]);
+
+        $index = $this->actingAs($user)->get(route('whatsapp-cloud.inbox'));
+        $index->assertOk();
+        $index->assertSee('Customers (1)', false);
+        $index->assertSee('Unknown (1)', false);
+        $index->assertSee('Spam (1)', false);
+
+        $unknownTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'unknown']));
+        $unknownTab->assertOk();
+        $unknownTab->assertSee('Unknown ping', false);
+        $unknownTab->assertDontSee('Customer ping', false);
+
+        $needsReply = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'needs_reply' => 1]));
+        $needsReply->assertOk();
+        $needsReply->assertSee('No conversations in this tab', false);
+
+        $needsReplyUnknown = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'unknown', 'needs_reply' => 1]));
+        $needsReplyUnknown->assertOk();
+        $needsReplyUnknown->assertSee('Unknown ping', false);
+    }
+
+    public function test_toggle_spam_moves_thread_and_restores_on_second_post(): void
+    {
+        $user = $this->agent();
+        $waId = '919888777666';
+        $this->seedInbound($waId, 'wamid.TOGGLE', 'Spam me', now(), 'Toggle User', '9888777666');
+
+        $this->actingAs($user)
+            ->post(route('whatsapp-cloud.threads.spam', $waId))
+            ->assertRedirect(route('whatsapp-cloud.inbox', ['wa_id' => $waId, 'tab' => 'spam']))
+            ->assertSessionHas('status', 'Contact marked as spam.');
+
+        $this->assertDatabaseHas('whatsapp_cloud_contacts', [
+            'wa_id' => $waId,
+            'is_spam' => 1,
+            'marked_spam_by' => $user->id,
+        ]);
+
+        $spamTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'spam', 'wa_id' => $waId]));
+        $spamTab->assertOk();
+        $spamTab->assertSee('Spam me', false);
+
+        $this->actingAs($user)
+            ->post(route('whatsapp-cloud.threads.spam', $waId))
+            ->assertRedirect()
+            ->assertSessionHas('status', 'Contact restored from spam.');
+
+        $this->assertDatabaseHas('whatsapp_cloud_contacts', [
+            'wa_id' => $waId,
+            'is_spam' => 0,
+            'marked_spam_by' => null,
+            'marked_spam_at' => null,
+        ]);
+
+        $unknownTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'unknown', 'wa_id' => $waId]));
+        $unknownTab->assertOk();
+        $unknownTab->assertSee('Spam me', false);
+    }
+
+    public function test_wa_id_deep_link_auto_selects_matching_tab(): void
+    {
+        $user = $this->agent();
+
+        $unknownWa = '919444333222';
+        $this->seedInbound($unknownWa, 'wamid.LINK', 'Deep link', now(), 'Linker', '9444333222');
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => $unknownWa]));
+        $response->assertOk();
+        $response->assertSee('Unknown (1)', false);
+        $response->assertSee('Deep link', false);
+        $response->assertSee('Find Order / Case', false);
     }
 
     public function test_customer_360_shows_whatsapp_chat_link_when_messages_exist(): void
