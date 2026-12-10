@@ -336,7 +336,8 @@ class WhatsAppCloudInboxTest extends TestCase
         $index = $this->actingAs($user)->get(route('whatsapp-cloud.inbox'));
         $index->assertOk();
         $index->assertSee('Customers (1)', false);
-        $index->assertSee('Unknown (1)', false);
+        $index->assertSee('Others (1)', false);
+        $index->assertSee('Auto (0)', false);
         $index->assertSee('Spam (1)', false);
 
         $unknownTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'unknown']));
@@ -400,7 +401,7 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => $unknownWa]));
         $response->assertOk();
-        $response->assertSee('Unknown (1)', false);
+        $response->assertSee('Others (1)', false);
         $response->assertSee('Deep link', false);
         $response->assertSee('Find Order / Case', false);
     }
@@ -1094,6 +1095,122 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertSee('wa-inbox-bubble-template-tag', false);
         $response->assertDontSee('[Template:', false);
         $response->assertDontSee('btn:tracking', false);
+    }
+
+    public function test_outbound_only_template_thread_appears_in_auto_not_customers(): void
+    {
+        $user = $this->agent();
+        $autoWa = '919900011122';
+
+        Order::query()->create([
+            'order_id' => 'RD-AUTO-TAB',
+            'serial_number' => 'SN-AUTO',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-AUTO',
+            'customer_name' => 'Template Only Cust',
+            'customer_email' => 'auto@example.com',
+            'customer_phone' => '9900011122',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.AUTO_ONLY',
+            'phone_number_id' => '100',
+            'wa_id' => $autoWa,
+            'customer_phone' => '9900011122',
+            'contact_name' => 'Template Only Cust',
+            'direction' => 'outbound',
+            'message_type' => 'template',
+            'body' => 'Hi Template Only Cust, your order RD-AUTO-TAB is on the way.',
+            'media_status' => 'none',
+            'delivery_status' => 'delivered',
+            'created_at' => now(),
+        ]);
+
+        $customersTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers']));
+        $customersTab->assertOk();
+        $customersTab->assertSee('Auto (1)', false);
+        $customersTab->assertSee('Customers (0)', false);
+        $customersTab->assertDontSee('RD-AUTO-TAB', false);
+
+        $autoTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'auto']));
+        $autoTab->assertOk();
+        $autoTab->assertSee('RD-AUTO-TAB', false);
+        $autoTab->assertSee('Template Only Cust', false);
+    }
+
+    public function test_inbound_on_auto_thread_moves_to_customers_with_needs_reply(): void
+    {
+        $user = $this->agent();
+        $waId = '919900011122';
+
+        Order::query()->create([
+            'order_id' => 'RD-AUTO-IN',
+            'serial_number' => 'SN-AUTO-IN',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-AUTO-IN',
+            'customer_name' => 'Replied Cust',
+            'customer_email' => 'replied@example.com',
+            'customer_phone' => '9900011122',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.AUTO_BEFORE',
+            'phone_number_id' => '100',
+            'wa_id' => $waId,
+            'customer_phone' => '9900011122',
+            'direction' => 'outbound',
+            'message_type' => 'template',
+            'body' => 'Automated outreach',
+            'media_status' => 'none',
+            'delivery_status' => 'delivered',
+            'created_at' => now()->subHour(),
+        ]);
+
+        $this->seedInbound($waId, 'wamid.AUTO_REPLY', 'Thanks', now(), 'Replied Cust', '9900011122');
+
+        $customersTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'wa_id' => $waId]));
+        $customersTab->assertOk();
+        $customersTab->assertSee('Customers (1)', false);
+        $customersTab->assertSee('Auto (0)', false);
+        $customersTab->assertSee('Thanks', false);
+        $customersTab->assertSee('wa-inbox-unread-dot', false);
+
+        $autoTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'auto']));
+        $autoTab->assertOk();
+        $autoTab->assertSee('No conversations in this tab', false);
+    }
+
+    public function test_wa_id_deep_link_selects_auto_tab_when_thread_is_outbound_only(): void
+    {
+        $user = $this->agent();
+        $waId = '919911223344';
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.DEEP_AUTO',
+            'phone_number_id' => '100',
+            'wa_id' => $waId,
+            'customer_phone' => '9911223344',
+            'direction' => 'outbound',
+            'message_type' => 'template',
+            'body' => 'Template only',
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+            'created_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', [
+            'wa_id' => $waId,
+            'tab' => 'customers',
+        ]));
+        $response->assertOk();
+        $response->assertSee('Auto (1)', false);
+        $response->assertSee('Template only', false);
     }
 
     public function test_needs_reply_counts_exclude_spam_and_sidebar_shows_dot_without_digits(): void

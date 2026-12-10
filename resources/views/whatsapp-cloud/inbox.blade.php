@@ -47,7 +47,12 @@
         <div class="wa-inbox-shell">
             <aside class="wa-inbox-threads" aria-label="WhatsApp threads">
                 <nav class="wa-inbox-tabs" aria-label="Thread categories">
-                    @foreach(['customers' => 'Customers', 'unknown' => 'Unknown', 'spam' => 'Spam'] as $tabKey => $tabLabel)
+                    @foreach([
+                        'customers' => 'Customers',
+                        'unknown' => 'Others',
+                        'auto' => 'Auto',
+                        'spam' => 'Spam',
+                    ] as $tabKey => $tabLabel)
                         <a href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['tab' => $tabKey, 'wa_id' => null])) }}"
                            @class(['wa-inbox-tab', 'is-active' => $tab === $tabKey])>
                             {{ $tabLabel }} ({{ (int) ($tabCounts[$tabKey] ?? 0) }})

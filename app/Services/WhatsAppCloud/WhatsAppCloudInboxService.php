@@ -16,7 +16,7 @@ use Throwable;
 
 class WhatsAppCloudInboxService
 {
-    private const TABS = ['customers', 'unknown', 'spam'];
+    private const TABS = ['customers', 'unknown', 'auto', 'spam'];
 
     private const NEEDS_REPLY_CACHE_KEY = 'wa_cloud_needs_reply_counts';
 
@@ -42,7 +42,7 @@ class WhatsAppCloudInboxService
     /**
      * @return array{
      *     threads: list<array<string, mixed>>,
-     *     tab_counts: array{customers: int, unknown: int, spam: int},
+     *     tab_counts: array{customers: int, unknown: int, auto: int, spam: int},
      *     active_tab: string,
      * }
      */
@@ -84,22 +84,26 @@ class WhatsAppCloudInboxService
         if ($latestMessages->isEmpty()) {
             return [
                 'threads' => [],
-                'tab_counts' => ['customers' => 0, 'unknown' => 0, 'spam' => 0],
+                'tab_counts' => ['customers' => 0, 'unknown' => 0, 'auto' => 0, 'spam' => 0],
                 'active_tab' => $tab,
             ];
         }
 
         $classification = $this->classifyThreads($latestMessages);
 
-        $tabCounts = ['customers' => 0, 'unknown' => 0, 'spam' => 0];
+        $tabCounts = ['customers' => 0, 'unknown' => 0, 'auto' => 0, 'spam' => 0];
         foreach ($classification['bucket_by_wa_id'] as $bucket) {
-            $tabCounts[$bucket]++;
+            if (isset($tabCounts[$bucket])) {
+                $tabCounts[$bucket]++;
+            }
         }
 
-        if ($inferTabFromPreferredWaId && $preferredWaId !== null && $preferredWaId !== '') {
+        if ($preferredWaId !== null && $preferredWaId !== '') {
             $normalizedPreferred = $this->phoneNormalizer->normalizeWaId($preferredWaId);
             $inferred = $classification['bucket_by_wa_id'][$normalizedPreferred] ?? 'customers';
-            $tab = $inferred;
+            if ($inferTabFromPreferredWaId || $inferred !== $tab) {
+                $tab = $inferred;
+            }
         }
 
         $waIds = $latestMessages->pluck('wa_id')->unique()->values()->all();
@@ -280,6 +284,13 @@ class WhatsAppCloudInboxService
             }
         }
 
+        $waIdsWithInbound = WhatsAppCloudMessage::query()
+            ->where('direction', 'inbound')
+            ->whereIn('wa_id', $waIds)
+            ->distinct()
+            ->pluck('wa_id')
+            ->flip();
+
         $bucketByWaId = [];
         $deskByWaId = [];
         $caseOwnerByWaId = [];
@@ -303,7 +314,11 @@ class WhatsAppCloudInboxService
                 }
             }
 
-            $bucketByWaId[$waId] = $isCustomer ? 'customers' : 'unknown';
+            if (! isset($waIdsWithInbound[$waId])) {
+                $bucketByWaId[$waId] = 'auto';
+            } else {
+                $bucketByWaId[$waId] = $isCustomer ? 'customers' : 'unknown';
+            }
             if ($deskMeta !== null) {
                 $deskByWaId[$waId] = $deskMeta;
             }
@@ -955,7 +970,7 @@ class WhatsAppCloudInboxService
             'hover' => [
                 'needs_reply' => [
                     ['label' => 'Customers', 'count' => (int) ($counts['customers'] ?? 0)],
-                    ['label' => 'Unknown', 'count' => (int) ($counts['unknown'] ?? 0)],
+                    ['label' => 'Others', 'count' => (int) ($counts['unknown'] ?? 0)],
                 ],
             ],
         ];
@@ -1063,7 +1078,7 @@ class WhatsAppCloudInboxService
         $phone = $this->formatDisplayPhone($waId, $customerPhone);
         $contactName = trim((string) $contactName);
 
-        if ($bucket === 'customers') {
+        if ($bucket === 'customers' || $bucket === 'auto') {
             $deskName = trim((string) ($desk['customer_name'] ?? ''));
             $title = $deskName !== '' ? $deskName : ($contactName !== '' ? $contactName : $phone);
             $reference = trim((string) ($desk['reference'] ?? ''));
@@ -1114,7 +1129,7 @@ class WhatsAppCloudInboxService
             }
 
             $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
-            if ($bucket === 'spam') {
+            if ($bucket === 'spam' || $bucket === 'auto') {
                 continue;
             }
 

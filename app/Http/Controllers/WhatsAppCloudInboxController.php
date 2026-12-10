@@ -36,7 +36,7 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         $tab = $request->string('tab')->toString();
-        if (! in_array($tab, ['customers', 'unknown', 'spam'], true)) {
+        if (! in_array($tab, ['customers', 'unknown', 'auto', 'spam'], true)) {
             $tab = 'customers';
         }
 
