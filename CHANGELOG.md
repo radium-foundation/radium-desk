@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.96 — 2026-12-10 — WhatsApp Cloud inbox, R2 media viewer, Customer 360 link (WA-2 / PR #555)
+
+- Feature-gated `/whatsapp-inbox` split-pane UI with thread search, 24h-window reply composer, delivery ticks, and 10s JSON polling for the active thread. `WhatsAppCloudInboxService` and controller routes for messages, throttled reply, and auth-gated R2 presigned media redirect (15 min). Customer 360 shows a compact **WhatsApp Chat** pill when Cloud messages exist for the customer phone; sidebar link when `META_WHATSAPP_ENABLED` is true. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `META_WHATSAPP_ENABLED=false` for this deploy (inbox UI remains gated). Interakt still uses the existing `INTERAKT_APP_URL`. Seller PANs, dashboard hardware, Cashfree, case auto-close, and hardware shipment tracking flags remain as deployed on v4.2.95.
+- Rollback target: v4.2.95 / `743fad643d68e6164efa3dfa571261ea601f260d`.
+- Merge commit (PR #555 squash): `1611d0db4f61314c85f9bf868f2d65ea79274bc2`.
+
 ## 4.2.95 — 2026-12-10 — Meta WhatsApp Cloud API + R2 media sync (WA-1 / PR #554)
 
 - Isolated Meta Cloud API path separate from Interakt: verified webhook ingest at `GET/POST /api/webhooks/meta-whatsapp`, signature verification, outbound text client, SigV4 R2 storage client, queue-driven async media sync, and expiry prune command. Feature-gated via `META_WHATSAPP_ENABLED` (default false). Interakt paths unchanged.
