@@ -924,14 +924,9 @@ class WhatsAppCloudInboxService
         Cache::forget(self::NEEDS_REPLY_CACHE_KEY);
     }
 
-    public function sidebarNeedsReplyBadge(): ?string
+    public function sidebarShowsNeedsReplyDot(): bool
     {
-        $total = (int) ($this->needsReplyCounts()['total'] ?? 0);
-        if ($total <= 0) {
-            return null;
-        }
-
-        return $total > 99 ? '99+' : (string) $total;
+        return (int) ($this->needsReplyCounts()['total'] ?? 0) > 0;
     }
 
     /**

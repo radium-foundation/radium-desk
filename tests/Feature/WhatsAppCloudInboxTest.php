@@ -1096,7 +1096,7 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertDontSee('btn:tracking', false);
     }
 
-    public function test_needs_reply_counts_exclude_spam_and_back_sidebar_badge(): void
+    public function test_needs_reply_counts_exclude_spam_and_sidebar_shows_dot_without_digits(): void
     {
         Cache::flush();
         $user = $this->agent();
@@ -1119,6 +1119,7 @@ class WhatsAppCloudInboxTest extends TestCase
 
         WhatsAppCloudContact::query()->create([
             'wa_id' => '917777777777',
+            'customer_phone' => '7777777777',
             'is_spam' => true,
         ]);
         $this->seedInbound('917777777777', 'wamid.NR_SPAM', 'Spam ping', now()->subMinutes(2), contactName: 'Spammy', customerPhone: '7777777777');
@@ -1128,10 +1129,14 @@ class WhatsAppCloudInboxTest extends TestCase
         $this->assertSame(1, $counts['customers']);
         $this->assertSame(1, $counts['unknown']);
 
+        $this->assertTrue(app(WhatsAppCloudInboxService::class)->sidebarShowsNeedsReplyDot());
+
         $inbox = $this->actingAs($user)->get(route('whatsapp-cloud.inbox'));
         $inbox->assertOk();
-        $inbox->assertSee('app-sidebar-wa-badge', false);
-        $inbox->assertSee('>2<', false);
+        $inbox->assertSee('app-sidebar-wa-dot', false);
+        $inbox->assertDontSee('app-sidebar-wa-badge', false);
+        $inbox->assertSee('WhatsApp Inbox', false);
+        $inbox->assertSee('needs reply', false);
     }
 
     private function agent(): User

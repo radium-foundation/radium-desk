@@ -34,11 +34,11 @@
                 <li class="nav-item">
                     <a @class(['nav-link', 'active' => request()->routeIs('whatsapp-cloud.*')])
                        href="{{ route('whatsapp-cloud.inbox') }}"
-                       title="WhatsApp Inbox"
+                       title="WhatsApp Inbox{{ ($whatsappSidebarNeedsReplyDot ?? false) ? ' · needs reply' : '' }}"
                        data-nav-key="whatsapp_cloud.inbox">
                         <i class="bi bi-whatsapp nav-icon me-2 app-sidebar-wa-icon" aria-hidden="true">
-                            @if(filled($whatsappNeedsReplyBadge ?? null))
-                                <sup class="app-sidebar-wa-badge" aria-label="{{ $whatsappNeedsReplyBadge }} needs reply">{{ $whatsappNeedsReplyBadge }}</sup>
+                            @if($whatsappSidebarNeedsReplyDot ?? false)
+                                <span class="app-sidebar-wa-dot" aria-hidden="true"></span>
                             @endif
                         </i>
                         <span class="nav-label">WhatsApp Inbox</span>

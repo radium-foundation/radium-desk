@@ -451,14 +451,14 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('layouts.partials.sidebar', function ($view): void {
             if (! config('whatsapp_cloud.enabled')) {
-                $view->with('whatsappNeedsReplyBadge', null);
+                $view->with('whatsappSidebarNeedsReplyDot', false);
 
                 return;
             }
 
             $view->with(
-                'whatsappNeedsReplyBadge',
-                app(\App\Services\WhatsAppCloud\WhatsAppCloudInboxService::class)->sidebarNeedsReplyBadge(),
+                'whatsappSidebarNeedsReplyDot',
+                app(\App\Services\WhatsAppCloud\WhatsAppCloudInboxService::class)->sidebarShowsNeedsReplyDot(),
             );
         });
 
