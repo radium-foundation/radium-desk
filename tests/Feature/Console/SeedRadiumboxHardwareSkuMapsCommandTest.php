@@ -287,6 +287,18 @@ class SeedRadiumboxHardwareSkuMapsCommandTest extends TestCase
         $this->assertTrue($map->product->is_serialized);
     }
 
+    public function test_gemalto_ct30_model_348_maps_to_rbgemact30(): void
+    {
+        $this->artisan('desk:seed-radiumbox-hardware-sku-maps', ['--apply' => true])
+            ->assertSuccessful();
+
+        $map = ChannelSkuMap::query()->where('model_id', 348)->with('product')->firstOrFail();
+        $this->assertSame('RBGEMACT30', $map->product->sku);
+        $this->assertSame('PGECT30SCR', $map->catalog_sku);
+        $this->assertSame('348', $map->channel_sku);
+        $this->assertTrue($map->product->is_serialized);
+    }
+
     public function test_mbp401_map_is_created_idempotently(): void
     {
         $this->artisan('desk:seed-radiumbox-hardware-sku-maps', ['--apply' => true])
