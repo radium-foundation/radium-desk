@@ -1,3 +1,12 @@
+## 4.2.102 — 2026-12-10 — WA-3b zero-clutter WhatsApp composer (P17 / PR #562)
+
+- **P17 (PR #562):** Zero-clutter `/whatsapp-inbox` composer: `/` slash quick replies, ⚡ Quick Replies popover, 📄 Templates popover with Customer 360 `template_context` auto-fill, live preview, and `POST …/template` sends outside the 24-hour window; structured `quick_replies` and `templates` catalogs in `config/whatsapp_cloud.php`. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `META_WHATSAPP_ENABLED=false`. Leave `META_WHATSAPP_OFFLINE_AUTO_REPLY_ENABLED=false`. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.101 / `20f3a612fa8d5ecb5bbfe8a3d4c33f9cff102eb6` (short `20f3a612`).
+- Merge commit (PR #562): `61cd63990c366393d0716904319787f3aa1a0a37`.
+
 ## 4.2.101 — 2026-12-10 — Meta WA-3 templates, media send, inbox team UX, offline auto-reply (P16 / PR #561)
 
 - **P16 (PR #561):** Direct Meta Cloud API template and in-memory image/PDF outbound (`WhatsAppCloudClient`); agent attribution (`sent_by_user_id`, `is_auto_reply`); inbox quick replies, media paperclip, soft case-owner pill, outbound sender labels; `Needs Reply` retains threads after offline auto-reply until a human agent replies; presence-driven `SendWhatsAppCloudOfflineAutoReplyJob` with 12h cooldown (feature-gated, default off). No `Interakt*` changes.
