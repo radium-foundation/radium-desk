@@ -1,3 +1,12 @@
+## 4.2.105 — 2026-12-10 — WhatsApp C360 URL, refresh-icon media pills, inbound high-priority dot (P27 / PR #565)
+
+- **P27 (PR #565):** Open **Customer 360 →** from `/whatsapp-inbox` links to `/dashboard?open_customer_360={incident_id}` (styled dashboard drawer) instead of the raw customer-360 partial route; synced photo/video/audio/sticker media uses compact single-row click-to-load pills with type/size and a subtle refresh icon (no visible “Load Photo” text); non-spam inbound WhatsApp messages set `incidents.high_priority` on the newest operational RD case matched via WA phone variants (IVR/email parity; sticky until resolve/close). No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `WHATSAPP_OUTBOUND_PROVIDER=interakt` and `META_WHATSAPP_ENABLED=false`. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.104 / `d86e91f3a9cb3f7b45049a0e8fba3b57ff2505ef` (short `d86e91f`).
+- Merge commit (PR #565): `5c260632389e87019316298365f8cd9f1b78a9b5`.
+
 ## 4.2.104 — 2026-12-10 — WhatsApp inbox polish & click-to-load media (P21 + P24 / PR #564)
 
 - **P21 + P24 (PR #564):** Move WhatsApp Inbox styles into head-loaded `app.css` to eliminate FOUC on thread load; return **422** JSON and redirect with flashed errors when Meta Graph send fails, with inline composer error banner on failed reply/media/template sends; synced inbox media uses click-to-load placeholders (photo, sticker, video, audio, documents) so `/whatsapp-inbox/media/{message}` is not fetched until the agent loads or opens the file; client polling preserves loaded media for the session. No `Interakt*` changes.
