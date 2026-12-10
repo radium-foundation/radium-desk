@@ -5,8 +5,19 @@ namespace App\Services\WhatsAppCloud;
 use App\Enums\IncidentStatus;
 use App\Models\Incident;
 use App\Models\Order;
+use App\Models\OutgoingEmailMessage;
+use App\Models\TeamMemberWorkSchedule;
+use App\Models\User;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
+use App\Models\BonvoiceCallEvent;
+use App\Services\Bonvoice\BonvoiceAgentResolver;
+use App\Services\Bonvoice\BonvoiceCustomerCallService;
+use App\Services\Operations\BusinessHoursSlaCalculator;
+use App\Services\Operations\WorkCalendarService;
+use App\Support\AppDateFormatter;
+use App\Support\BonvoiceCallStatuses;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -18,9 +29,11 @@ class WhatsAppCloudInboxService
 {
     private const TABS = ['customers', 'unknown', 'auto', 'spam'];
 
-    private const NEEDS_REPLY_CACHE_KEY = 'wa_cloud_needs_reply_counts';
+    private const NEEDS_REPLY_CACHE_KEY = 'wa_cloud_needs_reply_counts_v2';
 
     private const NEEDS_REPLY_CACHE_SECONDS = 45;
+
+    private const INBOX_SLA_DELAYED_MINUTES = 10;
 
     /** @var list<string> */
     private const PRIORITY_TEMPLATE_NAMES = [
@@ -37,6 +50,10 @@ class WhatsAppCloudInboxService
     public function __construct(
         private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
         private readonly WhatsAppCloudClient $whatsAppCloudClient,
+        private readonly BusinessHoursSlaCalculator $businessHoursSlaCalculator,
+        private readonly WorkCalendarService $workCalendarService,
+        private readonly BonvoiceCustomerCallService $bonvoiceCustomerCallService,
+        private readonly BonvoiceAgentResolver $bonvoiceAgentResolver,
     ) {}
 
     /**
@@ -44,6 +61,7 @@ class WhatsAppCloudInboxService
      *     threads: list<array<string, mixed>>,
      *     tab_counts: array{customers: int, unknown: int, auto: int, spam: int},
      *     active_tab: string,
+     *     needs_reply_count: int,
      * }
      */
     public function threads(
@@ -53,6 +71,8 @@ class WhatsAppCloudInboxService
         int $limit = 40,
         ?string $preferredWaId = null,
         bool $inferTabFromPreferredWaId = false,
+        ?User $viewer = null,
+        ?string $ownerFilter = null,
     ): array {
         $limit = max(1, min(100, $limit));
         $search = $search !== null ? trim($search) : '';
@@ -86,10 +106,12 @@ class WhatsAppCloudInboxService
                 'threads' => [],
                 'tab_counts' => ['customers' => 0, 'unknown' => 0, 'auto' => 0, 'spam' => 0],
                 'active_tab' => $tab,
+                'needs_reply_count' => 0,
             ];
         }
 
         $classification = $this->classifyThreads($latestMessages);
+        $ownerFilter = $this->normalizeOwnerFilter($ownerFilter);
 
         $tabCounts = ['customers' => 0, 'unknown' => 0, 'auto' => 0, 'spam' => 0];
         foreach ($classification['bucket_by_wa_id'] as $bucket) {
@@ -108,34 +130,64 @@ class WhatsAppCloudInboxService
 
         $waIds = $latestMessages->pluck('wa_id')->unique()->values()->all();
 
-        $lastInboundByWaId = WhatsAppCloudMessage::query()
+        $lastInboundQuery = WhatsAppCloudMessage::query()
             ->selectRaw('wa_id, MAX(created_at) as last_inbound_at')
             ->where('direction', 'inbound')
-            ->whereIn('wa_id', $waIds)
+            ->whereIn('wa_id', $waIds);
+        $this->applyInboxNotBefore($lastInboundQuery);
+        $lastInboundByWaId = $lastInboundQuery
             ->groupBy('wa_id')
             ->pluck('last_inbound_at', 'wa_id');
 
         $windowStart = now()->subHours(24);
 
-        $filtered = $latestMessages
-            ->filter(function (WhatsAppCloudMessage $message) use ($classification, $tab, $needsReplyOnly): bool {
-                $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
-                if ($bucket !== $tab) {
-                    return false;
-                }
+        $tabMessages = $latestMessages->filter(function (WhatsAppCloudMessage $message) use ($classification, $tab): bool {
+            return ($classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown') === $tab;
+        });
 
+        $needsReplyCount = $tabMessages
+            ->filter(fn (WhatsAppCloudMessage $message): bool => $this->threadNeedsReply($message))
+            ->filter(fn (WhatsAppCloudMessage $message): bool => $this->threadMatchesOwnerFilter(
+                $classification['case_owner_by_wa_id'][$message->wa_id] ?? null,
+                $ownerFilter,
+                $viewer,
+            ))
+            ->count();
+
+        $filtered = $tabMessages
+            ->filter(function (WhatsAppCloudMessage $message) use ($classification, $needsReplyOnly, $ownerFilter, $viewer): bool {
                 if ($needsReplyOnly && ! $this->threadNeedsReply($message)) {
                     return false;
                 }
 
-                return true;
+                return $this->threadMatchesOwnerFilter(
+                    $classification['case_owner_by_wa_id'][$message->wa_id] ?? null,
+                    $ownerFilter,
+                    $viewer,
+                );
             })
-            ->take($limit)
             ->values();
+
+        if ($preferredWaId !== null && $preferredWaId !== '') {
+            $normalizedPreferred = $this->phoneNormalizer->normalizeWaId($preferredWaId);
+            $hasPreferred = $filtered->contains(fn (WhatsAppCloudMessage $message): bool => $message->wa_id === $normalizedPreferred);
+            if (! $hasPreferred) {
+                $preferredMessage = $latestMessages->firstWhere('wa_id', $normalizedPreferred);
+                if ($preferredMessage !== null
+                    && ($classification['bucket_by_wa_id'][$normalizedPreferred] ?? '') === $tab) {
+                    $filtered = $filtered->prepend($preferredMessage);
+                }
+            }
+        }
+
+        $filtered = $filtered->take($limit)->values();
 
         $threads = $filtered
             ->map(function (WhatsAppCloudMessage $message) use ($lastInboundByWaId, $windowStart, $classification): array {
                 $lastInboundRaw = $lastInboundByWaId->get($message->wa_id);
+                if ($lastInboundRaw === null && $message->direction === 'inbound' && $message->created_at !== null) {
+                    $lastInboundRaw = $message->created_at;
+                }
                 $lastInboundAt = $lastInboundRaw !== null
                     ? Carbon::parse($lastInboundRaw)
                     : null;
@@ -143,6 +195,10 @@ class WhatsAppCloudInboxService
                 $desk = $classification['desk_by_wa_id'][$message->wa_id] ?? null;
                 $caseOwner = $classification['case_owner_by_wa_id'][$message->wa_id] ?? null;
                 $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
+                $needsReply = $this->threadNeedsReply($message);
+                $slaPresentation = $needsReply
+                    ? $this->slaDotPresentation($lastInboundAt, is_array($caseOwner) ? ($caseOwner['case_owner_user_id'] ?? null) : null)
+                    : ['dot_class' => null, 'tooltip' => null];
                 $displayLines = $this->threadListDisplayLines(
                     $bucket,
                     $message->wa_id,
@@ -161,13 +217,16 @@ class WhatsAppCloudInboxService
                     'created_at' => $message->created_at,
                     'latest_direction' => $message->direction,
                     'latest_is_auto_reply' => (bool) $message->is_auto_reply,
-                    'needs_reply' => $this->threadNeedsReply($message),
+                    'needs_reply' => $needsReply,
                     'last_inbound_at' => $lastInboundAt,
                     'within_24h_window' => $lastInboundAt !== null && $lastInboundAt->greaterThanOrEqualTo($windowStart),
                     'desk_customer_name' => is_array($desk) ? ($desk['customer_name'] ?? null) : null,
                     'desk_reference' => is_array($desk) ? ($desk['reference'] ?? null) : null,
                     'case_owner_name' => $caseOwner['case_owner_name'] ?? null,
                     'case_owner_initials' => $caseOwner['case_owner_initials'] ?? null,
+                    'case_owner_user_id' => $caseOwner['case_owner_user_id'] ?? null,
+                    'sla_dot_class' => $slaPresentation['dot_class'],
+                    'sla_dot_tooltip' => $slaPresentation['tooltip'],
                     'is_spam' => ($classification['bucket_by_wa_id'][$message->wa_id] ?? '') === 'spam',
                 ];
             })
@@ -178,6 +237,7 @@ class WhatsAppCloudInboxService
             'threads' => $threads,
             'tab_counts' => $tabCounts,
             'active_tab' => $tab,
+            'needs_reply_count' => $needsReplyCount,
         ];
     }
 
@@ -203,7 +263,7 @@ class WhatsAppCloudInboxService
      * @return array{
      *     bucket_by_wa_id: array<string, string>,
      *     desk_by_wa_id: array<string, array{customer_name: ?string, reference: ?string}>,
-     *     case_owner_by_wa_id: array<string, array{case_owner_name: string, case_owner_initials: string}>,
+     *     case_owner_by_wa_id: array<string, array{case_owner_name: ?string, case_owner_initials: ?string, case_owner_user_id: ?int}>,
      * }
      */
     private function classifyThreads(Collection $latestMessages): array
@@ -259,10 +319,11 @@ class WhatsAppCloudInboxService
                         'reference' => $incident->order?->order_id ?: $incident->reference_no,
                     ];
                 }
-                if (! isset($caseOwnerByPhone[$phone]) && $incident->assignee !== null) {
+                if (! isset($caseOwnerByPhone[$phone]) && $this->isInboxSupportOwner($incident->assignee)) {
                     $caseOwnerByPhone[$phone] = [
                         'case_owner_name' => (string) $incident->assignee->name,
                         'case_owner_initials' => $incident->assignee->initials(),
+                        'case_owner_user_id' => (int) $incident->assignee->id,
                     ];
                 }
             }
@@ -394,6 +455,7 @@ class WhatsAppCloudInboxService
         $customerPhone = $rows->sortByDesc('id')->first()?->customer_phone;
 
         $deskContext = $this->resolveDeskContextForPhone($customerPhone);
+        $caseOwner = $this->resolveCaseOwnerMetaForPhone($customerPhone);
         $customer360Url = $deskContext['customer_360_url'];
         $windowExpiresAt = $lastInboundAt !== null
             ? $lastInboundAt->copy()->addHours(24)->toIso8601String()
@@ -410,6 +472,10 @@ class WhatsAppCloudInboxService
 
         return [
             'messages' => $rows->map(fn (WhatsAppCloudMessage $m): array => $this->serializeMessage($m))->all(),
+            'cross_channel_markers' => $this->crossChannelMarkers(
+                $deskContext['incident_id'],
+                $customerPhone,
+            ),
             'customer_360_url' => $customer360Url,
             'within_24h_window' => $withinWindow,
             'contact_name' => $contactName,
@@ -420,6 +486,8 @@ class WhatsAppCloudInboxService
             'order_id' => $deskContext['order_id'],
             'window_expires_at' => $windowExpiresAt,
             'template_context' => $deskContext['template_context'],
+            'case_owner_name' => $caseOwner['case_owner_name'] ?? null,
+            'case_owner_user_id' => $caseOwner['case_owner_user_id'] ?? null,
         ];
     }
 
@@ -865,6 +933,7 @@ class WhatsAppCloudInboxService
     private function threadBaseQuery(string $search): Builder
     {
         $query = WhatsAppCloudMessage::query();
+        $this->applyInboxNotBefore($query);
 
         if ($search === '') {
             return $query;
@@ -925,7 +994,7 @@ class WhatsAppCloudInboxService
 
         try {
             return Cache::remember(
-                self::NEEDS_REPLY_CACHE_KEY,
+                $this->needsReplyCacheKey(),
                 self::NEEDS_REPLY_CACHE_SECONDS,
                 fn (): array => $this->computeNeedsReplyCounts(),
             );
@@ -936,7 +1005,14 @@ class WhatsAppCloudInboxService
 
     public function forgetNeedsReplyCountsCache(): void
     {
-        Cache::forget(self::NEEDS_REPLY_CACHE_KEY);
+        Cache::forget($this->needsReplyCacheKey());
+    }
+
+    private function needsReplyCacheKey(): string
+    {
+        $cutoff = (string) (config('whatsapp_cloud.inbox_not_before') ?? '');
+
+        return self::NEEDS_REPLY_CACHE_KEY.':'.md5($cutoff);
     }
 
     public function sidebarShowsNeedsReplyDot(): bool
@@ -1199,5 +1275,279 @@ class WhatsAppCloudInboxService
         $mime = strtolower((string) ($message->media_mime ?? ''));
 
         return $mime !== '' && str_starts_with($mime, 'image/');
+    }
+
+    /**
+     * @return list<array{id: int, name: string, initials: string}>
+     */
+    public function assignableInboxOwners(): array
+    {
+        $adminRoles = [
+            RolePermissionSeeder::ROLE_SUPERADMIN,
+            RolePermissionSeeder::ROLE_ADMIN,
+            RolePermissionSeeder::ROLE_OPERATIONS_ADMIN,
+        ];
+
+        return User::query()
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->whereHas('roles', static function (Builder $query): void {
+                $query->whereIn('name', RolePermissionSeeder::SUPPORT_TEAM_ROLES);
+            })
+            ->whereDoesntHave('roles', static function (Builder $query) use ($adminRoles): void {
+                $query->whereIn('name', $adminRoles);
+            })
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(static fn (User $user): array => [
+                'id' => (int) $user->id,
+                'name' => (string) $user->name,
+                'initials' => $user->initials(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    public function assertInboxAssignableOwner(User $assignee): void
+    {
+        if (! $this->isInboxSupportOwner($assignee)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'assigned_to_user_id' => 'WhatsApp inbox ownership can only be assigned to a support agent.',
+            ]);
+        }
+    }
+
+    public function isInboxSupportOwner(?User $user): bool
+    {
+        if ($user === null || $user->trashed() || ! $user->is_active) {
+            return false;
+        }
+
+        if ($user->hasAnyRole([
+            RolePermissionSeeder::ROLE_SUPERADMIN,
+            RolePermissionSeeder::ROLE_ADMIN,
+            RolePermissionSeeder::ROLE_OPERATIONS_ADMIN,
+        ])) {
+            return false;
+        }
+
+        return $user->hasAnyRole(RolePermissionSeeder::SUPPORT_TEAM_ROLES);
+    }
+
+    /**
+     * @return array{case_owner_name: ?string, case_owner_initials: ?string, case_owner_user_id: ?int}
+     */
+    public function resolveCaseOwnerMetaForPhone(?string $customerPhone): array
+    {
+        $empty = [
+            'case_owner_name' => null,
+            'case_owner_initials' => null,
+            'case_owner_user_id' => null,
+        ];
+
+        $phone = $customerPhone !== null ? trim($customerPhone) : '';
+        if ($phone === '') {
+            return $empty;
+        }
+
+        $normalized = $this->phoneNormalizer->customerPhoneFromWaId($phone);
+        $incident = Incident::query()
+            ->whereIn('status', IncidentStatus::operationallyActive())
+            ->whereHas('order', static function (Builder $query) use ($normalized, $phone): void {
+                $query->where('customer_phone', $normalized)
+                    ->orWhere('customer_phone', $phone);
+            })
+            ->with('assignee')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($incident === null || ! $this->isInboxSupportOwner($incident->assignee)) {
+            return $empty;
+        }
+
+        return [
+            'case_owner_name' => (string) $incident->assignee->name,
+            'case_owner_initials' => $incident->assignee->initials(),
+            'case_owner_user_id' => (int) $incident->assignee->id,
+        ];
+    }
+
+    public function normalizeOwnerFilter(?string $ownerFilter): array
+    {
+        $ownerFilter = trim((string) $ownerFilter);
+        if ($ownerFilter === '' || $ownerFilter === 'all') {
+            return ['type' => 'all'];
+        }
+
+        if ($ownerFilter === 'mine') {
+            return ['type' => 'mine'];
+        }
+
+        if ($ownerFilter === 'unassigned') {
+            return ['type' => 'unassigned'];
+        }
+
+        if (ctype_digit($ownerFilter)) {
+            return ['type' => 'user', 'user_id' => (int) $ownerFilter];
+        }
+
+        return ['type' => 'all'];
+    }
+
+    /**
+     * @param  null|array{case_owner_user_id?: ?int}  $caseOwner
+     * @param  array{type: string, user_id?: int}  $ownerFilter
+     */
+    private function threadMatchesOwnerFilter(?array $caseOwner, array $ownerFilter, ?User $viewer): bool
+    {
+        $ownerId = is_array($caseOwner) ? ($caseOwner['case_owner_user_id'] ?? null) : null;
+
+        return match ($ownerFilter['type']) {
+            'mine' => $viewer !== null && $ownerId !== null && (int) $ownerId === (int) $viewer->id,
+            'unassigned' => $ownerId === null,
+            'user' => $ownerId !== null && (int) $ownerId === (int) ($ownerFilter['user_id'] ?? 0),
+            default => true,
+        };
+    }
+
+    /**
+     * @return array{dot_class: ?string, tooltip: ?string}
+     */
+    private function slaDotPresentation(?Carbon $lastInboundAt, ?int $ownerUserId): array
+    {
+        if ($lastInboundAt === null) {
+            return ['dot_class' => null, 'tooltip' => null];
+        }
+
+        $now = now();
+        [$assignee, $schedule] = $this->resolveSlaSchedule($ownerUserId);
+        $workingMinutes = $this->businessHoursSlaCalculator->elapsedBusinessMinutes(
+            $lastInboundAt,
+            $now,
+            $assignee,
+            $schedule,
+        );
+
+        if ($workingMinutes > self::INBOX_SLA_DELAYED_MINUTES) {
+            return [
+                'dot_class' => 'wa-inbox-dot--delayed',
+                'tooltip' => sprintf('Waiting %d working min', $workingMinutes),
+            ];
+        }
+
+        return [
+            'dot_class' => null,
+            'tooltip' => $workingMinutes > 0
+                ? sprintf('Waiting %d working min', $workingMinutes)
+                : 'Needs reply',
+        ];
+    }
+
+    /**
+     * @return array{0: ?User, 1: TeamMemberWorkSchedule}
+     */
+    private function resolveSlaSchedule(?int $ownerUserId): array
+    {
+        if ($ownerUserId !== null && $ownerUserId > 0) {
+            $assignee = User::query()->find($ownerUserId);
+            if ($assignee !== null) {
+                $schedule = $this->workCalendarService->scheduleFor($assignee);
+                if ($schedule !== null) {
+                    return [$assignee, $schedule];
+                }
+            }
+        }
+
+        return [null, $this->whatsAppInboxDefaultSchedule()];
+    }
+
+    private function whatsAppInboxDefaultSchedule(): TeamMemberWorkSchedule
+    {
+        return new TeamMemberWorkSchedule([
+            'work_start_time' => '10:00:00',
+            'work_end_time' => '19:00:00',
+            'lunch_start_time' => '13:30:00',
+            'lunch_end_time' => '14:30:00',
+            'short_break_count' => 0,
+            'short_break_minutes' => 0,
+            'weekly_off_days' => [Carbon::SUNDAY],
+        ]);
+    }
+
+    private function inboxNotBefore(): ?Carbon
+    {
+        $raw = config('whatsapp_cloud.inbox_not_before');
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        return Carbon::parse((string) $raw, config('app.timezone'));
+    }
+
+    private function applyInboxNotBefore(Builder $query, string $table = 'whatsapp_cloud_messages'): void
+    {
+        $cutoff = $this->inboxNotBefore();
+        if ($cutoff !== null) {
+            $query->where($table.'.created_at', '>=', $cutoff);
+        }
+    }
+
+    /**
+     * @return list<array{label: string, occurred_at: string}>
+     */
+    private function crossChannelMarkers(?int $incidentId, ?string $customerPhone): array
+    {
+        if ($incidentId === null) {
+            return [];
+        }
+
+        $markers = [];
+
+        $emails = OutgoingEmailMessage::query()
+            ->where('incident_id', $incidentId)
+            ->whereNotNull('sent_at')
+            ->with('sentBy:id,name')
+            ->orderByDesc('sent_at')
+            ->limit(8)
+            ->get();
+
+        foreach ($emails as $email) {
+            $sender = trim((string) ($email->sentBy?->name ?? 'Agent'));
+            $at = $email->sent_at;
+            if ($at === null) {
+                continue;
+            }
+            $markers[] = [
+                'label' => 'Email sent by '.$sender.' · '.AppDateFormatter::format($at, 'g:i A'),
+                'occurred_at' => $at->toIso8601String(),
+            ];
+        }
+
+        $phone = $customerPhone !== null ? trim($customerPhone) : '';
+        if ($phone !== '') {
+            $calls = collect($this->bonvoiceCustomerCallService->dedupedCallsForCustomer($phone));
+            foreach ($calls->take(8) as $call) {
+                if (! $call instanceof BonvoiceCallEvent) {
+                    continue;
+                }
+                $status = strtoupper((string) ($call->status ?? ''));
+                if (! BonvoiceCallStatuses::isAnsweredStatus($status)) {
+                    continue;
+                }
+                $agentName = trim((string) ($this->bonvoiceAgentResolver->resolveAgentFirstNameForCall($call) ?? 'Agent'));
+                $at = $call->started_at ?? $call->updated_at;
+                if ($at === null) {
+                    continue;
+                }
+                $markers[] = [
+                    'label' => 'Call handled by '.$agentName.' · '.AppDateFormatter::format($at, 'g:i A'),
+                    'occurred_at' => $at->toIso8601String(),
+                ];
+            }
+        }
+
+        usort($markers, static fn (array $a, array $b): int => strcmp($b['occurred_at'], $a['occurred_at']));
+
+        return array_slice($markers, 0, 12);
     }
 }

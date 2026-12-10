@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
+use App\Services\RemarkService;
+use App\Services\ServiceCaseAssignmentService;
 use App\Services\WhatsAppCloud\WhatsAppCloudPhoneNormalizer;
 use App\Services\Storage\CloudflareR2Client;
 use App\Services\WhatsAppCloud\WhatsAppCloudClient;
@@ -14,6 +17,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
@@ -24,6 +29,8 @@ class WhatsAppCloudInboxController extends Controller
         private readonly WhatsAppCloudClient $whatsAppCloudClient,
         private readonly CloudflareR2Client $r2Client,
         private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
+        private readonly ServiceCaseAssignmentService $serviceCaseAssignmentService,
+        private readonly RemarkService $remarkService,
     ) {}
 
     public function index(Request $request): View
@@ -40,8 +47,9 @@ class WhatsAppCloudInboxController extends Controller
             $tab = 'customers';
         }
 
-        $needsReply = $request->boolean('needs_reply');
         $activeWaId = $request->string('wa_id')->trim()->toString();
+        $needsReply = $this->resolveNeedsReplyFilter($request, $search, $activeWaId, $tab);
+        $ownerFilter = $request->string('owner')->trim()->toString();
 
         $threadPayload = $this->inboxService->threads(
             search: $search !== '' ? $search : null,
@@ -49,6 +57,8 @@ class WhatsAppCloudInboxController extends Controller
             needsReplyOnly: $needsReply,
             preferredWaId: $activeWaId !== '' ? $activeWaId : null,
             inferTabFromPreferredWaId: $activeWaId !== '' && ! $request->has('tab'),
+            viewer: $request->user(),
+            ownerFilter: $ownerFilter !== '' ? $ownerFilter : null,
         );
 
         $activeThread = null;
@@ -64,6 +74,9 @@ class WhatsAppCloudInboxController extends Controller
             'tab' => $threadPayload['active_tab'],
             'tabCounts' => $threadPayload['tab_counts'],
             'needsReply' => $needsReply,
+            'needsReplyCount' => (int) ($threadPayload['needs_reply_count'] ?? 0),
+            'ownerFilter' => $ownerFilter !== '' ? $ownerFilter : 'all',
+            'assignableOwners' => $this->inboxService->assignableInboxOwners(),
             'threads' => $threadPayload['threads'],
             'activeWaId' => $activeWaId !== '' ? $activeWaId : null,
             'activeThread' => $activeThread,
@@ -255,6 +268,115 @@ class WhatsAppCloudInboxController extends Controller
             ->with('status', 'Template sent.');
     }
 
+    public function assignOwner(Request $request, string $waId): JsonResponse|RedirectResponse
+    {
+        $this->assertEnabled();
+
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+        $validated = $request->validate([
+            'assigned_to_user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where(
+                fn ($query) => $query->where('is_active', true)->whereNull('deleted_at'),
+            )],
+        ]);
+
+        $customerPhone = $this->phoneNormalizer->customerPhoneFromWaId($waId);
+        $incident = $this->inboxService->resolveActiveOperationalIncidentForWa($waId, $customerPhone);
+        if ($incident === null) {
+            $message = 'No linked active service case for this conversation.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message, 'errors' => ['assigned_to_user_id' => [$message]]], 422);
+            }
+
+            return redirect()
+                ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+                ->withErrors(['owner' => $message]);
+        }
+
+        try {
+            if (($validated['assigned_to_user_id'] ?? null) === null) {
+                $this->serviceCaseAssignmentService->clearAssigneeForPendingSmartAssignment(
+                    $incident,
+                    $request->user(),
+                    ['reason' => 'whatsapp_inbox_unassign'],
+                );
+            } else {
+                $assignee = User::query()->findOrFail((int) $validated['assigned_to_user_id']);
+                $this->inboxService->assertInboxAssignableOwner($assignee);
+                $this->serviceCaseAssignmentService->reassign($incident, $assignee, $request->user());
+            }
+        } catch (ValidationException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $exception->getMessage(),
+                    'errors' => $exception->errors(),
+                ], 422);
+            }
+
+            return redirect()
+                ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+                ->withErrors($exception->errors());
+        }
+
+        $this->inboxService->forgetNeedsReplyCountsCache();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'thread' => $this->inboxService->threadMessages($waId),
+            ]);
+        }
+
+        return redirect()
+            ->route('whatsapp-cloud.inbox', array_filter([
+                'wa_id' => $waId,
+                'tab' => $request->string('tab')->toString() ?: null,
+                'owner' => $request->string('owner')->toString() ?: null,
+                'needs_reply' => $request->has('needs_reply') ? ($request->boolean('needs_reply') ? '1' : '0') : null,
+                'q' => trim($request->string('q')->toString()) ?: null,
+            ]))
+            ->with('status', 'Owner updated.');
+    }
+
+    public function storeNote(Request $request, string $waId): JsonResponse|RedirectResponse
+    {
+        $this->assertEnabled();
+
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:8000'],
+        ]);
+
+        $customerPhone = $this->phoneNormalizer->customerPhoneFromWaId($waId);
+        $incident = $this->inboxService->resolveActiveOperationalIncidentForWa($waId, $customerPhone);
+        if ($incident === null) {
+            $message = 'No linked active service case — internal notes sync to Customer 360 when a case is linked.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message, 'errors' => ['body' => [$message]]], 422);
+            }
+
+            return redirect()
+                ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+                ->withErrors(['body' => $message]);
+        }
+
+        $this->remarkService->createForRemarkable(
+            remarkable: $incident,
+            actor: $request->user(),
+            body: $validated['body'],
+            request: $request,
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true]);
+        }
+
+        return redirect()
+            ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+            ->with('status', 'Note saved.');
+    }
+
     public function toggleSpam(Request $request, string $waId): RedirectResponse
     {
         $this->assertEnabled();
@@ -309,6 +431,19 @@ class WhatsAppCloudInboxController extends Controller
         if (! config('whatsapp_cloud.enabled')) {
             abort(404);
         }
+    }
+
+    private function resolveNeedsReplyFilter(Request $request, string $search, string $activeWaId, string $tab): bool
+    {
+        if ($request->has('needs_reply')) {
+            return $request->boolean('needs_reply');
+        }
+
+        if ($search !== '' || $activeWaId !== '') {
+            return false;
+        }
+
+        return in_array($tab, ['customers', 'unknown'], true);
     }
 
     private function respondToWhatsAppCloudSendFailure(
