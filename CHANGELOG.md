@@ -1,3 +1,12 @@
+## 4.2.104 — 2026-12-10 — WhatsApp inbox polish & click-to-load media (P21 + P24 / PR #564)
+
+- **P21 + P24 (PR #564):** Move WhatsApp Inbox styles into head-loaded `app.css` to eliminate FOUC on thread load; return **422** JSON and redirect with flashed errors when Meta Graph send fails, with inline composer error banner on failed reply/media/template sends; synced inbox media uses click-to-load placeholders (photo, sticker, video, audio, documents) so `/whatsapp-inbox/media/{message}` is not fetched until the agent loads or opens the file; client polling preserves loaded media for the session. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `WHATSAPP_OUTBOUND_PROVIDER=interakt` and `META_WHATSAPP_ENABLED=false`. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.103 / `bcd67efe8` (short `bcd67ef`).
+- Merge commit (PR #564): `bee52193a9574ad92e2eed699e28acdd383217e1`.
+
 ## 4.2.103 — 2026-12-10 — WA-4 outbound WhatsApp provider switch (P18 / PR #563)
 
 - **P18 (PR #563):** Env-gated outbound template routing: `WHATSAPP_OUTBOUND_PROVIDER=interakt|meta_cloud` (default **`interakt`**) in `InteraktOutboundProcessorService`; when `meta_cloud` and `META_WHATSAPP_ENABLED`, `WhatsAppCloudTemplateDispatchAdapter` maps dispatch payloads to `WhatsAppCloudClient::sendTemplate()` and returns `InteraktSendResult` for existing outbox completion/retry. Meta disabled with `meta_cloud` fails cleanly without Interakt fallback. No `InteraktService` / webhook / Interakt table changes.
