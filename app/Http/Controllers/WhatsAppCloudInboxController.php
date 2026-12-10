@@ -67,6 +67,8 @@ class WhatsAppCloudInboxController extends Controller
             'activeMessages' => $activeMessages,
             'formatInboxTime' => static fn ($at): string => AppDateFormatter::format($at, 'd M, h:i A'),
             'quickReplies' => config('whatsapp_cloud.quick_replies', []),
+            'waTemplates' => config('whatsapp_cloud.templates', []),
+            'templateContext' => is_array($activeThread) ? ($activeThread['template_context'] ?? []) : [],
         ]);
     }
 
@@ -170,6 +172,55 @@ class WhatsAppCloudInboxController extends Controller
         return redirect()
             ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
             ->with('status', 'Media sent.');
+    }
+
+    public function sendTemplate(Request $request, string $waId): JsonResponse|RedirectResponse
+    {
+        $this->assertEnabled();
+
+        $validated = $request->validate([
+            'template_name' => ['required', 'string', 'max:191'],
+            'parameters' => ['nullable', 'array'],
+            'parameters.*' => ['string', 'max:512'],
+        ]);
+
+        $template = $this->inboxService->configuredTemplate($validated['template_name']);
+        if ($template === null) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'The selected template is not configured.',
+                    'errors' => ['template_name' => ['The selected template is not configured.']],
+                ], 422);
+            }
+
+            return redirect()
+                ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+                ->withErrors(['template_name' => 'The selected template is not configured.']);
+        }
+
+        $parameters = array_values(array_map(
+            static fn (mixed $value): string => (string) $value,
+            $validated['parameters'] ?? [],
+        ));
+
+        $this->whatsAppCloudClient->sendTemplate(
+            $waId,
+            (string) $template['name'],
+            (string) ($template['language'] ?? 'en'),
+            $parameters,
+            sentByUserId: $request->user()?->id,
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'thread' => $this->inboxService->threadMessages($waId),
+            ]);
+        }
+
+        return redirect()
+            ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+            ->with('status', 'Template sent.');
     }
 
     public function toggleSpam(Request $request, string $waId): RedirectResponse

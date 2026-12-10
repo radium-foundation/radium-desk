@@ -141,47 +141,75 @@
                         @endforeach
                     </div>
 
-                    @if($withinWindow && ! empty($quickReplies))
-                        <div class="wa-inbox-quick-replies" id="waQuickReplies">
-                            @foreach($quickReplies as $quickReply)
-                                <button type="button" class="wa-inbox-quick-reply-chip" data-quick-reply="{{ $quickReply }}">
-                                    {{ Str::limit($quickReply, 36) }}
-                                </button>
-                            @endforeach
-                        </div>
-                    @endif
-
-                    <form method="post"
-                          action="{{ route('whatsapp-cloud.threads.reply', $activeWaId) }}"
-                          class="wa-inbox-composer"
-                          id="waInboxComposer"
-                          enctype="multipart/form-data">
-                        @csrf
-                        <textarea name="body"
-                                  class="form-control"
-                                  rows="2"
-                                  placeholder="{{ $withinWindow ? 'Type a reply…' : 'Reply window closed' }}"
-                                  @disabled(! $withinWindow)
-                                  required
-                                  maxlength="4096"></textarea>
-                        <div class="wa-inbox-composer-actions">
-                            @if($withinWindow)
-                                <label class="wa-inbox-attach btn btn-outline-secondary" title="Attach image or PDF (max 10 MB)">
-                                    📎
-                                    <input type="file" name="file" id="waMediaInput" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" hidden>
-                                </label>
-                            @endif
-                            <button type="submit" class="btn btn-success" @disabled(! $withinWindow)>Send</button>
-                        </div>
-                        @if(! $withinWindow)
-                            <p class="wa-inbox-composer-hint text-muted small mb-0">
-                                The 24-hour free reply window has expired. Template replies arrive in a later release.
-                            </p>
+                    <div class="wa-inbox-composer-shell" id="waComposerShell">
+                        @if($withinWindow)
+                            <div class="wa-slash-menu" id="waSlashMenu" hidden role="listbox" aria-label="Quick reply shortcuts"></div>
+                            <form method="post"
+                                  action="{{ route('whatsapp-cloud.threads.reply', $activeWaId) }}"
+                                  class="wa-inbox-composer"
+                                  id="waInboxComposer"
+                                  enctype="multipart/form-data">
+                                @csrf
+                                <textarea name="body"
+                                          id="waComposerTextarea"
+                                          class="form-control"
+                                          rows="2"
+                                          placeholder="Type a reply… or / for quick replies"
+                                          required
+                                          maxlength="4096"></textarea>
+                                <div class="wa-inbox-composer-actions">
+                                    <label class="wa-inbox-attach btn btn-outline-secondary" title="Attach image or PDF (max 10 MB)">
+                                        📎
+                                        <input type="file" name="file" id="waMediaInput" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" hidden>
+                                    </label>
+                                    <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waQuickRepliesBtn" title="Quick replies" aria-label="Quick replies">⚡</button>
+                                    <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waTemplatesBtn" title="Templates" aria-label="Templates">📄</button>
+                                    <button type="submit" class="btn btn-success">Send</button>
+                                </div>
+                                @error('body')
+                                    <p class="text-danger small mb-0">{{ $message }}</p>
+                                @enderror
+                            </form>
+                        @else
+                            <div class="wa-inbox-composer-expired">
+                                <span class="text-muted small">24-hour free reply window has expired.</span>
+                                <button type="button" class="btn btn-primary btn-sm" id="waTemplatesExpiredBtn">📄 Send a Template</button>
+                            </div>
                         @endif
-                        @error('body')
-                            <p class="text-danger small mb-0">{{ $message }}</p>
-                        @enderror
-                    </form>
+
+                        <div class="wa-popover" id="waQuickRepliesPopover" hidden>
+                            <input type="search" class="form-control form-control-sm mb-2" id="waQuickRepliesSearch" placeholder="Search quick replies…" autocomplete="off">
+                            <ul class="wa-popover-list list-unstyled mb-0" id="waQuickRepliesList"></ul>
+                        </div>
+
+                        <div class="wa-templates-panel" id="waTemplatesPanel" hidden>
+                            <div class="wa-templates-panel__inner">
+                                <div class="wa-templates-panel__header">
+                                    <strong>Send WhatsApp Template</strong>
+                                    <button type="button" class="btn btn-sm btn-link" id="waTemplatesClose" aria-label="Close">✕</button>
+                                </div>
+                                <input type="search" class="form-control form-control-sm mb-2" id="waTemplatesSearch" placeholder="Search templates…" autocomplete="off">
+                                <div class="wa-templates-list" id="waTemplatesList"></div>
+                                <div id="waTemplateDetail" hidden>
+                                    <div class="small text-muted mb-1" id="waTemplateDetailMeta"></div>
+                                    <div id="waTemplateVariableFields" class="wa-template-vars"></div>
+                                    <div class="wa-template-preview" id="waTemplatePreview" aria-live="polite"></div>
+                                    <button type="button" class="btn btn-success btn-sm mt-2" id="waTemplateSendBtn">Send Template</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    @php
+                        $waComposerBoot = [
+                            'quickReplies' => $quickReplies,
+                            'templates' => $waTemplates,
+                            'templateContext' => $templateContext,
+                            'templateUrl' => route('whatsapp-cloud.threads.template', $activeWaId),
+                            'withinWindow' => $withinWindow,
+                        ];
+                    @endphp
+                    <script type="application/json" id="waComposerBoot">@json($waComposerBoot)</script>
                 @else
                     <div class="wa-inbox-placeholder">
                         <p class="text-muted mb-0">Select a conversation to view messages.</p>
@@ -225,14 +253,33 @@
         .wa-inbox-ticks { letter-spacing: -1px; }
         .wa-inbox-ticks--read { color: #0d6efd; }
         .wa-inbox-ticks--failed { color: #dc3545; font-weight: 600; }
-        .wa-inbox-quick-replies { display: flex; flex-wrap: wrap; gap: .35rem; padding: .5rem 1rem 0; border-top: 1px solid var(--bs-border-color); }
-        .wa-inbox-quick-reply-chip { border: 1px solid var(--bs-border-color); background: #fff; border-radius: 999px; font-size: .72rem; padding: .2rem .55rem; cursor: pointer; color: var(--bs-body-color); }
-        .wa-inbox-quick-reply-chip:hover { background: rgba(25,135,84,.08); border-color: rgba(25,135,84,.25); }
-        .wa-inbox-composer { padding: .75rem 1rem; border-top: 1px solid var(--bs-border-color); display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: end; }
+        .wa-inbox-composer-shell { position: relative; border-top: 1px solid var(--bs-border-color); }
+        .wa-inbox-composer { padding: .75rem 1rem; display: grid; grid-template-columns: 1fr auto; gap: .5rem; align-items: end; }
         .wa-inbox-composer textarea { resize: vertical; min-height: 2.5rem; grid-column: 1 / 2; }
-        .wa-inbox-composer-actions { display: flex; align-items: center; gap: .35rem; }
-        .wa-inbox-attach { margin: 0; line-height: 1; padding: .45rem .55rem; cursor: pointer; }
-        .wa-inbox-composer-hint, .wa-inbox-composer .text-danger { grid-column: 1 / -1; }
+        .wa-inbox-composer-actions { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+        .wa-inbox-attach, .wa-icon-btn { margin: 0; line-height: 1; padding: .45rem .55rem; cursor: pointer; }
+        .wa-inbox-composer .text-danger { grid-column: 1 / -1; }
+        .wa-inbox-composer-expired { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding: .75rem 1rem; }
+        .wa-slash-menu { position: absolute; left: 1rem; right: 4.5rem; bottom: 100%; margin-bottom: .35rem; max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid var(--bs-border-color); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.08); z-index: 20; }
+        .wa-slash-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: .45rem .65rem; cursor: pointer; }
+        .wa-slash-item:hover, .wa-slash-item.is-active { background: rgba(25,135,84,.08); }
+        .wa-slash-item__row { display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; }
+        .wa-slash-item__shortcut { font-weight: 600; color: var(--bs-primary); }
+        .wa-slash-item__preview { font-size: .72rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .wa-popover { position: absolute; right: 1rem; bottom: calc(100% + .35rem); width: min(320px, calc(100% - 2rem)); max-height: 260px; overflow: hidden; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--bs-border-color); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.1); padding: .5rem; z-index: 25; }
+        .wa-popover-list { overflow-y: auto; flex: 1; }
+        .wa-popover-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: .4rem .45rem; border-radius: 6px; cursor: pointer; font-size: .82rem; }
+        .wa-popover-item:hover { background: rgba(0,0,0,.04); }
+        .wa-popover-item small { display: block; color: var(--bs-secondary-color); font-size: .72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .wa-templates-panel { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 1050; display: grid; place-items: center; padding: 1rem; }
+        .wa-templates-panel__inner { width: min(480px, 100%); max-height: min(85vh, 640px); overflow: auto; background: var(--bs-body-bg); border-radius: 12px; padding: 1rem; border: 1px solid var(--bs-border-color); }
+        .wa-templates-panel__header { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
+        .wa-templates-group-title { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); margin: .5rem 0 .25rem; }
+        .wa-template-pick { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: rgba(0,0,0,.02); border-radius: 8px; padding: .45rem .55rem; margin-bottom: .35rem; cursor: pointer; font-size: .84rem; }
+        .wa-template-pick:hover { border-color: rgba(25,135,84,.25); background: rgba(25,135,84,.06); }
+        .wa-template-vars label { font-size: .75rem; font-weight: 600; margin-bottom: .15rem; }
+        .wa-template-vars .form-control { margin-bottom: .45rem; font-size: .84rem; }
+        .wa-template-preview { margin-top: .5rem; padding: .55rem .65rem; border-radius: 8px; background: #f8f9fa; border: 1px solid var(--bs-border-color); font-size: .84rem; white-space: pre-wrap; }
         .wa-inbox-bubble-sender { font-size: .68rem; font-weight: 600; color: rgba(0,0,0,.45); margin-bottom: .2rem; }
         .wa-inbox-bubble-badge-auto { font-size: .62rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: #6c757d; background: rgba(0,0,0,.06); border-radius: 4px; padding: .05rem .3rem; }
         .wa-inbox-placeholder { flex: 1; display: grid; place-items: center; }
@@ -249,17 +296,335 @@
                 const listEl = document.getElementById('waInboxMessages');
                 const messagesUrl = listEl?.dataset.messagesUrl;
                 const composer = document.getElementById('waInboxComposer');
-                const textarea = composer?.querySelector('textarea');
+                const textarea = document.getElementById('waComposerTextarea');
                 const mediaInput = document.getElementById('waMediaInput');
                 const mediaUrl = @json(route('whatsapp-cloud.threads.media', $activeWaId));
-                const csrf = composer?.querySelector('input[name="_token"]')?.value;
+                const csrf = composer?.querySelector('input[name="_token"]')?.value
+                    || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
                 if (!messagesUrl || !listEl) return;
 
-                document.getElementById('waQuickReplies')?.addEventListener('click', function (event) {
-                    const chip = event.target.closest('[data-quick-reply]');
-                    if (!chip || !textarea) return;
-                    textarea.value = chip.getAttribute('data-quick-reply') || '';
+                const bootEl = document.getElementById('waComposerBoot');
+                let composerBoot = { quickReplies: [], templates: [], templateContext: {}, templateUrl: '', withinWindow: false };
+                if (bootEl) {
+                    try {
+                        composerBoot = JSON.parse(bootEl.textContent || '{}');
+                    } catch (e) {
+                        /* ignore */
+                    }
+                }
+
+                const slashMenu = document.getElementById('waSlashMenu');
+                const quickPopover = document.getElementById('waQuickRepliesPopover');
+                const quickList = document.getElementById('waQuickRepliesList');
+                const quickSearch = document.getElementById('waQuickRepliesSearch');
+                const templatesPanel = document.getElementById('waTemplatesPanel');
+                const templatesList = document.getElementById('waTemplatesList');
+                const templatesSearch = document.getElementById('waTemplatesSearch');
+                const templateDetail = document.getElementById('waTemplateDetail');
+                const templateDetailMeta = document.getElementById('waTemplateDetailMeta');
+                const templateVariableFields = document.getElementById('waTemplateVariableFields');
+                const templatePreview = document.getElementById('waTemplatePreview');
+                const templateSendBtn = document.getElementById('waTemplateSendBtn');
+                let slashActiveIndex = 0;
+                let slashItems = [];
+                let selectedTemplate = null;
+
+                function normalizeQuickReplies() {
+                    return (composerBoot.quickReplies || []).filter(function (item) {
+                        return item && typeof item === 'object' && item.body;
+                    });
+                }
+
+                function insertQuickReply(body) {
+                    if (!textarea || !body) return;
+                    textarea.value = body;
                     textarea.focus();
+                    closeSlashMenu();
+                    closeQuickPopover();
+                }
+
+                function closeSlashMenu() {
+                    if (slashMenu) slashMenu.hidden = true;
+                    slashItems = [];
+                    slashActiveIndex = 0;
+                }
+
+                function closeQuickPopover() {
+                    if (quickPopover) quickPopover.hidden = true;
+                }
+
+                function closeTemplatesPanel() {
+                    if (templatesPanel) templatesPanel.hidden = true;
+                    selectedTemplate = null;
+                    if (templateDetail) templateDetail.hidden = true;
+                }
+
+                function openTemplatesPanel() {
+                    if (!templatesPanel) return;
+                    templatesPanel.hidden = false;
+                    renderTemplateList();
+                    if (templatesSearch) {
+                        templatesSearch.value = '';
+                        templatesSearch.focus();
+                    }
+                }
+
+                function filterQuickReplies(query) {
+                    const q = String(query || '').toLowerCase();
+                    return normalizeQuickReplies().filter(function (item) {
+                        if (!q) return true;
+                        return (item.shortcut || '').toLowerCase().includes(q)
+                            || (item.label || '').toLowerCase().includes(q)
+                            || (item.body || '').toLowerCase().includes(q);
+                    });
+                }
+
+                function renderQuickPopoverList(query) {
+                    if (!quickList) return;
+                    const items = filterQuickReplies(query);
+                    quickList.innerHTML = items.map(function (item, index) {
+                        return '<li><button type="button" class="wa-popover-item" data-qr-index="' + index + '">' +
+                            escapeHtml(item.label || item.shortcut || 'Reply') +
+                            '<small>' + escapeHtml(item.body) + '</small></button></li>';
+                    }).join('');
+                    quickList._items = items;
+                }
+
+                function slashFilterFromText(value) {
+                    if (!value.startsWith('/')) return null;
+                    const rest = value.slice(1);
+                    if (rest.includes('\n') || rest.includes(' ')) return null;
+                    return rest.toLowerCase();
+                }
+
+                function renderSlashMenu(filter) {
+                    if (!slashMenu || !textarea) return;
+                    const items = normalizeQuickReplies().filter(function (item) {
+                        if (!filter) return true;
+                        const shortcut = (item.shortcut || '').toLowerCase();
+                        const label = (item.label || '').toLowerCase();
+                        return shortcut.startsWith(filter) || label.includes(filter) || shortcut.includes(filter);
+                    });
+                    slashItems = items;
+                    slashActiveIndex = 0;
+                    if (items.length === 0) {
+                        closeSlashMenu();
+                        return;
+                    }
+                    slashMenu.innerHTML = items.map(function (item, index) {
+                        const active = index === 0 ? ' is-active' : '';
+                        return '<button type="button" class="wa-slash-item' + active + '" data-index="' + index + '">' +
+                            '<div class="wa-slash-item__row"><span class="wa-slash-item__shortcut">/' + escapeHtml(item.shortcut || 'reply') + '</span>' +
+                            '<span>' + escapeHtml(item.label || '') + '</span></div>' +
+                            '<div class="wa-slash-item__preview">' + escapeHtml(item.body) + '</div></button>';
+                    }).join('');
+                    slashMenu.hidden = false;
+                }
+
+                function highlightSlashIndex() {
+                    if (!slashMenu) return;
+                    slashMenu.querySelectorAll('.wa-slash-item').forEach(function (node, idx) {
+                        node.classList.toggle('is-active', idx === slashActiveIndex);
+                    });
+                    const active = slashMenu.querySelector('.wa-slash-item.is-active');
+                    if (active) active.scrollIntoView({ block: 'nearest' });
+                }
+
+                textarea?.addEventListener('input', function () {
+                    const filter = slashFilterFromText(textarea.value);
+                    if (filter === null) {
+                        closeSlashMenu();
+                        return;
+                    }
+                    renderSlashMenu(filter);
+                });
+
+                textarea?.addEventListener('keydown', function (event) {
+                    if (!slashMenu || slashMenu.hidden || slashItems.length === 0) return;
+                    if (event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        slashActiveIndex = (slashActiveIndex + 1) % slashItems.length;
+                        highlightSlashIndex();
+                    } else if (event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        slashActiveIndex = (slashActiveIndex - 1 + slashItems.length) % slashItems.length;
+                        highlightSlashIndex();
+                    } else if (event.key === 'Enter') {
+                        event.preventDefault();
+                        const pick = slashItems[slashActiveIndex];
+                        if (pick) insertQuickReply(pick.body);
+                    } else if (event.key === 'Escape') {
+                        event.preventDefault();
+                        closeSlashMenu();
+                    }
+                });
+
+                slashMenu?.addEventListener('click', function (event) {
+                    const btn = event.target.closest('.wa-slash-item');
+                    if (!btn) return;
+                    const pick = slashItems[parseInt(btn.getAttribute('data-index') || '0', 10)];
+                    if (pick) insertQuickReply(pick.body);
+                });
+
+                document.getElementById('waQuickRepliesBtn')?.addEventListener('click', function () {
+                    if (!quickPopover) return;
+                    const open = quickPopover.hidden;
+                    closeTemplatesPanel();
+                    closeSlashMenu();
+                    if (open) {
+                        renderQuickPopoverList('');
+                        quickPopover.hidden = false;
+                        quickSearch?.focus();
+                    } else {
+                        closeQuickPopover();
+                    }
+                });
+
+                quickSearch?.addEventListener('input', function () {
+                    renderQuickPopoverList(quickSearch.value);
+                });
+
+                quickList?.addEventListener('click', function (event) {
+                    const btn = event.target.closest('[data-qr-index]');
+                    if (!btn || !quickList._items) return;
+                    const pick = quickList._items[parseInt(btn.getAttribute('data-qr-index') || '0', 10)];
+                    if (pick) insertQuickReply(pick.body);
+                });
+
+                function openTemplatesFromUi() {
+                    closeQuickPopover();
+                    closeSlashMenu();
+                    openTemplatesPanel();
+                }
+
+                document.getElementById('waTemplatesBtn')?.addEventListener('click', openTemplatesFromUi);
+                document.getElementById('waTemplatesExpiredBtn')?.addEventListener('click', openTemplatesFromUi);
+                document.getElementById('waTemplatesClose')?.addEventListener('click', closeTemplatesPanel);
+                templatesPanel?.addEventListener('click', function (event) {
+                    if (event.target === templatesPanel) closeTemplatesPanel();
+                });
+
+                const templateCategories = ['Support', 'Orders', 'Follow-up', 'Test'];
+
+                function filterTemplates(query) {
+                    const q = String(query || '').toLowerCase();
+                    return (composerBoot.templates || []).filter(function (tpl) {
+                        if (!tpl || !tpl.name) return false;
+                        if (!q) return true;
+                        return (tpl.name || '').toLowerCase().includes(q)
+                            || (tpl.label || '').toLowerCase().includes(q)
+                            || (tpl.category || '').toLowerCase().includes(q)
+                            || (tpl.preview || '').toLowerCase().includes(q);
+                    });
+                }
+
+                function renderTemplateList() {
+                    if (!templatesList) return;
+                    const items = filterTemplates(templatesSearch?.value || '');
+                    let html = '';
+                    templateCategories.forEach(function (category) {
+                        const group = items.filter(function (tpl) { return (tpl.category || '') === category; });
+                        if (group.length === 0) return;
+                        html += '<div class="wa-templates-group-title">' + escapeHtml(category) + '</div>';
+                        group.forEach(function (tpl) {
+                            html += '<button type="button" class="wa-template-pick" data-name="' + escapeHtml(tpl.name) + '">' +
+                                escapeHtml(tpl.label || tpl.name) +
+                                '<div class="small text-muted">' + escapeHtml((tpl.preview || '').slice(0, 96)) + '</div></button>';
+                        });
+                    });
+                    templatesList.innerHTML = html || '<p class="text-muted small mb-0">No templates match your search.</p>';
+                    if (templateDetail) templateDetail.hidden = true;
+                }
+
+                templatesSearch?.addEventListener('input', renderTemplateList);
+
+                templatesList?.addEventListener('click', function (event) {
+                    const btn = event.target.closest('.wa-template-pick');
+                    if (!btn) return;
+                    const name = btn.getAttribute('data-name');
+                    selectedTemplate = (composerBoot.templates || []).find(function (tpl) { return tpl.name === name; }) || null;
+                    if (!selectedTemplate || !templateDetail) return;
+                    templateDetail.hidden = false;
+                    templateDetailMeta.textContent = (selectedTemplate.category || '') + ' · ' + (selectedTemplate.name || '');
+                    const ctx = composerBoot.templateContext || {};
+                    const vars = Array.isArray(selectedTemplate.variables) ? selectedTemplate.variables : [];
+                    templateVariableFields.innerHTML = vars.map(function (key, index) {
+                        const val = ctx[key] || '';
+                        return '<label for="waTplVar' + index + '">' + escapeHtml(key.replace(/_/g, ' ')) + '</label>' +
+                            '<input type="text" class="form-control wa-tpl-var" id="waTplVar' + index + '" data-var-key="' + escapeHtml(key) + '" value="' + escapeHtml(val) + '" maxlength="512">';
+                    }).join('');
+                    renderTemplatePreview();
+                });
+
+                templateVariableFields?.addEventListener('input', renderTemplatePreview);
+
+                function collectTemplateParameters() {
+                    return Array.from(templateVariableFields?.querySelectorAll('.wa-tpl-var') || []).map(function (input) {
+                        return input.value;
+                    });
+                }
+
+                function renderTemplatePreview() {
+                    if (!selectedTemplate || !templatePreview) return;
+                    let text = selectedTemplate.preview || '';
+                    const params = collectTemplateParameters();
+                    params.forEach(function (value, index) {
+                        const token = '{{' + (index + 1) + '}}';
+                        text = text.split(token).join(value || '—');
+                    });
+                    templatePreview.textContent = text;
+                }
+
+                templateSendBtn?.addEventListener('click', async function () {
+                    if (!selectedTemplate || !composerBoot.templateUrl || !csrf) return;
+                    templateSendBtn.disabled = true;
+                    try {
+                        const response = await fetch(composerBoot.templateUrl, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Accept': 'application/json',
+                                'Content-Type': 'application/json',
+                                'X-CSRF-TOKEN': csrf,
+                            },
+                            body: JSON.stringify({
+                                template_name: selectedTemplate.name,
+                                parameters: collectTemplateParameters(),
+                            }),
+                        });
+                        if (response.ok) {
+                            const data = await response.json();
+                            if (Array.isArray(data.thread?.messages)) mergeMessages(data.thread.messages);
+                            closeTemplatesPanel();
+                        } else if (response.status === 422) {
+                            const data = await response.json();
+                            alert((data.errors?.template_name?.[0]) || data.message || 'Could not send template.');
+                        }
+                    } catch (e) {
+                        /* ignore */
+                    } finally {
+                        templateSendBtn.disabled = false;
+                    }
+                });
+
+                document.addEventListener('click', function (event) {
+                    const target = event.target;
+                    if (slashMenu && !slashMenu.hidden && !slashMenu.contains(target) && target !== textarea) {
+                        closeSlashMenu();
+                    }
+                    if (quickPopover && !quickPopover.hidden
+                        && !quickPopover.contains(target)
+                        && target !== document.getElementById('waQuickRepliesBtn')) {
+                        closeQuickPopover();
+                    }
+                });
+
+                document.addEventListener('keydown', function (event) {
+                    if (event.key === 'Escape') {
+                        closeSlashMenu();
+                        closeQuickPopover();
+                        closeTemplatesPanel();
+                    }
                 });
 
                 mediaInput?.addEventListener('change', async function () {
@@ -287,9 +652,10 @@
                 });
 
                 textarea?.addEventListener('keydown', function (event) {
+                    if (slashMenu && !slashMenu.hidden && slashItems.length > 0) return;
                     if (event.key === 'Enter' && !event.shiftKey) {
                         event.preventDefault();
-                        if (!textarea.disabled) composer.requestSubmit();
+                        composer?.requestSubmit();
                     }
                 });
 
