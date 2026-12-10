@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'inbox_not_before' => env('WHATSAPP_CLOUD_INBOX_NOT_BEFORE'),
     'enabled' => filter_var(env('META_WHATSAPP_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
     'graph_version' => env('META_WHATSAPP_GRAPH_VERSION', 'v25.0'),
     'phone_number_id' => env('META_WHATSAPP_PHONE_NUMBER_ID'),

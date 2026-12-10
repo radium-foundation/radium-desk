@@ -247,6 +247,89 @@ const initWaCustomer360EnterShortcut = () => {
     });
 };
 
+const initWaInboxSearchToggle = () => {
+    const toggle = document.getElementById('waInboxSearchToggle');
+    const panel = document.getElementById('waInboxSearchPanel');
+    const input = document.getElementById('waInboxSearchInput');
+
+    if (!toggle || !panel) {
+        return;
+    }
+
+    const setExpanded = (expanded) => {
+        panel.classList.toggle('is-collapsed', !expanded);
+        toggle.classList.toggle('is-active', expanded);
+        toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        if (expanded) {
+            input?.focus();
+        }
+    };
+
+    toggle.addEventListener('click', () => {
+        setExpanded(panel.classList.contains('is-collapsed'));
+    });
+
+    input?.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') {
+            return;
+        }
+
+        event.preventDefault();
+        if (input.value.trim() === '') {
+            setExpanded(false);
+        }
+    });
+
+    input?.addEventListener('search', () => {
+        if (input.value.trim() === '') {
+            setExpanded(false);
+        }
+    });
+};
+
+const initWaComposerTabs = () => {
+    const form = document.getElementById('waInboxComposer');
+    if (!form) {
+        return;
+    }
+
+    const withinWindow = form.dataset.withinWindow === '1';
+    const replyActions = document.getElementById('waComposerReplyActions');
+    const noteActions = document.getElementById('waComposerNoteActions');
+    const tabs = document.querySelectorAll('[data-wa-composer-tab]');
+    const textarea = document.getElementById('waComposerTextarea');
+
+    const setMode = (mode) => {
+        form.dataset.composerMode = mode;
+        tabs.forEach((tab) => {
+            const active = tab.getAttribute('data-wa-composer-tab') === mode;
+            tab.classList.toggle('is-active', active);
+            tab.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+
+        replyActions?.classList.toggle('d-none', mode !== 'reply');
+        noteActions?.classList.toggle('d-none', mode !== 'note');
+
+        if (textarea) {
+            textarea.placeholder = mode === 'note'
+                ? 'Add an internal note (saved to Customer 360)…'
+                : 'Type a reply…  /';
+        }
+    };
+
+    tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+            if (tab.disabled) {
+                return;
+            }
+
+            setMode(tab.getAttribute('data-wa-composer-tab') || 'reply');
+        });
+    });
+
+    setMode(withinWindow ? 'reply' : 'note');
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     const pageRoot = document.getElementById('whatsapp-inbox-page');
     if (!pageRoot) {
@@ -263,4 +346,6 @@ document.addEventListener('DOMContentLoaded', () => {
     initWaImageLightbox();
     initWaCustomer360Button();
     initWaCustomer360EnterShortcut();
+    initWaInboxSearchToggle();
+    initWaComposerTabs();
 });

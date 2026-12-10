@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\IncidentReferenceService;
+use App\Models\TeamMemberWorkSchedule;
+use App\Services\Operations\BusinessHoursSlaCalculator;
 use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
@@ -25,6 +27,14 @@ class WhatsAppCloudInboxTest extends TestCase
 
     private const WA_ID = '919876543210';
 
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        config(['whatsapp_cloud.inbox_not_before' => null]);
+
+        parent::tearDown();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -34,6 +44,7 @@ class WhatsAppCloudInboxTest extends TestCase
 
         config([
             'whatsapp_cloud.enabled' => true,
+            'whatsapp_cloud.inbox_not_before' => null,
             'whatsapp_cloud.phone_number_id' => '555666777',
             'whatsapp_cloud.graph_version' => 'v25.0',
             'whatsapp_cloud.access_token' => 'graph-token',
@@ -924,7 +935,7 @@ class WhatsAppCloudInboxTest extends TestCase
         $this->assertNotSame($reference, $thread['desk_reference']);
     }
 
-    public function test_thread_list_uses_needs_reply_blue_dot_without_green_window_dot_or_case_pill(): void
+    public function test_thread_list_uses_needs_reply_blue_dot_and_owner_chip_without_legacy_case_pill(): void
     {
         $user = $this->agent();
         $this->seedInbound(self::WA_ID, 'wamid.DOT', 'Needs dot', now()->subMinutes(5));
@@ -945,9 +956,292 @@ class WhatsAppCloudInboxTest extends TestCase
         $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'wa_id' => self::WA_ID]));
         $response->assertOk();
         $response->assertSee('wa-inbox-unread-dot', false);
+        $response->assertSee('wa-inbox-owner-chip', false);
         $response->assertDontSee('wa-inbox-window-dot', false);
         $response->assertDontSee('wa-inbox-case-owner-pill', false);
         $response->assertDontSee('Case:', false);
+    }
+
+    public function test_customers_and_others_default_to_needs_reply_until_explicitly_disabled(): void
+    {
+        $user = $this->agent();
+        $customerWa = self::WA_ID;
+        $unknownWa = '919111222333';
+
+        $this->seedInbound($customerWa, 'wamid.DEF1', 'Customer open', now()->subMinutes(5));
+        $this->seedInbound($unknownWa, 'wamid.DEF2', 'Unknown open', now()->subMinutes(4), 'Stranger', '9111222333');
+
+        Order::query()->create([
+            'order_id' => 'RD-DEF-CUST',
+            'serial_number' => 'SN-DEF',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-DEF',
+            'customer_name' => 'Default Cust',
+            'customer_email' => 'def@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.DEF_REPLIED',
+            'phone_number_id' => '100',
+            'wa_id' => '919900001111',
+            'customer_phone' => '9900001111',
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Closed thread',
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+            'created_at' => now(),
+        ]);
+        $this->seedInbound('919900001111', 'wamid.DEF_OLD', 'Old inbound', now()->subHours(2), 'Done', '9900001111');
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.DEF_OUT',
+            'phone_number_id' => '100',
+            'wa_id' => '919900001111',
+            'customer_phone' => '9900001111',
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'We replied',
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+            'created_at' => now(),
+        ]);
+
+        $defaultCustomers = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers']));
+        $defaultCustomers->assertOk();
+        $defaultCustomers->assertSee('Customer open', false);
+        $defaultCustomers->assertDontSee('We replied', false);
+        $defaultCustomers->assertSee('wa-inbox-needs-reply is-active', false);
+
+        $disabled = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'needs_reply' => 0]));
+        $disabled->assertOk();
+        $disabled->assertDontSee('wa-inbox-needs-reply is-active', false);
+    }
+
+    public function test_owner_assignment_rejects_admin_and_allows_support_agent_on_linked_incident(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $agent = $this->agent();
+        $supportB = User::factory()->create(['name' => 'Support B']);
+        $supportB->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $order = Order::query()->create([
+            'order_id' => 'RD-OWN',
+            'serial_number' => 'SN-OWN',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-OWN',
+            'customer_name' => 'Owner Cust',
+            'customer_email' => 'own@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $admin->id,
+        ]);
+
+        $incident = Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::WhatsApp,
+            'title' => 'WA owner',
+            'description' => 'WA owner test',
+            'status' => IncidentStatus::Open,
+            'assigned_to_user_id' => $admin->id,
+            'created_by' => $admin->id,
+            'updated_by' => $admin->id,
+        ]);
+
+        $this->seedInbound(self::WA_ID, 'wamid.OWN', 'Assign me', now()->subMinute());
+
+        $assignable = app(WhatsAppCloudInboxService::class)->assignableInboxOwners();
+        $this->assertNotEmpty($assignable);
+        $this->assertFalse(collect($assignable)->contains(fn (array $row): bool => (int) $row['id'] === (int) $admin->id));
+
+        $this->actingAs($agent)
+            ->postJson(route('whatsapp-cloud.threads.owner', self::WA_ID), [
+                'assigned_to_user_id' => $admin->id,
+            ])
+            ->assertUnprocessable();
+
+        $this->actingAs($agent)
+            ->postJson(route('whatsapp-cloud.threads.owner', self::WA_ID), [
+                'assigned_to_user_id' => $supportB->id,
+            ])
+            ->assertOk();
+
+        $incident->refresh();
+        $this->assertSame($supportB->id, (int) $incident->assigned_to_user_id);
+    }
+
+    public function test_sla_dot_turns_red_after_ten_working_minutes_and_stays_blue_during_lunch(): void
+    {
+        Cache::flush();
+        config(['whatsapp_cloud.inbox_not_before' => null]);
+
+        $slaWaId = '919888777666';
+        $tz = config('app.timezone');
+
+        $user = $this->agent();
+        WhatsAppCloudMessage::query()->where('wa_id', $slaWaId)->delete();
+        Carbon::setTestNow(Carbon::parse('2026-07-06 10:55:00', $tz));
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.SLA',
+            'phone_number_id' => '100',
+            'wa_id' => $slaWaId,
+            'customer_phone' => '9888777666',
+            'contact_name' => 'SLA Test',
+            'direction' => 'inbound',
+            'message_type' => 'text',
+            'body' => 'Delayed',
+            'media_status' => 'none',
+        ]);
+        Carbon::setTestNow(Carbon::parse('2026-07-06 11:20:00', $tz));
+
+        Order::query()->create([
+            'order_id' => 'RD-SLA',
+            'serial_number' => 'SN-SLA',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-SLA',
+            'customer_name' => 'SLA Cust',
+            'customer_email' => 'sla@example.com',
+            'customer_phone' => '9888777666',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        $schedule = new TeamMemberWorkSchedule([
+            'work_start_time' => '10:00:00',
+            'work_end_time' => '19:00:00',
+            'lunch_start_time' => '13:30:00',
+            'lunch_end_time' => '14:30:00',
+            'weekly_off_days' => [Carbon::SUNDAY],
+        ]);
+        $workingMinutes = app(BusinessHoursSlaCalculator::class)->elapsedBusinessMinutes(
+            Carbon::parse('2026-07-06 10:55:00', $tz),
+            Carbon::parse('2026-07-06 11:20:00', $tz),
+            null,
+            $schedule,
+        );
+        $this->assertGreaterThan(10, $workingMinutes);
+
+        $payload = app(WhatsAppCloudInboxService::class)->threads(
+            tab: 'customers',
+            needsReplyOnly: false,
+            preferredWaId: $slaWaId,
+        );
+        $this->assertNotEmpty($payload['threads']);
+        $this->assertSame('wa-inbox-dot--delayed', $payload['threads'][0]['sla_dot_class'] ?? null);
+
+        $delayed = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'wa_id' => $slaWaId, 'needs_reply' => 0]));
+        $delayed->assertOk();
+        $delayed->assertSee('wa-inbox-dot--delayed', false);
+
+        Carbon::setTestNow(Carbon::parse('2026-07-06 13:20:00', $tz));
+        WhatsAppCloudMessage::query()->where('wa_id', $slaWaId)->delete();
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.LUNCH',
+            'phone_number_id' => '100',
+            'wa_id' => $slaWaId,
+            'customer_phone' => '9888777666',
+            'contact_name' => 'SLA Test',
+            'direction' => 'inbound',
+            'message_type' => 'text',
+            'body' => 'Lunch window',
+            'media_status' => 'none',
+        ]);
+        Carbon::setTestNow(Carbon::parse('2026-07-06 13:50:00', $tz));
+
+        $lunchPayload = app(WhatsAppCloudInboxService::class)->threads(
+            tab: 'customers',
+            needsReplyOnly: false,
+            preferredWaId: $slaWaId,
+        );
+        $this->assertNotEmpty($lunchPayload['threads']);
+        $this->assertNotSame('wa-inbox-dot--delayed', $lunchPayload['threads'][0]['sla_dot_class'] ?? null);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_note_tab_saves_internal_remark_on_linked_incident(): void
+    {
+        $agent = $this->agent();
+
+        $order = Order::query()->create([
+            'order_id' => 'RD-NOTE',
+            'serial_number' => 'SN-NOTE',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-NOTE',
+            'customer_name' => 'Note Cust',
+            'customer_email' => 'note@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $agent->id,
+        ]);
+
+        $incident = Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::WhatsApp,
+            'title' => 'WA note',
+            'description' => 'WA note test',
+            'status' => IncidentStatus::Open,
+            'created_by' => $agent->id,
+            'updated_by' => $agent->id,
+        ]);
+
+        $this->seedInbound(self::WA_ID, 'wamid.NOTE', 'Note thread', now()->subMinute());
+
+        $this->actingAs($agent)
+            ->postJson(route('whatsapp-cloud.threads.note', self::WA_ID), [
+                'body' => 'Internal WA inbox note',
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('remarks', [
+            'remarkable_type' => $incident->getMorphClass(),
+            'remarkable_id' => $incident->id,
+            'body' => 'Internal WA inbox note',
+            'user_id' => $agent->id,
+        ]);
+    }
+
+    public function test_inbox_not_before_cutoff_hides_older_threads_counts_and_kpi(): void
+    {
+        Cache::flush();
+        config(['whatsapp_cloud.inbox_not_before' => '2026-12-10 20:00:00']);
+
+        $user = $this->agent();
+
+        Order::query()->create([
+            'order_id' => 'RD-CUT',
+            'serial_number' => 'SN-CUT',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-CUT',
+            'customer_name' => 'Cut Cust',
+            'customer_email' => 'cut@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        $this->seedInbound(self::WA_ID, 'wamid.OLD', 'Before cutoff', Carbon::parse('2026-12-10 19:30:00', config('app.timezone')));
+        $this->seedInbound(self::WA_ID, 'wamid.NEW', 'After cutoff', Carbon::parse('2026-12-10 20:30:00', config('app.timezone')));
+
+        $counts = app(WhatsAppCloudInboxService::class)->needsReplyCounts();
+        $this->assertSame(1, $counts['total']);
+
+        $html = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'needs_reply' => 0]))->assertOk()->getContent();
+        $this->assertStringContainsString('After cutoff', $html);
+        $this->assertStringNotContainsString('Before cutoff', $html);
     }
 
     public function test_thread_header_single_formatted_phone_spam_in_identity_and_lightbox_markup(): void

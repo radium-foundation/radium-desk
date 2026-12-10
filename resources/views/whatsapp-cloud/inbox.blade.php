@@ -8,6 +8,9 @@
         $contactName = $activeThread['contact_name'] ?? null;
         $customerPhone = $activeThread['customer_phone'] ?? null;
         $incidentId = $activeThread['incident_id'] ?? null;
+        $activeCaseOwnerUserId = $activeThread['case_owner_user_id'] ?? null;
+        $activeCaseOwnerName = $activeThread['case_owner_name'] ?? null;
+        $crossChannelMarkers = is_array($activeThread) ? ($activeThread['cross_channel_markers'] ?? []) : [];
         $customer360Reference = $activeThread['order_id'] ?? ($activeThread['template_context']['order_id'] ?? null);
         $windowExpiresAt = $activeThread['window_expires_at'] ?? null;
         $findOrderUrl = $activeThread['find_order_url'] ?? null;
@@ -31,14 +34,24 @@
             return '';
         };
         $displayPhone = ($activeWaId ?? null) ? $formatInboxDisplayPhone($activeWaId, $customerPhone) : '';
-        $inboxQuery = static function (array $extra = []) use ($search, $tab, $needsReply, $activeWaId): array {
+        $ownerFilter = $ownerFilter ?? 'all';
+        $inboxQuery = static function (array $extra = []) use ($search, $tab, $needsReply, $activeWaId, $ownerFilter): array {
             return array_filter(array_merge([
                 'q' => $search !== '' ? $search : null,
                 'tab' => $tab,
-                'needs_reply' => $needsReply ? '1' : null,
+                'needs_reply' => $needsReply ? '1' : (in_array($tab, ['customers', 'unknown'], true) ? '0' : null),
+                'owner' => $ownerFilter !== 'all' ? $ownerFilter : null,
                 'wa_id' => $activeWaId,
-            ], $extra));
+            ], $extra), static fn (mixed $value): bool => $value !== null && $value !== '');
         };
+        $ownerFilterLabel = match ($ownerFilter) {
+            'mine' => 'Mine',
+            'unassigned' => 'Unassigned',
+            default => ctype_digit((string) $ownerFilter)
+                ? (collect($assignableOwners ?? [])->firstWhere('id', (int) $ownerFilter)['name'] ?? 'Agent')
+                : 'All',
+        };
+        $searchExpanded = $search !== '';
     @endphp
 
     <div class="wa-inbox-page"
@@ -59,27 +72,66 @@
                         </a>
                     @endforeach
                 </nav>
-                <div class="wa-inbox-toolbar">
-                    <form method="get" action="{{ route('whatsapp-cloud.inbox') }}" class="wa-inbox-search flex-grow-1 mb-0">
-                        <input type="hidden" name="tab" value="{{ $tab }}">
-                        @if($needsReply)
-                            <input type="hidden" name="needs_reply" value="1">
-                        @endif
-                        @if($activeWaId)
-                            <input type="hidden" name="wa_id" value="{{ $activeWaId }}">
-                        @endif
-                        <input type="search"
-                               name="q"
-                               value="{{ $search }}"
-                               class="form-control form-control-sm"
-                               placeholder="Search phone or name…"
-                               autocomplete="off">
-                    </form>
-                    <a href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['needs_reply' => $needsReply ? null : '1', 'wa_id' => $activeWaId])) }}"
+                <div class="wa-inbox-filter-row" id="waInboxFilterRow">
+                    <button type="button"
+                            class="wa-inbox-filter-icon-btn {{ $searchExpanded ? 'is-active' : '' }}"
+                            id="waInboxSearchToggle"
+                            aria-expanded="{{ $searchExpanded ? 'true' : 'false' }}"
+                            aria-controls="waInboxSearchPanel"
+                            title="Search">🔍</button>
+                    <a href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['needs_reply' => $needsReply ? '0' : '1', 'wa_id' => $activeWaId])) }}"
                        @class(['wa-inbox-needs-reply', 'is-active' => $needsReply])>
                         Needs Reply
+                        @if($needsReply && (int) ($needsReplyCount ?? 0) > 0)
+                            <sup class="wa-inbox-needs-reply-count" aria-label="{{ (int) $needsReplyCount }} need reply">{{ (int) $needsReplyCount }}</sup>
+                        @endif
                     </a>
+                    <div class="wa-inbox-owner-filter dropdown">
+                        <button class="wa-inbox-owner-pill dropdown-toggle"
+                                type="button"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false">
+                            Owner: {{ $ownerFilterLabel }}
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-sm">
+                            <li><a class="dropdown-item {{ $ownerFilter === 'all' ? 'active' : '' }}" href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['owner' => null, 'wa_id' => $activeWaId])) }}">All</a></li>
+                            <li><a class="dropdown-item {{ $ownerFilter === 'mine' ? 'active' : '' }}" href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['owner' => 'mine', 'wa_id' => $activeWaId])) }}">Assigned to me</a></li>
+                            <li><a class="dropdown-item {{ $ownerFilter === 'unassigned' ? 'active' : '' }}" href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['owner' => 'unassigned', 'wa_id' => $activeWaId])) }}">Unassigned</a></li>
+                            @foreach($assignableOwners ?? [] as $ownerOption)
+                                <li>
+                                    <a class="dropdown-item {{ (string) $ownerFilter === (string) $ownerOption['id'] ? 'active' : '' }}"
+                                       href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['owner' => (string) $ownerOption['id'], 'wa_id' => $activeWaId])) }}">
+                                        {{ $ownerOption['name'] }}
+                                    </a>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
                 </div>
+                <form method="get"
+                      action="{{ route('whatsapp-cloud.inbox') }}"
+                      class="wa-inbox-search-panel mb-0 {{ $searchExpanded ? '' : 'is-collapsed' }}"
+                      id="waInboxSearchPanel">
+                    <input type="hidden" name="tab" value="{{ $tab }}">
+                    @if($needsReply)
+                        <input type="hidden" name="needs_reply" value="1">
+                    @elseif(in_array($tab, ['customers', 'unknown'], true))
+                        <input type="hidden" name="needs_reply" value="0">
+                    @endif
+                    @if($ownerFilter !== 'all')
+                        <input type="hidden" name="owner" value="{{ $ownerFilter }}">
+                    @endif
+                    @if($activeWaId)
+                        <input type="hidden" name="wa_id" value="{{ $activeWaId }}">
+                    @endif
+                    <input type="search"
+                           name="q"
+                           id="waInboxSearchInput"
+                           value="{{ $search }}"
+                           class="form-control form-control-sm"
+                           placeholder="Search phone or name…"
+                           autocomplete="off">
+                </form>
                 <ul class="wa-inbox-thread-list list-unstyled mb-0">
                     @forelse($threads as $thread)
                         @php
@@ -89,12 +141,16 @@
                             $caseOwnerTitle = filled($thread['case_owner_name'] ?? null)
                                 ? 'Case owner '.$thread['case_owner_name']
                                 : null;
-                            $threadHref = route('whatsapp-cloud.inbox', array_filter([
+                            $threadHref = route('whatsapp-cloud.inbox', $inboxQuery([
                                 'wa_id' => $thread['wa_id'],
-                                'tab' => $tab,
-                                'q' => $search !== '' ? $search : null,
-                                'needs_reply' => $needsReply ? '1' : null,
                             ]));
+                            $ownerInitials = filled($thread['case_owner_initials'] ?? null)
+                                ? $thread['case_owner_initials']
+                                : 'UA';
+                            $dotClass = 'wa-inbox-unread-dot';
+                            if (! empty($thread['sla_dot_class'])) {
+                                $dotClass .= ' '.$thread['sla_dot_class'];
+                            }
                         @endphp
                         <li>
                             <a href="{{ $threadHref }}"
@@ -108,9 +164,14 @@
                                 @endif
                                 <div class="wa-inbox-thread-bottom">
                                     <span class="wa-inbox-thread-preview">{{ Str::limit($thread['preview'], 72) }}</span>
-                                    @if(! empty($thread['needs_reply']))
-                                        <span class="wa-inbox-unread-dot" title="Needs reply" aria-hidden="true"></span>
-                                    @endif
+                                    <span class="wa-inbox-thread-status">
+                                        @if(! empty($thread['needs_reply']))
+                                            <span class="{{ $dotClass }}"
+                                                  @if(filled($thread['sla_dot_tooltip'] ?? null)) title="{{ $thread['sla_dot_tooltip'] }}" @else title="Needs reply" @endif
+                                                  aria-hidden="true"></span>
+                                        @endif
+                                        <span class="wa-inbox-owner-chip" title="Owner: {{ filled($thread['case_owner_name'] ?? null) ? $thread['case_owner_name'] : 'Unassigned' }}">{{ $ownerInitials }}</span>
+                                    </span>
                                 </div>
                             </a>
                         </li>
@@ -162,6 +223,39 @@
                             @endif
                         </div>
                         <div class="d-flex align-items-center gap-2 flex-wrap wa-inbox-chat-header__actions">
+                            @if($withinWindow)
+                                <span class="wa-inbox-service-window-pill" title="WhatsApp 24-hour service window is open">
+                                    <span class="wa-inbox-service-window-dot" aria-hidden="true"></span> Active
+                                </span>
+                            @endif
+                            @if(filled($incidentId))
+                                <div class="dropdown">
+                                    <button type="button"
+                                            class="wa-inbox-owner-pill dropdown-toggle"
+                                            data-bs-toggle="dropdown"
+                                            aria-expanded="false">
+                                        Owner: {{ filled($activeCaseOwnerName) ? $activeCaseOwnerName : 'Unassigned' }}
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-sm">
+                                        <li>
+                                            <form method="post" action="{{ route('whatsapp-cloud.threads.owner', $activeWaId) }}" class="mb-0">
+                                                @csrf
+                                                <input type="hidden" name="assigned_to_user_id" value="">
+                                                <button type="submit" class="dropdown-item">Unassigned</button>
+                                            </form>
+                                        </li>
+                                        @foreach($assignableOwners ?? [] as $ownerOption)
+                                            <li>
+                                                <form method="post" action="{{ route('whatsapp-cloud.threads.owner', $activeWaId) }}" class="mb-0">
+                                                    @csrf
+                                                    <input type="hidden" name="assigned_to_user_id" value="{{ $ownerOption['id'] }}">
+                                                    <button type="submit" class="dropdown-item {{ (int) $activeCaseOwnerUserId === (int) $ownerOption['id'] ? 'active' : '' }}">{{ $ownerOption['name'] }}</button>
+                                                </form>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
                             <span class="wa-inbox-window-countdown"
                                   id="waWindowCountdown"
                                   data-wa-window-expires-at="{{ $windowExpiresAt }}"
@@ -192,47 +286,85 @@
                     </header>
 
                     <div class="wa-inbox-messages" id="waInboxMessages" data-messages-url="{{ route('whatsapp-cloud.threads.messages', $activeWaId) }}">
-                        @foreach($activeMessages as $msg)
-                            @include('whatsapp-cloud.partials.message-bubble', ['msg' => $msg, 'formatInboxTime' => $formatInboxTime])
+                        @php
+                            $waTimelineItems = [];
+                            foreach ($activeMessages as $msg) {
+                                $waTimelineItems[] = [
+                                    'kind' => 'message',
+                                    'at' => (string) ($msg['created_at'] ?? ''),
+                                    'msg' => $msg,
+                                ];
+                            }
+                            foreach ($crossChannelMarkers as $marker) {
+                                if (! is_array($marker)) {
+                                    continue;
+                                }
+                                $waTimelineItems[] = [
+                                    'kind' => 'marker',
+                                    'at' => (string) ($marker['occurred_at'] ?? ''),
+                                    'label' => (string) ($marker['label'] ?? ''),
+                                ];
+                            }
+                            usort($waTimelineItems, static fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
+                        @endphp
+                        @foreach($waTimelineItems as $timelineItem)
+                            @if(($timelineItem['kind'] ?? '') === 'marker')
+                                <div class="wa-inbox-cross-channel-pill">{{ $timelineItem['label'] }}</div>
+                            @else
+                                @include('whatsapp-cloud.partials.message-bubble', ['msg' => $timelineItem['msg'], 'formatInboxTime' => $formatInboxTime])
+                            @endif
                         @endforeach
                     </div>
 
                     <div class="wa-inbox-composer-shell" id="waComposerShell">
                         <div class="wa-composer-error" id="waComposerError" role="alert" hidden></div>
-                        @if($withinWindow)
-                            <div class="wa-slash-menu" id="waSlashMenu" hidden role="listbox" aria-label="Quick reply shortcuts"></div>
-                            <form method="post"
-                                  action="{{ route('whatsapp-cloud.threads.reply', $activeWaId) }}"
-                                  class="wa-inbox-composer"
-                                  id="waInboxComposer"
-                                  enctype="multipart/form-data">
-                                @csrf
-                                <textarea name="body"
-                                          id="waComposerTextarea"
-                                          class="form-control"
-                                          rows="2"
-                                          placeholder="Type a reply…  /"
-                                          required
-                                          maxlength="4096"></textarea>
-                                <div class="wa-inbox-composer-actions">
-                                    <label class="wa-inbox-attach btn btn-outline-secondary" title="Attach image or PDF (max 10 MB)">
-                                        📎
-                                        <input type="file" name="file" id="waMediaInput" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" hidden>
-                                    </label>
-                                    <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waQuickRepliesBtn" title="Quick replies" aria-label="Quick replies">⚡</button>
-                                    <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waTemplatesBtn" title="Templates" aria-label="Templates">📄</button>
-                                    <button type="submit" class="btn btn-success">Send</button>
-                                </div>
-                                @error('body')
-                                    <p class="text-danger small mb-0">{{ $message }}</p>
-                                @enderror
-                            </form>
-                        @else
-                            <div class="wa-inbox-composer-expired">
+                        <div class="wa-slash-menu" id="waSlashMenu" hidden role="listbox" aria-label="Quick reply shortcuts"></div>
+                        <div class="wa-inbox-composer-tabs" role="tablist" aria-label="Composer mode">
+                            <button type="button"
+                                    class="wa-inbox-composer-tab is-active"
+                                    data-wa-composer-tab="reply"
+                                    role="tab"
+                                    aria-selected="true"
+                                    @unless($withinWindow) disabled @endunless>Reply</button>
+                            <button type="button" class="wa-inbox-composer-tab" data-wa-composer-tab="note" role="tab" aria-selected="false">Note</button>
+                        </div>
+                        @unless($withinWindow)
+                            <div class="wa-inbox-composer-expired" id="waComposerExpiredBanner">
                                 <span class="text-muted small">24-hour free reply window has expired.</span>
                                 <button type="button" class="btn btn-primary btn-sm" id="waTemplatesExpiredBtn">📄 Send a Template</button>
                             </div>
-                        @endif
+                        @endunless
+                        <form method="post"
+                              action="{{ route('whatsapp-cloud.threads.reply', $activeWaId) }}"
+                              class="wa-inbox-composer"
+                              id="waInboxComposer"
+                              data-note-url="{{ route('whatsapp-cloud.threads.note', $activeWaId) }}"
+                              data-within-window="{{ $withinWindow ? '1' : '0' }}"
+                              enctype="multipart/form-data">
+                            @csrf
+                            <textarea name="body"
+                                      id="waComposerTextarea"
+                                      class="form-control"
+                                      rows="2"
+                                      placeholder="Type a reply…  /"
+                                      required
+                                      maxlength="4096"></textarea>
+                            <div class="wa-inbox-composer-actions" id="waComposerReplyActions">
+                                <label class="wa-inbox-attach btn btn-outline-secondary" title="Attach image or PDF (max 10 MB)">
+                                    📎
+                                    <input type="file" name="file" id="waMediaInput" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" hidden>
+                                </label>
+                                <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waQuickRepliesBtn" title="Quick replies" aria-label="Quick replies">⚡</button>
+                                <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waTemplatesBtn" title="Templates" aria-label="Templates">📄</button>
+                                <button type="submit" class="btn btn-success" id="waComposerSendBtn">Send</button>
+                            </div>
+                            <div class="wa-inbox-composer-actions d-none" id="waComposerNoteActions">
+                                <button type="submit" class="btn btn-success" id="waComposerNoteSubmit">Save note</button>
+                            </div>
+                            @error('body')
+                                <p class="text-danger small mb-0">{{ $message }}</p>
+                            @enderror
+                        </form>
 
                         <div class="wa-popover" id="waQuickRepliesPopover" hidden>
                             <input type="search" class="form-control form-control-sm mb-2" id="waQuickRepliesSearch" placeholder="Search quick replies…" autocomplete="off">
@@ -733,11 +865,15 @@
                     event.preventDefault();
                     const body = textarea.value.trim();
                     if (!body) return;
-                    const submitBtn = composer.querySelector('button[type="submit"]');
-                    if (submitBtn) submitBtn.disabled = true;
+                    const composerMode = composer.dataset.composerMode || 'reply';
+                    const postUrl = composerMode === 'note'
+                        ? (composer.dataset.noteUrl || composer.action)
+                        : composer.action;
+                    const submitButtons = composer.querySelectorAll('button[type="submit"]');
+                    submitButtons.forEach(function (btn) { btn.disabled = true; });
                     clearComposerError();
                     try {
-                        const response = await fetch(composer.action, {
+                        const response = await fetch(postUrl, {
                             method: 'POST',
                             credentials: 'same-origin',
                             headers: {
@@ -749,7 +885,9 @@
                         });
                         if (response.ok) {
                             const data = await response.json();
-                            if (Array.isArray(data.thread?.messages)) mergeMessages(data.thread.messages);
+                            if (composerMode === 'reply' && Array.isArray(data.thread?.messages)) {
+                                mergeMessages(data.thread.messages);
+                            }
                             textarea.value = '';
                             closeSlashMenu();
                         } else if (response.status === 422) {
@@ -761,7 +899,7 @@
                     } catch (e) {
                         showComposerError('Could not send message. Please check your connection and try again.');
                     } finally {
-                        if (submitBtn) submitBtn.disabled = false;
+                        submitButtons.forEach(function (btn) { btn.disabled = false; });
                     }
                 });
 

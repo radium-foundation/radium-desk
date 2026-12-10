@@ -212,6 +212,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('whatsapp-cloud.threads.template');
     Route::post('/whatsapp-inbox/threads/{waId}/spam', [WhatsAppCloudInboxController::class, 'toggleSpam'])
         ->name('whatsapp-cloud.threads.spam');
+    Route::post('/whatsapp-inbox/threads/{waId}/owner', [WhatsAppCloudInboxController::class, 'assignOwner'])
+        ->name('whatsapp-cloud.threads.owner');
+    Route::post('/whatsapp-inbox/threads/{waId}/note', [WhatsAppCloudInboxController::class, 'storeNote'])
+        ->middleware('throttle:30,1')
+        ->name('whatsapp-cloud.threads.note');
     Route::get('/whatsapp-inbox/media/{message}', [WhatsAppCloudInboxController::class, 'media'])
         ->whereNumber('message')
         ->name('whatsapp-cloud.media');
