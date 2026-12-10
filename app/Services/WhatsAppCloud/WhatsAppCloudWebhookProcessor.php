@@ -2,11 +2,16 @@
 
 namespace App\Services\WhatsAppCloud;
 
+use App\Enums\IntakeChannel;
 use App\Jobs\SendWhatsAppCloudOfflineAutoReplyJob;
 use App\Jobs\SyncWhatsAppCloudMediaJob;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
+use App\Services\AutomationIdentityService;
+use App\Services\ServiceCasePriorityService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class WhatsAppCloudWebhookProcessor
 {
@@ -15,6 +20,9 @@ class WhatsAppCloudWebhookProcessor
 
     public function __construct(
         private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
+        private readonly WhatsAppCloudInboxService $inboxService,
+        private readonly ServiceCasePriorityService $priorityService,
+        private readonly AutomationIdentityService $automationIdentity,
     ) {}
 
     /**
@@ -164,6 +172,35 @@ class WhatsAppCloudWebhookProcessor
             && config('whatsapp_cloud.offline_auto_reply_enabled')
             && ! $isSpamContact) {
             SendWhatsAppCloudOfflineAutoReplyJob::dispatch($record->id);
+        }
+
+        if ($existing === null && ! $isSpamContact) {
+            $this->maybeBoostPriorityForInbound($record);
+        }
+    }
+
+    private function maybeBoostPriorityForInbound(WhatsAppCloudMessage $record): void
+    {
+        try {
+            $incident = $this->inboxService->resolveActiveOperationalIncidentForWa(
+                $record->wa_id,
+                $record->customer_phone,
+            );
+
+            if ($incident === null) {
+                return;
+            }
+
+            $this->priorityService->applyInboundLinkBoost(
+                $incident,
+                IntakeChannel::WhatsApp,
+                $this->automationIdentity->systemUser(),
+            );
+        } catch (Throwable $exception) {
+            Log::warning('[WhatsApp Cloud] Inbound priority boost failed', [
+                'wamid' => $record->wamid,
+                'message' => $exception->getMessage(),
+            ]);
         }
     }
 

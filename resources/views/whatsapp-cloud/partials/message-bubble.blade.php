@@ -46,50 +46,37 @@
     @elseif($mediaStatus === 'failed')
         <div class="wa-inbox-media-badge">Media sync failed</div>
     @elseif($mediaStatus === 'synced' && filled($mediaUrl))
-        @if($isSticker)
-            <div class="wa-inbox-media-placeholder">
-                <span class="wa-inbox-media-placeholder__icon" aria-hidden="true">🏷️</span>
-                <span class="wa-inbox-media-placeholder__body">
-                    <span class="wa-inbox-media-placeholder__label">Sticker</span>
-                    @if($sizeLabel)
-                        <span class="wa-inbox-media-placeholder__meta">{{ $sizeLabel }}</span>
-                    @endif
-                    <button type="button" class="wa-inbox-media-placeholder__load" data-wa-load-media data-media-url="{{ $mediaUrl }}" data-media-kind="image">Load Sticker</button>
+        @if($isSticker || $isImage || $isVideo || $isAudio)
+            @php
+                $mediaKind = $isVideo ? 'video' : ($isAudio ? 'audio' : 'image');
+                $mediaIcon = match (true) {
+                    $isSticker => '🏷️',
+                    $isImage => '📷',
+                    $isVideo => '🎬',
+                    default => '🎵',
+                };
+                $mediaTypeLabel = match (true) {
+                    $isSticker => 'Sticker',
+                    $isImage => 'Photo',
+                    $isVideo => 'Video',
+                    default => 'Audio',
+                };
+                $loadAria = 'Load '.$mediaTypeLabel;
+                $mediaSummary = $mediaTypeLabel.($sizeLabel ? ' · '.$sizeLabel : '');
+            @endphp
+            <button type="button"
+                    class="wa-inbox-media-placeholder wa-inbox-media-placeholder--load"
+                    data-wa-load-media
+                    data-media-url="{{ $mediaUrl }}"
+                    data-media-kind="{{ $mediaKind }}"
+                    title="{{ $loadAria }}"
+                    aria-label="{{ $loadAria }}">
+                <span class="wa-inbox-media-placeholder__summary">
+                    <span class="wa-inbox-media-placeholder__icon" aria-hidden="true">{{ $mediaIcon }}</span>
+                    <span class="wa-inbox-media-placeholder__summary-text">{{ $mediaSummary }}</span>
                 </span>
-            </div>
-        @elseif($isImage)
-            <div class="wa-inbox-media-placeholder">
-                <span class="wa-inbox-media-placeholder__icon" aria-hidden="true">📷</span>
-                <span class="wa-inbox-media-placeholder__body">
-                    <span class="wa-inbox-media-placeholder__label">Photo</span>
-                    @if($sizeLabel)
-                        <span class="wa-inbox-media-placeholder__meta">{{ $sizeLabel }}</span>
-                    @endif
-                    <button type="button" class="wa-inbox-media-placeholder__load" data-wa-load-media data-media-url="{{ $mediaUrl }}" data-media-kind="image">Load Photo</button>
-                </span>
-            </div>
-        @elseif($isVideo)
-            <div class="wa-inbox-media-placeholder">
-                <span class="wa-inbox-media-placeholder__icon" aria-hidden="true">🎬</span>
-                <span class="wa-inbox-media-placeholder__body">
-                    <span class="wa-inbox-media-placeholder__label">Video</span>
-                    @if($sizeLabel)
-                        <span class="wa-inbox-media-placeholder__meta">{{ $sizeLabel }}</span>
-                    @endif
-                    <button type="button" class="wa-inbox-media-placeholder__load" data-wa-load-media data-media-url="{{ $mediaUrl }}" data-media-kind="video">Load Video</button>
-                </span>
-            </div>
-        @elseif($isAudio)
-            <div class="wa-inbox-media-placeholder">
-                <span class="wa-inbox-media-placeholder__icon" aria-hidden="true">🎵</span>
-                <span class="wa-inbox-media-placeholder__body">
-                    <span class="wa-inbox-media-placeholder__label">Audio</span>
-                    @if($sizeLabel)
-                        <span class="wa-inbox-media-placeholder__meta">{{ $sizeLabel }}</span>
-                    @endif
-                    <button type="button" class="wa-inbox-media-placeholder__load" data-wa-load-media data-media-url="{{ $mediaUrl }}" data-media-kind="audio">Load Audio</button>
-                </span>
-            </div>
+                <i class="bi bi-arrow-clockwise wa-inbox-media-placeholder__refresh" aria-hidden="true"></i>
+            </button>
         @else
             @php
                 $docOpenLabel = str_contains($mime, 'pdf') ? 'Open PDF' : 'Open File';

@@ -406,7 +406,7 @@ class WhatsAppCloudInboxService
             $order = $incident->order;
 
             return [
-                'customer_360_url' => route('dashboard.service-cases.customer-360', $incident),
+                'customer_360_url' => route('dashboard', ['open_customer_360' => $incident->id]),
                 'template_context' => [
                     'customer_name' => $order->customer_name,
                     'order_id' => $incident->reference_no ?? $order->order_id,
@@ -463,6 +463,46 @@ class WhatsAppCloudInboxService
     public function resolveCustomer360Url(?string $customerPhone): ?string
     {
         return $this->resolveDeskContextForPhone($customerPhone)['customer_360_url'];
+    }
+
+    public function resolveActiveOperationalIncidentForWa(string $waId, ?string $customerPhone): ?Incident
+    {
+        $variants = $this->phoneVariantsForWa($waId, $customerPhone);
+        if ($variants === []) {
+            return null;
+        }
+
+        $order = Order::query()
+            ->whereIn('customer_phone', $variants)
+            ->whereHas('incidents', static function (Builder $query): void {
+                $query->whereIn('status', IncidentStatus::operationallyActive());
+            })
+            ->orderByDesc('id')
+            ->first();
+
+        if ($order === null || $order->isInquiryOrder()) {
+            return null;
+        }
+
+        return Incident::query()
+            ->where('order_id', $order->id)
+            ->whereIn('status', IncidentStatus::operationallyActive())
+            ->orderByDesc('incidents.id')
+            ->first();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function phoneVariantsForWa(string $waId, ?string $customerPhone): array
+    {
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+
+        return array_values(array_unique(array_filter([
+            trim((string) $customerPhone),
+            $this->phoneNormalizer->customerPhoneFromWaId($waId),
+            $waId,
+        ], static fn (string $value): bool => $value !== '')));
     }
 
     /**
