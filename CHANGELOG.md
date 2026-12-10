@@ -1,3 +1,13 @@
+## 4.2.99 — 2026-12-10 — Leave coverage guards (P13) + Gemalto CT30 SKU map (P14)
+
+- **P13 (PR #558):** `LeaveCoverageGuard` enforces Support max-one (five named roles) and Mumbai office pair coverage; configure via `WORKFORCE_LEAVE_SUPPORT_MAX_ONE_EMAILS` and `WORKFORCE_LEAVE_MUMBAI_PAIR_EMAILS` (admin pair remains `WORKFORCE_LEAVE_ADMIN_PAIR_LEAVE_EMAILS`).
+- **P14 (PR #559):** Hardware fulfilment channel SKU map for Box `model_id=348` (`PGECT30SCR` → desk `RBGEMACT30`). Post-deploy: `php artisan desk:seed-radiumbox-hardware-sku-maps --apply`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** Owner-approved `.env` updates for the three leave coverage email groups only; `META_WHATSAPP_ENABLED` stays **false**. Interakt still uses the existing `INTERAKT_APP_URL`.
+- Rollback target: v4.2.98 / `022d3a74026620519e66807a14bffd054faacda5`.
+- Merge commits: P13 `f7dcdf46e04c2cd75879417b5231fad9be274ef2`; P14 `e023ae34c64fe5a17666aa21bd4348bae422d68d`.
+
 ## 4.2.98 — 2026-12-10 — Customer 360 commercial restore modal backdrop (P12 / PR #557)
 
 - Customer 360 **Restore commercial service** Bootstrap modal now teleports to `document.body` with drawer-aware z-index and teardown on close, reload, and successful restore, so the dimmed backdrop is no longer trapped under the drawer stacking context.
