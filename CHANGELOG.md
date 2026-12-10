@@ -1,3 +1,12 @@
+## 4.2.101 — 2026-12-10 — Meta WA-3 templates, media send, inbox team UX, offline auto-reply (P16 / PR #561)
+
+- **P16 (PR #561):** Direct Meta Cloud API template and in-memory image/PDF outbound (`WhatsAppCloudClient`); agent attribution (`sent_by_user_id`, `is_auto_reply`); inbox quick replies, media paperclip, soft case-owner pill, outbound sender labels; `Needs Reply` retains threads after offline auto-reply until a human agent replies; presence-driven `SendWhatsAppCloudOfflineAutoReplyJob` with 12h cooldown (feature-gated, default off). No `Interakt*` changes.
+- **Migrations:** `2026_12_10_130000_add_attribution_columns_to_whatsapp_cloud_messages_table` — run `php artisan migrate --force` on KVM after deploy (`DEPLOY_RUN_MIGRATIONS=0` in `desk deploy`).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `META_WHATSAPP_ENABLED=false`. Leave `META_WHATSAPP_OFFLINE_AUTO_REPLY_ENABLED=false` (default). `WHATSAPP_OUTBOUND_PROVIDER` remains **`interakt`** until WA-4 cutover. Fresh DB backup before migrate: **`20261210T063359Z`** (`phase=cloud_uploaded`, `upload.artifacts_verified=true`).
+- Rollback target: v4.2.100 / `bfd3cd21b` (short `bfd3cd2`).
+- Merge commit (PR #561): `709cb6f23cfe14585f6147e8089d3b9f000109f5`.
+
 ## 4.2.100 — 2026-12-10 — Desk universal search redirect, exact-order C360, serial correction audit (P15)
 
 - **P15 (PR #560):** Preserve `q` when `DashboardController` rewrites an invalid `workspace` to the resolved queue; auto-open Customer 360 when exactly one returned incident’s Order ID matches the search query (case-insensitive), including among prefix matches; record prior serial in `serial.assigned` audit logs and order timeline as `OLD → NEW` on serial correction.
