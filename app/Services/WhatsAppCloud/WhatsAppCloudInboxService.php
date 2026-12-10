@@ -222,7 +222,7 @@ class WhatsAppCloudInboxService
                 if (! isset($deskByPhone[$phone])) {
                     $deskByPhone[$phone] = [
                         'customer_name' => $incident->order?->customer_name,
-                        'reference' => $incident->reference_no ?? $incident->order?->order_id,
+                        'reference' => $incident->order?->order_id ?: $incident->reference_no,
                     ];
                 }
                 if (! isset($caseOwnerByPhone[$phone]) && $incident->assignee !== null) {
@@ -317,6 +317,9 @@ class WhatsAppCloudInboxService
      *     customer_phone: ?string,
      *     is_spam: bool,
      *     find_order_url: ?string,
+     *     incident_id: ?int,
+     *     order_id: ?string,
+     *     window_expires_at: ?string,
      *     template_context: array{customer_name: ?string, order_id: ?string, device_model: ?string},
      * }
      */
@@ -347,6 +350,9 @@ class WhatsAppCloudInboxService
 
         $deskContext = $this->resolveDeskContextForPhone($customerPhone);
         $customer360Url = $deskContext['customer_360_url'];
+        $windowExpiresAt = $lastInboundAt !== null
+            ? $lastInboundAt->copy()->addHours(24)->toIso8601String()
+            : null;
         $isSpam = WhatsAppCloudContact::query()
             ->where('wa_id', $waId)
             ->where('is_spam', true)
@@ -365,6 +371,9 @@ class WhatsAppCloudInboxService
             'customer_phone' => $customerPhone,
             'is_spam' => $isSpam,
             'find_order_url' => $findOrderUrl,
+            'incident_id' => $deskContext['incident_id'],
+            'order_id' => $deskContext['order_id'],
+            'window_expires_at' => $windowExpiresAt,
             'template_context' => $deskContext['template_context'],
         ];
     }
@@ -372,6 +381,8 @@ class WhatsAppCloudInboxService
     /**
      * @return array{
      *     customer_360_url: ?string,
+     *     incident_id: ?int,
+     *     order_id: ?string,
      *     template_context: array{customer_name: ?string, order_id: ?string, device_model: ?string},
      * }
      */
@@ -387,6 +398,8 @@ class WhatsAppCloudInboxService
         if ($phone === '') {
             return [
                 'customer_360_url' => null,
+                'incident_id' => null,
+                'order_id' => null,
                 'template_context' => $emptyContext,
             ];
         }
@@ -406,10 +419,12 @@ class WhatsAppCloudInboxService
             $order = $incident->order;
 
             return [
-                'customer_360_url' => route('dashboard', ['open_customer_360' => $incident->id]),
+                'customer_360_url' => route('dashboard.service-cases.customer-360', $incident),
+                'incident_id' => $incident->id,
+                'order_id' => $order->order_id,
                 'template_context' => [
                     'customer_name' => $order->customer_name,
-                    'order_id' => $incident->reference_no ?? $order->order_id,
+                    'order_id' => $order->order_id ?: $incident->reference_no,
                     'device_model' => $order->device_model,
                 ],
             ];
@@ -426,6 +441,8 @@ class WhatsAppCloudInboxService
         if ($order !== null) {
             return [
                 'customer_360_url' => route('dashboard.orders.customer-360', $order),
+                'incident_id' => null,
+                'order_id' => $order->order_id,
                 'template_context' => [
                     'customer_name' => $order->customer_name,
                     'order_id' => $order->order_id,
@@ -436,6 +453,8 @@ class WhatsAppCloudInboxService
 
         return [
             'customer_360_url' => null,
+            'incident_id' => null,
+            'order_id' => null,
             'template_context' => $emptyContext,
         ];
     }

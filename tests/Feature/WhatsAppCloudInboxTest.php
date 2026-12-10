@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\IncidentReferenceService;
+use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use Database\Seeders\RolePermissionSeeder;
@@ -510,7 +511,8 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
         $response->assertOk();
-        $response->assertSee('Case: JR', false);
+        $response->assertSee(' · JR', false);
+        $response->assertDontSee('Case: JR', false);
         $response->assertSee('Jyotsana Ravi', false);
     }
 
@@ -732,7 +734,7 @@ class WhatsAppCloudInboxTest extends TestCase
         $this->assertSame(0, WhatsAppCloudMessage::query()->where('direction', 'outbound')->count());
     }
 
-    public function test_open_customer_360_url_points_to_dashboard_with_drawer_query(): void
+    public function test_inbox_customer_360_drawer_host_and_incident_button_in_header(): void
     {
         $agent = $this->agent();
 
@@ -764,16 +766,91 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $this->seedInbound(self::WA_ID, 'wamid.C360URL', 'Ping', now(), 'C360 Customer', '9876543210');
 
-        $expectedUrl = route('dashboard', ['open_customer_360' => $incident->id]);
-
         $inbox = $this->actingAs($agent)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
         $inbox->assertOk();
-        $inbox->assertSee($expectedUrl, false);
-        $inbox->assertDontSee(route('dashboard.service-cases.customer-360', $incident), false);
+        $inbox->assertSee('data-customer-360-drawer', false);
+        $inbox->assertSee('data-incident-id="'.$incident->id.'"', false);
+        $inbox->assertSee('aria-label="Open Customer 360"', false);
+        $inbox->assertSee('bi-person-vcard', false);
+        $inbox->assertSee('data-wa-window-expires-at', false);
+        $inbox->assertSee('aria-label="Mark Spam"', false);
+        $inbox->assertSee('bi-slash-circle', false);
+        $inbox->assertDontSee('Open Customer 360 →', false);
+        $inbox->assertDontSee('24h window open', false);
 
         $json = $this->actingAs($agent)->getJson(route('whatsapp-cloud.threads.messages', self::WA_ID));
         $json->assertOk();
-        $json->assertJsonPath('customer_360_url', $expectedUrl);
+        $json->assertJsonPath('incident_id', $incident->id);
+        $json->assertJsonPath('order_id', 'RD-WA-C360');
+        $json->assertJsonPath('customer_360_url', route('dashboard.service-cases.customer-360', $incident));
+    }
+
+    public function test_thread_desk_reference_prefers_order_id_over_incident_reference_in_threads(): void
+    {
+        $agent = $this->agent();
+
+        $order = Order::query()->create([
+            'order_id' => 'RDS9358',
+            'serial_number' => 'SN-REF',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-REF',
+            'customer_name' => 'Srinivasarao G',
+            'customer_email' => 'ref@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $agent->id,
+        ]);
+
+        $reference = app(IncidentReferenceService::class)->generate();
+
+        Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => $reference,
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Reference order',
+            'description' => 'Reference order.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $agent->id,
+            'updated_by' => $agent->id,
+            'assigned_to_user_id' => $agent->id,
+        ]);
+
+        $this->seedInbound(self::WA_ID, 'wamid.REF', 'Reference ping', now()->subMinutes(4));
+
+        $payload = app(WhatsAppCloudInboxService::class)->threads(tab: 'customers');
+        $thread = collect($payload['threads'])->firstWhere('wa_id', self::WA_ID);
+
+        $this->assertIsArray($thread);
+        $this->assertSame('RDS9358', $thread['desk_reference']);
+        $this->assertNotSame($reference, $thread['desk_reference']);
+    }
+
+    public function test_thread_list_uses_needs_reply_blue_dot_without_green_window_dot_or_case_pill(): void
+    {
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.DOT', 'Needs dot', now()->subMinutes(5));
+
+        Order::query()->create([
+            'order_id' => 'RD-DOT',
+            'serial_number' => 'SN-DOT',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-DOT',
+            'customer_name' => 'Dot Customer',
+            'customer_email' => 'dot@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'wa_id' => self::WA_ID]));
+        $response->assertOk();
+        $response->assertSee('wa-inbox-unread-dot', false);
+        $response->assertDontSee('wa-inbox-window-dot', false);
+        $response->assertDontSee('wa-inbox-case-owner-pill', false);
+        $response->assertDontSee('Case:', false);
     }
 
     public function test_customer_360_shows_whatsapp_chat_link_when_messages_exist(): void
