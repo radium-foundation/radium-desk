@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsAppCloud;
 
+use App\Jobs\SendWhatsAppCloudOfflineAutoReplyJob;
 use App\Jobs\SyncWhatsAppCloudMediaJob;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
@@ -157,6 +158,12 @@ class WhatsAppCloudWebhookProcessor
         if ($shouldDispatchMedia) {
             SyncWhatsAppCloudMediaJob::dispatch($record->id)
                 ->onQueue((string) config('whatsapp_cloud.media_queue', 'maintenance'));
+        }
+
+        if ($existing === null
+            && config('whatsapp_cloud.offline_auto_reply_enabled')
+            && ! $isSpamContact) {
+            SendWhatsAppCloudOfflineAutoReplyJob::dispatch($record->id);
         }
     }
 

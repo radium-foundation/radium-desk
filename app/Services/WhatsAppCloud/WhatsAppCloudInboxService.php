@@ -2,6 +2,7 @@
 
 namespace App\Services\WhatsAppCloud;
 
+use App\Enums\IncidentStatus;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\WhatsAppCloudContact;
@@ -53,6 +54,7 @@ class WhatsAppCloudInboxService
                 'whatsapp_cloud_messages.customer_phone',
                 'whatsapp_cloud_messages.contact_name',
                 'whatsapp_cloud_messages.direction',
+                'whatsapp_cloud_messages.is_auto_reply',
                 'whatsapp_cloud_messages.message_type',
                 'whatsapp_cloud_messages.body',
                 'whatsapp_cloud_messages.media_mime',
@@ -98,7 +100,7 @@ class WhatsAppCloudInboxService
                     return false;
                 }
 
-                if ($needsReplyOnly && $message->direction !== 'inbound') {
+                if ($needsReplyOnly && ! $this->threadNeedsReply($message)) {
                     return false;
                 }
 
@@ -115,6 +117,7 @@ class WhatsAppCloudInboxService
                     : null;
 
                 $desk = $classification['desk_by_wa_id'][$message->wa_id] ?? null;
+                $caseOwner = $classification['case_owner_by_wa_id'][$message->wa_id] ?? null;
 
                 return [
                     'wa_id' => $message->wa_id,
@@ -123,10 +126,14 @@ class WhatsAppCloudInboxService
                     'preview' => $this->messagePreview($message),
                     'created_at' => $message->created_at,
                     'latest_direction' => $message->direction,
+                    'latest_is_auto_reply' => (bool) $message->is_auto_reply,
+                    'needs_reply' => $this->threadNeedsReply($message),
                     'last_inbound_at' => $lastInboundAt,
                     'within_24h_window' => $lastInboundAt !== null && $lastInboundAt->greaterThanOrEqualTo($windowStart),
                     'desk_customer_name' => $desk['customer_name'] ?? null,
                     'desk_reference' => $desk['reference'] ?? null,
+                    'case_owner_name' => $caseOwner['case_owner_name'] ?? null,
+                    'case_owner_initials' => $caseOwner['case_owner_initials'] ?? null,
                     'is_spam' => ($classification['bucket_by_wa_id'][$message->wa_id] ?? '') === 'spam',
                 ];
             })
@@ -162,6 +169,7 @@ class WhatsAppCloudInboxService
      * @return array{
      *     bucket_by_wa_id: array<string, string>,
      *     desk_by_wa_id: array<string, array{customer_name: ?string, reference: ?string}>,
+     *     case_owner_by_wa_id: array<string, array{case_owner_name: string, case_owner_initials: string}>,
      * }
      */
     private function classifyThreads(Collection $latestMessages): array
@@ -194,26 +202,35 @@ class WhatsAppCloudInboxService
         }
 
         $deskByPhone = [];
+        $caseOwnerByPhone = [];
         if ($matchedPhoneSet !== []) {
             $phones = array_keys($matchedPhoneSet);
-
             $incidents = Incident::query()
+                ->whereIn('status', IncidentStatus::operationallyActive())
                 ->whereHas('order', static function (Builder $query) use ($phones): void {
                     $query->whereIn('customer_phone', $phones);
                 })
-                ->with(['order:id,customer_phone,customer_name,order_id'])
+                ->with(['order:id,customer_phone,customer_name,order_id', 'assignee'])
                 ->orderByDesc('id')
-                ->get(['id', 'order_id', 'reference_no']);
+                ->get();
 
             foreach ($incidents as $incident) {
                 $phone = (string) ($incident->order?->customer_phone ?? '');
-                if ($phone === '' || isset($deskByPhone[$phone])) {
+                if ($phone === '') {
                     continue;
                 }
-                $deskByPhone[$phone] = [
-                    'customer_name' => $incident->order?->customer_name,
-                    'reference' => $incident->reference_no ?? $incident->order?->order_id,
-                ];
+                if (! isset($deskByPhone[$phone])) {
+                    $deskByPhone[$phone] = [
+                        'customer_name' => $incident->order?->customer_name,
+                        'reference' => $incident->reference_no ?? $incident->order?->order_id,
+                    ];
+                }
+                if (! isset($caseOwnerByPhone[$phone]) && $incident->assignee !== null) {
+                    $caseOwnerByPhone[$phone] = [
+                        'case_owner_name' => (string) $incident->assignee->name,
+                        'case_owner_initials' => $incident->assignee->initials(),
+                    ];
+                }
             }
 
             $orders = Order::query()
@@ -235,6 +252,7 @@ class WhatsAppCloudInboxService
 
         $bucketByWaId = [];
         $deskByWaId = [];
+        $caseOwnerByWaId = [];
 
         foreach ($latestMessages as $message) {
             $waId = $message->wa_id;
@@ -246,10 +264,12 @@ class WhatsAppCloudInboxService
 
             $isCustomer = false;
             $deskMeta = null;
+            $caseOwnerMeta = null;
             foreach ($phoneLookup[$waId] ?? [] as $phone) {
                 if (isset($matchedPhoneSet[$phone])) {
                     $isCustomer = true;
                     $deskMeta = $deskByPhone[$phone] ?? $deskMeta;
+                    $caseOwnerMeta = $caseOwnerByPhone[$phone] ?? $caseOwnerMeta;
                 }
             }
 
@@ -257,11 +277,15 @@ class WhatsAppCloudInboxService
             if ($deskMeta !== null) {
                 $deskByWaId[$waId] = $deskMeta;
             }
+            if ($caseOwnerMeta !== null) {
+                $caseOwnerByWaId[$waId] = $caseOwnerMeta;
+            }
         }
 
         return [
             'bucket_by_wa_id' => $bucketByWaId,
             'desk_by_wa_id' => $deskByWaId,
+            'case_owner_by_wa_id' => $caseOwnerByWaId,
         ];
     }
 
@@ -302,6 +326,7 @@ class WhatsAppCloudInboxService
 
         $rows = WhatsAppCloudMessage::query()
             ->where('wa_id', $waId)
+            ->with(['sender:id,name'])
             ->orderByDesc('id')
             ->limit($limit)
             ->get()
@@ -417,7 +442,25 @@ class WhatsAppCloudInboxService
             'media_url' => $message->media_status === 'synced' && filled($message->media_r2_key)
                 ? route('whatsapp-cloud.media', $message)
                 : null,
+            'sender_name' => $message->is_auto_reply
+                ? null
+                : ($message->relationLoaded('sender') ? $message->sender?->name : null),
+            'sender_initials' => $message->is_auto_reply
+                ? null
+                : ($message->relationLoaded('sender') && $message->sender !== null
+                    ? $message->sender->initials()
+                    : null),
+            'is_auto_reply' => (bool) $message->is_auto_reply,
         ];
+    }
+
+    private function threadNeedsReply(WhatsAppCloudMessage $latestMessage): bool
+    {
+        if ($latestMessage->direction === 'inbound') {
+            return true;
+        }
+
+        return $latestMessage->direction === 'outbound' && (bool) $latestMessage->is_auto_reply;
     }
 
     private function threadBaseQuery(string $search): Builder
