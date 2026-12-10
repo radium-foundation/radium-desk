@@ -7,6 +7,7 @@ use App\Http\Controllers\Webhooks\BonvoiceWebhookController;
 use App\Http\Controllers\Webhooks\CashfreeWebhookController;
 use App\Http\Controllers\Webhooks\InteraktFlowWebhookController;
 use App\Http\Controllers\Webhooks\InteraktWebhookController;
+use App\Http\Controllers\Webhooks\MetaWhatsAppWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/webhooks/cashfree', [CashfreeWebhookController::class, 'handle'])
@@ -20,6 +21,12 @@ Route::post('/webhooks/interakt/flow', [InteraktFlowWebhookController::class, 'h
 
 Route::post('/webhooks/bonvoice', [BonvoiceWebhookController::class, 'handle'])
     ->name('webhooks.bonvoice');
+
+Route::get('/webhooks/meta-whatsapp', [MetaWhatsAppWebhookController::class, 'verify'])
+    ->name('webhooks.meta-whatsapp.verify');
+
+Route::post('/webhooks/meta-whatsapp', [MetaWhatsAppWebhookController::class, 'handle'])
+    ->name('webhooks.meta-whatsapp');
 
 Route::post('/v1/channel-orders', [ChannelOrderIngestController::class, 'store'])
     ->name('api.v1.channel-orders.store');

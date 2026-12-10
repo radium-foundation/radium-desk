@@ -432,6 +432,12 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/ca-monthly-report-prune-exports.log'));
 
+        $schedule->command('whatsapp-cloud:prune-expired-media')
+            ->dailyAt('03:30')
+            ->when(fn (): bool => (bool) config('whatsapp_cloud.enabled', false))
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/whatsapp-cloud-prune-expired-media.log'));
+
         $schedule->job(new ReconciliationDailyJob)
             ->dailyAt((string) config('central_wallet.reconciliation.daily_schedule', '02:30'))
             ->when(fn (): bool => (bool) config('central_wallet.reconciliation.enabled', false))

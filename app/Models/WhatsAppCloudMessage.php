@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class WhatsAppCloudMessage extends Model
+{
+    protected $table = 'whatsapp_cloud_messages';
+
+    /** @var list<string> */
+    protected $fillable = [
+        'wamid',
+        'phone_number_id',
+        'wa_id',
+        'customer_phone',
+        'contact_name',
+        'direction',
+        'message_type',
+        'body',
+        'context_wamid',
+        'media_id',
+        'media_mime',
+        'media_sha256',
+        'media_filename',
+        'media_r2_key',
+        'media_size_bytes',
+        'media_status',
+        'delivery_status',
+        'error_code',
+        'error_message',
+        'sent_at',
+        'delivered_at',
+        'read_at',
+        'media_expires_at',
+        'raw_payload',
+    ];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'raw_payload' => 'array',
+            'sent_at' => 'datetime',
+            'delivered_at' => 'datetime',
+            'read_at' => 'datetime',
+            'media_expires_at' => 'datetime',
+            'media_size_bytes' => 'integer',
+        ];
+    }
+}
