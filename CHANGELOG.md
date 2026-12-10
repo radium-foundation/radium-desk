@@ -1,3 +1,12 @@
+## 4.2.100 — 2026-12-10 — Desk universal search redirect, exact-order C360, serial correction audit (P15)
+
+- **P15 (PR #560):** Preserve `q` when `DashboardController` rewrites an invalid `workspace` to the resolved queue; auto-open Customer 360 when exactly one returned incident’s Order ID matches the search query (case-insensitive), including among prefix matches; record prior serial in `serial.assigned` audit logs and order timeline as `OLD → NEW` on serial correction.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. `META_WHATSAPP_ENABLED` stays **false**. Reuse verified DB backup `20261210T020129Z` (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: v4.2.99 / `6ee887203` (short `6ee88720`).
+- Merge commit (PR #560): `26bdba233dd818cff0ba8f03948302a05fa85bf5`.
+
 ## 4.2.99 — 2026-12-10 — Leave coverage guards (P13) + Gemalto CT30 SKU map (P14)
 
 - **P13 (PR #558):** `LeaveCoverageGuard` enforces Support max-one (five named roles) and Mumbai office pair coverage; configure via `WORKFORCE_LEAVE_SUPPORT_MAX_ONE_EMAILS` and `WORKFORCE_LEAVE_MUMBAI_PAIR_EMAILS` (admin pair remains `WORKFORCE_LEAVE_ADMIN_PAIR_LEAVE_EMAILS`).
