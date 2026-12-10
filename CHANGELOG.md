@@ -1,3 +1,12 @@
+## 4.2.113 — 2026-12-11 — WhatsApp Inbox v2: collapsible search, owner, SLA, cutoff (P36 / PR #573)
+
+- **P36 (PR #573):** Collapsible search + default **Needs Reply** on Customers/Others with red superscript count; **Owner** filter and header assignment via existing `incidents.assigned_to_user_id` (non-admin support agents only); working-hours SLA dot (>10m red); **Reply | Note** composer (internal remarks); cross-channel timeline pills; optional `WHATSAPP_CLOUD_INBOX_NOT_BEFORE` non-destructive inbox cutoff. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Leave `META_WHATSAPP_ENABLED=false` for this deploy. Reuse verified DB backup **`20261210T063359Z`** (`cloud_uploaded`, `artifacts_verified=true`). Pre-RIP **`RIP-111226-0038-radium-desk-pre-v42113-p36-3cde66b-3cde66b`**.
+- Rollback target: v4.2.112 / `3cde66b9` (short `3cde66b`).
+- Merge commit (PR #573): `38dbf958c5a911e1fae2cb45791a88fbb8a85330`.
+
 ## 4.2.112 — 2026-12-10 — WhatsApp Inbox Auto tab + Others rename (P35 / PR #572)
 
 - Adds **Auto** tab (`tab=auto`) for non-spam WhatsApp Cloud threads with zero inbound messages; renames inbox **Unknown** tab label to **Others** (`tab=unknown` unchanged) and dashboard KPI hover **Others**. Deep-link `wa_id` selects the correct tab. No migrations. No `Interakt*` changes.
