@@ -62,6 +62,77 @@ const initWaWindowCountdown = () => {
     window.setInterval(() => updateWindowCountdown(pill), TICK_MS);
 };
 
+const initWaImageLightbox = () => {
+    const lightbox = document.getElementById('waInboxImageLightbox');
+    const imgEl = document.getElementById('waInboxLightboxImg');
+    const openTab = document.getElementById('waInboxLightboxOpenTab');
+    const messagesEl = document.getElementById('waInboxMessages');
+
+    if (!lightbox || !imgEl || !messagesEl) {
+        return;
+    }
+
+    let lastFocus = null;
+
+    const closeLightbox = () => {
+        lightbox.hidden = true;
+        imgEl.removeAttribute('src');
+        if (openTab) {
+            openTab.setAttribute('href', '#');
+        }
+        document.body.classList.remove('wa-inbox-lightbox-open');
+        if (lastFocus && typeof lastFocus.focus === 'function') {
+            lastFocus.focus();
+        }
+        lastFocus = null;
+    };
+
+    const openLightbox = (src) => {
+        if (!src) {
+            return;
+        }
+
+        lastFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        imgEl.src = src;
+        if (openTab) {
+            openTab.href = src;
+        }
+        lightbox.hidden = false;
+        document.body.classList.add('wa-inbox-lightbox-open');
+        lightbox.querySelector('[data-wa-lightbox-close]')?.focus();
+    };
+
+    messagesEl.addEventListener('click', (event) => {
+        const trigger = event.target.closest('[data-wa-image-lightbox]');
+        if (!trigger || !messagesEl.contains(trigger)) {
+            return;
+        }
+
+        event.preventDefault();
+        const src = trigger.getAttribute('data-image-src')
+            || trigger.querySelector('img')?.getAttribute('src')
+            || '';
+        openLightbox(src);
+    });
+
+    lightbox.addEventListener('click', (event) => {
+        if (event.target.closest('[data-wa-lightbox-close]')) {
+            event.preventDefault();
+            closeLightbox();
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || lightbox.hidden) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        closeLightbox();
+    });
+};
+
 const initWaCustomer360Button = () => {
     const button = document.getElementById('waOpenCustomer360');
     if (!button) {
@@ -98,5 +169,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     initWaWindowCountdown();
+    initWaImageLightbox();
     initWaCustomer360Button();
 });

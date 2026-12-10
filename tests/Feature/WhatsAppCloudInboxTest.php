@@ -771,7 +771,9 @@ class WhatsAppCloudInboxTest extends TestCase
         $inbox->assertSee('data-customer-360-drawer', false);
         $inbox->assertSee('data-incident-id="'.$incident->id.'"', false);
         $inbox->assertSee('aria-label="Open Customer 360"', false);
-        $inbox->assertSee('bi-person-vcard', false);
+        $inbox->assertSee('wa-inbox-icon-360', false);
+        $inbox->assertSee('wa-inbox-chat-header__identity', false);
+        $inbox->assertDontSee('bi-person-vcard', false);
         $inbox->assertSee('data-wa-window-expires-at', false);
         $inbox->assertSee('aria-label="Mark Spam"', false);
         $inbox->assertSee('bi-slash-circle', false);
@@ -851,6 +853,23 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertDontSee('wa-inbox-window-dot', false);
         $response->assertDontSee('wa-inbox-case-owner-pill', false);
         $response->assertDontSee('Case:', false);
+    }
+
+    public function test_thread_header_single_formatted_phone_spam_in_identity_and_lightbox_markup(): void
+    {
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.P29HDR', 'Header polish', now()->subMinutes(2));
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+        $response->assertOk();
+        $response->assertSee('+91 98765 43210', false);
+        $response->assertDontSee('+'.self::WA_ID.' · 9876543210', false);
+        $response->assertDontSee('9876543210 · 9876543210', false);
+        $response->assertSee('wa-inbox-chat-header__phone-row', false);
+        $response->assertSee('aria-label="Mark Spam"', false);
+        $response->assertSee('id="waInboxImageLightbox"', false);
+        $response->assertSee('data-wa-image-lightbox', false);
+        $response->assertSee('data-wa-load-media', false);
     }
 
     public function test_customer_360_shows_whatsapp_chat_link_when_messages_exist(): void

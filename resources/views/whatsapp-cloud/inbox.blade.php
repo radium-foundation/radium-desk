@@ -12,6 +12,25 @@
         $windowExpiresAt = $activeThread['window_expires_at'] ?? null;
         $findOrderUrl = $activeThread['find_order_url'] ?? null;
         $isSpamThread = (bool) ($activeThread['is_spam'] ?? false);
+        $formatInboxDisplayPhone = static function (?string $waId, ?string $customerPhone): string {
+            $waDigits = preg_replace('/\D+/', '', (string) ($waId ?? ''));
+            $localDigits = preg_replace('/\D+/', '', (string) ($customerPhone ?? ''));
+            if (strlen($localDigits) === 10) {
+                return '+91 '.substr($localDigits, 0, 5).' '.substr($localDigits, 5);
+            }
+            if (strlen($waDigits) === 12 && str_starts_with($waDigits, '91')) {
+                $indianLocal = substr($waDigits, 2);
+                if (strlen($indianLocal) === 10) {
+                    return '+91 '.substr($indianLocal, 0, 5).' '.substr($indianLocal, 5);
+                }
+            }
+            if ($waDigits !== '') {
+                return '+'.$waDigits;
+            }
+
+            return '';
+        };
+        $displayPhone = ($activeWaId ?? null) ? $formatInboxDisplayPhone($activeWaId, $customerPhone) : '';
         $inboxQuery = static function (array $extra = []) use ($search, $tab, $needsReply, $activeWaId): array {
             return array_filter(array_merge([
                 'q' => $search !== '' ? $search : null,
@@ -109,9 +128,43 @@
             <section class="wa-inbox-chat" @if($activeWaId) data-wa-active-id="{{ $activeWaId }}" @endif>
                 @if($activeWaId && is_array($activeThread))
                     <header class="wa-inbox-chat-header">
-                        <div>
-                            <h1 class="h6 mb-0">{{ filled($contactName) ? $contactName : ('+'.$activeWaId) }}</h1>
-                            <div class="text-muted small">+{{ $activeWaId }}@if($customerPhone) · {{ $customerPhone }}@endif</div>
+                        <div class="wa-inbox-chat-header__identity">
+                            @if(filled($contactName))
+                                <h1 class="h6 mb-0">{{ $contactName }}</h1>
+                                <div class="wa-inbox-chat-header__phone-row text-muted small">
+                                    <span class="wa-inbox-chat-header__phone">{{ $displayPhone }}</span>
+                                    <form method="post"
+                                          action="{{ route('whatsapp-cloud.threads.spam', $activeWaId) }}"
+                                          class="d-inline mb-0">
+                                        @csrf
+                                        <input type="hidden" name="q" value="{{ $search }}">
+                                        <input type="hidden" name="needs_reply" value="{{ $needsReply ? '1' : '' }}">
+                                        <button type="submit"
+                                                class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn wa-inbox-spam-btn {{ $isSpamThread ? '' : 'wa-inbox-spam-btn--mark' }}"
+                                                title="{{ $isSpamThread ? 'Restore from Spam' : 'Mark Spam' }}"
+                                                aria-label="{{ $isSpamThread ? 'Restore from Spam' : 'Mark Spam' }}">
+                                            <i class="bi {{ $isSpamThread ? 'bi-arrow-counterclockwise' : 'bi-slash-circle' }}" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            @else
+                                <div class="wa-inbox-chat-header__phone-row wa-inbox-chat-header__phone-row--primary">
+                                    <h1 class="h6 mb-0 wa-inbox-chat-header__phone">{{ $displayPhone }}</h1>
+                                    <form method="post"
+                                          action="{{ route('whatsapp-cloud.threads.spam', $activeWaId) }}"
+                                          class="d-inline mb-0">
+                                        @csrf
+                                        <input type="hidden" name="q" value="{{ $search }}">
+                                        <input type="hidden" name="needs_reply" value="{{ $needsReply ? '1' : '' }}">
+                                        <button type="submit"
+                                                class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn wa-inbox-spam-btn {{ $isSpamThread ? '' : 'wa-inbox-spam-btn--mark' }}"
+                                                title="{{ $isSpamThread ? 'Restore from Spam' : 'Mark Spam' }}"
+                                                aria-label="{{ $isSpamThread ? 'Restore from Spam' : 'Mark Spam' }}">
+                                            <i class="bi {{ $isSpamThread ? 'bi-arrow-counterclockwise' : 'bi-slash-circle' }}" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            @endif
                         </div>
                         <div class="d-flex align-items-center gap-2 flex-wrap wa-inbox-chat-header__actions">
                             <span class="wa-inbox-window-countdown"
@@ -126,7 +179,11 @@
                                         @if(filled($customer360Reference)) data-reference-label="{{ $customer360Reference }}" @endif
                                         title="Open Customer 360"
                                         aria-label="Open Customer 360">
-                                    <i class="bi bi-person-vcard" aria-hidden="true"></i>
+                                    <svg class="wa-inbox-icon-360" width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                        <path d="M3.5 15.2a9.5 9.5 0 1 1 15.8-7.1" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                                        <path d="M18.8 5.5l1.2 3.1 3.1-1.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                                        <text x="12" y="14.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="currentColor" font-family="system-ui, -apple-system, sans-serif">360°</text>
+                                    </svg>
                                 </button>
                             @elseif(filled($findOrderUrl))
                                 <a href="{{ $findOrderUrl }}"
@@ -136,19 +193,6 @@
                                     Find Order / Case →
                                 </a>
                             @endif
-                            <form method="post"
-                                  action="{{ route('whatsapp-cloud.threads.spam', $activeWaId) }}"
-                                  class="d-inline">
-                                @csrf
-                                <input type="hidden" name="q" value="{{ $search }}">
-                                <input type="hidden" name="needs_reply" value="{{ $needsReply ? '1' : '' }}">
-                                <button type="submit"
-                                        class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn {{ $isSpamThread ? '' : 'text-danger' }}"
-                                        title="{{ $isSpamThread ? 'Restore from Spam' : 'Mark Spam' }}"
-                                        aria-label="{{ $isSpamThread ? 'Restore from Spam' : 'Mark Spam' }}">
-                                    <i class="bi {{ $isSpamThread ? 'bi-arrow-counterclockwise' : 'bi-slash-circle' }}" aria-hidden="true"></i>
-                                </button>
-                            </form>
                         </div>
                     </header>
 
@@ -238,6 +282,22 @@
     </div>
 
     @include('dashboard.partials.customer-360-drawer-host')
+
+    <div id="waInboxImageLightbox"
+         class="wa-inbox-image-lightbox"
+         hidden
+         role="dialog"
+         aria-modal="true"
+         aria-label="Image preview">
+        <button type="button" class="wa-inbox-image-lightbox__backdrop" data-wa-lightbox-close aria-label="Close preview"></button>
+        <div class="wa-inbox-image-lightbox__frame">
+            <button type="button" class="wa-inbox-image-lightbox__close" data-wa-lightbox-close aria-label="Close">×</button>
+            <a href="#" class="wa-inbox-image-lightbox__open-tab" id="waInboxLightboxOpenTab" target="_blank" rel="noopener" title="Open in new tab" aria-label="Open in new tab">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+            </a>
+            <img src="" alt="WhatsApp media preview" class="wa-inbox-image-lightbox__img" id="waInboxLightboxImg">
+        </div>
+    </div>
 
     @push('vite')
         @vite('resources/js/pages/whatsapp-inbox.js')
@@ -754,7 +814,9 @@
                 function loadedMediaHtml(url, kind) {
                     const safeUrl = escapeHtml(url);
                     if (kind === 'image') {
-                        return '<a href="' + safeUrl + '" target="_blank" rel="noopener"><img src="' + safeUrl + '" class="wa-inbox-media-img" alt="WhatsApp media"></a>';
+                        return '<button type="button" class="wa-inbox-media-img-btn" data-wa-image-lightbox data-image-src="' + safeUrl + '">' +
+                            '<img src="' + safeUrl + '" class="wa-inbox-media-img" alt="WhatsApp media">' +
+                            '</button>';
                     }
                     if (kind === 'video') {
                         return '<video controls autoplay playsinline class="wa-inbox-media-video" src="' + safeUrl + '"></video>';
