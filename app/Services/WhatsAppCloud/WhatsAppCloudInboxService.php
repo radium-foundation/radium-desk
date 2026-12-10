@@ -317,6 +317,7 @@ class WhatsAppCloudInboxService
      *     customer_phone: ?string,
      *     is_spam: bool,
      *     find_order_url: ?string,
+     *     template_context: array{customer_name: ?string, order_id: ?string, device_model: ?string},
      * }
      */
     public function threadMessages(string $waId, int $limit = 100): array
@@ -344,7 +345,8 @@ class WhatsAppCloudInboxService
         $contactName = $rows->sortByDesc('id')->first(fn (WhatsAppCloudMessage $m): bool => filled($m->contact_name))?->contact_name;
         $customerPhone = $rows->sortByDesc('id')->first()?->customer_phone;
 
-        $customer360Url = $this->resolveCustomer360Url($customerPhone);
+        $deskContext = $this->resolveDeskContextForPhone($customerPhone);
+        $customer360Url = $deskContext['customer_360_url'];
         $isSpam = WhatsAppCloudContact::query()
             ->where('wa_id', $waId)
             ->where('is_spam', true)
@@ -363,6 +365,78 @@ class WhatsAppCloudInboxService
             'customer_phone' => $customerPhone,
             'is_spam' => $isSpam,
             'find_order_url' => $findOrderUrl,
+            'template_context' => $deskContext['template_context'],
+        ];
+    }
+
+    /**
+     * @return array{
+     *     customer_360_url: ?string,
+     *     template_context: array{customer_name: ?string, order_id: ?string, device_model: ?string},
+     * }
+     */
+    public function resolveDeskContextForPhone(?string $customerPhone): array
+    {
+        $emptyContext = [
+            'customer_name' => null,
+            'order_id' => null,
+            'device_model' => null,
+        ];
+
+        $phone = $customerPhone !== null ? trim($customerPhone) : '';
+        if ($phone === '') {
+            return [
+                'customer_360_url' => null,
+                'template_context' => $emptyContext,
+            ];
+        }
+
+        $normalized = $this->phoneNormalizer->customerPhoneFromWaId($phone);
+
+        $incident = Incident::query()
+            ->whereHas('order', static function (Builder $query) use ($normalized, $phone): void {
+                $query->where('customer_phone', $normalized)
+                    ->orWhere('customer_phone', $phone);
+            })
+            ->with(['order:id,customer_phone,customer_name,order_id,device_model'])
+            ->latest('id')
+            ->first();
+
+        if ($incident?->order !== null) {
+            $order = $incident->order;
+
+            return [
+                'customer_360_url' => route('dashboard.service-cases.customer-360', $incident),
+                'template_context' => [
+                    'customer_name' => $order->customer_name,
+                    'order_id' => $incident->reference_no ?? $order->order_id,
+                    'device_model' => $order->device_model,
+                ],
+            ];
+        }
+
+        $order = Order::query()
+            ->where(static function (Builder $query) use ($normalized, $phone): void {
+                $query->where('customer_phone', $normalized)
+                    ->orWhere('customer_phone', $phone);
+            })
+            ->latest('id')
+            ->first(['id', 'customer_phone', 'customer_name', 'order_id', 'device_model']);
+
+        if ($order !== null) {
+            return [
+                'customer_360_url' => route('dashboard.orders.customer-360', $order),
+                'template_context' => [
+                    'customer_name' => $order->customer_name,
+                    'order_id' => $order->order_id,
+                    'device_model' => $order->device_model,
+                ],
+            ];
+        }
+
+        return [
+            'customer_360_url' => null,
+            'template_context' => $emptyContext,
         ];
     }
 
@@ -388,35 +462,25 @@ class WhatsAppCloudInboxService
 
     public function resolveCustomer360Url(?string $customerPhone): ?string
     {
-        $phone = $customerPhone !== null ? trim($customerPhone) : '';
-        if ($phone === '') {
+        return $this->resolveDeskContextForPhone($customerPhone)['customer_360_url'];
+    }
+
+    /**
+     * @return null|array{name: string, label: string, category: string, language: string, preview: string, variables: list<string>}
+     */
+    public function configuredTemplate(?string $templateName): ?array
+    {
+        if ($templateName === null || $templateName === '') {
             return null;
         }
 
-        $normalized = $this->phoneNormalizer->customerPhoneFromWaId($phone);
-
-        $incident = Incident::query()
-            ->whereHas('order', static function (Builder $query) use ($normalized, $phone): void {
-                $query->where('customer_phone', $normalized)
-                    ->orWhere('customer_phone', $phone);
-            })
-            ->latest('id')
-            ->first();
-
-        if ($incident !== null) {
-            return route('dashboard.service-cases.customer-360', $incident);
-        }
-
-        $order = Order::query()
-            ->where(static function (Builder $query) use ($normalized, $phone): void {
-                $query->where('customer_phone', $normalized)
-                    ->orWhere('customer_phone', $phone);
-            })
-            ->latest('id')
-            ->first();
-
-        if ($order !== null) {
-            return route('dashboard.orders.customer-360', $order);
+        foreach (config('whatsapp_cloud.templates', []) as $template) {
+            if (! is_array($template)) {
+                continue;
+            }
+            if (($template['name'] ?? '') === $templateName) {
+                return $template;
+            }
         }
 
         return null;

@@ -428,6 +428,102 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertSee('Jyotsana Ravi', false);
     }
 
+    public function test_inbox_composer_exposes_structured_catalog_without_chip_bar(): void
+    {
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.COMPOSER', 'Hi', now()->subHour());
+
+        $open = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+        $open->assertOk();
+        $open->assertDontSee('id="waQuickReplies"', false);
+        $open->assertSee('id="waComposerBoot"', false);
+        $open->assertSee('Type a reply… or / for quick replies', false);
+        $open->assertSee('"shortcut":"order"', false);
+        $open->assertSee('"name":"hello_world"', false);
+        $open->assertSee('id="waTemplatesBtn"', false);
+
+        $expiredWa = '919988776655';
+        $this->seedInbound($expiredWa, 'wamid.OLD_UI', 'Expired', now()->subHours(30), 'Expired User', '9988776655');
+
+        $closed = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => $expiredWa]));
+        $closed->assertOk();
+        $closed->assertSee('24-hour free reply window has expired.', false);
+        $closed->assertSee('id="waTemplatesExpiredBtn"', false);
+        $closed->assertSee('Send a Template', false);
+    }
+
+    public function test_thread_messages_json_includes_template_context_from_desk_order(): void
+    {
+        $user = $this->agent();
+
+        Order::query()->create([
+            'order_id' => 'RD-TPL-CTX',
+            'serial_number' => 'SN-TPL',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110 Pro',
+            'transaction_id' => 'TXN-TPL',
+            'customer_name' => 'Template Context Cust',
+            'customer_email' => 'tpl@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        $this->seedInbound(self::WA_ID, 'wamid.TPLCTX', 'Context', now()->subHour());
+
+        $response = $this->actingAs($user)->getJson(route('whatsapp-cloud.threads.messages', self::WA_ID));
+        $response->assertOk();
+        $response->assertJsonPath('template_context.customer_name', 'Template Context Cust');
+        $response->assertJsonPath('template_context.order_id', 'RD-TPL-CTX');
+        $response->assertJsonPath('template_context.device_model', 'MFS 110 Pro');
+    }
+
+    public function test_send_template_succeeds_when_24h_window_expired(): void
+    {
+        Http::fake([
+            'graph.facebook.com/v25.0/555666777/messages' => Http::response([
+                'messages' => [['id' => 'wamid.TEMPLATE_OUT']],
+            ], 200),
+        ]);
+
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.TPL_OLD', 'Old inbound', now()->subHours(40));
+
+        $response = $this->actingAs($user)->postJson(
+            route('whatsapp-cloud.threads.template', self::WA_ID),
+            ['template_name' => 'hello_world', 'parameters' => []],
+        );
+
+        $response->assertOk();
+        $response->assertJsonPath('ok', true);
+        $response->assertJsonStructure(['thread' => ['messages']]);
+
+        $this->assertDatabaseHas('whatsapp_cloud_messages', [
+            'wamid' => 'wamid.TEMPLATE_OUT',
+            'wa_id' => self::WA_ID,
+            'direction' => 'outbound',
+            'message_type' => 'template',
+            'sent_by_user_id' => $user->id,
+        ]);
+    }
+
+    public function test_send_template_rejects_unknown_template_name(): void
+    {
+        Http::fake();
+
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.TPL_BAD', 'Hi', now()->subHour());
+
+        $response = $this->actingAs($user)->postJson(
+            route('whatsapp-cloud.threads.template', self::WA_ID),
+            ['template_name' => 'not_a_real_template'],
+        );
+
+        $response->assertStatus(422);
+        $response->assertJsonStructure(['errors' => ['template_name']]);
+        Http::assertNothingSent();
+    }
+
     public function test_customer_360_shows_whatsapp_chat_link_when_messages_exist(): void
     {
         $agent = $this->agent();
