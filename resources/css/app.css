@@ -25510,8 +25510,8 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-page { height: calc(100vh - 7rem); min-height: 420px; }
 .wa-inbox-shell { display: flex; height: 100%; border: 1px solid var(--bs-border-color); border-radius: 12px; overflow: hidden; background: var(--bs-body-bg); }
 .wa-inbox-threads { width: 300px; max-width: 36%; border-right: 1px solid var(--bs-border-color); display: flex; flex-direction: column; }
-.wa-inbox-tabs { display: flex; border-bottom: 1px solid var(--bs-border-color); }
-.wa-inbox-tab { flex: 1; padding: .45rem .25rem; text-align: center; font-size: .68rem; font-weight: 600; text-decoration: none; color: var(--bs-secondary-color); border-bottom: 2px solid transparent; }
+.wa-inbox-tabs { display: flex; flex-wrap: nowrap; border-bottom: 1px solid var(--bs-border-color); }
+.wa-inbox-tab { flex: 1 1 0; min-width: 0; padding: .4rem .12rem; text-align: center; font-size: .62rem; font-weight: 600; line-height: 1.2; white-space: nowrap; text-decoration: none; color: var(--bs-secondary-color); border-bottom: 2px solid transparent; }
 .wa-inbox-tab:hover { color: inherit; background: rgba(0,0,0,.02); }
 .wa-inbox-tab.is-active { color: var(--bs-primary); border-bottom-color: var(--bs-primary); }
 .wa-inbox-toolbar { display: flex; align-items: center; gap: .5rem; padding: .65rem .75rem; border-bottom: 1px solid var(--bs-border-color); }

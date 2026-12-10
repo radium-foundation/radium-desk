@@ -71,5 +71,45 @@ class WhatsAppInboxKpiTest extends TestCase
         $this->assertStringContainsString('data-whatsapp-inbox-kpi', $html);
         $this->assertStringContainsString('WhatsApp', $html);
         $this->assertStringContainsString('needs_reply=1', $html);
+        $this->assertStringContainsString('Others', $html);
+        $this->assertStringNotContainsString('dashboard-whatsapp-inbox-kpi__hover-label">Unknown', $html);
+    }
+
+    public function test_dashboard_kpi_excludes_outbound_only_auto_threads_from_needs_reply(): void
+    {
+        Cache::flush();
+
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        Order::query()->create([
+            'order_id' => 'WA-KPI-AUTO',
+            'serial_number' => 'SN-KPI-AUTO',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-KPI-AUTO',
+            'customer_name' => 'Auto KPI Cust',
+            'customer_email' => 'kpi-auto@example.com',
+            'customer_phone' => '9900011122',
+            'status' => 'active',
+            'created_by' => $admin->id,
+        ]);
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.KPI_AUTO',
+            'phone_number_id' => '100',
+            'wa_id' => '919900011122',
+            'customer_phone' => '9900011122',
+            'direction' => 'outbound',
+            'message_type' => 'template',
+            'body' => 'Outbound template only',
+            'media_status' => 'none',
+            'delivery_status' => 'delivered',
+            'created_at' => now(),
+        ]);
+
+        $widget = app(WhatsAppCloudInboxService::class)->dashboardWidget();
+        $this->assertIsArray($widget);
+        $this->assertSame(0, $widget['needs_attention']);
     }
 }
