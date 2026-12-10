@@ -46,6 +46,14 @@
                        href="#"
                        target="_blank"
                        rel="noopener noreferrer"
+                       data-c360-whatsapp-inbox-link
+                       hidden>
+                        Open in WhatsApp Inbox
+                    </a>
+                    <a class="btn btn-sm btn-outline-primary"
+                       href="#"
+                       target="_blank"
+                       rel="noopener noreferrer"
                        data-c360-whatsapp-interakt-link
                        hidden>
                         Open in Interakt

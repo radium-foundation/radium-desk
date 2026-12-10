@@ -3,6 +3,7 @@
 namespace Tests\Unit\Customer360;
 
 use App\Services\IncomingEmail\IncomingEmailConversationService;
+use App\Services\WhatsAppCloud\WhatsAppCloudCustomerPhoneMatcher;
 use App\Support\Customer360\Customer360ConversationFeedPresenter;
 use PHPUnit\Framework\TestCase;
 
@@ -13,6 +14,7 @@ class Customer360ConversationFeedPresenterTest extends TestCase
         $presenter = new Customer360ConversationFeedPresenter(
             $this->createMock(IncomingEmailConversationService::class),
             null,
+            $this->createMock(WhatsAppCloudCustomerPhoneMatcher::class),
         );
 
         $feed = $presenter->present([
@@ -55,6 +57,7 @@ class Customer360ConversationFeedPresenterTest extends TestCase
         $presenter = new Customer360ConversationFeedPresenter(
             $this->createMock(IncomingEmailConversationService::class),
             null,
+            $this->createMock(WhatsAppCloudCustomerPhoneMatcher::class),
         );
 
         $feed = $presenter->present([

@@ -68,7 +68,7 @@
                     @if($templateDiagnostics !== [])
                         <div class="request-serial-dialog-channel-diagnostics" data-whatsapp-template-diagnostics>
                             <div class="request-serial-dialog-dl-row">
-                                <dt>Interakt Template</dt>
+                                <dt>{{ config('whatsapp_cloud.enabled') ? 'WhatsApp Template' : 'Interakt Template' }}</dt>
                                 <dd>
                                     @if($templateDiagnostics['template_missing'] ?? false)
                                         <span class="text-danger">❌ Template not configured</span>
