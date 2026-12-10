@@ -1,3 +1,12 @@
+## 4.2.98 — 2026-12-10 — Customer 360 commercial restore modal backdrop (P12 / PR #557)
+
+- Customer 360 **Restore commercial service** Bootstrap modal now teleports to `document.body` with drawer-aware z-index and teardown on close, reload, and successful restore, so the dimmed backdrop is no longer trapped under the drawer stacking context.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env`. Leave `META_WHATSAPP_ENABLED=false`. Interakt still uses the existing `INTERAKT_APP_URL`. Seller PANs, dashboard hardware, Cashfree, case auto-close, and hardware shipment tracking flags remain as deployed on v4.2.97.
+- Rollback target: v4.2.97 / `474a7c723e932bc579b7c6aee2d4100be9f35555`.
+- Merge commit (PR #557): `671f78664197fd521bc916cd1c4e1e7808059fcf`.
+
 # Changelog
 
 ## 4.2.97 — 2026-12-10 — WhatsApp Cloud inbox Customers / Unknown / Spam tabs, needs-reply, spam R2 skip (WA-2b / PR #556)
