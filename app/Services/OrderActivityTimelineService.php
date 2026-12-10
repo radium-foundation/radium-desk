@@ -181,8 +181,18 @@ class OrderActivityTimelineService
                 'serial.assigned' => collect([
                     new OrderTimelineEntry(
                         occurredAt: $occurredAt,
-                        title: 'Serial Number Added',
-                        detail: (string) ($auditLog->new_values['serial_number'] ?? ''),
+                        title: filled($auditLog->old_values['serial_number'] ?? null)
+                            && (string) ($auditLog->old_values['serial_number'] ?? '') !== (string) ($auditLog->new_values['serial_number'] ?? '')
+                            ? 'Serial Number Corrected'
+                            : 'Serial Number Added',
+                        detail: filled($auditLog->old_values['serial_number'] ?? null)
+                            && (string) ($auditLog->old_values['serial_number'] ?? '') !== (string) ($auditLog->new_values['serial_number'] ?? '')
+                            ? sprintf(
+                                '%s → %s',
+                                (string) ($auditLog->old_values['serial_number'] ?? '—'),
+                                (string) ($auditLog->new_values['serial_number'] ?? '—'),
+                            )
+                            : (string) ($auditLog->new_values['serial_number'] ?? ''),
                         actor: $this->automationIdentity->resolve($auditLog->user),
                         dedupeKey: "audit:{$auditLog->id}",
                     ),

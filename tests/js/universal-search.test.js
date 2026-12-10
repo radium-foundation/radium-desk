@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initUniversalSearch } from '../../resources/js/universal-search';
+import {
+    initUniversalSearch,
+    resolveUniqueExactOrderIdIncidentId,
+} from '../../resources/js/universal-search';
 import { resetDashboardSearchMode } from '../../resources/js/dashboard-search-mode';
 
 describe('initUniversalSearch', () => {
@@ -559,5 +562,167 @@ describe('initUniversalSearch', () => {
 
         expect(assign).not.toHaveBeenCalled();
         expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('resolveUniqueExactOrderIdIncidentId returns one incident for a unique exact order id', () => {
+        const incidentId = resolveUniqueExactOrderIdIncidentId([
+            { type: 'service_case', incident_id: 1, order_id: 'RD34757' },
+            { type: 'service_case', incident_id: 2, order_id: 'RD3475715' },
+            { type: 'service_case', incident_id: 3, order_id: 'RD3475785' },
+        ], 'rd34757');
+
+        expect(incidentId).toBe(1);
+    });
+
+    it('resolveUniqueExactOrderIdIncidentId is null when multiple incidents share the exact order id', () => {
+        const incidentId = resolveUniqueExactOrderIdIncidentId([
+            { type: 'service_case', incident_id: 10, order_id: 'RD3475715' },
+            { type: 'service_case', incident_id: 11, order_id: 'RD3475715' },
+            { type: 'service_case', incident_id: 12, order_id: 'RD34757150' },
+        ], 'RD3475715');
+
+        expect(incidentId).toBeNull();
+    });
+
+    it('auto-opens Customer 360 when search has a unique exact order id among prefix matches', async () => {
+        fetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                match_count: 3,
+                incident_ids: [1, 2, 3],
+                results: [
+                    { type: 'service_case', incident_id: 1, order_id: 'RD34757' },
+                    { type: 'service_case', incident_id: 2, order_id: 'RD3475715' },
+                    { type: 'service_case', incident_id: 3, order_id: 'RD3475785' },
+                ],
+            }),
+        }).mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                service_cases_empty: false,
+                rows: [
+                    {
+                        incident_id: 1,
+                        html: '<tr id="service-case-row-1" data-incident-id="1" data-customer-360-label="SC00001"><td><a class="case-reference-link">SC00001</a></td><td>RD34757</td></tr>',
+                    },
+                    {
+                        incident_id: 2,
+                        html: '<tr id="service-case-row-2" data-incident-id="2"><td><a class="case-reference-link">SC00002</a></td><td>RD3475715</td></tr>',
+                    },
+                    {
+                        incident_id: 3,
+                        html: '<tr id="service-case-row-3" data-incident-id="3"><td><a class="case-reference-link">SC00003</a></td><td>RD3475785</td></tr>',
+                    },
+                ],
+            }),
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form data-search-url="/search">
+                <input id="global-search-input" type="search" value="">
+            </form>
+            <div id="dashboard-page">
+                <div class="dashboard-service-cases-card">
+                    <div id="dashboard-service-cases-scroll">
+                        <table><tbody id="dashboard-service-cases-body"></tbody></table>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const openDrawer = vi.fn();
+        const applyRows = vi.fn((rows) => {
+            const tbody = document.getElementById('dashboard-service-cases-body');
+
+            rows.forEach((row) => {
+                tbody?.insertAdjacentHTML('beforeend', row.html);
+            });
+        });
+
+        initUniversalSearch({
+            dashboardIntegration: {
+                pageRoot: document.getElementById('dashboard-page'),
+                searchRowsUrl: '/dashboard/service-cases/search-rows',
+                applyRows,
+                restoreDashboard: vi.fn(),
+                openDrawer,
+            },
+        });
+
+        document.getElementById('global-search-input').value = 'RD34757';
+        document.querySelector('[data-universal-search-form]')?.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+
+        await vi.waitFor(() => {
+            expect(openDrawer).toHaveBeenCalledTimes(1);
+        });
+
+        expect(openDrawer.mock.calls[0]?.[0]).toBe(1);
+    });
+
+    it('does not auto-open Customer 360 when two incidents share the exact order id', async () => {
+        fetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                match_count: 2,
+                incident_ids: [10, 11],
+                results: [
+                    { type: 'service_case', incident_id: 10, order_id: 'RD3475715' },
+                    { type: 'service_case', incident_id: 11, order_id: 'RD3475715' },
+                ],
+            }),
+        }).mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                service_cases_empty: false,
+                rows: [
+                    {
+                        incident_id: 10,
+                        html: '<tr id="service-case-row-10" data-incident-id="10"><td><a class="case-reference-link">SC00010</a></td><td>RD3475715</td></tr>',
+                    },
+                    {
+                        incident_id: 11,
+                        html: '<tr id="service-case-row-11" data-incident-id="11"><td><a class="case-reference-link">SC00011</a></td><td>RD3475715</td></tr>',
+                    },
+                ],
+            }),
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form data-search-url="/search">
+                <input id="global-search-input" type="search" value="">
+            </form>
+            <div id="dashboard-page">
+                <div class="dashboard-service-cases-card">
+                    <div id="dashboard-service-cases-scroll">
+                        <table><tbody id="dashboard-service-cases-body"></tbody></table>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const openDrawer = vi.fn();
+
+        initUniversalSearch({
+            dashboardIntegration: {
+                pageRoot: document.getElementById('dashboard-page'),
+                searchRowsUrl: '/dashboard/service-cases/search-rows',
+                applyRows: vi.fn(),
+                restoreDashboard: vi.fn(),
+                openDrawer,
+            },
+        });
+
+        document.getElementById('global-search-input').value = 'RD3475715';
+        document.querySelector('[data-universal-search-form]')?.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+
+        await vi.waitFor(() => {
+            expect(fetch).toHaveBeenCalledTimes(2);
+        });
+
+        expect(openDrawer).not.toHaveBeenCalled();
     });
 });

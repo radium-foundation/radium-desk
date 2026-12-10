@@ -119,6 +119,7 @@ class WorkspaceCorrectSerialNumberActionService
                     order: $order->fresh(),
                     serialNumber: $serialNumber,
                     actor: $actor,
+                    previousSerial: $currentSerial !== '' ? $currentSerial : null,
                 );
             });
         } catch (ValidationException $exception) {
