@@ -1,0 +1,213 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\IncomingEmailMessage;
+use App\Services\IncomingEmail\EmailInboxService;
+use App\Services\IncomingEmail\IncomingEmailLiveContentService;
+use App\Services\OutgoingEmail\OutgoingEmailReplyService;
+use App\Services\OutgoingEmail\OutgoingEmailTemplatePreviewService;
+use App\Support\AppDateFormatter;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+class EmailInboxController extends Controller
+{
+    public function __construct(
+        private readonly EmailInboxService $inboxService,
+        private readonly OutgoingEmailReplyService $replyService,
+        private readonly OutgoingEmailTemplatePreviewService $templatePreviewService,
+        private readonly IncomingEmailLiveContentService $liveContentService,
+    ) {}
+
+    public function index(Request $request): View
+    {
+        $this->assertAccess();
+
+        $search = trim($request->string('q')->toString());
+        $tab = $request->string('tab')->toString();
+        if (! in_array($tab, ['customers', 'others', 'auto', 'spam'], true)) {
+            $tab = 'customers';
+        }
+
+        $needsReply = $request->has('needs_reply')
+            ? $request->boolean('needs_reply')
+            : true;
+
+        $ownerFilter = $request->string('owner')->toString();
+        if ($ownerFilter === '') {
+            $ownerFilter = 'all';
+        }
+
+        $activeThreadId = $request->string('thread_id')->trim()->toString();
+        $searchExpanded = $search !== '' || $request->boolean('search');
+
+        $payload = $this->inboxService->threads(
+            search: $search !== '' ? $search : null,
+            tab: $tab,
+            needsReplyOnly: $needsReply,
+            ownerFilter: $ownerFilter,
+            preferredThreadId: $activeThreadId !== '' ? $activeThreadId : null,
+            viewer: $request->user(),
+        );
+
+        $activeThread = null;
+        if ($activeThreadId !== '') {
+            $activeThread = $this->inboxService->threadDetail($activeThreadId, $request->user());
+        }
+
+        return view('email-inbox.index', [
+            'search' => $search,
+            'searchExpanded' => $searchExpanded,
+            'tab' => $payload['active_tab'],
+            'tabCounts' => $payload['tab_counts'],
+            'needsReply' => $needsReply,
+            'needsReplyTotal' => $payload['needs_reply_total'],
+            'ownerFilter' => $ownerFilter,
+            'threads' => $payload['threads'],
+            'activeThreadId' => $activeThreadId !== '' ? $activeThreadId : null,
+            'activeThread' => $activeThread,
+            'assignableOwners' => $this->inboxService->assignableInboxOwners(),
+            'templates' => $this->templatePreviewService->availableTemplates($request->user()),
+            'replyMailbox' => config('inbound_email.reply.mailboxes.0', 'mail@radiumbox.com'),
+            'formatInboxTime' => static fn ($at): string => AppDateFormatter::format($at, 'd M, h:i A'),
+        ]);
+    }
+
+    public function reply(Request $request, IncomingEmailMessage $incomingEmailMessage): JsonResponse
+    {
+        $this->assertAccess();
+
+        $validated = $request->validate([
+            'subject' => ['required', 'string', 'max:998'],
+            'body_html' => ['required', 'string'],
+            'template_key' => ['nullable', 'string', 'max:64'],
+            'attachments' => ['nullable', 'array', 'max:'.(int) config('inbound_email.inbox.max_attachments', 3)],
+            'attachments.*' => ['file', 'max:'.((int) config('inbound_email.inbox.max_attachment_mb', 10) * 1024)],
+        ]);
+
+        $threadId = $this->inboxService->effectiveThreadId($incomingEmailMessage);
+        $thread = $this->inboxService->threadDetail($threadId, $request->user());
+        if (! in_array($thread['bucket'], ['customers', 'others'], true)) {
+            abort(422, 'Replies are only allowed in Customers and Others tabs.');
+        }
+
+        $files = $request->file('attachments', []);
+        if (! is_array($files)) {
+            $files = [];
+        }
+
+        $outgoing = $this->replyService->sendForInbox(
+            $request->user(),
+            $incomingEmailMessage,
+            (string) $validated['subject'],
+            (string) $validated['body_html'],
+            isset($validated['template_key']) ? (string) $validated['template_key'] : null,
+            $files,
+        );
+
+        $this->inboxService->assignOnReplyIfUnassigned($request->user(), $threadId);
+        if ($outgoing->sent_at !== null) {
+            $this->inboxService->recordOutbound($threadId, $outgoing->sent_at);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'thread' => $this->inboxService->threadDetail($threadId, $request->user()),
+        ]);
+    }
+
+    public function note(Request $request, string $threadId): JsonResponse
+    {
+        $this->assertAccess();
+
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:8000'],
+        ]);
+
+        $this->inboxService->saveNote($request->user(), $threadId, (string) $validated['body']);
+
+        return response()->json([
+            'ok' => true,
+            'thread' => $this->inboxService->threadDetail($threadId, $request->user()),
+        ]);
+    }
+
+    public function assignOwner(Request $request, string $threadId): JsonResponse
+    {
+        $this->assertAccess();
+
+        $validated = $request->validate([
+            'assigned_to_user_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+
+        $this->inboxService->assignOwner(
+            $request->user(),
+            $threadId,
+            $validated['assigned_to_user_id'] ?? null,
+        );
+
+        return response()->json([
+            'ok' => true,
+            'thread' => $this->inboxService->threadDetail($threadId, $request->user()),
+        ]);
+    }
+
+    public function bucket(Request $request, string $threadId): JsonResponse
+    {
+        $this->assertAccess();
+
+        $validated = $request->validate([
+            'bucket' => ['required', 'in:auto,spam,customers,others'],
+            'persist_sender_rule' => ['sometimes', 'boolean'],
+            'rule_match_type' => ['nullable', 'in:email,domain'],
+        ]);
+
+        $this->inboxService->setBucketOverride(
+            $request->user(),
+            $threadId,
+            (string) $validated['bucket'],
+            (bool) ($validated['persist_sender_rule'] ?? false),
+            isset($validated['rule_match_type']) ? (string) $validated['rule_match_type'] : null,
+        );
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function downloadAttachment(
+        IncomingEmailMessage $incomingEmailMessage,
+        string $attachment,
+    ): Response {
+        $this->assertAccess();
+
+        if ($attachment === '' || $attachment === '__ID__') {
+            throw new HttpException(404);
+        }
+
+        try {
+            $payload = $this->liveContentService->downloadAttachment($incomingEmailMessage, $attachment);
+        } catch (\Throwable) {
+            throw new HttpException(404, 'Attachment is not available for download.');
+        }
+
+        return response($payload['binary'], 200, [
+            'Content-Type' => $payload['mime_type'],
+            'Content-Disposition' => 'inline; filename="'.str_replace('"', '', $payload['filename']).'"',
+        ]);
+    }
+
+    private function assertAccess(): void
+    {
+        if (! config('inbound_email.enabled')) {
+            abort(404);
+        }
+
+        $user = auth()->user();
+        if ($user === null || ! $user->can('email.reply')) {
+            abort(403);
+        }
+    }
+}

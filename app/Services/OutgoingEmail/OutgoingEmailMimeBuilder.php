@@ -7,6 +7,9 @@ class OutgoingEmailMimeBuilder
     /**
      * Build a base64url-encoded RFC 822 message for Gmail users.messages.send.
      */
+    /**
+     * @param  list<array{filename: string, mime_type: string, content: string}>  $attachments
+     */
     public function buildRawBase64Url(
         string $fromEmail,
         string $toEmail,
@@ -14,8 +17,9 @@ class OutgoingEmailMimeBuilder
         string $bodyHtml,
         ?string $inReplyToMessageId = null,
         ?string $references = null,
+        array $attachments = [],
     ): string {
-        $boundary = 'radium_'.bin2hex(random_bytes(12));
+        $altBoundary = 'radium_alt_'.bin2hex(random_bytes(12));
         $messageId = sprintf('<%s@radium-desk.local>', bin2hex(random_bytes(16)));
         $encodedSubject = $this->encodeHeader($subject);
         $plain = trim(html_entity_decode(strip_tags($bodyHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
@@ -24,6 +28,22 @@ class OutgoingEmailMimeBuilder
             $plain = '(no content)';
         }
 
+        $alternativePart = implode("\r\n", [
+            'Content-Type: multipart/alternative; boundary="'.$altBoundary.'"',
+            '',
+            '--'.$altBoundary,
+            'Content-Type: text/plain; charset="UTF-8"',
+            'Content-Transfer-Encoding: quoted-printable',
+            '',
+            $this->quotedPrintable($plain),
+            '--'.$altBoundary,
+            'Content-Type: text/html; charset="UTF-8"',
+            'Content-Transfer-Encoding: quoted-printable',
+            '',
+            $this->quotedPrintable($bodyHtml),
+            '--'.$altBoundary.'--',
+        ]);
+
         $headers = [
             'MIME-Version: 1.0',
             'From: '.$this->sanitizeAddress($fromEmail),
@@ -31,31 +51,63 @@ class OutgoingEmailMimeBuilder
             'Subject: '.$encodedSubject,
             'Message-ID: '.$messageId,
             'Date: '.gmdate('D, d M Y H:i:s O'),
-            'Content-Type: multipart/alternative; boundary="'.$boundary.'"',
         ];
 
         if ($inReplyToMessageId !== null && trim($inReplyToMessageId) !== '') {
             $normalized = $this->normalizeMessageId($inReplyToMessageId);
             $headers[] = 'In-Reply-To: '.$normalized;
             $headers[] = 'References: '.($references !== null && trim($references) !== ''
-                ? $this->normalizeMessageId($references)
+                ? $this->normalizeReferences($references)
                 : $normalized);
         }
 
+        if ($attachments === []) {
+            $headers[] = 'Content-Type: multipart/alternative; boundary="'.$altBoundary.'"';
+            $body = [
+                '--'.$altBoundary,
+                'Content-Type: text/plain; charset="UTF-8"',
+                'Content-Transfer-Encoding: quoted-printable',
+                '',
+                $this->quotedPrintable($plain),
+                '--'.$altBoundary,
+                'Content-Type: text/html; charset="UTF-8"',
+                'Content-Transfer-Encoding: quoted-printable',
+                '',
+                $this->quotedPrintable($bodyHtml),
+                '--'.$altBoundary.'--',
+                '',
+            ];
+            $raw = implode("\r\n", $headers)."\r\n\r\n".implode("\r\n", $body);
+
+            return $this->base64UrlEncode($raw);
+        }
+
+        $mixedBoundary = 'radium_mix_'.bin2hex(random_bytes(12));
+        $headers[] = 'Content-Type: multipart/mixed; boundary="'.$mixedBoundary.'"';
+
         $body = [
-            '--'.$boundary,
-            'Content-Type: text/plain; charset="UTF-8"',
-            'Content-Transfer-Encoding: quoted-printable',
-            '',
-            $this->quotedPrintable($plain),
-            '--'.$boundary,
-            'Content-Type: text/html; charset="UTF-8"',
-            'Content-Transfer-Encoding: quoted-printable',
-            '',
-            $this->quotedPrintable($bodyHtml),
-            '--'.$boundary.'--',
-            '',
+            '--'.$mixedBoundary,
+            $alternativePart,
         ];
+
+        foreach ($attachments as $attachment) {
+            $filename = $this->sanitizeAttachmentFilename((string) ($attachment['filename'] ?? 'attachment'));
+            $mimeType = trim((string) ($attachment['mime_type'] ?? 'application/octet-stream'));
+            if ($mimeType === '') {
+                $mimeType = 'application/octet-stream';
+            }
+            $content = (string) ($attachment['content'] ?? '');
+
+            $body[] = '--'.$mixedBoundary;
+            $body[] = 'Content-Type: '.$mimeType.'; name="'.$filename.'"';
+            $body[] = 'Content-Transfer-Encoding: base64';
+            $body[] = 'Content-Disposition: attachment; filename="'.$filename.'"';
+            $body[] = '';
+            $body[] = chunk_split(base64_encode($content), 76, "\r\n");
+        }
+
+        $body[] = '--'.$mixedBoundary.'--';
+        $body[] = '';
 
         $raw = implode("\r\n", $headers)."\r\n\r\n".implode("\r\n", $body);
 
@@ -80,6 +132,20 @@ class OutgoingEmailMimeBuilder
     private function sanitizeAddress(string $email): string
     {
         return str_replace(["\r", "\n", ',', ';'], '', trim($email));
+    }
+
+    private function normalizeReferences(string $references): string
+    {
+        $parts = preg_split('/\s+/', trim($references)) ?: [];
+
+        return implode(' ', array_map(fn (string $part): string => $this->normalizeMessageId($part), array_filter($parts)));
+    }
+
+    private function sanitizeAttachmentFilename(string $filename): string
+    {
+        $filename = str_replace(["\r", "\n", '"'], '', trim($filename));
+
+        return $filename !== '' ? $filename : 'attachment';
     }
 
     private function normalizeMessageId(string $messageId): string

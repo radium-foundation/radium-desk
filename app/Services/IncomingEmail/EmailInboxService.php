@@ -1,0 +1,1072 @@
+<?php
+
+namespace App\Services\IncomingEmail;
+
+use App\Enums\IncomingEmailMessageStatus;
+use App\Models\EmailInboxNote;
+use App\Models\EmailInboxSenderRule;
+use App\Models\EmailInboxThreadState;
+use App\Models\Incident;
+use App\Models\IncomingEmailMessage;
+use App\Models\Order;
+use App\Models\OutgoingEmailMessage;
+use App\Models\TeamMemberWorkSchedule;
+use App\Models\User;
+use App\Models\WhatsAppCloudMessage;
+use App\Services\Operations\BusinessHoursSlaCalculator;
+use App\Services\Operations\WorkCalendarService;
+use App\Services\WhatsAppCloud\WhatsAppCloudPhoneNormalizer;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class EmailInboxService
+{
+    private const TABS = ['customers', 'others', 'auto', 'spam'];
+
+    private const INBOX_SLA_DELAYED_MINUTES = 10;
+
+    private const NEEDS_REPLY_CACHE_KEY = 'email_inbox_needs_reply_counts';
+
+    private const NEEDS_REPLY_CACHE_SECONDS = 45;
+
+    public function __construct(
+        private readonly IncomingEmailFilterService $filterService,
+        private readonly BusinessHoursSlaCalculator $businessHoursSlaCalculator,
+        private readonly WorkCalendarService $workCalendarService,
+        private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
+    ) {}
+
+    public function inboxActive(): bool
+    {
+        return (bool) config('inbound_email.enabled');
+    }
+
+    /**
+     * @return array{
+     *     threads: list<array<string, mixed>>,
+     *     tab_counts: array{customers: int, others: int, auto: int, spam: int},
+     *     needs_reply_total: int,
+     *     active_tab: string,
+     * }
+     */
+    public function threads(
+        ?string $search = null,
+        string $tab = 'customers',
+        bool $needsReplyOnly = true,
+        string $ownerFilter = 'all',
+        int $limit = 50,
+        ?string $preferredThreadId = null,
+        ?User $viewer = null,
+    ): array {
+        $tab = in_array($tab, self::TABS, true) ? $tab : 'customers';
+        $search = $search !== null ? trim($search) : '';
+        $limit = max(1, min(100, $limit));
+        $parsedOwner = $this->parseOwnerFilter($ownerFilter);
+
+        $threads = $this->buildThreadIndex();
+        if ($threads === []) {
+            return [
+                'threads' => [],
+                'tab_counts' => ['customers' => 0, 'others' => 0, 'auto' => 0, 'spam' => 0],
+                'needs_reply_total' => 0,
+                'active_tab' => $tab,
+            ];
+        }
+
+        $tabCounts = ['customers' => 0, 'others' => 0, 'auto' => 0, 'spam' => 0];
+        $needsReplyTotal = 0;
+        foreach ($threads as $thread) {
+            $bucket = $thread['bucket'];
+            if (isset($tabCounts[$bucket])) {
+                $tabCounts[$bucket]++;
+            }
+            if ($thread['needs_reply'] && in_array($bucket, ['customers', 'others'], true)) {
+                $needsReplyTotal++;
+            }
+        }
+
+        if ($preferredThreadId !== null && $preferredThreadId !== '') {
+            $preferredBucket = collect($threads)->firstWhere('thread_id', $preferredThreadId)['bucket'] ?? $tab;
+            $tab = $preferredBucket;
+        }
+
+        $filtered = collect($threads)
+            ->filter(function (array $thread) use ($tab, $needsReplyOnly, $parsedOwner, $search, $viewer): bool {
+                if ($thread['bucket'] !== $tab) {
+                    return false;
+                }
+                if ($needsReplyOnly && ! $thread['needs_reply']) {
+                    return false;
+                }
+                if (! $this->threadMatchesOwnerFilter($thread['owner'], $parsedOwner, $viewer)) {
+                    return false;
+                }
+                if ($search !== '' && ! $this->threadMatchesSearch($thread, $search)) {
+                    return false;
+                }
+
+                return true;
+            })
+            ->sortByDesc('sort_at')
+            ->take($limit)
+            ->values();
+
+        $list = $filtered->map(function (array $thread) use ($viewer): array {
+            $sla = $thread['needs_reply']
+                ? $this->slaDotPresentation(
+                    $thread['last_inbound_at'],
+                    $thread['owner']['user_id'] ?? null,
+                    $viewer?->id,
+                )
+                : ['dot_class' => null, 'tooltip' => null];
+
+            return array_merge($thread, [
+                'sla_dot_class' => $sla['dot_class'],
+                'sla_dot_tooltip' => $sla['tooltip'],
+            ]);
+        })->all();
+
+        return [
+            'threads' => $list,
+            'tab_counts' => $tabCounts,
+            'needs_reply_total' => $needsReplyTotal,
+            'active_tab' => $tab,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function threadDetail(string $threadId, ?User $viewer = null): array
+    {
+        $index = collect($this->buildThreadIndex())->firstWhere('thread_id', $threadId);
+        if ($index === null) {
+            abort(404);
+        }
+
+        $incoming = IncomingEmailMessage::query()
+            ->where(function (Builder $query) use ($threadId): void {
+                $query->where('thread_id', $threadId);
+                if (str_starts_with($threadId, 'msg:')) {
+                    $id = (int) substr($threadId, 4);
+                    if ($id > 0) {
+                        $query->orWhere('id', $id);
+                    }
+                }
+            })
+            ->orderBy('received_at')
+            ->get();
+
+        $outgoing = OutgoingEmailMessage::query()
+            ->where('thread_id', $threadId)
+            ->whereNotNull('sent_at')
+            ->with('sentBy:id,name')
+            ->orderBy('sent_at')
+            ->get();
+
+        $notes = EmailInboxNote::query()
+            ->where('thread_id', $threadId)
+            ->with('user:id,name')
+            ->orderBy('created_at')
+            ->get();
+
+        $stream = collect()
+            ->merge($incoming->map(fn (IncomingEmailMessage $m): array => $this->streamItemFromIncoming($m)))
+            ->merge($outgoing->map(fn (OutgoingEmailMessage $m): array => $this->streamItemFromOutgoing($m)))
+            ->merge($notes->map(fn (EmailInboxNote $n): array => $this->streamItemFromNote($n)))
+            ->sortBy('sort_at')
+            ->values()
+            ->all();
+
+        $replyTarget = $incoming->sortByDesc('received_at')->first();
+
+        return array_merge($index, [
+            'messages' => $stream,
+            'reply_incoming_message_id' => $replyTarget?->id,
+            'bucket' => $index['bucket'],
+            'whatsapp' => $index['whatsapp'] ?? null,
+            'customer_360_url' => $index['customer_360_url'] ?? null,
+        ]);
+    }
+
+    public function saveNote(User $user, string $threadId, string $body): EmailInboxNote
+    {
+        $body = trim($body);
+        if ($body === '') {
+            throw ValidationException::withMessages(['body' => 'Note body is required.']);
+        }
+
+        return EmailInboxNote::query()->create([
+            'thread_id' => $threadId,
+            'user_id' => $user->id,
+            'body' => $body,
+        ]);
+    }
+
+    public function setBucketOverride(
+        User $user,
+        string $threadId,
+        string $bucket,
+        bool $persistSenderRule = false,
+        ?string $ruleMatchType = null,
+    ): EmailInboxThreadState {
+        if (! in_array($bucket, ['customers', 'others', 'auto', 'spam'], true)) {
+            throw ValidationException::withMessages(['bucket' => 'Invalid bucket.']);
+        }
+
+        $state = $this->touchThreadState($threadId);
+        $state->update(['bucket_override' => $bucket]);
+
+        if ($persistSenderRule && in_array($bucket, ['auto', 'spam'], true)) {
+            $this->persistSenderRuleFromThread($user, $threadId, $bucket, $ruleMatchType);
+        }
+
+        $this->forgetNeedsReplyCache();
+
+        return $state->fresh();
+    }
+
+    public function assignOwner(User $actor, string $threadId, ?int $assigneeUserId): EmailInboxThreadState
+    {
+        if ($assigneeUserId !== null) {
+            $assignee = User::query()->findOrFail($assigneeUserId);
+            $this->assertInboxAssignableOwner($assignee);
+        }
+
+        $state = $this->touchThreadState($threadId);
+        $state->update(['assigned_to_user_id' => $assigneeUserId]);
+        $this->forgetNeedsReplyCache();
+
+        return $state->fresh();
+    }
+
+    public function assignOnReplyIfUnassigned(User $user, string $threadId): void
+    {
+        if (! $this->isInboxSupportOwner($user)) {
+            return;
+        }
+
+        $state = EmailInboxThreadState::query()->where('thread_id', $threadId)->first();
+        if ($state !== null && $state->assigned_to_user_id !== null) {
+            return;
+        }
+
+        $this->touchThreadState($threadId)->update(['assigned_to_user_id' => $user->id]);
+        $this->forgetNeedsReplyCache();
+    }
+
+    public function recordOutbound(string $threadId, Carbon $sentAt): void
+    {
+        $state = $this->touchThreadState($threadId);
+        $state->update(['last_outbound_at' => $sentAt]);
+        $this->forgetNeedsReplyCache();
+    }
+
+  /**
+     * @return list<array{id: int, name: string, initials: string}>
+     */
+    public function assignableInboxOwners(): array
+    {
+        $adminRoles = [
+            RolePermissionSeeder::ROLE_SUPERADMIN,
+            RolePermissionSeeder::ROLE_ADMIN,
+            RolePermissionSeeder::ROLE_OPERATIONS_ADMIN,
+        ];
+
+        return User::query()
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->whereHas('roles', static function (Builder $query): void {
+                $query->whereIn('name', RolePermissionSeeder::SUPPORT_TEAM_ROLES);
+            })
+            ->whereDoesntHave('roles', static function (Builder $query) use ($adminRoles): void {
+                $query->whereIn('name', $adminRoles);
+            })
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(static fn (User $user): array => [
+                'id' => (int) $user->id,
+                'name' => (string) $user->name,
+                'initials' => $user->initials(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    public function assertInboxAssignableOwner(User $assignee): void
+    {
+        if (! $this->isInboxSupportOwner($assignee)) {
+            throw ValidationException::withMessages([
+                'assigned_to_user_id' => 'Email inbox ownership can only be assigned to a support agent.',
+            ]);
+        }
+    }
+
+    public function isInboxSupportOwner(?User $user): bool
+    {
+        if ($user === null || $user->trashed() || ! $user->is_active) {
+            return false;
+        }
+
+        if ($user->hasAnyRole([
+            RolePermissionSeeder::ROLE_SUPERADMIN,
+            RolePermissionSeeder::ROLE_ADMIN,
+            RolePermissionSeeder::ROLE_OPERATIONS_ADMIN,
+        ])) {
+            return false;
+        }
+
+        return $user->hasAnyRole(RolePermissionSeeder::SUPPORT_TEAM_ROLES);
+    }
+
+    /**
+     * @return array{total: int, customers: int, others: int}
+     */
+    public function needsReplyCounts(): array
+    {
+        if (! $this->inboxActive() || $this->inboxNotBefore() === null) {
+            return ['total' => 0, 'customers' => 0, 'others' => 0];
+        }
+
+        return Cache::remember(
+            self::NEEDS_REPLY_CACHE_KEY,
+            self::NEEDS_REPLY_CACHE_SECONDS,
+            fn (): array => $this->computeNeedsReplyCounts(),
+        );
+    }
+
+    public function sidebarShowsNeedsReplyDot(): bool
+    {
+        return (int) ($this->needsReplyCounts()['total'] ?? 0) > 0;
+    }
+
+  /**
+     * @return array{needs_attention: int, url: string, severity: string, hover: array{needs_reply: list<array{label: string, count: int}>}}|null
+     */
+    public function dashboardWidget(): ?array
+    {
+        if (! $this->inboxActive() || $this->inboxNotBefore() === null) {
+            return null;
+        }
+
+        $counts = $this->needsReplyCounts();
+        $total = (int) ($counts['total'] ?? 0);
+
+        return [
+            'needs_attention' => $total,
+            'url' => route('email-inbox.index', ['needs_reply' => 1]),
+            'severity' => $total > 0 ? 'amber' : 'blue',
+            'hover' => [
+                'needs_reply' => [
+                    ['label' => 'Customers', 'count' => (int) ($counts['customers'] ?? 0)],
+                    ['label' => 'Others', 'count' => (int) ($counts['others'] ?? 0)],
+                ],
+            ],
+        ];
+    }
+
+    public function forgetNeedsReplyCache(): void
+    {
+        Cache::forget(self::NEEDS_REPLY_CACHE_KEY);
+    }
+
+    public function effectiveThreadId(IncomingEmailMessage $message): string
+    {
+        $threadId = trim((string) $message->thread_id);
+
+        return $threadId !== '' ? $threadId : 'msg:'.$message->id;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function buildThreadIndex(): array
+    {
+        $incomingQuery = IncomingEmailMessage::query()->orderByDesc('received_at');
+        $this->applyInboxNotBefore($incomingQuery);
+        $incoming = $incomingQuery->get();
+
+        if ($incoming->isEmpty()) {
+            return [];
+        }
+
+        $groups = $incoming->groupBy(fn (IncomingEmailMessage $m): string => $this->effectiveThreadId($m));
+
+        foreach ($this->outboundOnlyThreadIdsForIndex($groups->keys()->all()) as $orphanThreadId) {
+            $groups->put($orphanThreadId, collect());
+        }
+
+        $states = EmailInboxThreadState::query()
+            ->whereIn('thread_id', $groups->keys()->all())
+            ->get()
+            ->keyBy('thread_id');
+
+        $senderRules = EmailInboxSenderRule::query()->get();
+        $customerEmails = $this->customerEmailLookup($incoming);
+        $threads = [];
+        foreach ($groups as $threadId => $messages) {
+            /** @var Collection<int, IncomingEmailMessage> $messages */
+            $latestInbound = $messages->sortByDesc('received_at')->first();
+            $lastInboundAt = $messages->isNotEmpty() ? $messages->max('received_at') : null;
+            $outboundOnly = $messages->isEmpty();
+            $lastOutboundAt = OutgoingEmailMessage::query()
+                ->where('thread_id', $threadId)
+                ->whereNotNull('sent_at')
+                ->max('sent_at');
+
+            $state = $states->get($threadId);
+            $bucket = $this->classifyThread(
+                $threadId,
+                $messages,
+                $state,
+                $senderRules,
+                $customerEmails,
+                $outboundOnly,
+            );
+
+            $owner = $this->resolveOwner($state, $messages);
+            $needsReply = $this->needsReply($bucket, $lastInboundAt, $lastOutboundAt);
+
+            $desk = $this->deskContext($messages);
+            $whatsapp = $this->whatsappCrossChannel($desk);
+
+            $latestOutbound = $messages->isEmpty()
+                ? OutgoingEmailMessage::query()->where('thread_id', $threadId)->orderByDesc('sent_at')->first()
+                : null;
+
+            $threads[] = [
+                'thread_id' => $threadId,
+                'bucket' => $bucket,
+                'subject' => (string) ($latestInbound?->subject ?? $latestOutbound?->subject ?? ''),
+                'from_name' => (string) ($latestInbound?->from_name ?? ''),
+                'from_email' => strtolower((string) ($latestInbound?->from_email ?? $latestOutbound?->to_email ?? '')),
+                'display_title' => $this->displayTitle($messages, $desk),
+                'display_subtitle' => $this->displaySubtitle($messages, $desk),
+                'preview' => (string) ($latestInbound?->displayPreview() ?? ''),
+                'has_attachments' => $messages->contains(fn (IncomingEmailMessage $m): bool => (int) $m->attachment_count > 0),
+                'sort_at' => $lastInboundAt ?? now(),
+                'last_inbound_at' => $lastInboundAt instanceof Carbon ? $lastInboundAt : ($lastInboundAt ? Carbon::parse($lastInboundAt) : null),
+                'needs_reply' => $needsReply,
+                'owner' => $owner,
+                'owner_name' => $owner['name'] ?? null,
+                'owner_initials' => $owner['initials'] ?? 'UA',
+                'desk' => $desk,
+                'whatsapp' => $whatsapp,
+                'customer_360_url' => $this->customer360Url($desk),
+            ];
+        }
+
+        return $threads;
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     * @param  Collection<int, EmailInboxSenderRule>  $senderRules
+     * @param  array<string, true>  $customerEmails
+     */
+    private function classifyThread(
+        string $threadId,
+        Collection $messages,
+        ?EmailInboxThreadState $state,
+        Collection $senderRules,
+        array $customerEmails,
+        bool $outboundOnly,
+    ): string {
+        $override = $state?->bucket_override;
+        if (is_string($override) && in_array($override, self::TABS, true)) {
+            return $override;
+        }
+
+        $representative = $messages->sortByDesc('received_at')->first();
+        $fromEmail = strtolower(trim((string) ($representative?->from_email ?? '')));
+        $domain = $this->emailDomain($fromEmail);
+
+        $ruleBucket = $this->matchingSenderRuleBucket($fromEmail, $domain, $senderRules);
+        if ($ruleBucket !== null) {
+            return $ruleBucket === 'spam' ? 'spam' : 'auto';
+        }
+
+        foreach ($messages as $message) {
+            if ($this->isSpamLikeMessage($message)) {
+                return 'spam';
+            }
+        }
+
+        if ($outboundOnly || $this->isAutoLikeThread($messages, $fromEmail, $domain)) {
+            return 'auto';
+        }
+
+        if ($this->isCustomerThread($messages, $fromEmail, $customerEmails)) {
+            return 'customers';
+        }
+
+        return 'others';
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     */
+    private function isSpamLikeMessage(IncomingEmailMessage $message): bool
+    {
+        $labelReason = $this->filterService->ignoredLabelReason($message->labels ?? []);
+        if (in_array($labelReason, ['spam', 'trash', 'promotions', 'social'], true)) {
+            return true;
+        }
+
+        if ($message->status === IncomingEmailMessageStatus::Ignored) {
+            $reason = strtolower((string) $message->ignore_reason);
+            if (in_array($reason, ['spam', 'trash', 'promotions', 'social'], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     */
+    private function isAutoLikeThread(Collection $messages, string $fromEmail, ?string $domain): bool
+    {
+        $autoDomains = array_map('strtolower', config('inbound_email.inbox.default_auto_domains', []));
+        if ($domain !== null && in_array($domain, $autoDomains, true)) {
+            return true;
+        }
+
+        if ($this->isAutomatedSenderLocalPart($fromEmail)) {
+            return true;
+        }
+
+        foreach ($messages as $message) {
+            if ($message->status !== IncomingEmailMessageStatus::Ignored) {
+                continue;
+            }
+            $reason = strtolower((string) $message->ignore_reason);
+            if (in_array($reason, [
+                'known_system_email',
+                'auto_responder',
+                'own_outbound',
+                'bounce_or_delivery_subsystem',
+                'newsletter_or_marketing',
+            ], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     * @param  array<string, true>  $customerEmails
+     */
+    private function isCustomerThread(Collection $messages, string $fromEmail, array $customerEmails): bool
+    {
+        foreach ($messages as $message) {
+            if ($message->order_id !== null || $message->incident_id !== null) {
+                return true;
+            }
+        }
+
+        return $fromEmail !== '' && isset($customerEmails[$fromEmail]);
+    }
+
+    /**
+     * @param  Collection<int, EmailInboxSenderRule>  $rules
+     */
+    private function matchingSenderRuleBucket(string $fromEmail, ?string $domain, Collection $rules): ?string
+    {
+        foreach ($rules as $rule) {
+            if ($rule->match_type === 'email' && strtolower($rule->match_value) === $fromEmail) {
+                return $rule->target_bucket;
+            }
+        }
+        if ($domain !== null) {
+            foreach ($rules as $rule) {
+                if ($rule->match_type === 'domain' && strtolower($rule->match_value) === $domain) {
+                    return $rule->target_bucket;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function needsReply(string $bucket, mixed $lastInboundAt, mixed $lastOutboundAt): bool
+    {
+        if (! in_array($bucket, ['customers', 'others'], true)) {
+            return false;
+        }
+
+        if ($lastInboundAt === null) {
+            return false;
+        }
+
+        $inbound = $lastInboundAt instanceof Carbon ? $lastInboundAt : Carbon::parse($lastInboundAt);
+        if ($lastOutboundAt === null) {
+            return true;
+        }
+        $outbound = $lastOutboundAt instanceof Carbon ? $lastOutboundAt : Carbon::parse($lastOutboundAt);
+
+        return $inbound->greaterThan($outbound);
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     * @return array{order_id: ?string, customer_name: ?string, incident_id: ?int, order_pk: ?int}
+     */
+    private function deskContext(Collection $messages): array
+    {
+        $message = $messages->first(fn (IncomingEmailMessage $m): bool => $m->incident_id !== null || $m->order_id !== null)
+            ?? $messages->sortByDesc('received_at')->first();
+
+        $order = null;
+        if ($message?->order_id !== null) {
+            $order = Order::query()->find($message->order_id);
+        } elseif ($message?->incident_id !== null) {
+            $order = Incident::query()->with('order')->find($message->incident_id)?->order;
+        }
+
+        return [
+            'order_id' => $order?->order_id,
+            'order_pk' => $order?->id,
+            'incident_id' => $message?->incident_id,
+            'customer_name' => $order?->customer_name,
+            'customer_phone' => $order?->customer_phone,
+        ];
+    }
+
+    /**
+     * @param  array{customer_phone?: ?string}  $desk
+     * @return array{url: string, label: string}|null
+     */
+    private function whatsappCrossChannel(array $desk): ?array
+    {
+        $phone = trim((string) ($desk['customer_phone'] ?? ''));
+        if ($phone === '') {
+            return null;
+        }
+
+        $waId = $this->phoneNormalizer->normalizeWaId($phone);
+        $latest = WhatsAppCloudMessage::query()
+            ->where('wa_id', $waId)
+            ->orderByDesc('created_at')
+            ->first();
+
+        if ($latest === null) {
+            return null;
+        }
+
+        $relative = $latest->created_at?->diffForHumans() ?? '';
+
+        return [
+            'url' => route('whatsapp-cloud.inbox', ['wa_id' => $waId]),
+            'label' => 'WhatsApp · '.$relative,
+        ];
+    }
+
+    /**
+     * @param  array{order_pk?: ?int, incident_id?: ?int}  $desk
+     */
+    private function customer360Url(array $desk): ?string
+    {
+        if (($desk['incident_id'] ?? null) !== null) {
+            return route('dashboard.service-cases.customer-360', ['incident' => $desk['incident_id']]);
+        }
+        if (($desk['order_pk'] ?? null) !== null) {
+            return route('dashboard.orders.customer-360', ['order' => $desk['order_pk']]);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     * @param  array<string, mixed>  $desk
+     */
+    private function displayTitle(Collection $messages, array $desk): string
+    {
+        $name = trim((string) ($desk['customer_name'] ?? ''));
+        if ($name !== '') {
+            return $name;
+        }
+
+        $latest = $messages->sortByDesc('received_at')->first();
+        $fromName = trim((string) ($latest?->from_name ?? ''));
+
+        return $fromName !== '' ? $fromName : (string) ($latest?->from_email ?? 'Unknown');
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     * @param  array<string, mixed>  $desk
+     */
+    private function displaySubtitle(Collection $messages, array $desk): string
+    {
+        $latest = $messages->sortByDesc('received_at')->first();
+        $orderId = $desk['order_id'] ?? null;
+        $email = (string) ($latest?->from_email ?? '');
+
+        if (is_string($orderId) && $orderId !== '') {
+            return $orderId.' · '.$email;
+        }
+
+        return $email;
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     * @return array{name: ?string, initials: string, user_id: ?int}
+     */
+    private function resolveOwner(?EmailInboxThreadState $state, Collection $messages): array
+    {
+        if ($state?->assigned_to_user_id !== null) {
+            $user = User::query()->find($state->assigned_to_user_id);
+            if ($user !== null && $this->isInboxSupportOwner($user)) {
+                return [
+                    'name' => (string) $user->name,
+                    'initials' => $user->initials(),
+                    'user_id' => (int) $user->id,
+                ];
+            }
+        }
+
+        $incidentId = $messages->pluck('incident_id')->filter()->first();
+        if ($incidentId !== null) {
+            $incident = Incident::query()->with('assignee')->find($incidentId);
+            if ($incident?->assignee !== null && $this->isInboxSupportOwner($incident->assignee)) {
+                return [
+                    'name' => (string) $incident->assignee->name,
+                    'initials' => $incident->assignee->initials(),
+                    'user_id' => (int) $incident->assignee->id,
+                ];
+            }
+        }
+
+        return ['name' => null, 'initials' => 'UA', 'user_id' => null];
+    }
+
+    private function streamItemFromIncoming(IncomingEmailMessage $message): array
+    {
+        return [
+            'type' => 'inbound',
+            'sort_at' => $message->received_at?->timestamp ?? 0,
+            'id' => $message->id,
+            'from_name' => $message->from_name,
+            'from_email' => $message->from_email,
+            'occurred_at' => $message->received_at,
+            'body_html' => $message->legacyBodyHtml(),
+            'body_text' => $message->legacyBodyText() ?? $message->displayPreview(),
+            'attachments' => $message->attachmentMetadata(),
+            'attachment_download_base' => route('email-inbox.messages.attachments.download', [
+                'incomingEmailMessage' => $message->id,
+                'attachment' => '__ID__',
+            ]),
+        ];
+    }
+
+    private function streamItemFromOutgoing(OutgoingEmailMessage $message): array
+    {
+        return [
+            'type' => 'outbound',
+            'sort_at' => $message->sent_at?->timestamp ?? 0,
+            'id' => $message->id,
+            'agent_name' => (string) ($message->sentBy?->name ?? 'Agent'),
+            'mailbox' => (string) $message->mailbox,
+            'occurred_at' => $message->sent_at,
+            'body_html' => $message->body_html,
+            'body_text' => $message->body_text ?? $message->displayPreview(),
+            'attachments' => is_array($message->attachments) ? $message->attachments : [],
+        ];
+    }
+
+    private function streamItemFromNote(EmailInboxNote $note): array
+    {
+        return [
+            'type' => 'note',
+            'sort_at' => $note->created_at?->timestamp ?? 0,
+            'id' => $note->id,
+            'agent_name' => (string) ($note->user?->name ?? 'Agent'),
+            'occurred_at' => $note->created_at,
+            'body_text' => $note->body,
+        ];
+    }
+
+    private function touchThreadState(string $threadId): EmailInboxThreadState
+    {
+        return EmailInboxThreadState::query()->firstOrCreate(['thread_id' => $threadId]);
+    }
+
+    private function persistSenderRuleFromThread(
+        User $user,
+        string $threadId,
+        string $bucket,
+        ?string $ruleMatchType,
+    ): void {
+        $message = IncomingEmailMessage::query()
+            ->where('thread_id', $threadId)
+            ->orderByDesc('received_at')
+            ->first();
+
+        if ($message === null) {
+            return;
+        }
+
+        $fromEmail = strtolower(trim((string) $message->from_email));
+        $domain = $this->emailDomain($fromEmail);
+        $matchType = $ruleMatchType === 'domain' ? 'domain' : 'email';
+        $matchValue = $matchType === 'domain' ? (string) $domain : $fromEmail;
+
+        if ($matchValue === '') {
+            return;
+        }
+
+        EmailInboxSenderRule::query()->updateOrCreate(
+            ['match_type' => $matchType, 'match_value' => strtolower($matchValue)],
+            [
+                'target_bucket' => $bucket,
+                'created_by_user_id' => $user->id,
+            ],
+        );
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $incoming
+     * @return array<string, true>
+     */
+    private function customerEmailLookup(Collection $incoming): array
+    {
+        $emails = $incoming
+            ->pluck('from_email')
+            ->filter()
+            ->map(fn (mixed $email): string => strtolower(trim((string) $email)))
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($emails === []) {
+            return [];
+        }
+
+        $matched = Order::query()
+            ->whereIn('customer_email', $emails)
+            ->pluck('customer_email')
+            ->map(fn (mixed $email): string => strtolower(trim((string) $email)))
+            ->all();
+
+        return array_fill_keys($matched, true);
+    }
+
+    /**
+     * @param  list<string>  $inboundThreadIds
+     * @return list<string>
+     */
+    private function outboundOnlyThreadIdsForIndex(array $inboundThreadIds): array
+    {
+        $outboundQuery = OutgoingEmailMessage::query()
+            ->whereNotNull('thread_id')
+            ->where('thread_id', '!=', '')
+            ->whereNotNull('sent_at');
+
+        $cutoff = $this->inboxNotBefore();
+        if ($cutoff !== null) {
+            $outboundQuery->where('sent_at', '>=', $cutoff);
+        }
+
+        $outboundThreadIds = $outboundQuery
+            ->distinct()
+            ->pluck('thread_id')
+            ->filter()
+            ->values()
+            ->all();
+
+        return array_values(array_diff($outboundThreadIds, $inboundThreadIds));
+    }
+
+    /**
+     * @return array{total: int, customers: int, others: int}
+     */
+    private function computeNeedsReplyCounts(): array
+    {
+        $threads = $this->buildThreadIndex();
+        $customers = 0;
+        $others = 0;
+        foreach ($threads as $thread) {
+            if (! $thread['needs_reply']) {
+                continue;
+            }
+            if ($thread['bucket'] === 'customers') {
+                $customers++;
+            } elseif ($thread['bucket'] === 'others') {
+                $others++;
+            }
+        }
+
+        return [
+            'total' => $customers + $others,
+            'customers' => $customers,
+            'others' => $others,
+        ];
+    }
+
+    private function inboxNotBefore(): ?Carbon
+    {
+        $raw = config('inbound_email.inbox.not_before');
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        return Carbon::parse((string) $raw, config('app.timezone'));
+    }
+
+    private function applyInboxNotBefore(Builder $query): void
+    {
+        $cutoff = $this->inboxNotBefore();
+        if ($cutoff !== null) {
+            $query->where('received_at', '>=', $cutoff);
+        }
+    }
+
+    private function emailDomain(string $email): ?string
+    {
+        $parts = explode('@', $email);
+
+        return count($parts) === 2 && $parts[1] !== '' ? strtolower($parts[1]) : null;
+    }
+
+    private function isAutomatedSenderLocalPart(string $fromEmail): bool
+    {
+        $local = strtolower((string) strstr($fromEmail, '@', true));
+        foreach (['no-reply', 'noreply', 'mailer-daemon', 'postmaster'] as $token) {
+            if (str_contains($local, $token)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $thread
+     */
+    private function threadMatchesSearch(array $thread, string $search): bool
+    {
+        $needle = Str::lower($search);
+        $haystack = Str::lower(implode(' ', array_filter([
+            $thread['subject'] ?? '',
+            $thread['from_name'] ?? '',
+            $thread['from_email'] ?? '',
+            $thread['display_title'] ?? '',
+            $thread['display_subtitle'] ?? '',
+            $thread['preview'] ?? '',
+        ])));
+
+        return str_contains($haystack, $needle);
+    }
+
+    /**
+     * @return array{type: string, user_id?: int}
+     */
+    private function parseOwnerFilter(string $ownerFilter): array
+    {
+        $ownerFilter = trim($ownerFilter);
+        if ($ownerFilter === '' || $ownerFilter === 'all') {
+            return ['type' => 'all'];
+        }
+        if ($ownerFilter === 'unassigned') {
+            return ['type' => 'unassigned'];
+        }
+        if (ctype_digit($ownerFilter)) {
+            return ['type' => 'user', 'user_id' => (int) $ownerFilter];
+        }
+
+        return ['type' => 'all'];
+    }
+
+    /**
+     * @param  array{name?: ?string, user_id?: ?int}  $owner
+     * @param  array{type: string, user_id?: int}  $filter
+     */
+    private function threadMatchesOwnerFilter(array $owner, array $filter, ?User $viewer): bool
+    {
+        $ownerId = $owner['user_id'] ?? null;
+
+        return match ($filter['type']) {
+            'unassigned' => $ownerId === null,
+            'user' => $ownerId !== null && (int) $ownerId === (int) ($filter['user_id'] ?? 0),
+            default => true,
+        };
+    }
+
+    /**
+     * @return array{dot_class: ?string, tooltip: ?string}
+     */
+    private function slaDotPresentation(?Carbon $lastInboundAt, ?int $ownerUserId, ?int $viewerUserId): array
+    {
+        if ($lastInboundAt === null) {
+            return ['dot_class' => null, 'tooltip' => null];
+        }
+
+        $now = now();
+        [$assignee, $schedule] = $this->resolveSlaSchedule($ownerUserId, $viewerUserId);
+        $workingMinutes = $this->businessHoursSlaCalculator->elapsedBusinessMinutes(
+            $lastInboundAt,
+            $now,
+            $assignee,
+            $schedule,
+        );
+
+        if ($workingMinutes > self::INBOX_SLA_DELAYED_MINUTES) {
+            return [
+                'dot_class' => 'wa-inbox-dot--delayed',
+                'tooltip' => sprintf('Waiting %d working min', $workingMinutes),
+            ];
+        }
+
+        return [
+            'dot_class' => null,
+            'tooltip' => $workingMinutes > 0
+                ? sprintf('Waiting %d working min', $workingMinutes)
+                : 'Needs reply',
+        ];
+    }
+
+    /**
+     * @return array{0: ?User, 1: TeamMemberWorkSchedule}
+     */
+    private function resolveSlaSchedule(?int $ownerUserId, ?int $viewerUserId): array
+    {
+        foreach ([$ownerUserId, $viewerUserId] as $candidateId) {
+            if ($candidateId === null || $candidateId <= 0) {
+                continue;
+            }
+            $user = User::query()->find($candidateId);
+            if ($user !== null) {
+                $schedule = $this->workCalendarService->scheduleFor($user);
+                if ($schedule !== null) {
+                    return [$user, $schedule];
+                }
+            }
+        }
+
+        return [null, $this->defaultInboxSchedule()];
+    }
+
+    private function defaultInboxSchedule(): TeamMemberWorkSchedule
+    {
+        return new TeamMemberWorkSchedule([
+            'work_start_time' => '10:00:00',
+            'work_end_time' => '19:00:00',
+            'lunch_start_time' => '13:30:00',
+            'lunch_end_time' => '14:30:00',
+            'short_break_count' => 0,
+            'short_break_minutes' => 0,
+            'weekly_off_days' => [Carbon::SUNDAY],
+        ]);
+    }
+}

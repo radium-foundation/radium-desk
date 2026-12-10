@@ -9,6 +9,7 @@ use App\Models\OutgoingEmailMessage;
 use App\Models\User;
 use App\Services\AuditLogService;
 use App\Services\IncomingEmail\Gmail\GmailApiClient;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -60,6 +61,33 @@ class OutgoingEmailReplyService
         return $this->templatePreviewService->preview($message, $templateKey, $user);
     }
 
+    /**
+     * @param  list<UploadedFile>  $uploadedFiles
+     */
+    public function sendForInbox(
+        User $user,
+        IncomingEmailMessage $message,
+        string $subject,
+        string $bodyHtml,
+        ?string $templateKey = null,
+        array $uploadedFiles = [],
+    ): OutgoingEmailMessage {
+        $gate = $this->replyGate->evaluateForInbox($user, $message);
+
+        if (! $gate['allowed']) {
+            abort(403, 'Email reply is not allowed: '.($gate['reason'] ?? 'denied'));
+        }
+
+        return $this->dispatchSend(
+            $user,
+            $message,
+            $subject,
+            $bodyHtml,
+            $templateKey,
+            $uploadedFiles,
+        );
+    }
+
     public function send(
         User $user,
         IncomingEmailMessage $message,
@@ -68,6 +96,21 @@ class OutgoingEmailReplyService
         ?string $templateKey = null,
     ): OutgoingEmailMessage {
         $this->assertCanReply($user, $message);
+
+        return $this->dispatchSend($user, $message, $subject, $bodyHtml, $templateKey, []);
+    }
+
+    /**
+     * @param  list<UploadedFile>  $uploadedFiles
+     */
+    private function dispatchSend(
+        User $user,
+        IncomingEmailMessage $message,
+        string $subject,
+        string $bodyHtml,
+        ?string $templateKey,
+        array $uploadedFiles,
+    ): OutgoingEmailMessage {
 
         $subject = trim($subject);
         $bodyHtml = trim($bodyHtml);
@@ -87,6 +130,8 @@ class OutgoingEmailReplyService
 
         $message->loadMissing('incident');
 
+        [$mimeAttachments, $storedAttachments] = $this->normalizeUploadedAttachments($uploadedFiles);
+
         $outgoing = OutgoingEmailMessage::query()->create([
             'in_reply_to_incoming_email_message_id' => $message->id,
             'incident_id' => $message->incident_id,
@@ -97,6 +142,7 @@ class OutgoingEmailReplyService
             'body_html' => $bodyHtml,
             'body_text' => $bodyText !== '' ? $bodyText : null,
             'preview' => $preview,
+            'attachments' => $storedAttachments !== [] ? $storedAttachments : null,
             'thread_id' => $message->thread_id,
             'template_key' => $templateKey !== null && trim($templateKey) !== ''
                 ? trim($templateKey)
@@ -113,6 +159,8 @@ class OutgoingEmailReplyService
                 subject: $subject,
                 bodyHtml: $bodyHtml,
                 inReplyToMessageId: $message->rfc_message_id,
+                references: $this->replyReferencesHeader($message),
+                attachments: $mimeAttachments,
             );
 
             $generatedMessageId = $this->mimeBuilder->extractGeneratedMessageId($raw);
@@ -287,5 +335,64 @@ class OutgoingEmailReplyService
         if (! $gate['allowed']) {
             abort(403, 'Email reply is not allowed: '.($gate['reason'] ?? 'denied'));
         }
+    }
+
+    /**
+     * @param  list<UploadedFile>  $uploadedFiles
+     * @return array{0: list<array{filename: string, mime_type: string, content: string}>, 1: list<array{filename: string, mime_type: string, size: int}>}
+     */
+    private function normalizeUploadedAttachments(array $uploadedFiles): array
+    {
+        $maxCount = max(1, (int) config('inbound_email.inbox.max_attachments', 3));
+        $maxBytes = max(1, (int) config('inbound_email.inbox.max_attachment_mb', 10)) * 1024 * 1024;
+
+        $mime = [];
+        $stored = [];
+
+        foreach (array_slice($uploadedFiles, 0, $maxCount) as $file) {
+            if (! $file instanceof UploadedFile || ! $file->isValid()) {
+                continue;
+            }
+
+            $binary = $file->get();
+            if (! is_string($binary) || strlen($binary) > $maxBytes) {
+                throw new RuntimeException('Attachment exceeds the maximum size.');
+            }
+
+            $filename = $file->getClientOriginalName() !== ''
+                ? $file->getClientOriginalName()
+                : 'attachment';
+            $mimeType = $file->getMimeType() ?: 'application/octet-stream';
+
+            $mime[] = [
+                'filename' => $filename,
+                'mime_type' => $mimeType,
+                'content' => $binary,
+            ];
+            $stored[] = [
+                'filename' => $filename,
+                'mime_type' => $mimeType,
+                'size' => strlen($binary),
+            ];
+        }
+
+        return [$mime, $stored];
+    }
+
+    private function replyReferencesHeader(IncomingEmailMessage $message): ?string
+    {
+        $headers = $message->headers ?? [];
+        if (! is_array($headers)) {
+            return null;
+        }
+
+        foreach (['References', 'references'] as $key) {
+            $value = $headers[$key] ?? null;
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value);
+            }
+        }
+
+        return null;
     }
 }
