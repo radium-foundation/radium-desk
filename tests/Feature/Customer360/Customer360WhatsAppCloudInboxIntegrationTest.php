@@ -145,9 +145,12 @@ class Customer360WhatsAppCloudInboxIntegrationTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('data-c360-whatsapp-inbox-url="'.$inboxUrl.'"', $html);
-        $this->assertStringContainsString('Open in WhatsApp Inbox', $html);
+        $this->assertStringContainsString('href="'.$inboxUrl.'"', $html);
         $this->assertStringContainsString('aria-label="WhatsApp"', $html);
+        $this->assertMatchesRegularExpression(
+            '/c360-stitch-actions[\\s\\S]*href="'.preg_quote($inboxUrl, '/').'"/',
+            $html,
+        );
         $this->assertStringNotContainsString('WhatsApp / Interakt', $html);
 
         $menu = app(Customer360OverflowMenuPresenter::class)->build($incident, $agent, $order);

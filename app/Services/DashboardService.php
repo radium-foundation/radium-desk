@@ -124,6 +124,7 @@ class DashboardService
             'total_active_cases' => $captured['total_active_cases'] ?? null,
             'pending_refunds' => $captured['pending_refunds'] ?? null,
             'email_intake_widget' => $captured['email_intake_widget'] ?? null,
+            'whatsapp_inbox_widget' => $captured['whatsapp_inbox_widget'] ?? null,
             'todo_widget' => $captured['todo_widget'] ?? null,
         ];
     }
@@ -207,6 +208,11 @@ class DashboardService
 
         $stats['email_intake_widget'] = app(IncomingEmailIntakeCounterService::class)
             ->dashboardWidgetForPage($user);
+
+        if (config('whatsapp_cloud.enabled')) {
+            $stats['whatsapp_inbox_widget'] = app(\App\Services\WhatsAppCloud\WhatsAppCloudInboxService::class)
+                ->dashboardWidget();
+        }
 
         if ($roles->usesSupportQueues($user)) {
             $stats = [

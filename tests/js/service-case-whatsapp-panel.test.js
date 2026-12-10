@@ -56,6 +56,34 @@ describe('service-case-whatsapp-panel portal', () => {
         expect(show).toHaveBeenCalledTimes(1);
     });
 
+    it('navigates directly to inbox when cloud direct flag is set', () => {
+        const assign = vi.fn();
+        const originalLocation = globalThis.location;
+        Object.defineProperty(globalThis, 'location', {
+            configurable: true,
+            value: { ...originalLocation, assign },
+        });
+
+        document.body.innerHTML = `
+            <button type="button"
+                    data-c360-whatsapp-open
+                    data-c360-whatsapp-direct-inbox="1"
+                    data-c360-whatsapp-inbox-url="/whatsapp-inbox?wa_id=919876543210">WhatsApp</button>
+            <div class="modal" data-service-case-whatsapp-panel></div>
+        `;
+        globalThis.bootstrap = { Modal: { getOrCreateInstance: () => ({ show: vi.fn() }) } };
+
+        initServiceCaseWhatsAppPanel();
+        document.querySelector('[data-c360-whatsapp-open]').click();
+
+        expect(assign).toHaveBeenCalledWith('/whatsapp-inbox?wa_id=919876543210');
+
+        Object.defineProperty(globalThis, 'location', {
+            configurable: true,
+            value: originalLocation,
+        });
+    });
+
     it('shows Open in WhatsApp Inbox when inbox url is provided', () => {
         document.body.innerHTML = `
             <button type="button"

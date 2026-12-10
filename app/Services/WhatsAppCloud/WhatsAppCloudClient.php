@@ -156,10 +156,10 @@ class WhatsAppCloudClient
         }
 
         $waId = $this->phoneNormalizer->normalizeWaId($to);
-        $paramPreview = $this->compactTemplatePreview($bodyParameters, $documentHeader, $urlButtonParameters);
-        $storedBody = "[Template: {$templateName}]".($paramPreview !== '' ? ' '.$paramPreview : '');
+        $storedBody = app(WhatsAppCloudInboxService::class)
+            ->formatTemplateBodyForStorage($templateName, $bodyParameters);
 
-        return WhatsAppCloudMessage::query()->create([
+        $message = WhatsAppCloudMessage::query()->create([
             'wamid' => $wamid,
             'phone_number_id' => $phoneNumberId,
             'wa_id' => $waId,
@@ -174,6 +174,10 @@ class WhatsAppCloudClient
             'is_auto_reply' => false,
             'raw_payload' => ['request' => $payload, 'response' => $json],
         ]);
+
+        app(WhatsAppCloudInboxService::class)->forgetNeedsReplyCountsCache();
+
+        return $message;
     }
 
     public function sendMedia(

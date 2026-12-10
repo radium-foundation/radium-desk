@@ -449,6 +449,19 @@ class AppServiceProvider extends ServiceProvider
             $view->with('performanceRuntime', app(PerformanceRuntimeConfig::class)->forBlade());
         });
 
+        View::composer('layouts.partials.sidebar', function ($view): void {
+            if (! config('whatsapp_cloud.enabled')) {
+                $view->with('whatsappNeedsReplyBadge', null);
+
+                return;
+            }
+
+            $view->with(
+                'whatsappNeedsReplyBadge',
+                app(\App\Services\WhatsAppCloud\WhatsAppCloudInboxService::class)->sidebarNeedsReplyBadge(),
+            );
+        });
+
         View::composer('layouts.partials.navbar', function ($view): void {
             $user = auth()->user();
 

@@ -133,17 +133,44 @@ const initWaImageLightbox = () => {
     });
 };
 
+const isWaInboxThreadLink = (element) => element instanceof HTMLAnchorElement
+    && element.classList.contains('wa-inbox-thread');
+
 const isWaInboxTypingTarget = (element) => {
     if (!(element instanceof HTMLElement)) {
         return false;
     }
 
+    if (isWaInboxThreadLink(element)) {
+        return false;
+    }
+
+    if (element === document.body) {
+        return false;
+    }
+
     const tag = element.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') {
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        return true;
+    }
+
+    if (tag === 'BUTTON' || tag === 'A') {
         return true;
     }
 
     return element.isContentEditable;
+};
+
+const canWaInboxEnterOpenCustomer360 = (element) => {
+    if (!(element instanceof HTMLElement)) {
+        return element === null;
+    }
+
+    if (element === document.body || isWaInboxThreadLink(element)) {
+        return true;
+    }
+
+    return ! isWaInboxTypingTarget(element);
 };
 
 const isWaInboxOverlayOpen = () => {
@@ -202,7 +229,7 @@ const initWaCustomer360EnterShortcut = () => {
             return;
         }
 
-        if (isWaInboxTypingTarget(document.activeElement)) {
+        if (! canWaInboxEnterOpenCustomer360(document.activeElement)) {
             return;
         }
 

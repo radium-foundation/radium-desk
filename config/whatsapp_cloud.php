@@ -63,6 +63,22 @@ return [
             'variables' => ['customer_name', 'device_model', 'order_id'],
         ],
         [
+            'name' => 'support_schedule',
+            'label' => 'Support Schedule',
+            'category' => 'Support',
+            'language' => 'en',
+            'preview' => 'Hi {{1}}, we have an update on your support request {{2}}.',
+            'variables' => ['customer_name', 'order_id'],
+        ],
+        [
+            'name' => 'support_schedule_followup',
+            'label' => 'Support Schedule Followup',
+            'category' => 'Follow-up',
+            'language' => 'en',
+            'preview' => 'Hi {{1}}, following up on support request {{2}}.',
+            'variables' => ['customer_name', 'order_id'],
+        ],
+        [
             'name' => 'request_correct_serial',
             'label' => 'Request Correct Serial',
             'category' => 'Support',
