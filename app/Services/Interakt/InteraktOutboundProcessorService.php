@@ -2,9 +2,11 @@
 
 namespace App\Services\Interakt;
 
+use App\Data\InteraktSendResult;
 use App\Enums\WhatsAppTemplate;
 use App\Enums\WhatsAppTemplateDispatchStatus;
 use App\Models\WhatsAppTemplateDispatch;
+use App\Services\WhatsAppCloud\WhatsAppCloudTemplateDispatchAdapter;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 use RuntimeException;
@@ -16,6 +18,7 @@ class InteraktOutboundProcessorService
         private readonly WhatsAppTemplateConfigurationResolver $configurationResolver,
         private readonly WhatsAppTemplateDispatchCompletionService $completionService,
         private readonly InteraktPhoneResolver $phoneResolver,
+        private readonly WhatsAppCloudTemplateDispatchAdapter $metaCloudAdapter,
     ) {}
 
     public function processDispatch(int $dispatchId, ?Request $request = null): WhatsAppTemplateDispatch
@@ -88,12 +91,18 @@ class InteraktOutboundProcessorService
             $templatePayload['buttonValues'] = (object) $buttonValues;
         }
 
-        $result = $this->interaktService->sendTemplateMessage(
-            countryCode: $phone['country_code'],
-            phoneNumber: $phone['phone_number'],
-            template: $templatePayload,
-            callbackData: $this->callbackData($dispatch),
-        );
+        if (config('whatsapp_cloud.outbound_provider', 'interakt') === 'meta_cloud') {
+            $result = config('whatsapp_cloud.enabled')
+                ? $this->metaCloudAdapter->send($phone, $templatePayload, $documentHeader, $dispatch)
+                : InteraktSendResult::failure('Meta WhatsApp Cloud API is disabled.');
+        } else {
+            $result = $this->interaktService->sendTemplateMessage(
+                countryCode: $phone['country_code'],
+                phoneNumber: $phone['phone_number'],
+                template: $templatePayload,
+                callbackData: $this->callbackData($dispatch),
+            );
+        }
 
         if ($result->success) {
             return $this->completionService->markSent($dispatch, $result, $configuration, $request);
