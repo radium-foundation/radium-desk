@@ -9,7 +9,7 @@ describe('service-case-whatsapp-panel portal', () => {
         vi.restoreAllMocks();
     });
 
-    it('relocates the panel to document.body and shows Open in Interakt above a drawer that stops bubbling', () => {
+    it('relocates the panel to document.body and shows desk inbox or Interakt above a drawer that stops bubbling', () => {
         document.body.innerHTML = `
             <div data-customer-360-panel>
                 <button type="button"
@@ -23,6 +23,7 @@ describe('service-case-whatsapp-panel portal', () => {
                     <span data-c360-whatsapp-meta-last-in></span>
                     <span data-c360-whatsapp-meta-last-out></span>
                     <a data-c360-whatsapp-wa-link hidden>Continue in WhatsApp</a>
+                    <a data-c360-whatsapp-inbox-link hidden>Open in WhatsApp Inbox</a>
                     <a data-c360-whatsapp-interakt-link hidden>Open in Interakt</a>
                 </div>
             </div>
@@ -53,6 +54,29 @@ describe('service-case-whatsapp-panel portal', () => {
         expect(wa.hidden).toBe(false);
         expect(wa.getAttribute('href')).toBe('https://wa.me/919876543210');
         expect(show).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows Open in WhatsApp Inbox when inbox url is provided', () => {
+        document.body.innerHTML = `
+            <button type="button"
+                    data-c360-whatsapp-open
+                    data-c360-whatsapp-inbox-url="/whatsapp-inbox?wa_id=919876543210">WhatsApp</button>
+            <div class="modal" data-service-case-whatsapp-panel>
+                <a data-c360-whatsapp-inbox-link hidden>Open in WhatsApp Inbox</a>
+                <a data-c360-whatsapp-interakt-link hidden>Open in Interakt</a>
+            </div>
+        `;
+        globalThis.bootstrap = { Modal: { getOrCreateInstance: () => ({ show: () => {} }) } };
+
+        initServiceCaseWhatsAppPanel();
+        document.querySelector('[data-c360-whatsapp-open]').click();
+
+        const inbox = document.querySelector('[data-c360-whatsapp-inbox-link]');
+        const interakt = document.querySelector('[data-c360-whatsapp-interakt-link]');
+
+        expect(inbox.hidden).toBe(false);
+        expect(inbox.getAttribute('href')).toBe('/whatsapp-inbox?wa_id=919876543210');
+        expect(interakt.hidden).toBe(true);
     });
 
     it('hides last inbound and last outbound when both are empty', () => {

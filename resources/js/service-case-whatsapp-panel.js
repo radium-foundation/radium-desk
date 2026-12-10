@@ -1,5 +1,5 @@
 /**
- * WhatsApp channel panel — consistent header chrome; opens existing wa.me / Interakt.
+ * WhatsApp channel panel — consistent header chrome; opens wa.me, Desk inbox, or Interakt.
  */
 export const relocateServiceCaseWhatsAppPanel = (contentRoot = null) => {
     const panel = (contentRoot instanceof HTMLElement
@@ -39,6 +39,7 @@ export const openServiceCaseWhatsAppPanel = ({
     lastIn = '—',
     lastOut = '—',
     waUrl = '',
+    inboxUrl = '',
     interaktUrl = '',
 } = {}) => {
     const modal = relocateServiceCaseWhatsAppPanel();
@@ -71,6 +72,7 @@ export const openServiceCaseWhatsAppPanel = ({
     });
 
     const waLink = modal.querySelector('[data-c360-whatsapp-wa-link]');
+    const inboxLink = modal.querySelector('[data-c360-whatsapp-inbox-link]');
     const interaktLink = modal.querySelector('[data-c360-whatsapp-interakt-link]');
 
     if (waLink instanceof HTMLAnchorElement) {
@@ -80,6 +82,16 @@ export const openServiceCaseWhatsAppPanel = ({
         } else {
             waLink.removeAttribute('href');
             waLink.hidden = true;
+        }
+    }
+
+    if (inboxLink instanceof HTMLAnchorElement) {
+        if (inboxUrl) {
+            inboxLink.href = inboxUrl;
+            inboxLink.hidden = false;
+        } else {
+            inboxLink.removeAttribute('href');
+            inboxLink.hidden = true;
         }
     }
 
@@ -119,6 +131,7 @@ export const initServiceCaseWhatsAppPanel = () => {
             lastIn: openButton.dataset.c360WhatsappLastIn,
             lastOut: openButton.dataset.c360WhatsappLastOut,
             waUrl: openButton.dataset.c360WhatsappWaUrl,
+            inboxUrl: openButton.dataset.c360WhatsappInboxUrl,
             interaktUrl: openButton.dataset.c360WhatsappInteraktUrl,
         });
     }, true);

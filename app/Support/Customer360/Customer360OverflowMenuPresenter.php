@@ -18,6 +18,7 @@ use App\Services\WorkspaceActionDialogService;
 use App\Support\Context\DeclaresContextScope;
 use App\Support\HardwareFulfilment\HardwareFulfilmentAccess;
 use App\Support\HardwareFulfilment\HardwareFulfilmentNavigation;
+use App\Services\WhatsAppCloud\WhatsAppCloudCustomerPhoneMatcher;
 use Illuminate\Support\Collection;
 
 final class Customer360OverflowMenuPresenter implements ProvidesContextScope
@@ -30,6 +31,7 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
         private readonly CommunicationActionEligibilityService $communicationActionEligibilityService,
         private readonly CommunicationActionTargetProviderRegistry $communicationActionTargetProviderRegistry,
         private readonly CommercialStateResolver $commercialStateResolver,
+        private readonly WhatsAppCloudCustomerPhoneMatcher $whatsAppCloudPhoneMatcher,
     ) {}
 
     public function contextScope(): ContextScope
@@ -99,6 +101,9 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
         $whatsappUrl = strlen($phoneDigits) >= 10
             ? 'https://wa.me/'.(str_starts_with($phoneDigits, '91') ? $phoneDigits : '91'.$phoneDigits)
             : null;
+        $whatsappInboxUrl = config('whatsapp_cloud.enabled') && $phone !== ''
+            ? $this->whatsAppCloudPhoneMatcher->inboxUrlForPhone($phone)
+            : null;
         $items = [
             [
                 'id' => 'contact-email-thread',
@@ -114,14 +119,14 @@ final class Customer360OverflowMenuPresenter implements ProvidesContextScope
             ],
         ];
 
-        if ($whatsappUrl !== null) {
+        if ($whatsappUrl !== null || $whatsappInboxUrl !== null) {
             $items[] = [
                 'id' => 'contact-whatsapp',
                 'type' => 'contact-whatsapp',
                 'label' => 'WhatsApp',
                 'icon' => 'message-circle',
                 'shortcut' => 'whatsapp',
-                'href' => $whatsappUrl,
+                'href' => $whatsappInboxUrl ?? $whatsappUrl,
                 'keywords' => ['whatsapp', 'chat'],
             ];
         } else {

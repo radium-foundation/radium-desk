@@ -172,9 +172,10 @@
                         data-c360-whatsapp-last-in="{{ $stitchWhatsapp['last_inbound_label'] ?? '—' }}"
                         data-c360-whatsapp-last-out="{{ $stitchWhatsapp['last_outbound_label'] ?? '—' }}"
                         data-c360-whatsapp-wa-url="{{ $stitchWhatsapp['wa_me_url'] ?? '' }}"
+                        data-c360-whatsapp-inbox-url="{{ $stitchWhatsapp['whatsapp_inbox_url'] ?? '' }}"
                         data-c360-whatsapp-interakt-url="{{ $stitchWhatsapp['interakt_url'] ?? '' }}"
-                        title="WhatsApp / Interakt"
-                        aria-label="WhatsApp / Interakt">
+                        title="{{ config('whatsapp_cloud.enabled') ? 'WhatsApp' : 'WhatsApp / Interakt' }}"
+                        aria-label="{{ config('whatsapp_cloud.enabled') ? 'WhatsApp' : 'WhatsApp / Interakt' }}">
                     <i class="bi bi-whatsapp" aria-hidden="true"></i>
                 </button>
                 <button type="button"

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\IncomingEmail\IncomingEmailConversationService;
 use App\Services\Interakt\InteraktDeepLinkService;
 use App\Services\Interakt\WhatsAppConversationAggregator;
+use App\Services\WhatsAppCloud\WhatsAppCloudCustomerPhoneMatcher;
 use App\Support\AppDateFormatter;
 use Illuminate\Support\Carbon;
 
@@ -18,6 +19,7 @@ class Customer360CommunicationSectionPresenter
         private readonly WhatsAppConversationAggregator $whatsAppAggregator,
         private readonly InteraktDeepLinkService $interaktDeepLinkService,
         private readonly IncomingEmailConversationService $emailConversationService,
+        private readonly WhatsAppCloudCustomerPhoneMatcher $whatsAppCloudPhoneMatcher,
     ) {}
 
     /**
@@ -68,22 +70,29 @@ class Customer360CommunicationSectionPresenter
             ? 'https://wa.me/'.(str_starts_with($phoneDigits, '91') ? $phoneDigits : '91'.$phoneDigits)
             : null;
 
+        $cloudEnabled = (bool) config('whatsapp_cloud.enabled');
         $snapshot = filled($phone) ? $this->whatsAppAggregator->forPhone($phone) : null;
-        $interaktUrl = $this->interaktDeepLinkService->urlForPhone($snapshot, $phone);
+        $whatsappInboxUrl = $cloudEnabled && filled($phone)
+            ? $this->whatsAppCloudPhoneMatcher->inboxUrlForPhone($phone)
+            : null;
+        $interaktUrl = $cloudEnabled
+            ? null
+            : $this->interaktDeepLinkService->urlForPhone($snapshot, $phone);
 
-        $lastInbound = $this->latestInteraktAt($phone, InteraktMessageDirection::Incoming);
-        $lastOutbound = $this->latestInteraktAt($phone, InteraktMessageDirection::Outgoing);
+        $lastInbound = $this->latestInboundAt($phone);
+        $lastOutbound = $this->latestOutboundAt($phone);
 
         return [
             'key' => 'whatsapp',
             'label' => 'WhatsApp',
             'icon' => 'bi-whatsapp',
-            'available' => $waMeUrl !== null || $interaktUrl !== null,
-            'unavailable_reason' => $waMeUrl === null && $interaktUrl === null
+            'available' => $waMeUrl !== null || $interaktUrl !== null || $whatsappInboxUrl !== null,
+            'unavailable_reason' => $waMeUrl === null && $interaktUrl === null && $whatsappInboxUrl === null
                 ? 'No phone number on this Service Case.'
                 : null,
             'open_mode' => 'whatsapp_panel',
             'wa_me_url' => $waMeUrl,
+            'whatsapp_inbox_url' => $whatsappInboxUrl,
             'interakt_url' => $interaktUrl,
             'customer_label' => $customerLabel,
             'owner_label' => $ownerLabel,
@@ -136,6 +145,30 @@ class Customer360CommunicationSectionPresenter
             'can_reply' => (bool) ($thread['can_reply'] ?? false),
             'status_label' => ((int) ($thread['unread_inbound_count'] ?? 0)) > 0 ? 'Unread' : 'Ready',
         ];
+    }
+
+    private function latestInboundAt(string $phone): ?string
+    {
+        if ($phone !== '') {
+            $cloudAt = $this->whatsAppCloudPhoneMatcher->latestCloudAt($phone, 'inbound');
+            if ($cloudAt instanceof \DateTimeInterface) {
+                return Carbon::instance($cloudAt)->toIso8601String();
+            }
+        }
+
+        return $this->latestInteraktAt($phone, InteraktMessageDirection::Incoming);
+    }
+
+    private function latestOutboundAt(string $phone): ?string
+    {
+        if ($phone !== '') {
+            $cloudAt = $this->whatsAppCloudPhoneMatcher->latestCloudAt($phone, 'outbound');
+            if ($cloudAt instanceof \DateTimeInterface) {
+                return Carbon::instance($cloudAt)->toIso8601String();
+            }
+        }
+
+        return $this->latestInteraktAt($phone, InteraktMessageDirection::Outgoing);
     }
 
     private function latestInteraktAt(string $phone, InteraktMessageDirection $direction): ?string

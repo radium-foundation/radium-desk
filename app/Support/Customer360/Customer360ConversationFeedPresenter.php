@@ -10,6 +10,8 @@ use App\Models\Incident;
 use App\Models\InteraktMessage;
 use App\Models\Remark;
 use App\Models\User;
+use App\Models\WhatsAppCloudMessage;
+use App\Services\WhatsAppCloud\WhatsAppCloudCustomerPhoneMatcher;
 use App\Services\IncomingEmail\IncomingEmailConversationService;
 use App\Services\Integrations\ExternalCustomerCommunicationDeskDuplicateMatcher;
 use App\Support\AppDateFormatter;
@@ -27,6 +29,7 @@ final class Customer360ConversationFeedPresenter
     public function __construct(
         private readonly IncomingEmailConversationService $emailConversations,
         private readonly ?ExternalCustomerCommunicationDeskDuplicateMatcher $externalCommunications,
+        private readonly WhatsAppCloudCustomerPhoneMatcher $whatsAppCloudPhoneMatcher,
     ) {}
 
     /**
@@ -93,27 +96,74 @@ final class Customer360ConversationFeedPresenter
             return [];
         }
 
-        return InteraktMessage::query()
+        $entries = [];
+
+        foreach ($this->whatsAppCloudPhoneMatcher->conversationFeedMessages($phone, 8)->get() as $message) {
+            $entries[] = $this->cloudWhatsappEntry($message);
+        }
+
+        foreach (InteraktMessage::query()
             ->where('customer_phone', $phone)
             ->orderByDesc('sent_at')
             ->orderByDesc('id')
             ->limit(8)
-            ->get()
-            ->map(function (InteraktMessage $message): array {
-                $at = $message->sent_at ?? $message->created_at;
-                $incoming = $message->direction === InteraktMessageDirection::Incoming;
+            ->get() as $message) {
+            $entries[] = $this->interaktWhatsappEntry($message);
+        }
 
-                return $this->entry(
-                    channel: 'WhatsApp',
-                    occurredAt: $at,
-                    preview: trim((string) ($message->text ?: $message->template_name ?: 'WhatsApp message')),
-                    attribution: $incoming ? 'Customer' : null,
-                    viewUrl: null,
-                );
-            })
-            ->filter(fn (array $entry): bool => $entry['occurred_at'] !== null)
-            ->values()
-            ->all();
+        usort($entries, function (array $left, array $right): int {
+            return strcmp((string) ($right['occurred_at'] ?? ''), (string) ($left['occurred_at'] ?? ''));
+        });
+
+        return array_values(array_slice(
+            array_filter($entries, fn (array $entry): bool => $entry['occurred_at'] !== null),
+            0,
+            8,
+        ));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function cloudWhatsappEntry(WhatsAppCloudMessage $message): array
+    {
+        $at = $message->sent_at ?? $message->created_at;
+        $incoming = $message->direction === 'inbound';
+        $preview = trim((string) ($message->body ?? ''));
+        if ($preview === '') {
+            $preview = match ($message->message_type) {
+                'image' => '[Photo]',
+                'video' => '[Video]',
+                'audio' => '[Audio]',
+                'document' => '[Document]',
+                default => 'WhatsApp message',
+            };
+        }
+
+        return $this->entry(
+            channel: 'WhatsApp',
+            occurredAt: $at,
+            preview: $preview,
+            attribution: $incoming ? 'Customer' : null,
+            viewUrl: null,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function interaktWhatsappEntry(InteraktMessage $message): array
+    {
+        $at = $message->sent_at ?? $message->created_at;
+        $incoming = $message->direction === InteraktMessageDirection::Incoming;
+
+        return $this->entry(
+            channel: 'WhatsApp',
+            occurredAt: $at,
+            preview: trim((string) ($message->text ?: $message->template_name ?: 'WhatsApp message')),
+            attribution: $incoming ? 'Customer' : null,
+            viewUrl: null,
+        );
     }
 
     /**

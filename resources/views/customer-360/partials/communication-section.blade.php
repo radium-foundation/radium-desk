@@ -60,6 +60,7 @@
                                 data-c360-whatsapp-last-in="{{ $channel['last_inbound_label'] ?? '—' }}"
                                 data-c360-whatsapp-last-out="{{ $channel['last_outbound_label'] ?? '—' }}"
                                 data-c360-whatsapp-wa-url="{{ $channel['wa_me_url'] ?? '' }}"
+                                data-c360-whatsapp-inbox-url="{{ $channel['whatsapp_inbox_url'] ?? '' }}"
                                 data-c360-whatsapp-interakt-url="{{ $channel['interakt_url'] ?? '' }}">
                             Open WhatsApp
                         </button>
