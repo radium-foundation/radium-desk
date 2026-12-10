@@ -1,3 +1,7 @@
+## 4.2.112 — 2026-12-10 — WhatsApp Inbox Auto tab + Others rename (P35 / PR #572)
+
+- Adds **Auto** tab (`tab=auto`) for non-spam WhatsApp Cloud threads with zero inbound messages; renames inbox **Unknown** tab label to **Others** (`tab=unknown` unchanged) and dashboard KPI hover **Others**. Deep-link `wa_id` selects the correct tab. No migrations. No `Interakt*` changes.
+
 ## 4.2.111 — 2026-12-10 — WhatsApp inbox UX polish: C360 direct link, needs-reply dot/KPI, human templates (P34 / PR #571)
 
 - **P34 (PR #571):** Customer 360 opens WhatsApp Inbox directly when Cloud is enabled (no modal); **Enter** on `/whatsapp-inbox` opens Customer 360 from focused thread links; cleaner thread list names for Customers vs Unknown; sidebar **subtle dot** (no count) when needs reply; dashboard **WhatsApp** KPI with exact needs-reply count + hover breakdown; human-readable stored/displayed template bodies with muted Template tag. No `Interakt*` changes.
