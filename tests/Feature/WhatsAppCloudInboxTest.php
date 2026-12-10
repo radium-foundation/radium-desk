@@ -100,7 +100,9 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertSee('Hello', false);
         $response->assertSee(route('whatsapp-cloud.media', $imageDoc), false);
         $response->assertSee('data-wa-load-media', false);
-        $response->assertSee('Load Photo', false);
+        $response->assertSee('bi-arrow-clockwise', false);
+        $response->assertSee('aria-label="Load Photo"', false);
+        $response->assertDontSee('>Load Photo<', false);
         $response->assertDontSee('<img loading="lazy"', false);
 
         $searchResponse = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', [
@@ -267,9 +269,13 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertSee('data-media-url="'.route('whatsapp-cloud.media', $image).'"', false);
         $response->assertSee('data-media-url="'.route('whatsapp-cloud.media', $video).'"', false);
         $response->assertSee('data-media-url="'.route('whatsapp-cloud.media', $audio).'"', false);
-        $response->assertSee('Load Photo', false);
-        $response->assertSee('Load Video', false);
-        $response->assertSee('Load Audio', false);
+        $response->assertSee('bi-arrow-clockwise', false);
+        $response->assertSee('aria-label="Load Photo"', false);
+        $response->assertSee('aria-label="Load Video"', false);
+        $response->assertSee('aria-label="Load Audio"', false);
+        $response->assertDontSee('>Load Photo<', false);
+        $response->assertDontSee('>Load Video<', false);
+        $response->assertDontSee('>Load Audio<', false);
         $response->assertSee('wa-inbox-media-placeholder--file', false);
         $response->assertSee('target="_blank"', false);
         $response->assertSee(route('whatsapp-cloud.media', $pdf), false);
@@ -724,6 +730,50 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertJsonPath('message', $metaError);
         $response->assertJsonPath('errors.file.0', $metaError);
         $this->assertSame(0, WhatsAppCloudMessage::query()->where('direction', 'outbound')->count());
+    }
+
+    public function test_open_customer_360_url_points_to_dashboard_with_drawer_query(): void
+    {
+        $agent = $this->agent();
+
+        $order = Order::query()->create([
+            'order_id' => 'RD-WA-C360',
+            'serial_number' => 'SN-C360',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-C360',
+            'customer_name' => 'C360 Customer',
+            'customer_email' => 'c360@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $agent->id,
+        ]);
+
+        $incident = Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'C360 case',
+            'description' => 'C360 case.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $agent->id,
+            'updated_by' => $agent->id,
+            'assigned_to_user_id' => $agent->id,
+        ]);
+
+        $this->seedInbound(self::WA_ID, 'wamid.C360URL', 'Ping', now(), 'C360 Customer', '9876543210');
+
+        $expectedUrl = route('dashboard', ['open_customer_360' => $incident->id]);
+
+        $inbox = $this->actingAs($agent)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+        $inbox->assertOk();
+        $inbox->assertSee($expectedUrl, false);
+        $inbox->assertDontSee(route('dashboard.service-cases.customer-360', $incident), false);
+
+        $json = $this->actingAs($agent)->getJson(route('whatsapp-cloud.threads.messages', self::WA_ID));
+        $json->assertOk();
+        $json->assertJsonPath('customer_360_url', $expectedUrl);
     }
 
     public function test_customer_360_shows_whatsapp_chat_link_when_messages_exist(): void

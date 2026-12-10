@@ -714,16 +714,16 @@
                     const mime = (msg.media_mime || '').toLowerCase();
                     const messageType = (msg.message_type || '').toLowerCase();
                     if (messageType === 'sticker') {
-                        return { label: 'Sticker', loadLabel: 'Load Sticker', kind: 'image', icon: '🏷️' };
+                        return { label: 'Sticker', loadAria: 'Load Sticker', kind: 'image', icon: '🏷️' };
                     }
                     if (mime.startsWith('image/')) {
-                        return { label: 'Photo', loadLabel: 'Load Photo', kind: 'image', icon: '📷' };
+                        return { label: 'Photo', loadAria: 'Load Photo', kind: 'image', icon: '📷' };
                     }
                     if (mime.startsWith('video/')) {
-                        return { label: 'Video', loadLabel: 'Load Video', kind: 'video', icon: '🎬' };
+                        return { label: 'Video', loadAria: 'Load Video', kind: 'video', icon: '🎬' };
                     }
                     if (mime.startsWith('audio/')) {
-                        return { label: 'Audio', loadLabel: 'Load Audio', kind: 'audio', icon: '🎵' };
+                        return { label: 'Audio', loadAria: 'Load Audio', kind: 'audio', icon: '🎵' };
                     }
                     return null;
                 }
@@ -746,13 +746,15 @@
                     const info = mediaLoadInfo(msg);
                     if (info) {
                         const sizeLabel = formatMediaSize(msg.media_size_bytes);
-                        return '<div class="wa-inbox-media-placeholder">' +
+                        const summary = escapeHtml(info.label) + (sizeLabel ? ' · ' + escapeHtml(sizeLabel) : '');
+                        const loadAria = escapeHtml(info.loadAria);
+                        return '<button type="button" class="wa-inbox-media-placeholder wa-inbox-media-placeholder--load" data-wa-load-media data-media-url="' + escapeHtml(url) + '" data-media-kind="' + escapeHtml(info.kind) + '" title="' + loadAria + '" aria-label="' + loadAria + '">' +
+                            '<span class="wa-inbox-media-placeholder__summary">' +
                             '<span class="wa-inbox-media-placeholder__icon" aria-hidden="true">' + info.icon + '</span>' +
-                            '<span class="wa-inbox-media-placeholder__body">' +
-                            '<span class="wa-inbox-media-placeholder__label">' + escapeHtml(info.label) + '</span>' +
-                            (sizeLabel ? '<span class="wa-inbox-media-placeholder__meta">' + escapeHtml(sizeLabel) + '</span>' : '') +
-                            '<button type="button" class="wa-inbox-media-placeholder__load" data-wa-load-media data-media-url="' + escapeHtml(url) + '" data-media-kind="' + escapeHtml(info.kind) + '">' + escapeHtml(info.loadLabel) + '</button>' +
-                            '</span></div>';
+                            '<span class="wa-inbox-media-placeholder__summary-text">' + summary + '</span>' +
+                            '</span>' +
+                            '<i class="bi bi-arrow-clockwise wa-inbox-media-placeholder__refresh" aria-hidden="true"></i>' +
+                            '</button>';
                     }
                     const mime = (msg.media_mime || '').toLowerCase();
                     const name = escapeHtml(msg.media_filename || 'Document');
@@ -814,7 +816,9 @@
                     const bubble = btn.closest('[data-msg-id]');
                     const msgId = bubble?.dataset.msgId;
                     if (msgId) loadedMediaIds.add(msgId);
-                    const placeholder = btn.closest('.wa-inbox-media-placeholder');
+                    const placeholder = btn.matches('.wa-inbox-media-placeholder--load')
+                        ? btn
+                        : btn.closest('.wa-inbox-media-placeholder');
                     if (!placeholder || !url || !kind) return;
                     const mount = document.createElement('div');
                     mount.innerHTML = loadedMediaHtml(url, kind);
