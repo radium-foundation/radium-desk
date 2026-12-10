@@ -377,6 +377,29 @@
                 let slashItems = [];
                 let selectedTemplate = null;
 
+                function normalizeTemplateContextValue(value) {
+                    if (value === null || value === undefined) {
+                        return '';
+                    }
+                    const str = String(value).trim();
+                    if (str === '' || str.toLowerCase() === 'null' || str.toLowerCase() === 'undefined') {
+                        return '';
+                    }
+                    return str;
+                }
+
+                function templateVarPlaceholder(key) {
+                    const labels = {
+                        device_model: 'Enter device model',
+                        customer_name: 'Enter customer name',
+                        order_id: 'Enter order ID',
+                    };
+                    if (labels[key]) {
+                        return labels[key];
+                    }
+                    return 'Enter ' + String(key || 'value').replace(/_/g, ' ');
+                }
+
                 function normalizeQuickReplies() {
                     return (composerBoot.quickReplies || []).filter(function (item) {
                         return item && typeof item === 'object' && item.body;
@@ -597,9 +620,10 @@
                     const ctx = composerBoot.templateContext || {};
                     const vars = Array.isArray(selectedTemplate.variables) ? selectedTemplate.variables : [];
                     templateVariableFields.innerHTML = vars.map(function (key, index) {
-                        const val = ctx[key] || '';
+                        const val = normalizeTemplateContextValue(ctx[key]);
+                        const placeholder = templateVarPlaceholder(key);
                         return '<label for="waTplVar' + index + '">' + escapeHtml(key.replace(/_/g, ' ')) + '</label>' +
-                            '<input type="text" class="form-control wa-tpl-var" id="waTplVar' + index + '" data-var-key="' + escapeHtml(key) + '" value="' + escapeHtml(val) + '" maxlength="512">';
+                            '<input type="text" class="form-control wa-tpl-var" id="waTplVar' + index + '" data-var-key="' + escapeHtml(key) + '" value="' + escapeHtml(val) + '" placeholder="' + escapeHtml(placeholder) + '" maxlength="512">';
                     }).join('');
                     renderTemplatePreview();
                 });
@@ -608,7 +632,7 @@
 
                 function collectTemplateParameters() {
                     return Array.from(templateVariableFields?.querySelectorAll('.wa-tpl-var') || []).map(function (input) {
-                        return input.value;
+                        return normalizeTemplateContextValue(input.value);
                     });
                 }
 
@@ -618,7 +642,8 @@
                     const params = collectTemplateParameters();
                     params.forEach(function (value, index) {
                         const token = '{{' + (index + 1) + '}}';
-                        text = text.split(token).join(value || '—');
+                        const replacement = value !== '' ? value : token;
+                        text = text.split(token).join(replacement);
                     });
                     templatePreview.textContent = text;
                 }

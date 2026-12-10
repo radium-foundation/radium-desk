@@ -10,13 +10,29 @@ use App\Models\WhatsAppCloudMessage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Throwable;
 
 class WhatsAppCloudInboxService
 {
     private const TABS = ['customers', 'unknown', 'spam'];
 
+    /** @var list<string> */
+    private const PRIORITY_TEMPLATE_NAMES = [
+        'driver_guides',
+        'support_schedule',
+        'support_schedule_followup',
+        'support_booking_confirmation',
+        'order_tracking_update',
+        'final_reminder_before_closure',
+        'wrong_serial',
+        'completed',
+    ];
+
     public function __construct(
         private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
+        private readonly WhatsAppCloudClient $whatsAppCloudClient,
     ) {}
 
     /**
@@ -400,7 +416,7 @@ class WhatsAppCloudInboxService
                 'customer_360_url' => null,
                 'incident_id' => null,
                 'order_id' => null,
-                'template_context' => $emptyContext,
+                'template_context' => $this->normalizeTemplateContext($emptyContext),
             ];
         }
 
@@ -422,11 +438,11 @@ class WhatsAppCloudInboxService
                 'customer_360_url' => route('dashboard.service-cases.customer-360', $incident),
                 'incident_id' => $incident->id,
                 'order_id' => $order->order_id,
-                'template_context' => [
+                'template_context' => $this->normalizeTemplateContext([
                     'customer_name' => $order->customer_name,
                     'order_id' => $order->order_id ?: $incident->reference_no,
                     'device_model' => $order->device_model,
-                ],
+                ]),
             ];
         }
 
@@ -443,11 +459,11 @@ class WhatsAppCloudInboxService
                 'customer_360_url' => route('dashboard.orders.customer-360', $order),
                 'incident_id' => null,
                 'order_id' => $order->order_id,
-                'template_context' => [
+                'template_context' => $this->normalizeTemplateContext([
                     'customer_name' => $order->customer_name,
                     'order_id' => $order->order_id,
                     'device_model' => $order->device_model,
-                ],
+                ]),
             ];
         }
 
@@ -455,8 +471,68 @@ class WhatsAppCloudInboxService
             'customer_360_url' => null,
             'incident_id' => null,
             'order_id' => null,
-            'template_context' => $emptyContext,
+            'template_context' => $this->normalizeTemplateContext($emptyContext),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return array{customer_name: string, order_id: string, device_model: string}
+     */
+    public function normalizeTemplateContext(array $context): array
+    {
+        return [
+            'customer_name' => $this->normalizeTemplateContextValue($context['customer_name'] ?? null),
+            'order_id' => $this->normalizeTemplateContextValue($context['order_id'] ?? null),
+            'device_model' => $this->normalizeTemplateContextValue($context['device_model'] ?? null),
+        ];
+    }
+
+    public function normalizeTemplateContextValue(mixed $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if (! is_scalar($value)) {
+            return '';
+        }
+
+        $string = trim((string) $value);
+        if ($string === '' || strcasecmp($string, 'null') === 0 || strcasecmp($string, 'undefined') === 0) {
+            return '';
+        }
+
+        return $string;
+    }
+
+    /**
+     * @return list<array{name: string, label: string, category: string, language: string, preview: string, variables: list<string>}>
+     */
+    public function approvedTemplates(): array
+    {
+        $wabaId = (string) config('whatsapp_cloud.waba_id');
+        $token = (string) config('whatsapp_cloud.access_token');
+
+        if ($wabaId === '' || $token === '') {
+            return $this->sortTemplates($this->catalogTemplates());
+        }
+
+        $cacheKey = 'wa_cloud_approved_templates_'.$wabaId;
+
+        try {
+            return Cache::remember($cacheKey, 900, function () {
+                try {
+                    $metaRows = $this->whatsAppCloudClient->listApprovedTemplates();
+
+                    return $this->sortTemplates($this->mapMetaTemplates($metaRows));
+                } catch (Throwable) {
+                    return $this->sortTemplates($this->catalogTemplates());
+                }
+            });
+        } catch (Throwable) {
+            return $this->sortTemplates($this->catalogTemplates());
+        }
     }
 
     public function lastInboundAt(string $waId): ?Carbon
@@ -533,16 +609,181 @@ class WhatsAppCloudInboxService
             return null;
         }
 
-        foreach (config('whatsapp_cloud.templates', []) as $template) {
-            if (! is_array($template)) {
-                continue;
-            }
+        foreach ($this->approvedTemplates() as $template) {
             if (($template['name'] ?? '') === $templateName) {
                 return $template;
             }
         }
 
         return null;
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function catalogTemplatesByName(): array
+    {
+        $map = [];
+        foreach (config('whatsapp_cloud.templates', []) as $template) {
+            if (! is_array($template)) {
+                continue;
+            }
+            $name = (string) ($template['name'] ?? '');
+            if ($name !== '') {
+                $map[$name] = $template;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @return list<array{name: string, label: string, category: string, language: string, preview: string, variables: list<string>}>
+     */
+    private function catalogTemplates(): array
+    {
+        $templates = [];
+        foreach (config('whatsapp_cloud.templates', []) as $template) {
+            if (! is_array($template) || ! filled($template['name'] ?? null)) {
+                continue;
+            }
+            $templates[] = [
+                'name' => (string) $template['name'],
+                'label' => (string) ($template['label'] ?? $template['name']),
+                'category' => (string) ($template['category'] ?? 'Support'),
+                'language' => (string) ($template['language'] ?? 'en'),
+                'preview' => (string) ($template['preview'] ?? ''),
+                'variables' => array_values(array_map(
+                    'strval',
+                    is_array($template['variables'] ?? null) ? $template['variables'] : [],
+                )),
+                '_sort_category' => 'UTILITY',
+            ];
+        }
+
+        return $templates;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $metaRows
+     * @return list<array{name: string, label: string, category: string, language: string, preview: string, variables: list<string>, _sort_category?: string}>
+     */
+    private function mapMetaTemplates(array $metaRows): array
+    {
+        $catalogByName = $this->catalogTemplatesByName();
+        $templates = [];
+
+        foreach ($metaRows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $name = (string) ($row['name'] ?? '');
+            if ($name === '') {
+                continue;
+            }
+
+            $configTpl = $catalogByName[$name] ?? null;
+            $metaCategory = strtoupper((string) ($row['category'] ?? ''));
+            $body = $this->extractTemplateBodyText(is_array($row['components'] ?? null) ? $row['components'] : []);
+            $variables = $configTpl !== null && is_array($configTpl['variables'] ?? null)
+                ? array_values(array_map('strval', $configTpl['variables']))
+                : $this->inferVariablesFromBody($body);
+
+            $templates[] = [
+                'name' => $name,
+                'label' => (string) ($configTpl['label'] ?? Str::headline(str_replace('_', ' ', $name))),
+                'category' => (string) ($configTpl['category'] ?? $this->displayCategoryForMeta($metaCategory, $name)),
+                'language' => (string) ($row['language'] ?? ($configTpl['language'] ?? 'en')),
+                'preview' => $body !== '' ? $body : (string) ($configTpl['preview'] ?? ''),
+                'variables' => $variables,
+                '_sort_category' => $metaCategory,
+            ];
+        }
+
+        return $templates;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $components
+     */
+    private function extractTemplateBodyText(array $components): string
+    {
+        foreach ($components as $component) {
+            if (! is_array($component)) {
+                continue;
+            }
+            if (strtoupper((string) ($component['type'] ?? '')) === 'BODY') {
+                return (string) ($component['text'] ?? '');
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function inferVariablesFromBody(string $body): array
+    {
+        if ($body === '' || preg_match_all('/\{\{(\d+)\}\}/', $body, $matches) < 1) {
+            return [];
+        }
+
+        $indices = array_map(static fn (string $digits): int => (int) $digits, $matches[1]);
+        $max = max($indices);
+        $variables = [];
+        for ($i = 1; $i <= $max; $i++) {
+            $variables[] = 'variable_'.$i;
+        }
+
+        return $variables;
+    }
+
+    private function displayCategoryForMeta(string $metaCategory, string $name): string
+    {
+        if ($name === 'hello_world') {
+            return 'Test';
+        }
+
+        return match ($metaCategory) {
+            'MARKETING' => 'Follow-up',
+            'AUTHENTICATION' => 'Support',
+            default => 'Support',
+        };
+    }
+
+    /**
+     * @param  list<array{name: string, label: string, category: string, language: string, preview: string, variables: list<string>, _sort_category?: string}>  $templates
+     * @return list<array{name: string, label: string, category: string, language: string, preview: string, variables: list<string>}>
+     */
+    private function sortTemplates(array $templates): array
+    {
+        usort($templates, function (array $a, array $b): int {
+            $catA = strtoupper((string) ($a['_sort_category'] ?? ''));
+            $catB = strtoupper((string) ($b['_sort_category'] ?? ''));
+            $utilityA = $catA === 'UTILITY' ? 0 : 1;
+            $utilityB = $catB === 'UTILITY' ? 0 : 1;
+            if ($utilityA !== $utilityB) {
+                return $utilityA <=> $utilityB;
+            }
+
+            $priA = array_search($a['name'], self::PRIORITY_TEMPLATE_NAMES, true);
+            $priB = array_search($b['name'], self::PRIORITY_TEMPLATE_NAMES, true);
+            $priA = $priA === false ? PHP_INT_MAX : $priA;
+            $priB = $priB === false ? PHP_INT_MAX : $priB;
+            if ($priA !== $priB) {
+                return $priA <=> $priB;
+            }
+
+            return strcmp($a['name'], $b['name']);
+        });
+
+        return array_map(static function (array $template): array {
+            unset($template['_sort_category']);
+
+            return $template;
+        }, $templates);
     }
 
     /**

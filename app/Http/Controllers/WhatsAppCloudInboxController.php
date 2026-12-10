@@ -70,8 +70,10 @@ class WhatsAppCloudInboxController extends Controller
             'activeMessages' => $activeMessages,
             'formatInboxTime' => static fn ($at): string => AppDateFormatter::format($at, 'd M, h:i A'),
             'quickReplies' => config('whatsapp_cloud.quick_replies', []),
-            'waTemplates' => config('whatsapp_cloud.templates', []),
-            'templateContext' => is_array($activeThread) ? ($activeThread['template_context'] ?? []) : [],
+            'waTemplates' => $this->inboxService->approvedTemplates(),
+            'templateContext' => is_array($activeThread)
+                ? $this->inboxService->normalizeTemplateContext($activeThread['template_context'] ?? [])
+                : $this->inboxService->normalizeTemplateContext([]),
         ]);
     }
 
@@ -220,7 +222,7 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         $parameters = array_values(array_map(
-            static fn (mixed $value): string => (string) $value,
+            fn (mixed $value): string => $this->inboxService->normalizeTemplateContextValue($value),
             $validated['parameters'] ?? [],
         ));
 
