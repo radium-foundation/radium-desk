@@ -13,6 +13,8 @@ use App\Models\WhatsAppCloudMessage;
 use App\Models\BonvoiceCallEvent;
 use App\Services\Bonvoice\BonvoiceAgentResolver;
 use App\Services\Bonvoice\BonvoiceCustomerCallService;
+use App\Services\Inbox\CustomerLastInteractedAgentResolver;
+use App\Services\ServiceCaseAssignmentService;
 use App\Services\Operations\BusinessHoursSlaCalculator;
 use App\Services\Operations\WorkCalendarService;
 use App\Support\AppDateFormatter;
@@ -54,6 +56,8 @@ class WhatsAppCloudInboxService
         private readonly WorkCalendarService $workCalendarService,
         private readonly BonvoiceCustomerCallService $bonvoiceCustomerCallService,
         private readonly BonvoiceAgentResolver $bonvoiceAgentResolver,
+        private readonly CustomerLastInteractedAgentResolver $customerLastInteractedAgentResolver,
+        private readonly ServiceCaseAssignmentService $serviceCaseAssignmentService,
     ) {}
 
     /**
@@ -139,6 +143,20 @@ class WhatsAppCloudInboxService
             ->groupBy('wa_id')
             ->pluck('last_inbound_at', 'wa_id');
 
+        $dismissedAtByWaId = WhatsAppCloudContact::query()
+            ->whereIn('wa_id', $waIds)
+            ->whereNotNull('needs_reply_dismissed_at')
+            ->pluck('needs_reply_dismissed_at', 'wa_id');
+
+        $needsReplyFor = function (WhatsAppCloudMessage $message) use ($lastInboundByWaId, $dismissedAtByWaId): bool {
+            $lastInboundRaw = $lastInboundByWaId->get($message->wa_id);
+            $lastInboundAt = $lastInboundRaw !== null ? Carbon::parse($lastInboundRaw) : null;
+            $dismissedRaw = $dismissedAtByWaId->get($message->wa_id);
+            $dismissedAt = $dismissedRaw !== null ? Carbon::parse($dismissedRaw) : null;
+
+            return $this->threadNeedsReply($message, $lastInboundAt, $dismissedAt);
+        };
+
         $windowStart = now()->subHours(24);
 
         $ignoreNeedsReplyFilter = in_array($tab, ['auto', 'spam'], true);
@@ -152,12 +170,12 @@ class WhatsAppCloudInboxService
 
         if ($unifiedNeedsReply) {
             $needsReplyMessages = $latestMessages
-                ->filter(function (WhatsAppCloudMessage $message) use ($classification, $matchesOwner): bool {
+                ->filter(function (WhatsAppCloudMessage $message) use ($classification, $matchesOwner, $needsReplyFor): bool {
                     $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
                     if (! in_array($bucket, ['customers', 'unknown'], true)) {
                         return false;
                     }
-                    if (! $this->threadNeedsReply($message)) {
+                    if (! $needsReplyFor($message)) {
                         return false;
                     }
 
@@ -185,13 +203,13 @@ class WhatsAppCloudInboxService
             });
 
             $needsReplyCount = $tabMessages
-                ->filter(fn (WhatsAppCloudMessage $message): bool => $this->threadNeedsReply($message))
+                ->filter(fn (WhatsAppCloudMessage $message): bool => $needsReplyFor($message))
                 ->filter($matchesOwner)
                 ->count();
 
             $filtered = $tabMessages
-                ->filter(function (WhatsAppCloudMessage $message) use ($needsReplyOnly, $ignoreNeedsReplyFilter, $matchesOwner): bool {
-                    if ($needsReplyOnly && ! $ignoreNeedsReplyFilter && ! $this->threadNeedsReply($message)) {
+                ->filter(function (WhatsAppCloudMessage $message) use ($needsReplyOnly, $ignoreNeedsReplyFilter, $matchesOwner, $needsReplyFor): bool {
+                    if ($needsReplyOnly && ! $ignoreNeedsReplyFilter && ! $needsReplyFor($message)) {
                         return false;
                     }
 
@@ -229,6 +247,7 @@ class WhatsAppCloudInboxService
                 $previewInboundByWaId,
                 $insertDividerAt,
                 $othersDividerCount,
+                $needsReplyFor,
             ): array {
                 $lastInboundRaw = $lastInboundByWaId->get($message->wa_id);
                 if ($lastInboundRaw === null && $message->direction === 'inbound' && $message->created_at !== null) {
@@ -241,7 +260,7 @@ class WhatsAppCloudInboxService
                 $desk = $classification['desk_by_wa_id'][$message->wa_id] ?? null;
                 $caseOwner = $classification['case_owner_by_wa_id'][$message->wa_id] ?? null;
                 $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
-                $needsReply = $this->threadNeedsReply($message);
+                $needsReply = $needsReplyFor($message);
                 $slaPresentation = $needsReply
                     ? $this->slaDotPresentation($lastInboundAt, is_array($caseOwner) ? ($caseOwner['case_owner_user_id'] ?? null) : null)
                     : ['dot_class' => null, 'tooltip' => null];
@@ -275,6 +294,8 @@ class WhatsAppCloudInboxService
                     'sla_dot_class' => $slaPresentation['dot_class'],
                     'sla_dot_tooltip' => $slaPresentation['tooltip'],
                     'is_spam' => ($classification['bucket_by_wa_id'][$message->wa_id] ?? '') === 'spam',
+                    'bucket' => $bucket,
+                    'is_other_bucket' => $bucket === 'unknown',
                 ];
 
                 if ($insertDividerAt !== null && $index === $insertDividerAt) {
@@ -979,8 +1000,21 @@ class WhatsAppCloudInboxService
         ];
     }
 
-    private function threadNeedsReply(WhatsAppCloudMessage $latestMessage): bool
-    {
+    private function threadNeedsReply(
+        WhatsAppCloudMessage $latestMessage,
+        ?Carbon $lastInboundAt = null,
+        ?Carbon $dismissedAt = null,
+    ): bool {
+        if ($dismissedAt !== null) {
+            $inboundAt = $lastInboundAt;
+            if ($inboundAt === null && $latestMessage->direction === 'inbound') {
+                $inboundAt = $latestMessage->created_at;
+            }
+            if ($inboundAt !== null && ! $inboundAt->greaterThan($dismissedAt)) {
+                return false;
+            }
+        }
+
         if ($latestMessage->direction === 'inbound') {
             return true;
         }
@@ -1322,12 +1356,29 @@ class WhatsAppCloudInboxService
             return ['total' => 0, 'customers' => 0, 'unknown' => 0];
         }
 
+        $waIds = $latestMessages->pluck('wa_id')->unique()->values()->all();
+        $lastInboundByWaId = WhatsAppCloudMessage::query()
+            ->selectRaw('wa_id, MAX(created_at) as last_inbound_at')
+            ->where('direction', 'inbound')
+            ->whereIn('wa_id', $waIds)
+            ->groupBy('wa_id')
+            ->pluck('last_inbound_at', 'wa_id');
+        $dismissedAtByWaId = WhatsAppCloudContact::query()
+            ->whereIn('wa_id', $waIds)
+            ->whereNotNull('needs_reply_dismissed_at')
+            ->pluck('needs_reply_dismissed_at', 'wa_id');
+
         $classification = $this->classifyThreads($latestMessages);
         $customers = 0;
         $unknown = 0;
 
         foreach ($latestMessages as $message) {
-            if (! $this->threadNeedsReply($message)) {
+            $lastInboundRaw = $lastInboundByWaId->get($message->wa_id);
+            $lastInboundAt = $lastInboundRaw !== null ? Carbon::parse($lastInboundRaw) : null;
+            $dismissedRaw = $dismissedAtByWaId->get($message->wa_id);
+            $dismissedAt = $dismissedRaw !== null ? Carbon::parse($dismissedRaw) : null;
+
+            if (! $this->threadNeedsReply($message, $lastInboundAt, $dismissedAt)) {
                 continue;
             }
 
@@ -1677,5 +1728,90 @@ class WhatsAppCloudInboxService
         usort($markers, static fn (array $a, array $b): int => strcmp($b['occurred_at'], $a['occurred_at']));
 
         return array_slice($markers, 0, 12);
+    }
+
+    public function dismissNeedsReplyForWa(string $waId): void
+    {
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+        $customerPhone = $this->phoneNormalizer->customerPhoneFromWaId($waId);
+
+        WhatsAppCloudContact::query()->updateOrCreate(
+            ['wa_id' => $waId],
+            [
+                'customer_phone' => $customerPhone,
+                'needs_reply_dismissed_at' => now(),
+            ],
+        );
+
+        $this->forgetNeedsReplyCountsCache();
+    }
+
+    public function clearNeedsReplyDismissOnInbound(string $waId): void
+    {
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+
+        WhatsAppCloudContact::query()
+            ->where('wa_id', $waId)
+            ->whereNotNull('needs_reply_dismissed_at')
+            ->update(['needs_reply_dismissed_at' => null]);
+    }
+
+    public function assignOnInboundIfUnassigned(WhatsAppCloudMessage $message): void
+    {
+        if ($message->direction !== 'inbound') {
+            return;
+        }
+
+        $this->clearNeedsReplyDismissOnInbound((string) $message->wa_id);
+
+        $incident = $this->resolveActiveOperationalIncidentForWa(
+            (string) $message->wa_id,
+            $message->customer_phone,
+        );
+
+        if ($incident === null || $incident->assigned_to_user_id !== null) {
+            return;
+        }
+
+        $agent = $this->customerLastInteractedAgentResolver->resolve(
+            $message->customer_phone,
+            null,
+            fn (User $user): bool => $this->isInboxSupportOwner($user),
+        );
+
+        if ($agent === null) {
+            return;
+        }
+
+        try {
+            $this->serviceCaseAssignmentService->reassign(
+                $incident,
+                $agent,
+                $agent,
+            );
+        } catch (Throwable) {
+            // Non-fatal: inbox auto-assignment must not block ingestion.
+        }
+    }
+
+    public function assignOnReplyIfUnassigned(User $user, string $waId): void
+    {
+        if (! $this->isInboxSupportOwner($user)) {
+            return;
+        }
+
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+        $customerPhone = $this->phoneNormalizer->customerPhoneFromWaId($waId);
+        $incident = $this->resolveActiveOperationalIncidentForWa($waId, $customerPhone);
+
+        if ($incident === null || $incident->assigned_to_user_id !== null) {
+            return;
+        }
+
+        try {
+            $this->serviceCaseAssignmentService->reassign($incident, $user, $user);
+        } catch (Throwable) {
+            // Non-fatal during reply send.
+        }
     }
 }

@@ -177,6 +177,7 @@ class WhatsAppCloudWebhookProcessor
 
         if ($existing === null && ! $isSpamContact) {
             $this->maybeBoostPriorityForInbound($record);
+            $this->inboxService->assignOnInboundIfUnassigned($record);
         }
     }
 

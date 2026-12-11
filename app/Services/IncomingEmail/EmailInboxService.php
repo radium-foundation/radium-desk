@@ -7,6 +7,7 @@ use App\Enums\IncomingEmailMessageStatus;
 use App\Models\EmailInboxNote;
 use App\Models\EmailInboxSenderRule;
 use App\Models\EmailInboxThreadState;
+use App\Services\Inbox\CustomerLastInteractedAgentResolver;
 use App\Models\Incident;
 use App\Models\IncomingEmailMessage;
 use App\Models\Order;
@@ -44,6 +45,7 @@ class EmailInboxService
         private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
         private readonly Customer360IncidentResolver $customer360IncidentResolver,
         private readonly IncomingEmailLiveContentService $liveContentService,
+        private readonly CustomerLastInteractedAgentResolver $customerLastInteractedAgentResolver,
     ) {}
 
     public function inboxActive(): bool
@@ -553,7 +555,12 @@ class EmailInboxService
             );
 
             $owner = $this->resolveOwner($state, $messages);
-            $needsReply = $this->needsReply($bucket, $lastInboundAt, $lastOutboundAt);
+            $needsReply = $this->needsReply(
+                $bucket,
+                $lastInboundAt,
+                $lastOutboundAt,
+                $state?->needs_reply_dismissed_at,
+            );
 
             $desk = $this->deskContext($messages);
             $whatsapp = $this->whatsappCrossChannel($desk);
@@ -581,6 +588,7 @@ class EmailInboxService
                 'desk' => $desk,
                 'whatsapp' => $whatsapp,
                 'customer_360_url' => $this->customer360Url($desk),
+                'is_other_bucket' => $bucket === 'others',
             ];
         }
 
@@ -878,7 +886,7 @@ class EmailInboxService
         return null;
     }
 
-    private function needsReply(string $bucket, mixed $lastInboundAt, mixed $lastOutboundAt): bool
+    private function needsReply(string $bucket, mixed $lastInboundAt, mixed $lastOutboundAt, mixed $dismissedAt = null): bool
     {
         if (! in_array($bucket, ['customers', 'others'], true)) {
             return false;
@@ -889,6 +897,14 @@ class EmailInboxService
         }
 
         $inbound = $lastInboundAt instanceof Carbon ? $lastInboundAt : Carbon::parse($lastInboundAt);
+
+        if ($dismissedAt !== null) {
+            $dismissed = $dismissedAt instanceof Carbon ? $dismissedAt : Carbon::parse($dismissedAt);
+            if (! $inbound->greaterThan($dismissed)) {
+                return false;
+            }
+        }
+
         if ($lastOutboundAt === null) {
             return true;
         }
@@ -1492,5 +1508,55 @@ class EmailInboxService
             'short_break_minutes' => 0,
             'weekly_off_days' => [Carbon::SUNDAY],
         ]);
+    }
+
+    public function archiveNeedsReply(string $threadId): void
+    {
+        $this->touchThreadState($threadId)->update(['needs_reply_dismissed_at' => now()]);
+        $this->forgetNeedsReplyCache();
+    }
+
+    public function clearNeedsReplyDismissOnInbound(string $threadId): void
+    {
+        EmailInboxThreadState::query()
+            ->where('thread_id', $threadId)
+            ->whereNotNull('needs_reply_dismissed_at')
+            ->update(['needs_reply_dismissed_at' => null]);
+    }
+
+    public function handleInboundMessage(IncomingEmailMessage $message): void
+    {
+        if ($message->status === IncomingEmailMessageStatus::Ignored) {
+            return;
+        }
+
+        $threadId = $this->effectiveThreadId($message);
+        $this->clearNeedsReplyDismissOnInbound($threadId);
+        $this->autoAssignOnInboundIfUnassigned($message, $threadId);
+    }
+
+    public function autoAssignOnInboundIfUnassigned(IncomingEmailMessage $message, string $threadId): void
+    {
+        $state = EmailInboxThreadState::query()->where('thread_id', $threadId)->first();
+        if ($state?->assigned_to_user_id !== null) {
+            return;
+        }
+
+        $desk = $this->deskContext(collect([$message]));
+        $customerPhone = isset($desk['customer_phone']) ? (string) $desk['customer_phone'] : null;
+        $fromEmail = strtolower(trim((string) $message->from_email));
+
+        $agent = $this->customerLastInteractedAgentResolver->resolve(
+            $customerPhone,
+            $fromEmail !== '' ? $fromEmail : null,
+            fn (User $user): bool => $this->isInboxSupportOwner($user),
+        );
+
+        if ($agent === null) {
+            return;
+        }
+
+        $this->touchThreadState($threadId)->update(['assigned_to_user_id' => $agent->id]);
+        $this->forgetNeedsReplyCache();
     }
 }

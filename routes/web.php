@@ -218,6 +218,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/whatsapp-inbox/threads/{waId}/note', [WhatsAppCloudInboxController::class, 'storeNote'])
         ->middleware('throttle:30,1')
         ->name('whatsapp-cloud.threads.note');
+    Route::post('/whatsapp-inbox/threads/{waId}/archive', [WhatsAppCloudInboxController::class, 'archive'])
+        ->name('whatsapp-cloud.threads.archive');
     Route::get('/whatsapp-inbox/media/{message}', [WhatsAppCloudInboxController::class, 'media'])
         ->whereNumber('message')
         ->name('whatsapp-cloud.media');
@@ -230,6 +232,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('email-inbox.threads.owner');
     Route::post('/email-inbox/threads/{threadId}/bucket', [EmailInboxController::class, 'bucket'])
         ->name('email-inbox.threads.bucket');
+    Route::post('/email-inbox/threads/{threadId}/archive', [EmailInboxController::class, 'archive'])
+        ->name('email-inbox.threads.archive');
     Route::post('/email-inbox/messages/{incomingEmailMessage}/reply', [EmailInboxController::class, 'reply'])
         ->middleware('throttle:30,1')
         ->name('email-inbox.messages.reply');

@@ -13,6 +13,7 @@ class EmailInboxThreadState extends Model
         'bucket_override',
         'last_inbound_at',
         'last_outbound_at',
+        'needs_reply_dismissed_at',
     ];
 
     protected function casts(): array
@@ -20,6 +21,7 @@ class EmailInboxThreadState extends Model
         return [
             'last_inbound_at' => 'datetime',
             'last_outbound_at' => 'datetime',
+            'needs_reply_dismissed_at' => 'datetime',
         ];
     }
 
