@@ -8,6 +8,7 @@ use App\Services\IncomingEmail\IncomingEmailLiveContentService;
 use App\Services\OutgoingEmail\OutgoingEmailReplyService;
 use App\Services\OutgoingEmail\OutgoingEmailTemplatePreviewService;
 use App\Support\AppDateFormatter;
+use App\Services\Realtime\RealtimeRuntimeConfig;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -21,6 +22,7 @@ class EmailInboxController extends Controller
         private readonly OutgoingEmailReplyService $replyService,
         private readonly OutgoingEmailTemplatePreviewService $templatePreviewService,
         private readonly IncomingEmailLiveContentService $liveContentService,
+        private readonly RealtimeRuntimeConfig $realtimeRuntime,
     ) {}
 
     public function index(Request $request): View
@@ -59,6 +61,8 @@ class EmailInboxController extends Controller
             $activeThread = $this->inboxService->threadDetail($activeThreadId, $request->user());
         }
 
+        $realtime = $this->realtimeRuntime->forDashboardBlade();
+
         return view('email-inbox.index', [
             'search' => $search,
             'searchExpanded' => $searchExpanded,
@@ -74,6 +78,21 @@ class EmailInboxController extends Controller
             'templates' => $this->templatePreviewService->availableTemplates($request->user()),
             'replyMailbox' => config('inbound_email.reply.mailboxes.0', 'mail@radiumbox.com'),
             'formatInboxTime' => static fn ($at): string => AppDateFormatter::format($at, 'd M, h:i A'),
+            'liveSignature' => $this->inboxService->inboxLiveSignature(),
+            'echoBroadcaster' => $realtime['echoBroadcaster'],
+            'echoKey' => $realtime['echoKey'],
+            'echoHost' => $realtime['echoHost'],
+            'echoPort' => $realtime['echoPort'],
+            'echoScheme' => $realtime['echoScheme'],
+        ]);
+    }
+
+    public function liveSignature(): JsonResponse
+    {
+        $this->assertAccess();
+
+        return response()->json([
+            'signature' => $this->inboxService->inboxLiveSignature(),
         ]);
     }
 
@@ -193,10 +212,20 @@ class EmailInboxController extends Controller
             throw new HttpException(404, 'Attachment is not available for download.');
         }
 
-        return response($payload['binary'], 200, [
+        $filename = str_replace('"', '', $payload['filename']);
+        $inline = request()->boolean('inline');
+        $disposition = $inline ? 'inline' : 'attachment';
+
+        $headers = [
             'Content-Type' => $payload['mime_type'],
-            'Content-Disposition' => 'inline; filename="'.str_replace('"', '', $payload['filename']).'"',
-        ]);
+            'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
+        ];
+
+        if ($inline) {
+            $headers['Cache-Control'] = 'private, max-age=300';
+        }
+
+        return response($payload['binary'], 200, $headers);
     }
 
     private function assertAccess(): void

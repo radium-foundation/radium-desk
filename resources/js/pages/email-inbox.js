@@ -1,4 +1,5 @@
 import { initCustomer360Drawer } from '../customer-360-drawer';
+import { initEmailInboxLive } from '../email-inbox-live';
 import { initTooltips } from '../tooltips';
 import { showAppToast } from '../core/toast';
 
@@ -20,23 +21,62 @@ document.addEventListener('DOMContentLoaded', () => {
         initTooltips,
     });
 
-    const openEmailCustomer360 = (button) => {
-        const incidentId = button.getAttribute('data-incident-id');
-        if (incidentId) {
-            const referenceLabel = button.getAttribute('data-reference-label') ?? '';
-            document.dispatchEvent(new CustomEvent('customer360:open', {
-                detail: {
-                    incidentId,
-                    referenceLabel,
+    const openEmailCustomer360FromIncident = (incidentId, referenceLabel) => {
+        document.dispatchEvent(new CustomEvent('customer360:open', {
+            detail: {
+                incidentId,
+                referenceLabel,
+            },
+        }));
+    };
+
+    const openEmailCustomer360FromFetchUrl = async (fetchUrl, referenceLabel) => {
+        try {
+            const response = await fetch(fetchUrl, {
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'text/html',
+                    'X-Requested-With': 'XMLHttpRequest',
                 },
-            }));
+            });
+
+            if (!response.ok) {
+                throw new Error('fetch failed');
+            }
+
+            const html = await response.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const indexEl = doc.querySelector('[data-c360-search-index]');
+            let incidentId = null;
+
+            if (indexEl) {
+                const index = JSON.parse(indexEl.getAttribute('data-c360-search-index') ?? '{}');
+                incidentId = index.incidentId ?? null;
+            }
+
+            if (!incidentId) {
+                throw new Error('incident missing');
+            }
+
+            openEmailCustomer360FromIncident(String(incidentId), referenceLabel);
+        } catch {
+            showAppToast('Unable to open Customer 360. Please try again.');
+        }
+    };
+
+    const openEmailCustomer360 = (button) => {
+        const referenceLabel = button.getAttribute('data-reference-label') ?? '';
+        const incidentId = button.getAttribute('data-incident-id');
+
+        if (incidentId) {
+            openEmailCustomer360FromIncident(incidentId, referenceLabel);
 
             return;
         }
 
         const fetchUrl = button.getAttribute('data-customer-360-fetch-url');
         if (fetchUrl) {
-            window.location.assign(fetchUrl);
+            void openEmailCustomer360FromFetchUrl(fetchUrl, referenceLabel);
         }
     };
 
@@ -44,6 +84,82 @@ document.addEventListener('DOMContentLoaded', () => {
     customer360Button?.addEventListener('click', () => {
         openEmailCustomer360(customer360Button);
     });
+
+    initEmailInboxLive(page);
+
+    const initEmailImageLightbox = () => {
+        const lightbox = document.getElementById('emailInboxImageLightbox');
+        const imgEl = document.getElementById('emailInboxLightboxImg');
+        const filenameEl = document.getElementById('emailInboxLightboxFilename');
+        const downloadEl = document.getElementById('emailInboxLightboxDownload');
+        const messagesEl = document.getElementById('emailInboxMessages');
+
+        if (!lightbox || !imgEl || !messagesEl) {
+            return;
+        }
+
+        const close = () => {
+            lightbox.hidden = true;
+            imgEl.removeAttribute('src');
+            if (filenameEl) {
+                filenameEl.textContent = '';
+            }
+            document.body.classList.remove('wa-inbox-lightbox-open');
+        };
+
+        const open = (src, filename, downloadUrl) => {
+            imgEl.src = src;
+            imgEl.alt = filename || 'Email attachment preview';
+
+            if (filenameEl) {
+                filenameEl.textContent = filename || '';
+            }
+
+            if (downloadEl) {
+                downloadEl.href = downloadUrl || src;
+                downloadEl.download = filename || '';
+            }
+
+            lightbox.hidden = false;
+            document.body.classList.add('wa-inbox-lightbox-open');
+            lightbox.querySelector('[data-email-lightbox-close]')?.focus();
+        };
+
+        messagesEl.addEventListener('click', (event) => {
+            const trigger = event.target.closest('[data-email-image-lightbox]');
+            if (!trigger) {
+                return;
+            }
+
+            event.preventDefault();
+            const src = trigger.getAttribute('data-image-src');
+            if (!src) {
+                return;
+            }
+
+            open(
+                src,
+                trigger.getAttribute('data-filename') ?? '',
+                trigger.getAttribute('data-download-url') ?? src,
+            );
+        });
+
+        lightbox.addEventListener('click', (event) => {
+            if (event.target.closest('[data-email-lightbox-close]')) {
+                close();
+            }
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape' || lightbox.hidden) {
+                return;
+            }
+
+            close();
+        });
+    };
+
+    initEmailImageLightbox();
 
     const csrf = page.dataset.csrf;
     const searchToggle = document.getElementById('emailInboxSearchToggle');

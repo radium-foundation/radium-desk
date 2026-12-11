@@ -16,6 +16,10 @@ Broadcast::channel('notifications.{userId}', function (User $user, $userId): boo
     return DashboardChannelAuthorization::canSubscribeToNotifications($user, $userId);
 });
 
+Broadcast::channel('email-inbox.{userId}', function (User $user, $userId): bool {
+    return (int) $user->id === (int) $userId && $user->can('email.reply');
+});
+
 Broadcast::channel('dashboard.incident.{incidentId}', function (User $user, $incidentId): bool {
     return DashboardChannelAuthorization::canSubscribeToIncident($user, $incidentId);
 });
