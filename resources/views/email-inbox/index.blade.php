@@ -64,25 +64,43 @@
                         </a>
                     @endforeach
                 </nav>
-                <div class="wa-inbox-toolbar wa-inbox-toolbar--compact d-flex flex-nowrap align-items-center gap-2">
-                    <button type="button" class="btn btn-sm btn-link text-secondary px-1" id="emailInboxSearchToggle" aria-expanded="{{ $searchExpanded ? 'true' : 'false' }}" title="Search">🔍</button>
-                    <button type="button" class="btn btn-sm btn-link text-secondary px-1" id="emailInboxManualRefresh" title="Refresh inbox" aria-label="Refresh inbox">↻</button>
+                <div class="wa-inbox-filter-row wa-inbox-filter-row--compact" id="emailInboxFilterRow">
+                    <button type="button"
+                            class="wa-inbox-filter-icon-btn {{ $searchExpanded ? 'is-active' : '' }}"
+                            id="emailInboxSearchToggle"
+                            aria-expanded="{{ $searchExpanded ? 'true' : 'false' }}"
+                            aria-controls="emailInboxSearchPanel"
+                            title="Search">🔍</button>
+                    <button type="button"
+                            class="wa-inbox-filter-icon-btn"
+                            id="emailInboxManualRefresh"
+                            title="Refresh inbox"
+                            aria-label="Refresh inbox">↻</button>
                     <a href="{{ route('email-inbox.index', $inboxQuery(['needs_reply' => $needsReply ? '0' : '1', 'tab' => 'customers', 'thread_id' => null])) }}"
                        @class(['wa-inbox-needs-reply', 'email-inbox-needs-reply', 'is-active' => $needsReply])>
                         Needs Reply
-                        @if($needsReplyTotal > 0)<sup>{{ $needsReplyTotal }}</sup>@endif
+                        @if($needsReply && $needsReplyTotal > 0)
+                            <sup class="wa-inbox-needs-reply-count" aria-label="{{ (int) $needsReplyTotal }} need reply">{{ (int) $needsReplyTotal }}</sup>
+                        @endif
                     </a>
-                    <div class="dropdown ms-auto">
+                    <div class="wa-inbox-owner-filter dropdown">
                         @php
-                            $ownerLabel = 'All Agents';
+                            $ownerLabel = 'All';
+                            $ownerFilterTitle = 'All Agents';
                             if ($ownerFilter === 'unassigned') {
                                 $ownerLabel = 'Unassigned';
+                                $ownerFilterTitle = 'Unassigned';
                             } elseif ($ownerFilter !== 'all' && ctype_digit((string) $ownerFilter)) {
                                 $matchedOwner = collect($assignableOwners)->firstWhere('id', (int) $ownerFilter);
                                 $ownerLabel = $matchedOwner ? $ownerFirstName($matchedOwner) : 'Agent';
+                                $ownerFilterTitle = $matchedOwner['name'] ?? $ownerLabel;
                             }
                         @endphp
-                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle wa-inbox-owner-pill wa-inbox-owner-pill--compact" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="{{ $ownerLabel === 'All Agents' ? 'All Agents' : (collect($assignableOwners)->firstWhere('id', (int) $ownerFilter)['name'] ?? $ownerLabel) }}">
+                        <button class="wa-inbox-owner-pill wa-inbox-owner-pill--compact dropdown-toggle"
+                                type="button"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false"
+                                title="{{ $ownerFilterTitle }}">
                             Owner: {{ $ownerLabel }}
                         </button>
                         <ul class="dropdown-menu dropdown-menu-sm">
@@ -141,20 +159,19 @@
                                 @endif
                                 <div class="wa-inbox-thread-bottom">
                                     <span class="wa-inbox-thread-preview">
-                                        @if(! empty($thread['is_zeptomail']))
-                                            <span class="badge rounded-pill text-bg-secondary email-inbox-zeptomail-pill">ZeptoMail</span>
-                                        @endif
                                         @if(! empty($thread['has_attachments']))<span aria-hidden="true">📎 </span>@endif
                                         {{ Str::limit($thread['preview'], 72) }}
+                                        @if(! empty($thread['is_zeptomail']))
+                                            <span class="wa-inbox-delivery-status-pill">{{ $thread['zeptomail_status_label'] ?? 'Sent' }}</span>
+                                        @endif
                                     </span>
                                     <span class="wa-inbox-thread-status">
-                                        @if(! empty($thread['is_zeptomail']))
-                                            <span class="badge email-inbox-zeptomail-status">{{ $thread['zeptomail_status_label'] ?? 'Sent' }}</span>
-                                        @endif
                                         @if(! empty($thread['needs_reply']))
                                             <span class="{{ $dotClass }}" title="{{ $thread['sla_dot_tooltip'] ?? 'Needs reply' }}" aria-hidden="true"></span>
                                         @endif
-                                        <span class="wa-inbox-owner-chip">{{ $thread['owner_initials'] ?? 'UA' }}</span>
+                                        @if(empty($thread['is_zeptomail']))
+                                            <span class="wa-inbox-owner-chip">{{ $thread['owner_initials'] ?? 'UA' }}</span>
+                                        @endif
                                     </span>
                                 </div>
                             </a>

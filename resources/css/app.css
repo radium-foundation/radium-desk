@@ -25417,33 +25417,31 @@ body.customer-360-drawer-open .app-sidebar {
 /* WhatsApp Cloud Inbox (resources/views/whatsapp-cloud/inbox.blade.php) */
 .wa-inbox-page { height: calc(100vh - 7rem); min-height: 420px; }
 .wa-inbox-shell { display: flex; height: 100%; border: 1px solid var(--bs-border-color); border-radius: 12px; overflow: hidden; background: var(--bs-body-bg); }
-.wa-inbox-threads { width: 300px; max-width: 36%; border-right: 1px solid var(--bs-border-color); display: flex; flex-direction: column; }
-.wa-inbox-tabs { display: flex; flex-wrap: nowrap; gap: .35rem; padding: 0 .25rem; border-bottom: 1px solid var(--bs-border-color); }
-.wa-inbox-tab { flex: 1 1 0; min-width: 0; padding: .45rem .45rem; text-align: center; font-size: .65rem; font-weight: 600; line-height: 1.25; white-space: nowrap; text-decoration: none; color: var(--bs-secondary-color); border-bottom: 2px solid transparent; letter-spacing: .01em; }
+.wa-inbox-threads { width: 340px; max-width: 38%; min-width: 0; border-right: 1px solid var(--bs-border-color); display: flex; flex-direction: column; }
+.wa-inbox-tabs { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 0 8px; border-bottom: 1px solid var(--bs-border-color); }
+.wa-inbox-tab { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 2px; text-align: center; font-size: 0.68rem; font-weight: 600; line-height: 1.25; white-space: nowrap; text-decoration: none; color: var(--bs-secondary-color); border-bottom: 2px solid transparent; letter-spacing: .01em; }
 .wa-inbox-tab:hover { color: inherit; background: rgba(0,0,0,.02); }
 .wa-inbox-tab.is-active { color: var(--bs-primary); border-bottom-color: var(--bs-primary); }
-.wa-inbox-filter-row { display: flex; align-items: center; gap: .4rem; padding: .55rem .75rem; border-bottom: 1px solid var(--bs-border-color); flex-wrap: wrap; }
-.wa-inbox-filter-row--compact { flex-wrap: nowrap; gap: .35rem; padding: .5rem .65rem; }
-.wa-inbox-filter-row--compact .wa-inbox-owner-filter { margin-left: auto; flex-shrink: 0; }
-.wa-inbox-owner-pill--compact { font-size: 11.5px; max-width: 9.5rem; padding: .2rem .5rem; line-height: 1.2; }
-.wa-inbox-toolbar--compact { flex-wrap: nowrap; padding: .5rem .65rem; gap: .35rem; }
-.wa-inbox-toolbar--compact .dropdown { margin-left: auto; flex-shrink: 0; }
+.wa-inbox-filter-row { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-bottom: 1px solid var(--bs-border-color); flex-wrap: nowrap; overflow: hidden; min-width: 0; }
+.wa-inbox-filter-row--compact { flex-wrap: nowrap; gap: 6px; padding: 7px 10px; }
+.wa-inbox-filter-row--compact .wa-inbox-owner-filter { margin-left: auto; flex-shrink: 0; min-width: 0; }
+.wa-inbox-owner-pill--compact { font-size: 11px; max-width: 115px; padding: .2rem .45rem; line-height: 1.2; }
 .wa-inbox-thread-section-divider { padding: .45rem .75rem .25rem; font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--bs-secondary-color); border-top: 1px solid rgba(0, 0, 0, .06); margin-top: .15rem; }
 .wa-inbox-filter-icon-btn { border: 1px solid var(--bs-border-color); background: rgba(0,0,0,.02); border-radius: 8px; width: 2rem; height: 2rem; line-height: 1; cursor: pointer; padding: 0; }
 .wa-inbox-filter-icon-btn.is-active { border-color: rgba(13,110,253,.35); background: rgba(13,110,253,.1); }
 .wa-inbox-search-panel { padding: 0 .75rem .65rem; border-bottom: 1px solid var(--bs-border-color); }
 .wa-inbox-search-panel.is-collapsed { display: none; }
-.wa-inbox-needs-reply { position: relative; font-size: .72rem; font-weight: 600; padding: .25rem .55rem; border-radius: 999px; border: 1px solid var(--bs-border-color); text-decoration: none; color: var(--bs-secondary-color); white-space: nowrap; display: inline-flex; align-items: center; gap: .2rem; }
-.wa-inbox-needs-reply.is-active { background: rgba(25,135,84,.12); border-color: rgba(25,135,84,.35); color: #146c43; }
+.wa-inbox-needs-reply { position: relative; font-size: 11px; font-weight: 600; padding: .25rem .55rem; border-radius: 999px; border: 1px solid var(--bs-border-color); text-decoration: none; color: var(--bs-secondary-color); white-space: nowrap; display: inline-flex; align-items: center; gap: .2rem; flex-shrink: 0; }
+.wa-inbox-needs-reply.is-active { background: #ecfdf5; border-color: rgba(5, 150, 105, .35); color: #047857; }
 .wa-inbox-needs-reply-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1rem; height: 1rem; padding: 0 .25rem; border-radius: 999px; background: #dc3545; color: #fff; font-size: .58rem; font-weight: 700; line-height: 1; top: -.35rem; margin-left: .15rem; }
-.wa-inbox-owner-pill { font-size: .72rem; font-weight: 600; padding: .25rem .55rem; border-radius: 999px; border: 1px solid var(--bs-border-color); background: rgba(0,0,0,.02); color: var(--bs-body-color); white-space: nowrap; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.wa-inbox-owner-pill { font-size: 11px; font-weight: 600; padding: .25rem .55rem; border-radius: 999px; border: 1px solid var(--bs-border-color); background: rgba(0,0,0,.02); color: var(--bs-body-color); white-space: nowrap; max-width: 115px; overflow: hidden; text-overflow: ellipsis; }
 .wa-inbox-owner-filter { margin-left: auto; }
 .wa-inbox-thread-list { overflow-y: auto; flex: 1; }
 .wa-inbox-thread-item { display: block; padding: .65rem .75rem; text-decoration: none; color: inherit; border-bottom: 1px solid rgba(0,0,0,.04); }
 .wa-inbox-thread-item:hover { background: rgba(0,0,0,.03); }
 .wa-inbox-thread-item.is-active { background: rgba(25,135,84,.08); }
 .wa-inbox-thread-top, .wa-inbox-thread-bottom { display: flex; justify-content: space-between; gap: .5rem; align-items: center; }
-.wa-inbox-thread-desk { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: .15rem; }
+.wa-inbox-thread-desk { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: .15rem; }
 .wa-inbox-chat-header__identity { min-width: 0; flex: 1 1 auto; }
 .wa-inbox-chat-header__phone-row { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin-top: .15rem; }
 .wa-inbox-chat-header__phone-row--primary { margin-top: 0; align-items: center; }
@@ -25460,9 +25458,10 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-window-countdown.is-ok { color: #146c43; border-color: rgba(25,135,84,.28); background: rgba(25,135,84,.1); }
 .wa-inbox-window-countdown.is-warning { color: #b45309; border-color: rgba(255,193,7,.45); background: rgba(255,193,7,.16); }
 .wa-inbox-window-countdown.is-expired { color: var(--bs-secondary-color); border-color: var(--bs-border-color); background: rgba(0,0,0,.03); }
-.wa-inbox-thread-title { font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wa-inbox-thread-time { font-size: .72rem; color: var(--bs-secondary-color); white-space: nowrap; }
-.wa-inbox-thread-preview { font-size: .8rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.wa-inbox-thread-title { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wa-inbox-thread-time { font-size: 11px; color: var(--bs-secondary-color); white-space: nowrap; flex-shrink: 0; }
+.wa-inbox-thread-preview { font-size: 11.5px; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.wa-inbox-delivery-status-pill { display: inline-flex; align-items: center; flex-shrink: 0; margin-left: .35rem; font-size: 10px; font-weight: 600; line-height: 1; padding: .15rem .4rem; border-radius: 999px; background: #e8f4ff; color: #0b5ed7; vertical-align: middle; }
 .wa-inbox-thread-status { display: inline-flex; align-items: center; gap: .35rem; flex-shrink: 0; }
 .wa-inbox-unread-dot { width: 8px; height: 8px; border-radius: 50%; background: #0d6efd; flex-shrink: 0; }
 .wa-inbox-unread-dot.wa-inbox-dot--delayed { background: #dc3545; }
@@ -25485,7 +25484,6 @@ body.customer-360-drawer-open .app-sidebar {
 .email-inbox-page .wa-inbox-shell { min-height: 0; }
 .email-inbox-page .wa-inbox-threads { min-height: 0; }
 .email-inbox-page .wa-inbox-chat { min-height: 0; overflow: hidden; }
-.email-inbox-page .wa-inbox-tab { font-size: .62rem; }
 .email-inbox-messages { align-items: stretch; }
 .email-inbox-stream-card { max-width: 85%; border-radius: 10px; padding: .75rem 1rem; border: 1px solid var(--bs-border-color); }
 .email-inbox-stream-card--inbound { align-self: flex-start; background: #ffffff; border-left: 3px solid #2563eb; }
@@ -25497,15 +25495,12 @@ body.customer-360-drawer-open .app-sidebar {
     overflow-wrap: anywhere;
     word-break: break-word;
 }
-.email-inbox-zeptomail-pill { font-size: .6rem; vertical-align: middle; }
-.email-inbox-zeptomail-status { font-size: .62rem; font-weight: 600; background: #e8f4ff; color: #0b5ed7; }
 .email-inbox-zeptomail-detail { max-width: 100%; }
 .email-inbox-composer { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; padding: 10px 14px; }
 .email-inbox-composer-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
 .email-inbox-composer-textarea { width: 100%; box-sizing: border-box; resize: none; min-height: 76px; }
 .email-inbox-page .wa-inbox-composer { display: block; padding: 0; grid-template-columns: unset; }
 .email-inbox-attach-chip { display: inline-flex; align-items: center; gap: .25rem; font-size: .75rem; padding: .2rem .45rem; border-radius: 999px; background: rgba(0,0,0,.06); margin: .15rem .25rem 0 0; text-decoration: none; color: inherit; }
-.email-inbox-needs-reply sup { color: #dc3545; font-size: .65em; margin-left: .15rem; }
 .wa-inbox-search-panel.is-collapsed { display: none; }
 .wa-inbox-chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .wa-inbox-chat-header { padding: .85rem 1rem; border-bottom: 1px solid var(--bs-border-color); display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }

@@ -552,7 +552,7 @@ class EmailInboxTest extends TestCase
 
         $html = (string) $this->actingAs($agent)->get(route('email-inbox.index', ['needs_reply' => 1]))->assertOk()->getContent();
         $this->assertStringContainsString('Others · 1', $html);
-        $this->assertMatchesRegularExpression('/email-inbox-needs-reply is-active[^<]*<sup>2<\/sup>/', $html);
+        $this->assertMatchesRegularExpression('/email-inbox-needs-reply is-active[^<]*<sup[^>]*>2<\/sup>/', $html);
     }
 
     public function test_needs_reply_toggle_off_via_explicit_param(): void
