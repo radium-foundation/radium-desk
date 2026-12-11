@@ -336,7 +336,7 @@ class EmailInboxTest extends TestCase
         $email = 'multi-order@example.com';
 
         $older = $this->seedOrder($email);
-        $older->update(['order_id' => 'RD-OLD', 'ordered_at' => now()->subDays(10)]);
+        $older->update(['order_id' => 'RD-OLD', 'created_at' => now()->subDays(10)]);
 
         $newer = Order::query()->create([
             'order_id' => 'RD-NEW',
@@ -344,7 +344,7 @@ class EmailInboxTest extends TestCase
             'customer_name' => 'Buyer',
             'customer_email' => $email,
             'customer_phone' => '9876500000',
-            'ordered_at' => now(),
+            'created_at' => now(),
             'status' => 'active',
             'created_by' => $older->created_by,
         ]);
