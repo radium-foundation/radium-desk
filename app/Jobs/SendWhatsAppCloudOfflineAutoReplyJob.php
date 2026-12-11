@@ -30,18 +30,14 @@ class SendWhatsAppCloudOfflineAutoReplyJob implements ShouldQueue
             return;
         }
 
+        if (! $autoReplyService->shouldSendForInbound($message)) {
+            return;
+        }
+
         if (WhatsAppCloudContact::query()
             ->where('wa_id', $message->wa_id)
             ->where('is_spam', true)
             ->exists()) {
-            return;
-        }
-
-        if ($autoReplyService->hasLiveSupportAgent()) {
-            return;
-        }
-
-        if (! $autoReplyService->shouldSendForInbound($message)) {
             return;
         }
 

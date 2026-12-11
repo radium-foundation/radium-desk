@@ -10,17 +10,23 @@
     @php
         $inboxQuery = static function (array $extra = []) use ($search, $tab, $needsReply, $ownerFilter, $activeThreadId, $searchExpanded): array {
             $effectiveTab = (string) ($extra['tab'] ?? $tab);
-
-            return array_filter(array_merge([
+            $params = array_merge([
                 'q' => $search !== '' ? $search : null,
                 'search' => $searchExpanded ? '1' : null,
-                'tab' => $tab,
-                'needs_reply' => $needsReply
-                    ? (in_array($effectiveTab, ['auto', 'spam'], true) ? null : '1')
-                    : (in_array($effectiveTab, ['customers', 'others'], true) ? '0' : null),
+                'tab' => $effectiveTab,
                 'owner' => ($ownerFilter ?? 'all') !== 'all' ? $ownerFilter : null,
                 'thread_id' => $activeThreadId,
-            ], $extra), static fn (mixed $value): bool => $value !== null && $value !== '');
+            ], $extra);
+
+            if (! array_key_exists('needs_reply', $params)) {
+                if ($needsReply && ! in_array($effectiveTab, ['auto', 'spam'], true)) {
+                    $params['needs_reply'] = '1';
+                } elseif (! $needsReply && in_array($effectiveTab, ['customers', 'others'], true)) {
+                    $params['needs_reply'] = '0';
+                }
+            }
+
+            return array_filter($params, static fn (mixed $value): bool => $value !== null && $value !== '');
         };
         $ownerFirstName = static function (array $ownerOption): string {
             return (string) ($ownerOption['first_name'] ?? Str::before(trim((string) ($ownerOption['name'] ?? '')), ' '));
@@ -37,15 +43,15 @@
             <aside class="wa-inbox-threads" aria-label="Email threads">
                 <nav class="wa-inbox-tabs" aria-label="Thread categories">
                     @foreach(['customers' => 'Customers', 'others' => 'Others', 'auto' => 'Auto', 'spam' => 'Spam'] as $tabKey => $tabLabel)
-                        <a href="{{ route('email-inbox.index', $inboxQuery(['tab' => $tabKey, 'thread_id' => null])) }}"
+                        <a href="{{ route('email-inbox.index', $inboxQuery(['tab' => $tabKey, 'thread_id' => null, 'needs_reply' => '0'])) }}"
                            @class(['wa-inbox-tab', 'is-active' => $tab === $tabKey])>
                             {{ $tabLabel }} ({{ (int) ($tabCounts[$tabKey] ?? 0) }})
                         </a>
                     @endforeach
                 </nav>
-                <div class="wa-inbox-toolbar d-flex flex-wrap align-items-center gap-2">
+                <div class="wa-inbox-toolbar wa-inbox-toolbar--compact d-flex flex-nowrap align-items-center gap-2">
                     <button type="button" class="btn btn-sm btn-link text-secondary px-1" id="emailInboxSearchToggle" aria-expanded="{{ $searchExpanded ? 'true' : 'false' }}" title="Search">🔍</button>
-                    <a href="{{ route('email-inbox.index', $inboxQuery(['needs_reply' => $needsReply ? '0' : '1'])) }}"
+                    <a href="{{ route('email-inbox.index', $inboxQuery(['needs_reply' => $needsReply ? '0' : '1', 'tab' => 'customers', 'thread_id' => null])) }}"
                        @class(['wa-inbox-needs-reply', 'email-inbox-needs-reply', 'is-active' => $needsReply])>
                         Needs Reply
                         @if($needsReplyTotal > 0)<sup>{{ $needsReplyTotal }}</sup>@endif
@@ -60,7 +66,7 @@
                                 $ownerLabel = $matchedOwner ? $ownerFirstName($matchedOwner) : 'Agent';
                             }
                         @endphp
-                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle wa-inbox-owner-pill wa-inbox-owner-pill--compact" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="{{ $ownerLabel === 'All Agents' ? 'All Agents' : (collect($assignableOwners)->firstWhere('id', (int) $ownerFilter)['name'] ?? $ownerLabel) }}">
                             Owner: {{ $ownerLabel }}
                         </button>
                         <ul class="dropdown-menu dropdown-menu-sm">
@@ -97,6 +103,9 @@
                 </form>
                 <ul class="wa-inbox-thread-list list-unstyled mb-0">
                     @forelse($threads as $thread)
+                        @if(! empty($thread['section_divider']))
+                            <li class="wa-inbox-thread-section-divider" aria-hidden="true">{{ $thread['section_divider'] }}</li>
+                        @endif
                         @php
                             $isActive = $activeThreadId === $thread['thread_id'];
                             $dotClass = 'wa-inbox-unread-dot';

@@ -33,6 +33,10 @@ class WhatsAppCloudOfflineAutoReplyService
             return false;
         }
 
+        if (! app(WhatsAppCloudInboxService::class)->inboundEligibleForOfflineAutoReply($inboundMessage)) {
+            return false;
+        }
+
         if (WhatsAppCloudContact::query()
             ->where('wa_id', $inboundMessage->wa_id)
             ->where('is_spam', true)

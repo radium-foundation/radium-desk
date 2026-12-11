@@ -97,29 +97,81 @@ class EmailInboxService
         }
 
         $ignoreNeedsReplyFilter = in_array($tab, ['auto', 'spam'], true);
+        $unifiedNeedsReply = $needsReplyOnly && ! $ignoreNeedsReplyFilter;
 
-        $filtered = collect($threads)
-            ->filter(function (array $thread) use ($tab, $needsReplyOnly, $ignoreNeedsReplyFilter, $parsedOwner, $search, $viewer): bool {
-                if ($thread['bucket'] !== $tab) {
-                    return false;
-                }
-                if ($needsReplyOnly && ! $ignoreNeedsReplyFilter && ! $thread['needs_reply']) {
-                    return false;
-                }
-                if (! $this->threadMatchesOwnerFilter($thread['owner'], $parsedOwner, $viewer)) {
-                    return false;
-                }
-                if ($search !== '' && ! $this->threadMatchesSearch($thread, $search)) {
-                    return false;
+        $baseFilter = function (array $thread) use ($parsedOwner, $search, $viewer): bool {
+            if (! $this->threadMatchesOwnerFilter($thread['owner'], $parsedOwner, $viewer)) {
+                return false;
+            }
+            if ($search !== '' && ! $this->threadMatchesSearch($thread, $search)) {
+                return false;
+            }
+
+            return true;
+        };
+
+        if ($unifiedNeedsReply) {
+            $needsReplyThreads = collect($threads)
+                ->filter(function (array $thread) use ($baseFilter): bool {
+                    if (! in_array($thread['bucket'], ['customers', 'others'], true) || ! $thread['needs_reply']) {
+                        return false;
+                    }
+
+                    return $baseFilter($thread);
+                });
+
+            $customerThreads = $needsReplyThreads
+                ->filter(fn (array $thread): bool => $thread['bucket'] === 'customers')
+                ->sortByDesc('sort_at')
+                ->values();
+            $otherThreads = $needsReplyThreads
+                ->filter(fn (array $thread): bool => $thread['bucket'] === 'others')
+                ->sortByDesc('sort_at')
+                ->values();
+
+            $ordered = $customerThreads->concat($otherThreads)->take($limit)->values();
+            $othersDividerCount = $otherThreads->count();
+            $insertDividerAt = $customerThreads->isNotEmpty() && $otherThreads->isNotEmpty()
+                ? $customerThreads->count()
+                : null;
+
+            $listRows = $ordered->values()->map(function (array $thread, int $index) use ($viewer, $insertDividerAt, $othersDividerCount): array {
+                $sla = $thread['needs_reply']
+                    ? $this->slaDotPresentation(
+                        $thread['last_inbound_at'],
+                        $thread['owner']['user_id'] ?? null,
+                        $viewer?->id,
+                    )
+                    : ['dot_class' => null, 'tooltip' => null];
+
+                $row = array_merge($thread, [
+                    'sla_dot_class' => $sla['dot_class'],
+                    'sla_dot_tooltip' => $sla['tooltip'],
+                ]);
+
+                if ($insertDividerAt !== null && $index === $insertDividerAt) {
+                    $row['section_divider'] = 'Others · '.$othersDividerCount;
                 }
 
-                return true;
-            })
-            ->sortByDesc('sort_at')
-            ->take($limit)
-            ->values();
+                return $row;
+            })->all();
+        } else {
+            $filtered = collect($threads)
+                ->filter(function (array $thread) use ($tab, $needsReplyOnly, $ignoreNeedsReplyFilter, $baseFilter): bool {
+                    if ($thread['bucket'] !== $tab) {
+                        return false;
+                    }
+                    if ($needsReplyOnly && ! $ignoreNeedsReplyFilter && ! $thread['needs_reply']) {
+                        return false;
+                    }
 
-        $list = $filtered->map(function (array $thread) use ($viewer): array {
+                    return $baseFilter($thread);
+                })
+                ->sortByDesc('sort_at')
+                ->take($limit)
+                ->values();
+
+            $listRows = $filtered->map(function (array $thread) use ($viewer): array {
             $sla = $thread['needs_reply']
                 ? $this->slaDotPresentation(
                     $thread['last_inbound_at'],
@@ -128,14 +180,15 @@ class EmailInboxService
                 )
                 : ['dot_class' => null, 'tooltip' => null];
 
-            return array_merge($thread, [
-                'sla_dot_class' => $sla['dot_class'],
-                'sla_dot_tooltip' => $sla['tooltip'],
-            ]);
-        })->all();
+                return array_merge($thread, [
+                    'sla_dot_class' => $sla['dot_class'],
+                    'sla_dot_tooltip' => $sla['tooltip'],
+                ]);
+            })->all();
+        }
 
         return [
-            'threads' => $list,
+            'threads' => $listRows,
             'tab_counts' => $tabCounts,
             'needs_reply_total' => $needsReplyTotal,
             'active_tab' => $tab,
