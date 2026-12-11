@@ -23,6 +23,7 @@ class OutgoingEmailReplyService
         private readonly GmailApiClient $gmailApiClient,
         private readonly AuditLogService $auditLogService,
         private readonly OutgoingEmailComposeGate $composeGate,
+        private readonly OutgoingEmailInboxSignatureService $inboxSignatureService,
     ) {}
 
     /**
@@ -77,6 +78,8 @@ class OutgoingEmailReplyService
         if (! $gate['allowed']) {
             abort(403, 'Email reply is not allowed: '.($gate['reason'] ?? 'denied'));
         }
+
+        $bodyHtml = $this->inboxSignatureService->appendToBodyHtml($bodyHtml, $user);
 
         return $this->dispatchSend(
             $user,

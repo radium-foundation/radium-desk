@@ -211,6 +211,9 @@
                                 <span class="small text-muted">From: {{ $replyMailbox }}</span>
                             </div>
                             <textarea id="emailInboxComposerBody" class="form-control email-inbox-composer-textarea" rows="4" placeholder="Write a reply… Type / for canned templates"></textarea>
+                            @if(! empty($inboxSignatureEnabled) && filled($inboxSignaturePreview ?? null))
+                                <p id="emailInboxSignaturePreview" class="email-inbox-signature-preview small text-muted mb-0">{{ $inboxSignaturePreview }}</p>
+                            @endif
                             <div class="email-inbox-composer-row email-inbox-composer-row--actions">
                                 <div class="d-flex flex-wrap gap-2 align-items-center">
                                     <label class="btn btn-sm btn-outline-secondary mb-0">

@@ -97,7 +97,14 @@ const bindEmailInboxRightPane = (page) => {
     const sendBtn = pane.querySelector('#emailInboxSendBtn');
     const attachInput = pane.querySelector('#emailInboxAttachInput');
     const attachChips = pane.querySelector('#emailInboxAttachChips');
+    const signaturePreview = pane.querySelector('#emailInboxSignaturePreview');
     const files = [];
+
+    const syncSignaturePreviewVisibility = () => {
+        if (signaturePreview) {
+            signaturePreview.hidden = mode === 'note';
+        }
+    };
 
     composer.querySelectorAll('[data-composer-tab]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -109,8 +116,11 @@ const bindEmailInboxRightPane = (page) => {
             if (sendBtn) {
                 sendBtn.textContent = mode === 'note' ? 'Save Note' : 'Send Reply';
             }
+            syncSignaturePreviewVisibility();
         });
     });
+
+    syncSignaturePreviewVisibility();
 
     const archiveBtn = pane.querySelector('#emailInboxArchiveBtn');
     archiveBtn?.addEventListener('click', async () => {

@@ -366,6 +366,8 @@ return [
         'max_attachments' => 3,
 
         'max_attachment_mb' => 10,
+
+        'signature_enabled' => filter_var(env('INBOUND_EMAIL_SIGNATURE_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
     /*

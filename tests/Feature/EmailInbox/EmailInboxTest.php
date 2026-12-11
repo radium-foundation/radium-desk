@@ -41,6 +41,7 @@ class EmailInboxTest extends TestCase
             'inbound_email.reply.mailboxes' => ['support@radiumbox.com'],
             'inbound_email.inbox.not_before' => '2026-12-11 00:00:00',
             'inbound_email.gmail.api_base_url' => 'https://gmail.googleapis.com',
+            'inbound_email.inbox.signature_enabled' => true,
         ]);
 
         $this->seed(RolePermissionSeeder::class);
@@ -226,6 +227,121 @@ class EmailInboxTest extends TestCase
 
         Http::assertSentCount(0);
         $this->assertSame(1, EmailInboxNote::query()->count());
+    }
+
+    public function test_inbox_reply_mime_includes_branded_signature_in_plain_and_html(): void
+    {
+        $capturedRaw = null;
+        Http::fake([
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/send' => function ($request) use (&$capturedRaw) {
+                $capturedRaw = $request->data()['raw'] ?? null;
+
+                return Http::response([
+                    'id' => 'out-signature',
+                    'threadId' => 'thr-signature',
+                ], 200);
+            },
+        ]);
+
+        $agent = $this->supportAgent();
+        $agent->update(['name' => 'Asha Patel']);
+
+        $message = $this->createIncoming([
+            'thread_id' => 'thr-signature',
+            'from_email' => 'client@example.com',
+            'received_at' => '2026-12-11 12:00:00',
+            'provider' => 'gmail',
+            'provider_message_id' => 'gmail-signature',
+            'rfc_message_id' => '<signature@example.test>',
+        ]);
+
+        $this->actingAs($agent)->postJson(route('email-inbox.messages.reply', $message), [
+            'subject' => 'Re: Help',
+            'body_html' => '<p>We will assist you shortly.</p>',
+        ])->assertOk();
+
+        $this->assertIsString($capturedRaw);
+        $decoded = $this->decodeMime($capturedRaw);
+        $this->assertStringContainsString('text/plain', $decoded);
+        $this->assertStringContainsString('text/html', $decoded);
+        $this->assertStringContainsString('Asha Patel', $decoded);
+        $this->assertStringContainsString('Radium Box Support', $decoded);
+        $this->assertStringContainsString('84343 84343', $decoded);
+        $this->assertStringContainsString('radiumbox.com', $decoded);
+        $this->assertStringContainsString('Warm regards,', $decoded);
+        $this->assertStringContainsString('border-top: 1px solid #e2e8f0', $decoded);
+    }
+
+    public function test_inbox_reply_skips_duplicate_signature_when_body_already_branded(): void
+    {
+        $capturedRaw = null;
+        Http::fake([
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/send' => function ($request) use (&$capturedRaw) {
+                $capturedRaw = $request->data()['raw'] ?? null;
+
+                return Http::response([
+                    'id' => 'out-dedupe',
+                    'threadId' => 'thr-dedupe',
+                ], 200);
+            },
+        ]);
+
+        $agent = $this->supportAgent();
+        $message = $this->createIncoming([
+            'thread_id' => 'thr-dedupe',
+            'from_email' => 'client2@example.com',
+            'received_at' => '2026-12-11 12:05:00',
+            'provider' => 'gmail',
+            'provider_message_id' => 'gmail-dedupe',
+            'rfc_message_id' => '<dedupe@example.test>',
+        ]);
+
+        $this->actingAs($agent)->postJson(route('email-inbox.messages.reply', $message), [
+            'subject' => 'Re: Thanks',
+            'body_html' => '<p>Cheers</p><div>Warm regards,<br>Radium Box Support</div>',
+        ])->assertOk();
+
+        $decoded = $this->decodeMime((string) $capturedRaw);
+        $this->assertStringNotContainsString('tel:+918434384343', $decoded);
+        $this->assertStringNotContainsString('border-top: 1px solid #e2e8f0', $decoded);
+    }
+
+    public function test_inbox_reply_omits_auto_signature_when_config_disabled(): void
+    {
+        config(['inbound_email.inbox.signature_enabled' => false]);
+
+        $capturedRaw = null;
+        Http::fake([
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/send' => function ($request) use (&$capturedRaw) {
+                $capturedRaw = $request->data()['raw'] ?? null;
+
+                return Http::response([
+                    'id' => 'out-no-sig',
+                    'threadId' => 'thr-no-sig',
+                ], 200);
+            },
+        ]);
+
+        $agent = $this->supportAgent();
+        $agent->update(['name' => 'No Sig Agent']);
+
+        $message = $this->createIncoming([
+            'thread_id' => 'thr-no-sig',
+            'from_email' => 'client3@example.com',
+            'received_at' => '2026-12-11 12:10:00',
+            'provider' => 'gmail',
+            'provider_message_id' => 'gmail-no-sig',
+            'rfc_message_id' => '<nosig@example.test>',
+        ]);
+
+        $this->actingAs($agent)->postJson(route('email-inbox.messages.reply', $message), [
+            'subject' => 'Re: Plain',
+            'body_html' => '<p>Plain body only</p>',
+        ])->assertOk();
+
+        $decoded = $this->decodeMime((string) $capturedRaw);
+        $this->assertStringNotContainsString('Warm regards,', $decoded);
+        $this->assertStringNotContainsString('84343 84343', $decoded);
     }
 
     public function test_mime_builder_with_and_without_attachments(): void
