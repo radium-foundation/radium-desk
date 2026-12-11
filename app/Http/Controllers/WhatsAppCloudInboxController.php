@@ -49,6 +49,7 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         $activeWaId = $request->string('wa_id')->trim()->toString();
+        $globalSearch = $search !== '';
         $needsReply = $this->resolveNeedsReplyFilter($request, $search, $activeWaId, $tab);
         $ownerFilter = $request->string('owner')->trim()->toString();
 
@@ -66,7 +67,7 @@ class WhatsAppCloudInboxController extends Controller
         $threadPayload = $this->inboxService->threads(
             search: $search !== '' ? $search : null,
             tab: $tab,
-            needsReplyOnly: $needsReply,
+            needsReplyOnly: $globalSearch ? false : $needsReply,
             preferredWaId: $activeWaId !== '' ? $activeWaId : null,
             inferTabFromPreferredWaId: $activeWaId !== '' && ! $request->has('tab'),
             viewer: $request->user(),
@@ -83,6 +84,7 @@ class WhatsAppCloudInboxController extends Controller
 
         return view('whatsapp-cloud.inbox', [
             'search' => $search,
+            'globalSearch' => $globalSearch,
             'tab' => $threadPayload['active_tab'],
             'tabCounts' => $threadPayload['tab_counts'],
             'needsReply' => $needsReply,

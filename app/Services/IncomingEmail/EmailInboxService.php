@@ -116,10 +116,11 @@ class EmailInboxService
         }
 
         $ignoreNeedsReplyFilter = in_array($tab, ['auto', 'spam'], true);
-        $unifiedNeedsReply = $needsReplyOnly && ! $ignoreNeedsReplyFilter;
+        $globalSearch = $search !== '';
+        $unifiedNeedsReply = $needsReplyOnly && ! $ignoreNeedsReplyFilter && ! $globalSearch;
 
-        $baseFilter = function (array $thread) use ($parsedOwner, $search, $viewer): bool {
-            if (! $this->threadMatchesOwnerFilter($thread['owner'], $parsedOwner, $viewer)) {
+        $baseFilter = function (array $thread) use ($parsedOwner, $search, $viewer, $globalSearch): bool {
+            if (! $globalSearch && ! $this->threadMatchesOwnerFilter($thread['owner'], $parsedOwner, $viewer)) {
                 return false;
             }
             if ($search !== '' && ! $this->threadMatchesSearch($thread, $search)) {
@@ -129,7 +130,28 @@ class EmailInboxService
             return true;
         };
 
-        if ($unifiedNeedsReply) {
+        if ($globalSearch) {
+            $filtered = collect($threads)
+                ->filter(fn (array $thread): bool => $this->threadMatchesSearch($thread, $search))
+                ->sortByDesc('sort_at')
+                ->take($limit)
+                ->values();
+
+            $listRows = $filtered->map(function (array $thread) use ($viewer): array {
+                $sla = $thread['needs_reply']
+                    ? $this->slaDotPresentation(
+                        $thread['last_inbound_at'],
+                        $thread['owner']['user_id'] ?? null,
+                        $viewer?->id,
+                    )
+                    : ['dot_class' => null, 'tooltip' => null];
+
+                return array_merge($thread, [
+                    'sla_dot_class' => $sla['dot_class'],
+                    'sla_dot_tooltip' => $sla['tooltip'],
+                ]);
+            })->all();
+        } elseif ($unifiedNeedsReply) {
             $needsReplyThreads = collect($threads)
                 ->filter(function (array $thread) use ($baseFilter): bool {
                     if (! in_array($thread['bucket'], ['customers', 'others'], true) || ! $thread['needs_reply']) {
@@ -1396,6 +1418,8 @@ class EmailInboxService
     private function threadMatchesSearch(array $thread, string $search): bool
     {
         $needle = Str::lower($search);
+        $desk = is_array($thread['desk'] ?? null) ? $thread['desk'] : [];
+
         $haystack = Str::lower(implode(' ', array_filter([
             $thread['subject'] ?? '',
             $thread['from_name'] ?? '',
@@ -1404,6 +1428,7 @@ class EmailInboxService
             $thread['display_title'] ?? '',
             $thread['display_subtitle'] ?? '',
             $thread['preview'] ?? '',
+            $desk['order_id'] ?? '',
         ])));
 
         return str_contains($haystack, $needle);

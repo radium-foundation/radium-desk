@@ -36,6 +36,7 @@ class EmailInboxController extends Controller
             $tab = 'customers';
         }
 
+        $globalSearch = $search !== '';
         $needsReply = $request->has('needs_reply')
             ? $request->boolean('needs_reply')
             : ! in_array($tab, ['auto', 'spam'], true);
@@ -55,7 +56,7 @@ class EmailInboxController extends Controller
         $payload = $this->inboxService->threads(
             search: $search !== '' ? $search : null,
             tab: $tab,
-            needsReplyOnly: $needsReply,
+            needsReplyOnly: $globalSearch ? false : $needsReply,
             ownerFilter: $ownerFilter,
             preferredThreadId: $activeThreadId !== '' ? $activeThreadId : null,
             viewer: $request->user(),
@@ -70,6 +71,7 @@ class EmailInboxController extends Controller
 
         return view('email-inbox.index', [
             'search' => $search,
+            'globalSearch' => $globalSearch,
             'searchExpanded' => $searchExpanded,
             'tab' => $payload['active_tab'],
             'tabCounts' => $payload['tab_counts'],

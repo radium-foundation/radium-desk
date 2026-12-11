@@ -160,7 +160,8 @@ class WhatsAppCloudInboxService
         $windowStart = now()->subHours(24);
 
         $ignoreNeedsReplyFilter = in_array($tab, ['auto', 'spam'], true);
-        $unifiedNeedsReply = $needsReplyOnly && ! $ignoreNeedsReplyFilter;
+        $globalSearch = $search !== '';
+        $unifiedNeedsReply = $needsReplyOnly && ! $ignoreNeedsReplyFilter && ! $globalSearch;
 
         $matchesOwner = fn (WhatsAppCloudMessage $message): bool => $this->threadMatchesOwnerFilter(
             $classification['case_owner_by_wa_id'][$message->wa_id] ?? null,
@@ -168,7 +169,26 @@ class WhatsAppCloudInboxService
             $viewer,
         );
 
-        if ($unifiedNeedsReply) {
+        if ($globalSearch) {
+            $filtered = $latestMessages
+                ->sortByDesc('created_at')
+                ->take($limit)
+                ->values();
+
+            $needsReplyCount = $latestMessages
+                ->filter(function (WhatsAppCloudMessage $message) use ($classification, $needsReplyFor): bool {
+                    $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
+                    if (! in_array($bucket, ['customers', 'unknown'], true)) {
+                        return false;
+                    }
+
+                    return $needsReplyFor($message);
+                })
+                ->count();
+
+            $insertDividerAt = null;
+            $othersDividerCount = 0;
+        } elseif ($unifiedNeedsReply) {
             $needsReplyMessages = $latestMessages
                 ->filter(function (WhatsAppCloudMessage $message) use ($classification, $matchesOwner, $needsReplyFor): bool {
                     $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
@@ -227,9 +247,11 @@ class WhatsAppCloudInboxService
             if (! $hasPreferred) {
                 $preferredMessage = $latestMessages->firstWhere('wa_id', $normalizedPreferred);
                 $preferredBucket = $classification['bucket_by_wa_id'][$normalizedPreferred] ?? '';
-                $preferredAllowed = $unifiedNeedsReply
-                    ? in_array($preferredBucket, ['customers', 'unknown'], true)
-                    : $preferredBucket === $tab;
+                $preferredAllowed = $globalSearch
+                    ? true
+                    : ($unifiedNeedsReply
+                        ? in_array($preferredBucket, ['customers', 'unknown'], true)
+                        : $preferredBucket === $tab);
                 if ($preferredMessage !== null && $preferredAllowed) {
                     $filtered = $filtered->prepend($preferredMessage);
                 }
@@ -1032,16 +1054,29 @@ class WhatsAppCloudInboxService
         }
 
         $like = '%'.$search.'%';
-        $digits = $this->phoneNormalizer->normalizeWaId($search);
+        $digits = $this->phoneNormalizer->normalizePhoneSearchDigits($search);
+        $waDigits = $this->phoneNormalizer->normalizeWaId($search);
+        $e164Digits = $digits !== '' ? $this->phoneNormalizer->toE164Digits($digits) : '';
 
-        return $query->where(function (Builder $inner) use ($like, $digits, $search): void {
+        return $query->where(function (Builder $inner) use ($like, $digits, $waDigits, $e164Digits, $search): void {
             $inner->where('wa_id', 'like', $like)
                 ->orWhere('customer_phone', 'like', $like)
-                ->orWhere('contact_name', 'like', $like);
+                ->orWhere('contact_name', 'like', $like)
+                ->orWhere('body', 'like', $like);
 
             if ($digits !== '' && $digits !== $search) {
-                $inner->orWhere('wa_id', 'like', '%'.$digits.'%')
-                    ->orWhere('customer_phone', 'like', '%'.$digits.'%');
+                $digitLike = '%'.$digits.'%';
+                $inner->orWhere('wa_id', 'like', $digitLike)
+                    ->orWhere('customer_phone', 'like', $digitLike);
+            }
+
+            if ($e164Digits !== '' && $e164Digits !== $digits && $e164Digits !== $waDigits) {
+                $inner->orWhere('wa_id', 'like', '%'.$e164Digits.'%');
+            }
+
+            if ($waDigits !== '' && $waDigits !== $digits) {
+                $inner->orWhere('wa_id', 'like', '%'.$waDigits.'%')
+                    ->orWhere('customer_phone', 'like', '%'.$waDigits.'%');
             }
         });
     }
