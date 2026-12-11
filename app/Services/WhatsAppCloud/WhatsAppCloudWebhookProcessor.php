@@ -8,6 +8,7 @@ use App\Jobs\SyncWhatsAppCloudMediaJob;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\AutomationIdentityService;
+use App\Services\Inbox\InboxLiveBroadcastService;
 use App\Services\ServiceCasePriorityService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -23,6 +24,7 @@ class WhatsAppCloudWebhookProcessor
         private readonly WhatsAppCloudInboxService $inboxService,
         private readonly ServiceCasePriorityService $priorityService,
         private readonly AutomationIdentityService $automationIdentity,
+        private readonly InboxLiveBroadcastService $inboxLiveBroadcast,
     ) {}
 
     /**
@@ -178,6 +180,7 @@ class WhatsAppCloudWebhookProcessor
         if ($existing === null && ! $isSpamContact) {
             $this->maybeBoostPriorityForInbound($record);
             $this->inboxService->assignOnInboundIfUnassigned($record);
+            $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('inbound', $waId);
         }
     }
 

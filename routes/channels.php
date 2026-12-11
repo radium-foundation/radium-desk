@@ -17,9 +17,16 @@ Broadcast::channel('notifications.{userId}', function (User $user, $userId): boo
     return DashboardChannelAuthorization::canSubscribeToNotifications($user, $userId);
 });
 
-Broadcast::channel('email-inbox.{userId}', function (User $user, $userId): bool {
-    return (int) $user->id === (int) $userId
-        && app(EmailInboxService::class)->userCanAccessInbox($user);
+Broadcast::channel('email-inbox', function (User $user): bool {
+    return app(EmailInboxService::class)->userCanAccessInbox($user);
+});
+
+Broadcast::channel('whatsapp-inbox', function (User $user): bool {
+    if (! config('whatsapp_cloud.enabled')) {
+        return false;
+    }
+
+    return $user->is_active && $user->deleted_at === null;
 });
 
 Broadcast::channel('dashboard.incident.{incidentId}', function (User $user, $incidentId): bool {

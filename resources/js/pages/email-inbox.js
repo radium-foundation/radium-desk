@@ -318,7 +318,6 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     document.getElementById('emailInboxManualRefresh')?.addEventListener('click', refreshInboxPage);
-    document.getElementById('emailInboxLiveBannerRefresh')?.addEventListener('click', refreshInboxPage);
 
     const searchToggle = document.getElementById('emailInboxSearchToggle');
     const searchPanel = document.getElementById('emailInboxSearchPanel');

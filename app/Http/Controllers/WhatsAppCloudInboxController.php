@@ -10,6 +10,9 @@ use App\Services\ServiceCaseAssignmentService;
 use App\Services\WhatsAppCloud\WhatsAppCloudPhoneNormalizer;
 use App\Services\Storage\CloudflareR2Client;
 use App\Services\WhatsAppCloud\WhatsAppCloudClient;
+use App\Http\Support\InboxListPartialRenderer;
+use App\Services\Inbox\InboxLiveBroadcastService;
+use App\Services\Realtime\RealtimeRuntimeConfig;
 use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use App\Support\AppDateFormatter;
 use Illuminate\Http\JsonResponse;
@@ -32,6 +35,9 @@ class WhatsAppCloudInboxController extends Controller
         private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
         private readonly ServiceCaseAssignmentService $serviceCaseAssignmentService,
         private readonly RemarkService $remarkService,
+        private readonly InboxLiveBroadcastService $inboxLiveBroadcast,
+        private readonly InboxListPartialRenderer $listPartialRenderer,
+        private readonly RealtimeRuntimeConfig $realtimeRuntime,
     ) {}
 
     public function index(Request $request): View|HttpResponse
@@ -52,6 +58,17 @@ class WhatsAppCloudInboxController extends Controller
         $globalSearch = $search !== '';
         $needsReply = $this->resolveNeedsReplyFilter($request, $search, $activeWaId, $tab);
         $ownerFilter = $request->string('owner')->trim()->toString();
+
+        if ($this->wantsInboxListPartial($request)) {
+            return $this->whatsappInboxListPartialResponse(
+                $request,
+                $search,
+                $tab,
+                $needsReply,
+                $ownerFilter,
+                $activeWaId,
+            );
+        }
 
         if ($this->wantsInboxPartial($request)) {
             return $this->whatsappThreadPaneResponse(
@@ -82,6 +99,8 @@ class WhatsAppCloudInboxController extends Controller
             $activeMessages = $activeThread['messages'];
         }
 
+        $realtime = $this->realtimeRuntime->forDashboardBlade();
+
         return view('whatsapp-cloud.inbox', [
             'search' => $search,
             'globalSearch' => $globalSearch,
@@ -101,6 +120,11 @@ class WhatsAppCloudInboxController extends Controller
             'templateContext' => is_array($activeThread)
                 ? $this->inboxService->normalizeTemplateContext($activeThread['template_context'] ?? [])
                 : $this->inboxService->normalizeTemplateContext([]),
+            'echoBroadcaster' => $realtime['echoBroadcaster'],
+            'echoKey' => $realtime['echoKey'],
+            'echoHost' => $realtime['echoHost'],
+            'echoPort' => $realtime['echoPort'],
+            'echoScheme' => $realtime['echoScheme'],
         ]);
     }
 
@@ -143,6 +167,7 @@ class WhatsAppCloudInboxController extends Controller
                 sentByUserId: $request->user()?->id,
             );
             $this->inboxService->assignOnReplyIfUnassigned($request->user(), $waId);
+            $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('outbound', $waId);
         } catch (Throwable $exception) {
             return $this->respondToWhatsAppCloudSendFailure(
                 $request,
@@ -204,6 +229,7 @@ class WhatsAppCloudInboxController extends Controller
                 isset($validated['caption']) ? (string) $validated['caption'] : null,
                 sentByUserId: $request->user()?->id,
             );
+            $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('outbound', $waId);
         } catch (Throwable $exception) {
             return $this->respondToWhatsAppCloudSendFailure(
                 $request,
@@ -262,6 +288,7 @@ class WhatsAppCloudInboxController extends Controller
                 $parameters,
                 sentByUserId: $request->user()?->id,
             );
+            $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('outbound', $waId);
         } catch (Throwable $exception) {
             return $this->respondToWhatsAppCloudSendFailure(
                 $request,
@@ -289,6 +316,7 @@ class WhatsAppCloudInboxController extends Controller
 
         $waId = $this->phoneNormalizer->normalizeWaId($waId);
         $this->inboxService->dismissNeedsReplyForWa($waId);
+        $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('state', $waId);
 
         if ($request->expectsJson()) {
             return response()->json(['ok' => true]);
@@ -350,6 +378,7 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         $this->inboxService->forgetNeedsReplyCountsCache();
+        $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('state', $waId);
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -426,6 +455,8 @@ class WhatsAppCloudInboxController extends Controller
             ? 'Contact marked as spam.'
             : 'Contact restored from spam.';
 
+        $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('state', $waId);
+
         return redirect()
             ->route('whatsapp-cloud.inbox', $this->whatsAppInboxRedirectParams($request, [
                 'wa_id' => $waId,
@@ -459,6 +490,89 @@ class WhatsAppCloudInboxController extends Controller
     private function wantsInboxPartial(Request $request): bool
     {
         return $request->header('X-Inbox-Partial') === '1' || $request->boolean('partial');
+    }
+
+    private function wantsInboxListPartial(Request $request): bool
+    {
+        return $request->header('X-Inbox-List-Partial') === '1';
+    }
+
+    private function whatsappInboxListPartialResponse(
+        Request $request,
+        string $search,
+        string $tab,
+        bool $needsReply,
+        string $ownerFilter,
+        string $activeWaId,
+    ): JsonResponse {
+        $globalSearch = $search !== '';
+        $threadPayload = $this->inboxService->threads(
+            search: $search !== '' ? $search : null,
+            tab: $tab,
+            needsReplyOnly: $globalSearch ? false : $needsReply,
+            preferredWaId: $activeWaId !== '' ? $activeWaId : null,
+            inferTabFromPreferredWaId: false,
+            viewer: $request->user(),
+            ownerFilter: $ownerFilter !== '' ? $ownerFilter : null,
+        );
+
+        $formatInboxTime = InboxListPartialRenderer::formatInboxTime();
+        $inboxQuery = $this->whatsappInboxQueryBuilder($search, $tab, $needsReply, $ownerFilter, $activeWaId);
+
+        $messagesContext = InboxListPartialRenderer::messagesPartialContext($request, $activeWaId);
+        $activeMessagesHtml = null;
+        if ($messagesContext['include'] && $activeWaId !== '') {
+            $activeThread = $this->inboxService->threadMessages($activeWaId);
+            $activeMessagesHtml = view('whatsapp-cloud.partials.messages-container', [
+                'activeWaId' => $activeWaId,
+                'activeMessages' => $activeThread['messages'] ?? [],
+                'crossChannelMarkers' => $activeThread['cross_channel_markers'] ?? [],
+                'formatInboxTime' => $formatInboxTime,
+            ])->render();
+        }
+
+        return $this->listPartialRenderer->jsonPartial($request, static fn (): array => [
+            'needs_reply_count' => (int) ($threadPayload['needs_reply_count'] ?? 0),
+            'list_html' => view('whatsapp-cloud.partials.thread-list', [
+                'threads' => $threadPayload['threads'],
+                'activeWaId' => $activeWaId !== '' ? $activeWaId : null,
+                'inboxQuery' => $inboxQuery,
+                'formatInboxTime' => $formatInboxTime,
+                'globalSearch' => $globalSearch,
+            ])->render(),
+            'active_messages_html' => $activeMessagesHtml,
+        ]);
+    }
+
+    /**
+     * @return \Closure(array<string, mixed>=): array<string, mixed>
+     */
+    private function whatsappInboxQueryBuilder(
+        string $search,
+        string $tab,
+        bool $needsReply,
+        string $ownerFilter,
+        ?string $activeWaId,
+    ): \Closure {
+        return static function (array $extra = []) use ($search, $tab, $needsReply, $ownerFilter, $activeWaId): array {
+            $effectiveTab = (string) ($extra['tab'] ?? $tab);
+            $params = array_merge([
+                'q' => $search !== '' ? $search : null,
+                'tab' => $effectiveTab,
+                'owner' => $ownerFilter !== '' && $ownerFilter !== 'all' ? $ownerFilter : null,
+                'wa_id' => $activeWaId,
+            ], $extra);
+
+            if (! array_key_exists('needs_reply', $params)) {
+                if ($needsReply && ! in_array($effectiveTab, ['auto', 'spam'], true)) {
+                    $params['needs_reply'] = '1';
+                } elseif (! $needsReply && in_array($effectiveTab, ['customers', 'unknown'], true)) {
+                    $params['needs_reply'] = '0';
+                }
+            }
+
+            return array_filter($params, static fn (mixed $value): bool => $value !== null && $value !== '');
+        };
     }
 
     private function whatsappThreadPaneResponse(
