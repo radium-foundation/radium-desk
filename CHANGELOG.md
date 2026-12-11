@@ -1,3 +1,13 @@
+## 4.2.120 — 2026-12-11 — Zoho ZeptoMail Auto tab + Customer 360 (P5 / PR #580)
+
+- **P5 (PR #580):** Secured ZeptoMail webhook (`POST /api/webhooks/zeptomail`) with idempotent `zeptomail_outbound_emails` tracking; Desk `MessageSent` mirror; Email Inbox **Auto** tab + Customer 360 email workspace with bounce alerts; long-URL wrap in email cards. Code-only. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` — `2026_12_11_120000_create_zeptomail_outbound_emails_table`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Fresh verified DB backup** **`20261211T040015Z`** (`phase=cloud_uploaded`, `artifacts_verified: true`) taken before migrate. Configure `ZEPTOMAIL_WEBHOOK_SECRET` when enabling webhook. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.119 / `f3e21b3f` (short `f3e21b3`).
+- Merge commit (PR #580): `4482d0fbb3184368489a883c5495a41c4cf7c6cf`.
+- Pre-RIP: **`RIP-111226-0932-radium-desk-pre-v42120-p5-f3e21b3`** (`deployed`, build **`f3e21b3`**).
+
 ## 4.2.119 — 2026-12-11 — Hotfix orders `created_at` sort (P7 / PR #579)
 
 - **P7 (PR #579):** Emergency hotfix — desk `orders` has no `ordered_at` column; `Customer360IncidentResolver` now sorts latest customer order by `created_at` (fixes production HTTP 500 on Email Inbox **360°** and Customer 360 order routes). Code-only. No `Interakt*` changes.
