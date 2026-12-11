@@ -1,3 +1,13 @@
+## 4.2.121 — 2026-12-11 — Email Inbox support-agent access + no auto-reload (P8 / PR #581, P9 / PR #582)
+
+- **P8 (PR #581):** Support specialists get the same **Email Inbox** access as WhatsApp Inbox (sidebar, `/email-inbox` routes, inbox reply gate, Echo channel) without legacy `email.reply`; customer threads stay in **Customers** / **Others** after `mail@radiumbox.com` replies (external-party classification). Code-only. No `Interakt*` changes.
+- **P9 (PR #582):** Remove Email Inbox automatic `window.location.reload()` and 30s HTTP signature polling; **EmailInboxUpdated** shows a passive **“New email arrived — Refresh”** pill and manual **↻** refresh in the thread toolbar. Code-only. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T040015Z`** (`cloud_uploaded`, `artifacts_verified: true`); **no new dump** required. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.120 / `d1124981` (short `d112498`).
+- Merge commits: PR #581 `c68c71a46`; PR #582 `3612bf403`.
+
 ## 4.2.120 — 2026-12-11 — Zoho ZeptoMail Auto tab + Customer 360 (P5 / PR #580)
 
 - **P5 (PR #580):** Secured ZeptoMail webhook (`POST /api/webhooks/zeptomail`) with idempotent `zeptomail_outbound_emails` tracking; Desk `MessageSent` mirror; Email Inbox **Auto** tab + Customer 360 email workspace with bounce alerts; long-URL wrap in email cards. Code-only. No `Interakt*` changes.
