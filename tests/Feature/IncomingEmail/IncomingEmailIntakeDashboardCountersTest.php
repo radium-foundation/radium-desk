@@ -72,6 +72,34 @@ class IncomingEmailIntakeDashboardCountersTest extends TestCase
         $this->assertStringContainsString('admin/incoming-emails?queue=needs_human', $html);
     }
 
+    public function test_dashboard_email_intake_kpi_links_to_email_inbox_when_inbox_cutover_active(): void
+    {
+        config(['inbound_email.inbox.not_before' => '2026-12-11 00:00:00']);
+
+        $admin = $this->createAdmin('email-inbox-kpi@test.com');
+
+        IncomingEmailMessage::query()->create([
+            'mailbox' => 'support@radiumbox.com',
+            'provider' => 'fixture',
+            'provider_message_id' => 'inbox-needs-reply-1',
+            'from_email' => 'human@unknown.example',
+            'subject' => 'Help needed',
+            'preview' => 'Please assist.',
+            'status' => IncomingEmailMessageStatus::NeedsReview,
+            'classification' => IncomingEmailClassification::UnknownCustomer,
+            'thread_id' => 'thr-inbox-kpi',
+            'received_at' => '2026-12-11 12:00:00',
+        ]);
+
+        $widget = app(IncomingEmailIntakeCounterService::class)->dashboardWidget($admin);
+        $this->assertNotNull($widget);
+        $this->assertStringContainsString('/email-inbox', (string) $widget['url']);
+
+        $html = (string) $this->actingAs($admin)->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertStringContainsString('/email-inbox', $html);
+        $this->assertStringNotContainsString('admin/incoming-emails?queue=needs_human', $html);
+    }
+
     public function test_ignore_stat_counters_map_to_promotional_spam_and_automatic_queues(): void
     {
         $admin = $this->createAdmin('email-stats@test.com');

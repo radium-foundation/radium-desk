@@ -2,6 +2,7 @@
 
 namespace App\Services\IncomingEmail;
 
+use App\Enums\IncomingEmailClassification;
 use App\Enums\IncomingEmailMessageStatus;
 use App\Models\EmailInboxNote;
 use App\Models\EmailInboxSenderRule;
@@ -95,12 +96,14 @@ class EmailInboxService
             $tab = $preferredBucket;
         }
 
+        $ignoreNeedsReplyFilter = in_array($tab, ['auto', 'spam'], true);
+
         $filtered = collect($threads)
-            ->filter(function (array $thread) use ($tab, $needsReplyOnly, $parsedOwner, $search, $viewer): bool {
+            ->filter(function (array $thread) use ($tab, $needsReplyOnly, $ignoreNeedsReplyFilter, $parsedOwner, $search, $viewer): bool {
                 if ($thread['bucket'] !== $tab) {
                     return false;
                 }
-                if ($needsReplyOnly && ! $thread['needs_reply']) {
+                if ($needsReplyOnly && ! $ignoreNeedsReplyFilter && ! $thread['needs_reply']) {
                     return false;
                 }
                 if (! $this->threadMatchesOwnerFilter($thread['owner'], $parsedOwner, $viewer)) {
@@ -292,6 +295,7 @@ class EmailInboxService
             ->map(static fn (User $user): array => [
                 'id' => (int) $user->id,
                 'name' => (string) $user->name,
+                'first_name' => Str::before(trim((string) $user->name), ' ') ?: trim((string) $user->name),
                 'initials' => $user->initials(),
             ])
             ->values()
@@ -632,10 +636,15 @@ class EmailInboxService
             $order = Incident::query()->with('order')->find($message->incident_id)?->order;
         }
 
+        $incidentId = $message?->incident_id;
+        if ($incidentId === null && $order !== null) {
+            $incidentId = $order->incidents()->latest('id')->value('id');
+        }
+
         return [
             'order_id' => $order?->order_id,
             'order_pk' => $order?->id,
-            'incident_id' => $message?->incident_id,
+            'incident_id' => $incidentId,
             'customer_name' => $order?->customer_name,
             'customer_phone' => $order?->customer_phone,
         ];
@@ -753,15 +762,26 @@ class EmailInboxService
 
     private function streamItemFromIncoming(IncomingEmailMessage $message): array
     {
+        $outbound = $this->incomingMessageIsOutbound($message);
+        $body = $this->streamBodyPresentation($message);
+
         return [
-            'type' => 'inbound',
+            'type' => $outbound ? 'outbound' : 'inbound',
+            'direction' => $outbound ? 'outbound' : 'inbound',
             'sort_at' => $message->received_at?->timestamp ?? 0,
             'id' => $message->id,
             'from_name' => $message->from_name,
             'from_email' => $message->from_email,
+            'agent_name' => $outbound
+                ? trim((string) ($message->from_name ?? '')) !== ''
+                    ? (string) $message->from_name
+                    : Str::before((string) $message->from_email, '@')
+                : null,
+            'mailbox' => $outbound ? (string) ($message->from_email ?? '') : null,
             'occurred_at' => $message->received_at,
-            'body_html' => $message->legacyBodyHtml(),
-            'body_text' => $message->legacyBodyText() ?? $message->displayPreview(),
+            'body_html' => $body['html'],
+            'body_text' => $body['text'],
+            'body_collapsed' => $body['collapsed'],
             'attachments' => $message->attachmentMetadata(),
             'attachment_download_base' => route('email-inbox.messages.attachments.download', [
                 'incomingEmailMessage' => $message->id,
@@ -770,10 +790,66 @@ class EmailInboxService
         ];
     }
 
+    private function incomingMessageIsOutbound(IncomingEmailMessage $message): bool
+    {
+        if ($message->classification === IncomingEmailClassification::OwnOutbound) {
+            return true;
+        }
+
+        $fromEmail = strtolower(trim((string) $message->from_email));
+
+        return $fromEmail !== '' && str_ends_with($fromEmail, '@radiumbox.com');
+    }
+
+    /**
+     * @return array{html: ?string, text: ?string, collapsed: bool}
+     */
+    private function streamBodyPresentation(IncomingEmailMessage $message): array
+    {
+        $html = $message->legacyBodyHtml();
+        if (is_string($html) && trim($html) !== '') {
+            return ['html' => $html, 'text' => null, 'collapsed' => false];
+        }
+
+        $text = $message->legacyBodyText() ?? $message->displayPreview();
+        if (! is_string($text) || trim($text) === '') {
+            return ['html' => null, 'text' => null, 'collapsed' => false];
+        }
+
+        $stripped = $this->stripLongQuotedReplyTail($text);
+        $collapsed = strlen($stripped) < strlen($text) && strlen($text) > 480;
+
+        return [
+            'html' => null,
+            'text' => $collapsed ? $stripped : $text,
+            'collapsed' => $collapsed,
+        ];
+    }
+
+    private function stripLongQuotedReplyTail(string $text): string
+    {
+        if (preg_match('/\nOn .{8,120} wrote:\s*\n/is', $text, $matches, PREG_OFFSET_CAPTURE) === 1) {
+            $offset = $matches[0][1];
+            if ($offset > 80) {
+                return rtrim(substr($text, 0, $offset));
+            }
+        }
+
+        if (preg_match('/\n-{2,}\s*Original Message\s*-{2,}/i', $text, $matches, PREG_OFFSET_CAPTURE) === 1) {
+            $offset = $matches[0][1];
+            if ($offset > 80) {
+                return rtrim(substr($text, 0, $offset));
+            }
+        }
+
+        return $text;
+    }
+
     private function streamItemFromOutgoing(OutgoingEmailMessage $message): array
     {
         return [
             'type' => 'outbound',
+            'direction' => 'outbound',
             'sort_at' => $message->sent_at?->timestamp ?? 0,
             'id' => $message->id,
             'agent_name' => (string) ($message->sentBy?->name ?? 'Agent'),

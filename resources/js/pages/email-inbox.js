@@ -1,8 +1,49 @@
+import { initCustomer360Drawer } from '../customer-360-drawer';
+import { initTooltips } from '../tooltips';
+import { showAppToast } from '../core/toast';
+
+const htmlToPlainText = (html) => {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    return (template.content.textContent ?? '').replace(/\s+\n/g, '\n').trim();
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     const page = document.getElementById('email-inbox-page');
     if (!page) {
         return;
     }
+
+    initCustomer360Drawer({
+        pageRoot: page,
+        showToast: showAppToast,
+        initTooltips,
+    });
+
+    const openEmailCustomer360 = (button) => {
+        const incidentId = button.getAttribute('data-incident-id');
+        if (incidentId) {
+            const referenceLabel = button.getAttribute('data-reference-label') ?? '';
+            document.dispatchEvent(new CustomEvent('customer360:open', {
+                detail: {
+                    incidentId,
+                    referenceLabel,
+                },
+            }));
+
+            return;
+        }
+
+        const fetchUrl = button.getAttribute('data-customer-360-fetch-url');
+        if (fetchUrl) {
+            window.location.assign(fetchUrl);
+        }
+    };
+
+    const customer360Button = document.getElementById('emailOpenCustomer360');
+    customer360Button?.addEventListener('click', () => {
+        openEmailCustomer360(customer360Button);
+    });
 
     const csrf = page.dataset.csrf;
     const searchToggle = document.getElementById('emailInboxSearchToggle');
@@ -27,6 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sendBtn = document.getElementById('emailInboxSendBtn');
     const attachInput = document.getElementById('emailInboxAttachInput');
     const attachChips = document.getElementById('emailInboxAttachChips');
+    const templatePreviewUrl = page.dataset.templatePreviewUrl ?? '';
     const files = [];
 
     composer.querySelectorAll('[data-composer-tab]').forEach((btn) => {
@@ -38,7 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-  if (attachInput && attachChips) {
+    if (attachInput && attachChips) {
         attachInput.addEventListener('change', () => {
             attachChips.innerHTML = '';
             files.length = 0;
@@ -53,15 +95,37 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     document.querySelectorAll('.email-inbox-template-pick').forEach((item) => {
-        item.addEventListener('click', () => {
+        item.addEventListener('click', async () => {
             if (!bodyEl) {
                 return;
             }
             const key = item.getAttribute('data-template');
-            if (key === 'blank') {
+            if (key === 'blank' || key === '') {
                 return;
             }
-            bodyEl.value = `${bodyEl.value}\n[Template: ${item.textContent?.trim() ?? key}]`.trim();
+            if (!templatePreviewUrl) {
+                return;
+            }
+            try {
+                const response = await fetch(templatePreviewUrl, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': csrf,
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ template_key: key }),
+                    credentials: 'same-origin',
+                });
+                if (!response.ok) {
+                    throw new Error('preview failed');
+                }
+                const payload = await response.json();
+                const plain = htmlToPlainText(String(payload.body_html ?? ''));
+                bodyEl.value = plain;
+            } catch {
+                window.alert('Could not load template. Link an order or service case and try again.');
+            }
         });
     });
 
