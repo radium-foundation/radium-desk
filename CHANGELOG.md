@@ -1,3 +1,12 @@
+## 4.2.117 — 2026-12-11 — Unified Needs Reply + sidebar + WA polish (P4 / PR #577)
+
+- **P4 (PR #577):** Unified **Needs Reply** on `/whatsapp-inbox` and `/email-inbox` — Customers first, `Others · N` section divider, combined red superscript; tab clicks and Auto/Spam disable the filter so Auto stays populated. Sidebar: only WhatsApp or Email icon active on inbox routes (Home no longer double-highlighted). WhatsApp polish: compact first-name Owner pills, tab spacing, Others profile + inbound preview (skips auto-reply snippet), suppress empty inbound bubbles, offline auto-reply skipped for empty/unsupported/bot-prompt inbound. Code-only. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T012653Z`** (`cloud_uploaded`, `artifacts_verified: true`); **no new dump** required. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.116 / `31c2ca54f` (short `31c2ca5`).
+- Merge commit (PR #577): `aa7cdedbaf80c37af120e512d7d412e2e0770db4`.
+
 ## 4.2.116 — 2026-12-11 — Email Inbox v1.1 polish (P3 / PR #576)
 
 - **P3 (PR #576):** Email Inbox UX polish — remove duplicate breadcrumb; **Auto** / **Spam** tabs stay populated when Needs Reply is on; owner dropdowns show agent first names; **360°** opens same-page Customer 360 drawer; mint outbound vs white inbound message cards with full body text; viewport-locked two-pane layout and stacked composer; `/ Templates` inserts real preview text. Code-only; no backend query contract changes beyond stream direction/body. No `Interakt*` changes.
