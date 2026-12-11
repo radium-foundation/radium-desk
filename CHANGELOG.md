@@ -1,3 +1,13 @@
+## 4.2.125 — 2026-12-11 — WhatsApp & Email inbox polish (P13 / PR #586)
+
+- **P13 (PR #586):** Lock **Needs Reply** default on Customers/Others (including deep links); preserve `needs_reply` + `owner` on inbox actions; **Archive** dismisses threads without outbound messages; icon-only category tabs; search `×` / Esc; Owner dropdown z-index; Others card tint; delegated media/lightbox after AJAX thread swap; icon Reply/Note/Archive composer; `CustomerLastInteractedAgentResolver` auto-assign on inbound + non-admin reply. Additive nullable `needs_reply_dismissed_at` on `whatsapp_cloud_contacts` and `email_inbox_thread_states`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` (additive `2026_12_11_140000_add_needs_reply_dismissed_at_to_inbox_thread_state`).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Fresh verified DB backup required** before deploy (do not reuse `20261211T040015Z`). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.124 / `e1d27c030` (short `e1d27c0`).
+- Application merge (PR #586): `04a391c96` (includes feature `f724b751f`).
+- Pre-RIP: capture against live **`e1d27c0`** (`v4.2.124`) before deploy; Post-RIP: after **`v4.2.125`** deploy (`status=deployed`; **not** `known-good` until Owner visual inbox sign-off).
+
 ## 4.2.124 — 2026-12-11 — Nightly chunked operational log pruner (P12 / PR #585)
 
 - **P12 (PR #585):** `desk:prune-operational-logs` — zero-lock chunked PK-batch deletes for `interakt_webhook_logs`, `cashfree_webhook_logs`, `bonvoice_webhook_logs`, completed `outbox_events`, `notifications`, and `audit_logs` with env-tunable retention (`config/log_pruning.php`). Scheduled daily **00:00** `Asia/Kolkata`. Code-only; no `Interakt*` application changes.
