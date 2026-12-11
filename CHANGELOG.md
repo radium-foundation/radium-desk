@@ -1,3 +1,15 @@
+## 4.2.130 — 2026-12-11 — Inbox performance v2 + daily 18:30 Telegram inbox block (P19 / PR #592)
+
+- **P19 (PR #592):** Inbox **Today/Yesterday** scorecard windows aligned to **18:30 IST → 18:30 IST** business days with active range shown under filters.
+- **P19:** Archive **re-open** tracking (customer return within 24h, non-closing-ack), median return time, SLA clawback when archives bounce back; **WA/Mail** channel breakdown and **off-hours credit** (`0m` working delay, 🌙 badge).
+- **P19:** Daily **18:30 IST** agent performance Telegram group message appends compact **💬 Inbox** section (after ★ Calls, before `L Logouts`).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T134731Z`** (`cloud_uploaded`, `artifacts_verified: true`, `<24h`). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.129** / **`b02e832`** (short `b02e832`).
+- Merge commit (PR #592): **`b3daead84`** (short **`b3daead`**).
+- Pre-RIP: **`RIP-111226-2305-radium-desk-pre-v42130-p19-b02e832`** (live **`b02e832`** / `v4.2.129`); Post-RIP: after **`v4.2.130`** deploy (`status=deployed`; **not** `known-good` until Owner visual sign-off on `/operations/inbox-performance`).
+
 ## 4.2.129 — 2026-12-11 — Inbox closing ack, archive accountability, performance scorecard (P18 / PR #591)
 
 - **P18 (PR #591):** `InboxAcknowledgmentDetector` treats short thanks/emoji as **closing ack** only after a recent Desk outbound; threads stay in Needs Reply with muted `wa-inbox-dot--closing-ack` instead of red SLA breach dot (WhatsApp + Email).
