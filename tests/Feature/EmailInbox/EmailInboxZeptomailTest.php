@@ -5,6 +5,8 @@ namespace Tests\Feature\EmailInbox;
 use App\Enums\IntakeChannel;
 use App\Enums\IncomingEmailMessageStatus;
 use App\Models\IncomingEmailMessage;
+use App\Models\Order;
+use App\Models\User;
 use App\Models\ZeptomailOutboundEmail;
 use App\Services\IncomingEmail\EmailInboxService;
 use App\Services\IncomingEmail\Gmail\GmailAccessTokenService;
@@ -103,5 +105,47 @@ class EmailInboxZeptomailTest extends TestCase
         $this->assertSame('auto', $detail['bucket']);
         $this->assertNull($detail['reply_incoming_message_id']);
         $this->assertSame('Delivered', $detail['zeptomail']['status_label']);
+    }
+
+    public function test_zeptomail_auto_list_uses_customer_name_and_hides_branding_pills(): void
+    {
+        $creator = User::factory()->create();
+        $order = Order::query()->create([
+            'order_id' => 'RD3201753',
+            'serial_number' => 'SN-P10',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'customer_name' => 'JOHN MATHEWS',
+            'customer_email' => 'akshaya175@gmail.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $creator->id,
+        ]);
+
+        ZeptomailOutboundEmail::query()->create([
+            'request_id' => 'zm-customer-row',
+            'order_id' => $order->id,
+            'from_email' => 'notify@radiumbox.com',
+            'to_email' => 'akshaya175@gmail.com',
+            'subject' => 'Your shipment is on the way',
+            'event_status' => ZeptomailOutboundEmail::STATUS_OPENED,
+            'sent_at' => '2026-12-11 10:00:00',
+        ]);
+
+        $threads = collect(app(EmailInboxService::class)->threads(tab: 'auto', needsReplyOnly: false)['threads']);
+        $row = $threads->first(fn (array $t): bool => ($t['is_zeptomail'] ?? false) && $t['subject'] === 'Your shipment is on the way');
+        $this->assertNotNull($row);
+        $this->assertSame('JOHN MATHEWS', $row['display_title']);
+        $this->assertSame('RD3201753 · akshaya175@gmail.com', $row['display_subtitle']);
+        $this->assertSame('Opened', $row['zeptomail_status_label']);
+
+        $agent = User::factory()->create(['is_active' => true]);
+        $agent->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
+        $html = (string) $this->actingAs($agent)->get(route('email-inbox.index', ['tab' => 'auto']))->assertOk()->getContent();
+        $this->assertStringContainsString('JOHN MATHEWS', $html);
+        $this->assertStringContainsString('wa-inbox-delivery-status-pill', $html);
+        $this->assertStringContainsString('>Opened<', $html);
+        $this->assertStringNotContainsString('email-inbox-zeptomail-pill', $html);
+        $this->assertDoesNotMatchRegularExpression('/wa-inbox-owner-chip[^>]*>\s*ZM\s*</', $html);
     }
 }

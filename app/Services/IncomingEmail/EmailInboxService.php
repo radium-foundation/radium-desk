@@ -609,13 +609,8 @@ class EmailInboxService
                     'customer_name' => $order?->customer_name,
                     'customer_phone' => $order?->customer_phone,
                 ];
-                $recipient = $mail->to_name !== null && trim($mail->to_name) !== ''
-                    ? trim($mail->to_name)
-                    : $mail->to_email;
                 $sortAt = $mail->sent_at ?? $mail->created_at ?? now();
-                $orderLabel = is_string($desk['order_id'] ?? null) && $desk['order_id'] !== ''
-                    ? $desk['order_id'].' · '.$mail->to_email
-                    : $mail->to_email;
+                ['title' => $displayTitle, 'subtitle' => $displaySubtitle] = $this->zeptomailThreadLabels($mail, $desk);
 
                 return [
                     'thread_id' => ZeptomailOutboundEmail::inboxThreadId((int) $mail->id),
@@ -624,16 +619,16 @@ class EmailInboxService
                     'from_name' => (string) ($mail->from_name ?? ''),
                     'from_email' => strtolower((string) $mail->from_email),
                     'to_email' => strtolower((string) $mail->to_email),
-                    'display_title' => $recipient,
-                    'display_subtitle' => $orderLabel,
+                    'display_title' => $displayTitle,
+                    'display_subtitle' => $displaySubtitle,
                     'preview' => (string) ($mail->subject ?? ''),
                     'has_attachments' => false,
                     'sort_at' => $sortAt,
                     'last_inbound_at' => null,
                     'needs_reply' => false,
-                    'owner' => ['name' => null, 'initials' => 'ZM', 'user_id' => null],
+                    'owner' => ['name' => null, 'initials' => 'UA', 'user_id' => null],
                     'owner_name' => null,
-                    'owner_initials' => 'ZM',
+                    'owner_initials' => 'UA',
                     'desk' => $desk,
                     'whatsapp' => $this->whatsappCrossChannel($desk),
                     'customer_360_url' => $this->customer360Url($desk),
@@ -666,6 +661,7 @@ class EmailInboxService
             'customer_name' => $order?->customer_name,
             'customer_phone' => $order?->customer_phone,
         ];
+        $zeptomailLabels = $this->zeptomailThreadLabels($mail, $desk);
 
         return [
             'thread_id' => ZeptomailOutboundEmail::inboxThreadId((int) $mail->id),
@@ -676,13 +672,13 @@ class EmailInboxService
             'from_email' => strtolower((string) $mail->from_email),
             'to_email' => strtolower((string) $mail->to_email),
             'to_name' => $mail->to_name,
-            'display_title' => $mail->to_email,
-            'display_subtitle' => $desk['order_id'] ?? null,
+            'display_title' => $zeptomailLabels['title'],
+            'display_subtitle' => $zeptomailLabels['subtitle'],
             'preview' => (string) ($mail->subject ?? ''),
             'sort_at' => $mail->sent_at ?? $mail->created_at ?? now(),
             'last_inbound_at' => null,
             'needs_reply' => false,
-            'owner' => ['name' => null, 'initials' => 'ZM', 'user_id' => null],
+            'owner' => ['name' => null, 'initials' => 'UA', 'user_id' => null],
             'desk' => $desk,
             'whatsapp' => $this->whatsappCrossChannel($desk),
             'customer_360_url' => $this->customer360Url($desk),
@@ -711,6 +707,37 @@ class EmailInboxService
         }
 
         return $query;
+    }
+
+    /**
+     * @param  array{order_id?: ?string, customer_name?: ?string}  $desk
+     * @return array{title: string, subtitle: ?string}
+     */
+    private function zeptomailThreadLabels(ZeptomailOutboundEmail $mail, array $desk): array
+    {
+        $toEmail = strtolower(trim((string) $mail->to_email));
+        $orderId = is_string($desk['order_id'] ?? null) && trim((string) $desk['order_id']) !== ''
+            ? trim((string) $desk['order_id'])
+            : null;
+        $customerName = trim((string) ($desk['customer_name'] ?? ''));
+
+        if ($customerName !== '') {
+            return [
+                'title' => $customerName,
+                'subtitle' => $orderId !== null ? $orderId.' · '.$toEmail : $toEmail,
+            ];
+        }
+
+        $toName = trim((string) ($mail->to_name ?? ''));
+        $title = $toName !== '' ? $toName : $toEmail;
+        $subtitle = null;
+        if ($orderId !== null) {
+            $subtitle = $orderId.' · '.$toEmail;
+        } elseif ($title !== $toEmail) {
+            $subtitle = $toEmail;
+        }
+
+        return ['title' => $title, 'subtitle' => $subtitle];
     }
 
     /**
