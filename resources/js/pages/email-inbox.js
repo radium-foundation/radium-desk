@@ -191,14 +191,20 @@ const bindEmailInboxRightPane = (page) => {
                     body: JSON.stringify({ template_key: key }),
                     credentials: 'same-origin',
                 });
+                const payload = await response.json().catch(() => ({}));
                 if (!response.ok) {
-                    throw new Error('preview failed');
+                    const message = typeof payload.message === 'string' && payload.message !== ''
+                        ? payload.message
+                        : 'Could not load this template.';
+                    throw new Error(message);
                 }
-                const payload = await response.json();
                 const plain = htmlToPlainText(String(payload.body_html ?? ''));
                 bodyEl.value = plain;
-            } catch {
-                window.alert('Could not load template. Link an order or service case and try again.');
+            } catch (error) {
+                const message = error instanceof Error && error.message
+                    ? error.message
+                    : 'Could not load template.';
+                window.alert(message);
             }
         });
     });

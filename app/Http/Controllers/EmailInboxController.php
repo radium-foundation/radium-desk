@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -119,6 +120,29 @@ class EmailInboxController extends Controller
         return response()->json([
             'signature' => $this->inboxService->inboxLiveSignature(),
         ]);
+    }
+
+    public function replyPreview(Request $request, IncomingEmailMessage $incomingEmailMessage): JsonResponse
+    {
+        $this->assertAccess();
+
+        $validated = $request->validate([
+            'template_key' => ['required', 'string', 'max:64'],
+        ]);
+
+        try {
+            $preview = $this->replyService->previewTemplateForInbox(
+                $request->user(),
+                $incomingEmailMessage,
+                (string) $validated['template_key'],
+            );
+        } catch (InvalidArgumentException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+
+        return response()->json($preview);
     }
 
     public function reply(Request $request, IncomingEmailMessage $incomingEmailMessage): JsonResponse

@@ -1,3 +1,12 @@
+## 4.2.128 — 2026-12-11 — Official Email Inbox signature + unlinked template preview (P17 (2026-12-11))
+
+- **P17:** `/email-inbox` outbound replies use the official Phil Technologies / Radium Box signature (`{Agent Name}`, Customer Service, team + company contact block) via `OutgoingEmailInboxSignatureService`; composer preview updated; de-duplication when the body already ends with `Phil Technologies (P) Limited` (legacy `Radium Box Support` still respected).
+- **P17:** `/ Templates` on unlinked threads calls `POST /email-inbox/messages/{id}/reply-preview` (inbox reply gate) so blank previews work and linked templates return a clear 422; dashboard IRA preview unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes.
+- Rollback target: v4.2.127 / `8e59801f8` (short `8e59801`).
+
 ## 4.2.127 — 2026-12-11 — Email Inbox auto agent signature (P16 / PR #589)
 
 - **P16 (PR #589):** Automatic branded agent signature on `/email-inbox` outbound replies (`INBOUND_EMAIL_SIGNATURE_ENABLED`, default true) via `OutgoingEmailInboxSignatureService`; de-duplication when the body already ends with `Radium Box Support`; muted composer preview (hidden on Internal Note). Customer 360 / ZeptoMail paths unchanged.

@@ -6,11 +6,25 @@ use App\Models\User;
 
 class OutgoingEmailInboxSignatureService
 {
-    private const BRAND_LINE = 'Radium Box Support';
+    private const LEGACY_BRAND_LINE = 'Radium Box Support';
 
-    private const SUPPORT_PHONE = '+91 84343 84343';
+    private const COMPANY_LINE = 'Phil Technologies (P) Limited';
 
-    private const SUPPORT_URL = 'https://radiumbox.com';
+    private const TEAM_LINE = 'Radium Box, Team';
+
+    private const ROLE_LINE = '(Customer Service)';
+
+    private const MOBILE_PRIMARY = '+91 970 200 4343';
+
+    private const MOBILE_SECONDARY = '+91 48435 03425';
+
+    private const WEB_URL = 'https://www.radiumbox.com';
+
+    private const WEB_LABEL = 'www.radiumbox.com';
+
+    private const EMAIL = 'mail@radiumbox.com';
+
+    private const ADDRESS = '40GF, Harmony Mall, Goregaon (W) Mumbai, 400104';
 
     public function enabled(): bool
     {
@@ -23,9 +37,13 @@ class OutgoingEmailInboxSignatureService
             return '';
         }
 
-        $displayName = $this->agentDisplayNameForPreview($user);
+        $name = $this->agentNameForSignature($user);
+        $agentPart = $name !== null
+            ? $name.' '.self::ROLE_LINE
+            : self::ROLE_LINE;
 
-        return 'Auto-signature: Warm regards, '.$displayName.' · '.self::BRAND_LINE.' ('.self::SUPPORT_PHONE.')';
+        return 'Auto-signature: '.$agentPart.' · '.self::TEAM_LINE.' · '.self::COMPANY_LINE
+            .' · '.self::MOBILE_PRIMARY;
     }
 
     public function appendToBodyHtml(string $bodyHtml, User $user): string
@@ -41,7 +59,11 @@ class OutgoingEmailInboxSignatureService
     {
         $text = trim(html_entity_decode(strip_tags($bodyHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 
-        return preg_match('/'.preg_quote(self::BRAND_LINE, '/').'\s*$/u', $text) === 1;
+        if (preg_match('/'.preg_quote(self::COMPANY_LINE, '/').'\s*$/u', $text) === 1) {
+            return true;
+        }
+
+        return preg_match('/'.preg_quote(self::LEGACY_BRAND_LINE, '/').'\s*$/u', $text) === 1;
     }
 
     /**
@@ -54,26 +76,28 @@ class OutgoingEmailInboxSignatureService
         return $name !== '' ? $name : null;
     }
 
-    private function agentDisplayNameForPreview(User $user): string
-    {
-        $name = trim((string) $user->name);
-
-        return $name !== '' ? $name : self::BRAND_LINE;
-    }
-
     private function htmlSignatureBlock(?string $agentName): string
     {
         $style = 'border-top: 1px solid #e2e8f0; margin-top: 16px; padding-top: 12px; color: #475569; font-size: 13px; line-height: 1.5;';
-        $phone = htmlspecialchars(self::SUPPORT_PHONE, ENT_QUOTES, 'UTF-8');
-        $url = htmlspecialchars(self::SUPPORT_URL, ENT_QUOTES, 'UTF-8');
+        $mobilePrimary = htmlspecialchars(self::MOBILE_PRIMARY, ENT_QUOTES, 'UTF-8');
+        $mobileSecondary = htmlspecialchars(self::MOBILE_SECONDARY, ENT_QUOTES, 'UTF-8');
+        $webUrl = htmlspecialchars(self::WEB_URL, ENT_QUOTES, 'UTF-8');
+        $webLabel = htmlspecialchars(self::WEB_LABEL, ENT_QUOTES, 'UTF-8');
+        $email = htmlspecialchars(self::EMAIL, ENT_QUOTES, 'UTF-8');
+        $address = htmlspecialchars(self::ADDRESS, ENT_QUOTES, 'UTF-8');
 
-        $lines = 'Warm regards,<br>';
+        $lines = '';
         if ($agentName !== null) {
-            $lines .= '<strong>'.htmlspecialchars($agentName, ENT_QUOTES, 'UTF-8').'</strong><br>';
+            $lines .= htmlspecialchars($agentName, ENT_QUOTES, 'UTF-8').'<br>';
         }
-        $lines .= self::BRAND_LINE.'<br>';
-        $lines .= 'WhatsApp &amp; Support: <a href="tel:+918434384343" style="color: #475569;">'.$phone.'</a>'
-            .' · <a href="'.$url.'" style="color: #475569;">radiumbox.com</a>';
+        $lines .= self::ROLE_LINE.'<br><br>';
+        $lines .= self::TEAM_LINE.'<br>';
+        $lines .= self::COMPANY_LINE.'<br>';
+        $lines .= 'm: <a href="tel:+919702004343" style="color: #475569;">'.$mobilePrimary.'</a>'
+            .' / <a href="tel:+914843503425" style="color: #475569;">'.$mobileSecondary.'</a><br>';
+        $lines .= 'w: <a href="'.$webUrl.'" style="color: #475569;">'.$webLabel.'</a>'
+            .'&nbsp; e: <a href="mailto:'.$email.'" style="color: #475569;">'.$email.'</a><br>';
+        $lines .= 'a: '.$address;
 
         return '<p style="margin: 16px 0 0; color: #475569; font-size: 13px; line-height: 1.5;">--</p>'
             .'<div style="'.$style.'">'.$lines.'</div>';

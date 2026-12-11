@@ -63,6 +63,22 @@ class OutgoingEmailReplyService
     }
 
     /**
+     * Email Inbox composer: preview without IRA linked-case gate (blank + linked templates).
+     *
+     * @return array{subject: string, body_html: string, template_key: string}
+     */
+    public function previewTemplateForInbox(User $user, IncomingEmailMessage $message, string $templateKey): array
+    {
+        $gate = $this->replyGate->evaluateForInbox($user, $message);
+
+        if (! $gate['allowed']) {
+            abort(403, 'Email reply is not allowed: '.($gate['reason'] ?? 'denied'));
+        }
+
+        return $this->templatePreviewService->preview($message, $templateKey, $user);
+    }
+
+    /**
      * @param  list<UploadedFile>  $uploadedFiles
      */
     public function sendForInbox(
