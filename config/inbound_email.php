@@ -367,4 +367,15 @@ return [
 
         'max_attachment_mb' => 10,
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Zoho ZeptoMail outbound tracking (webhook + Desk send log)
+    |--------------------------------------------------------------------------
+    */
+
+    'zeptomail' => [
+        'webhook_secret' => env('ZEPTOMAIL_WEBHOOK_SECRET'),
+        'log_desk_mails' => (bool) env('ZEPTOMAIL_LOG_DESK_MAILS', true),
+    ],
 ];

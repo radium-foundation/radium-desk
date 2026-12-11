@@ -197,6 +197,7 @@ export const applyServiceCaseEmailTemplate = (elements, templateKey) => {
 const createBubble = (message) => {
     const bubble = document.createElement('article');
     const inbound = message.direction === 'inbound';
+    const zeptomail = message.direction === 'zeptomail';
     bubble.className = `c360-email-bubble ${inbound ? 'c360-email-bubble--in' : 'c360-email-bubble--out'}`;
     bubble.dataset.direction = message.direction;
     bubble.dataset.messageId = String(message.id);
@@ -214,10 +215,23 @@ const createBubble = (message) => {
 
     const subject = document.createElement('div');
     subject.className = 'c360-email-bubble-subject';
-    subject.textContent = message.subject || '(no subject)';
+    const subjectParts = [message.subject || '(no subject)'];
+    if (zeptomail) {
+        subjectParts.push('ZeptoMail', message.status_label);
+    }
+    subject.textContent = zeptomail
+        ? subjectParts.filter(Boolean).join(' · ')
+        : (message.subject || '(no subject)');
 
     bubble.appendChild(meta);
     bubble.appendChild(subject);
+
+    if (message.email_bounced) {
+        const bounce = document.createElement('span');
+        bounce.className = 'badge text-bg-danger ms-0 mt-1';
+        bounce.textContent = 'Email Bounced';
+        bubble.appendChild(bounce);
+    }
 
     if (message.preview) {
         const preview = document.createElement('div');

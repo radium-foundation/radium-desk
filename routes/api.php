@@ -8,6 +8,7 @@ use App\Http\Controllers\Webhooks\CashfreeWebhookController;
 use App\Http\Controllers\Webhooks\InteraktFlowWebhookController;
 use App\Http\Controllers\Webhooks\InteraktWebhookController;
 use App\Http\Controllers\Webhooks\MetaWhatsAppWebhookController;
+use App\Http\Controllers\Webhooks\ZeptomailWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/webhooks/cashfree', [CashfreeWebhookController::class, 'handle'])
@@ -27,6 +28,10 @@ Route::get('/webhooks/meta-whatsapp', [MetaWhatsAppWebhookController::class, 've
 
 Route::post('/webhooks/meta-whatsapp', [MetaWhatsAppWebhookController::class, 'handle'])
     ->name('webhooks.meta-whatsapp');
+
+Route::post('/webhooks/zeptomail', [ZeptomailWebhookController::class, 'handle'])
+    ->middleware('throttle:120,1')
+    ->name('webhooks.zeptomail');
 
 Route::post('/v1/channel-orders', [ChannelOrderIngestController::class, 'store'])
     ->name('api.v1.channel-orders.store');
