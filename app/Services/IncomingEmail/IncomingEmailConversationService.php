@@ -10,6 +10,7 @@ use App\Models\ExternalCustomerCommunication;
 use App\Models\Incident;
 use App\Models\IncomingEmailMessage;
 use App\Models\OutgoingEmailMessage;
+use App\Models\ZeptomailOutboundEmail;
 use App\Models\User;
 use App\Services\Integrations\ExternalCustomerCommunicationDeskDuplicateMatcher;
 use App\Services\OutgoingEmail\OutgoingEmailComposeGate;
@@ -107,7 +108,8 @@ class IncomingEmailConversationService
         $inbound = $this->inboundMessages($incident);
         $outbound = $this->outboundMessages($incident);
         $external = $this->externalEmailMessages($incident);
-        $merged = $this->mergeChronologically($inbound, $outbound, $external);
+        $zeptomail = $this->zeptomailOutboundMessages($incident);
+        $merged = $this->mergeChronologically($inbound, $outbound, $external, $zeptomail);
 
         if ($since !== null) {
             $merged = array_values(array_filter(
@@ -344,13 +346,36 @@ class IncomingEmailConversationService
     }
 
     /**
+     * @return Collection<int, ZeptomailOutboundEmail>
+     */
+    private function zeptomailOutboundMessages(Incident $incident): Collection
+    {
+        return ZeptomailOutboundEmail::query()
+            ->where(function ($query) use ($incident): void {
+                $query->where('incident_id', $incident->id);
+
+                if ($incident->order_id !== null) {
+                    $query->orWhere('order_id', $incident->order_id);
+                }
+            })
+            ->orderByRaw('COALESCE(sent_at, created_at)')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
      * @param  Collection<int, IncomingEmailMessage>  $inbound
      * @param  Collection<int, OutgoingEmailMessage>  $outbound
      * @param  Collection<int, ExternalCustomerCommunication>  $external
+     * @param  Collection<int, ZeptomailOutboundEmail>  $zeptomail
      * @return list<array{sort_at: int, sort_id: int, direction: string, payload: array<string, mixed>}>
      */
-    private function mergeChronologically(Collection $inbound, Collection $outbound, Collection $external): array
-    {
+    private function mergeChronologically(
+        Collection $inbound,
+        Collection $outbound,
+        Collection $external,
+        Collection $zeptomail,
+    ): array {
         $rows = [];
 
         foreach ($inbound as $message) {
@@ -410,6 +435,27 @@ class IncomingEmailConversationService
                     'status_label' => $failed ? 'Failed' : 'Sent',
                     'occurred_at' => $occurred?->toIso8601String(),
                     'can_open' => false,
+                ],
+            ];
+        }
+
+        foreach ($zeptomail as $mail) {
+            $occurred = $mail->sent_at ?? $mail->created_at;
+            $rows[] = [
+                'sort_at' => $occurred?->getTimestamp() ?? 0,
+                'sort_id' => $mail->id,
+                'direction' => 'zeptomail',
+                'payload' => [
+                    'id' => $mail->id,
+                    'direction' => 'zeptomail',
+                    'subject' => (string) ($mail->subject ?? ''),
+                    'preview' => null,
+                    'source_label' => 'ZeptoMail',
+                    'status' => $mail->event_status,
+                    'status_label' => $mail->statusLabel(),
+                    'occurred_at' => $occurred?->toIso8601String(),
+                    'can_open' => false,
+                    'email_bounced' => $mail->isBounce(),
                 ],
             ];
         }

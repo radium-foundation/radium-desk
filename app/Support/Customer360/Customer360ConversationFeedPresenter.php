@@ -11,6 +11,7 @@ use App\Models\InteraktMessage;
 use App\Models\Remark;
 use App\Models\User;
 use App\Models\WhatsAppCloudMessage;
+use App\Models\ZeptomailOutboundEmail;
 use App\Services\WhatsAppCloud\WhatsAppCloudCustomerPhoneMatcher;
 use App\Services\IncomingEmail\IncomingEmailConversationService;
 use App\Services\Integrations\ExternalCustomerCommunicationDeskDuplicateMatcher;
@@ -46,6 +47,9 @@ final class Customer360ConversationFeedPresenter
 
         if ($user instanceof User) {
             foreach ($this->emailEntries($incident, $user) as $entry) {
+                $entries[] = $entry;
+            }
+            foreach ($this->zeptomailEmailEntries($incident) as $entry) {
                 $entries[] = $entry;
             }
         }
@@ -169,6 +173,43 @@ final class Customer360ConversationFeedPresenter
     /**
      * @return list<array<string, mixed>>
      */
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function zeptomailEmailEntries(Incident $incident): array
+    {
+        return ZeptomailOutboundEmail::query()
+            ->where(function ($query) use ($incident): void {
+                $query->where('incident_id', $incident->id);
+                if ($incident->order_id !== null) {
+                    $query->orWhere('order_id', $incident->order_id);
+                }
+            })
+            ->orderByDesc('sent_at')
+            ->orderByDesc('id')
+            ->limit(8)
+            ->get()
+            ->map(function (ZeptomailOutboundEmail $mail): array {
+                $subject = trim((string) ($mail->subject ?? ''));
+                $preview = trim($subject.' · ZeptoMail · '.$mail->statusLabel());
+                $entry = $this->entry(
+                    channel: 'Email',
+                    occurredAt: $mail->sent_at ?? $mail->created_at,
+                    preview: $preview,
+                    attribution: null,
+                    viewUrl: null,
+                );
+                if ($mail->isBounce()) {
+                    $entry['email_bounced'] = true;
+                }
+
+                return $entry;
+            })
+            ->filter(fn (array $entry): bool => $entry['occurred_at'] !== null)
+            ->values()
+            ->all();
+    }
+
     private function emailEntries(Incident $incident, User $user): array
     {
         $thread = $this->emailConversations->threadForIncident($incident, $user, ['limit' => 8]);

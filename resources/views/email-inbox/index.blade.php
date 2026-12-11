@@ -133,10 +133,16 @@
                                 @endif
                                 <div class="wa-inbox-thread-bottom">
                                     <span class="wa-inbox-thread-preview">
+                                        @if(! empty($thread['is_zeptomail']))
+                                            <span class="badge rounded-pill text-bg-secondary email-inbox-zeptomail-pill">ZeptoMail</span>
+                                        @endif
                                         @if(! empty($thread['has_attachments']))<span aria-hidden="true">📎 </span>@endif
                                         {{ Str::limit($thread['preview'], 72) }}
                                     </span>
                                     <span class="wa-inbox-thread-status">
+                                        @if(! empty($thread['is_zeptomail']))
+                                            <span class="badge email-inbox-zeptomail-status">{{ $thread['zeptomail_status_label'] ?? 'Sent' }}</span>
+                                        @endif
                                         @if(! empty($thread['needs_reply']))
                                             <span class="{{ $dotClass }}" title="{{ $thread['sla_dot_tooltip'] ?? 'Needs reply' }}" aria-hidden="true"></span>
                                         @endif
@@ -213,6 +219,32 @@
                     </header>
 
                     <div class="wa-inbox-messages email-inbox-messages" id="emailInboxMessages">
+                        @if(! empty($activeThread['is_zeptomail']))
+                            <article class="email-inbox-stream-card email-inbox-stream-card--outbound email-inbox-zeptomail-detail w-100">
+                                <p class="mb-2"><span class="badge rounded-pill text-bg-secondary">ZeptoMail</span>
+                                    <span class="badge email-inbox-zeptomail-status ms-1">{{ $activeThread['zeptomail']['status_label'] ?? 'Sent' }}</span>
+                                </p>
+                                <dl class="row small mb-3 email-inbox-zeptomail-meta">
+                                    <dt class="col-sm-3">From</dt>
+                                    <dd class="col-sm-9">{{ $activeThread['from_name'] ?: $activeThread['from_email'] }} &lt;{{ $activeThread['from_email'] }}&gt;</dd>
+                                    <dt class="col-sm-3">To</dt>
+                                    <dd class="col-sm-9">{{ $activeThread['to_name'] ?: $activeThread['to_email'] }} &lt;{{ $activeThread['to_email'] }}&gt;</dd>
+                                    <dt class="col-sm-3">Subject</dt>
+                                    <dd class="col-sm-9">{{ $activeThread['subject'] }}</dd>
+                                </dl>
+                                <ul class="list-unstyled small mb-0 email-inbox-zeptomail-timeline">
+                                    @foreach($activeThread['zeptomail']['timeline'] ?? [] as $step)
+                                        <li class="d-flex justify-content-between gap-2 py-1 border-bottom">
+                                            <span>{{ $step['label'] }}</span>
+                                            <span class="text-muted">{{ ! empty($step['at']) ? $formatInboxTime($step['at']) : '—' }}</span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                                @if(! empty($activeThread['zeptomail']['bounce_reason']))
+                                    <div class="alert alert-warning small mt-3 mb-0">{{ $activeThread['zeptomail']['bounce_reason'] }}</div>
+                                @endif
+                            </article>
+                        @endif
                         @foreach($activeThread['messages'] as $message)
                             @if($message['type'] === 'inbound')
                                 <article class="email-inbox-stream-card email-inbox-stream-card--inbound">

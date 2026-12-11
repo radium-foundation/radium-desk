@@ -14,6 +14,7 @@ use App\Models\OutgoingEmailMessage;
 use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WhatsAppCloudMessage;
+use App\Models\ZeptomailOutboundEmail;
 use App\Support\Customer360\Customer360IncidentResolver;
 use App\Services\Operations\BusinessHoursSlaCalculator;
 use App\Services\Operations\WorkCalendarService;
@@ -202,6 +203,11 @@ class EmailInboxService
      */
     public function threadDetail(string $threadId, ?User $viewer = null): array
     {
+        $zeptomailId = ZeptomailOutboundEmail::idFromInboxThreadId($threadId);
+        if ($zeptomailId !== null) {
+            return $this->zeptomailThreadDetail($zeptomailId);
+        }
+
         $index = collect($this->buildThreadIndex())->firstWhere('thread_id', $threadId);
         if ($index === null) {
             abort(404);
@@ -457,11 +463,23 @@ class EmailInboxService
             ? $latest->received_at->toIso8601String()
             : (string) $latest->received_at;
 
+        $latestZeptomail = $this->zeptomailInboxQuery()
+            ->orderByDesc('sent_at')
+            ->orderByDesc('id')
+            ->first(['id', 'sent_at', 'event_status']);
+
         return sha1(implode('|', [
             (string) $latest->id,
             $receivedAt,
             (string) $latest->thread_id,
             (string) $this->needsReplyCounts()['total'],
+            $latestZeptomail
+                ? implode('|', [
+                    (string) $latestZeptomail->id,
+                    $latestZeptomail->sent_at?->toIso8601String() ?? '',
+                    (string) $latestZeptomail->event_status,
+                ])
+                : '',
         ]));
     }
 
@@ -481,8 +499,9 @@ class EmailInboxService
         $this->applyInboxNotBefore($incomingQuery);
         $incoming = $incomingQuery->get();
 
+        $threads = [];
         if ($incoming->isEmpty()) {
-            return [];
+            return array_merge($threads, $this->zeptomailInboxRows());
         }
 
         $groups = $incoming->groupBy(fn (IncomingEmailMessage $m): string => $this->effectiveThreadId($m));
@@ -498,7 +517,6 @@ class EmailInboxService
 
         $senderRules = EmailInboxSenderRule::query()->get();
         $customerEmails = $this->customerEmailLookup($incoming);
-        $threads = [];
         foreach ($groups as $threadId => $messages) {
             /** @var Collection<int, IncomingEmailMessage> $messages */
             $latestInbound = $messages->sortByDesc('received_at')->first();
@@ -551,7 +569,134 @@ class EmailInboxService
             ];
         }
 
-        return $threads;
+        return array_merge($threads, $this->zeptomailInboxRows());
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function zeptomailInboxRows(): array
+    {
+        if ($this->inboxNotBefore() === null) {
+            return [];
+        }
+
+        return $this->zeptomailInboxQuery()
+            ->with('order:id,order_id,customer_name,customer_email,customer_phone')
+            ->orderByDesc('sent_at')
+            ->orderByDesc('id')
+            ->get()
+            ->map(function (ZeptomailOutboundEmail $mail): array {
+                $order = $mail->order;
+                $desk = [
+                    'order_id' => $order?->order_id,
+                    'order_pk' => $order?->id ?? $mail->order_id,
+                    'incident_id' => $mail->incident_id,
+                    'customer_name' => $order?->customer_name,
+                    'customer_phone' => $order?->customer_phone,
+                ];
+                $recipient = $mail->to_name !== null && trim($mail->to_name) !== ''
+                    ? trim($mail->to_name)
+                    : $mail->to_email;
+                $sortAt = $mail->sent_at ?? $mail->created_at ?? now();
+                $orderLabel = is_string($desk['order_id'] ?? null) && $desk['order_id'] !== ''
+                    ? $desk['order_id'].' · '.$mail->to_email
+                    : $mail->to_email;
+
+                return [
+                    'thread_id' => ZeptomailOutboundEmail::inboxThreadId((int) $mail->id),
+                    'bucket' => 'auto',
+                    'subject' => (string) ($mail->subject ?? ''),
+                    'from_name' => (string) ($mail->from_name ?? ''),
+                    'from_email' => strtolower((string) $mail->from_email),
+                    'to_email' => strtolower((string) $mail->to_email),
+                    'display_title' => $recipient,
+                    'display_subtitle' => $orderLabel,
+                    'preview' => (string) ($mail->subject ?? ''),
+                    'has_attachments' => false,
+                    'sort_at' => $sortAt,
+                    'last_inbound_at' => null,
+                    'needs_reply' => false,
+                    'owner' => ['name' => null, 'initials' => 'ZM', 'user_id' => null],
+                    'owner_name' => null,
+                    'owner_initials' => 'ZM',
+                    'desk' => $desk,
+                    'whatsapp' => $this->whatsappCrossChannel($desk),
+                    'customer_360_url' => $this->customer360Url($desk),
+                    'is_zeptomail' => true,
+                    'zeptomail_status_label' => $mail->statusLabel(),
+                    'zeptomail_status' => $mail->event_status,
+                ];
+            })
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function zeptomailThreadDetail(int $id): array
+    {
+        $mail = $this->zeptomailInboxQuery()
+            ->with('order:id,order_id,customer_name,customer_email,customer_phone')
+            ->find($id);
+
+        if ($mail === null) {
+            abort(404);
+        }
+
+        $order = $mail->order;
+        $desk = [
+            'order_id' => $order?->order_id,
+            'order_pk' => $order?->id ?? $mail->order_id,
+            'incident_id' => $mail->incident_id,
+            'customer_name' => $order?->customer_name,
+            'customer_phone' => $order?->customer_phone,
+        ];
+
+        return [
+            'thread_id' => ZeptomailOutboundEmail::inboxThreadId((int) $mail->id),
+            'bucket' => 'auto',
+            'is_zeptomail' => true,
+            'subject' => (string) ($mail->subject ?? ''),
+            'from_name' => (string) ($mail->from_name ?? ''),
+            'from_email' => strtolower((string) $mail->from_email),
+            'to_email' => strtolower((string) $mail->to_email),
+            'to_name' => $mail->to_name,
+            'display_title' => $mail->to_email,
+            'display_subtitle' => $desk['order_id'] ?? null,
+            'preview' => (string) ($mail->subject ?? ''),
+            'sort_at' => $mail->sent_at ?? $mail->created_at ?? now(),
+            'last_inbound_at' => null,
+            'needs_reply' => false,
+            'owner' => ['name' => null, 'initials' => 'ZM', 'user_id' => null],
+            'desk' => $desk,
+            'whatsapp' => $this->whatsappCrossChannel($desk),
+            'customer_360_url' => $this->customer360Url($desk),
+            'messages' => [],
+            'reply_incoming_message_id' => null,
+            'zeptomail' => [
+                'status' => $mail->event_status,
+                'status_label' => $mail->statusLabel(),
+                'bounce_reason' => $mail->bounce_reason,
+                'timeline' => [
+                    ['label' => 'Sent', 'at' => $mail->sent_at],
+                    ['label' => 'Delivered', 'at' => $mail->delivered_at],
+                    ['label' => 'Opened', 'at' => $mail->opened_at],
+                    ['label' => 'Bounced', 'at' => $mail->bounced_at],
+                ],
+            ],
+        ];
+    }
+
+    private function zeptomailInboxQuery(): Builder
+    {
+        $query = ZeptomailOutboundEmail::query();
+        $cutoff = $this->inboxNotBefore();
+        if ($cutoff !== null) {
+            $query->where('sent_at', '>=', $cutoff);
+        }
+
+        return $query;
     }
 
     /**
@@ -1132,6 +1277,7 @@ class EmailInboxService
             $thread['subject'] ?? '',
             $thread['from_name'] ?? '',
             $thread['from_email'] ?? '',
+            $thread['to_email'] ?? '',
             $thread['display_title'] ?? '',
             $thread['display_subtitle'] ?? '',
             $thread['preview'] ?? '',

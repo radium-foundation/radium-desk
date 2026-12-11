@@ -168,6 +168,8 @@ use Illuminate\Console\Events\ScheduledTaskSkipped;
 use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Pagination\Paginator;
+use App\Listeners\LogDeskOutgoingZeptomailMailListener;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
@@ -393,6 +395,7 @@ class AppServiceProvider extends ServiceProvider
         HardwareDashboardCountsCache::registerModelInvalidation();
 
         Event::listen(NotificationSent::class, BroadcastNotificationCreated::class);
+        Event::listen(MessageSent::class, LogDeskOutgoingZeptomailMailListener::class);
         // Ira operational Telegram (assignments, risks, briefings) is owned by
         // DispatchIraSmartAssignmentNotification + IraCommunicationService.
         // The legacy DispatchSupportAssignmentTelegramNotification listener was removed

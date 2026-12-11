@@ -25489,6 +25489,15 @@ body.customer-360-drawer-open .app-sidebar {
 .email-inbox-stream-card--inbound { align-self: flex-start; background: #ffffff; border-left: 3px solid #2563eb; }
 .email-inbox-stream-card--outbound { align-self: flex-end; margin-left: auto; background: #ecfdf5; border-left: 3px solid #10b981; }
 .email-inbox-stream-card--note { align-self: center; max-width: 92%; background: #fff8e6; border-color: #ffe08a; }
+.email-inbox-body,
+.c360-email-bubble-preview,
+.c360-email-bubble-subject {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+.email-inbox-zeptomail-pill { font-size: .6rem; vertical-align: middle; }
+.email-inbox-zeptomail-status { font-size: .62rem; font-weight: 600; background: #e8f4ff; color: #0b5ed7; }
+.email-inbox-zeptomail-detail { max-width: 100%; }
 .email-inbox-composer { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; padding: 10px 14px; }
 .email-inbox-composer-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
 .email-inbox-composer-textarea { width: 100%; box-sizing: border-box; resize: none; min-height: 76px; }
