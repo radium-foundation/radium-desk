@@ -45,6 +45,21 @@
                     </a>
                 </li>
             @endif
+            @if(config('inbound_email.enabled') && auth()->user()?->can('email.reply'))
+                <li class="nav-item">
+                    <a @class(['nav-link', 'active' => request()->routeIs('email-inbox.*')])
+                       href="{{ route('email-inbox.index', ['needs_reply' => 1]) }}"
+                       title="Email Inbox{{ ($emailSidebarNeedsReplyDot ?? false) ? ' · needs reply' : '' }}"
+                       data-nav-key="email_inbox">
+                        <i class="bi bi-envelope nav-icon me-2 app-sidebar-email-icon" aria-hidden="true">
+                            @if($emailSidebarNeedsReplyDot ?? false)
+                                <span class="app-sidebar-email-dot" aria-hidden="true"></span>
+                            @endif
+                        </i>
+                        <span class="nav-label">Email Inbox</span>
+                    </a>
+                </li>
+            @endif
         </ul>
     </nav>
 

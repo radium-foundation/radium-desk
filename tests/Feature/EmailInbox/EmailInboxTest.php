@@ -1,0 +1,351 @@
+<?php
+
+namespace Tests\Feature\EmailInbox;
+
+use App\Enums\IntakeChannel;
+use App\Enums\IncomingEmailMessageStatus;
+use App\Models\EmailInboxSenderRule;
+use App\Models\EmailInboxNote;
+use App\Models\EmailInboxThreadState;
+use App\Models\IncomingEmailMessage;
+use App\Models\Order;
+use App\Models\User;
+use App\Services\IncomingEmail\EmailInboxService;
+use App\Services\IncomingEmail\Gmail\GmailAccessTokenService;
+use App\Services\IncomingEmail\IncomingEmailIntakeCounterService;
+use App\Services\OutgoingEmail\OutgoingEmailMimeBuilder;
+use Database\Seeders\RolePermissionSeeder;
+use Database\Seeders\SettingsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class EmailInboxTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'inbound_email.enabled' => true,
+            'inbound_email.reply.enabled' => true,
+            'inbound_email.reply.mailboxes' => ['support@radiumbox.com'],
+            'inbound_email.inbox.not_before' => '2026-12-11 00:00:00',
+            'inbound_email.gmail.api_base_url' => 'https://gmail.googleapis.com',
+        ]);
+
+        $this->seed(RolePermissionSeeder::class);
+        $this->seed(SettingsSeeder::class);
+
+        Cache::flush();
+
+        $this->mock(GmailAccessTokenService::class, function ($mock): void {
+            $mock->shouldReceive('tokenForMailbox')->andReturn('test-access-token');
+        });
+    }
+
+    public function test_tabs_classify_customers_others_auto_and_spam(): void
+    {
+        $this->createIncoming([
+            'thread_id' => 'thr-customer',
+            'from_email' => 'buyer@example.com',
+            'order_id' => $this->seedOrder('buyer@example.com')->id,
+            'received_at' => '2026-12-11 10:00:00',
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => 'thr-other',
+            'from_email' => 'human@unknown.example',
+            'received_at' => '2026-12-11 10:05:00',
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => 'thr-auto',
+            'from_email' => 'notify@amazon.com',
+            'received_at' => '2026-12-11 10:10:00',
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => 'thr-spam',
+            'from_email' => 'promo@marketing.example',
+            'labels' => ['CATEGORY_PROMOTIONS'],
+            'received_at' => '2026-12-11 10:15:00',
+        ]);
+
+        $buckets = $this->allThreadBuckets();
+
+        $this->assertSame('customers', $buckets['thr-customer']);
+        $this->assertSame('others', $buckets['thr-other']);
+        $this->assertSame('auto', $buckets['thr-auto']);
+        $this->assertSame('spam', $buckets['thr-spam']);
+        $counts = app(EmailInboxService::class)->threads(needsReplyOnly: false)['tab_counts'];
+        $this->assertSame(1, $counts['customers']);
+        $this->assertSame(1, $counts['others']);
+    }
+
+    public function test_sender_rules_and_default_auto_domains(): void
+    {
+        EmailInboxSenderRule::query()->create([
+            'match_type' => 'email',
+            'match_value' => 'blocked@noise.test',
+            'target_bucket' => 'spam',
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => 'thr-rule',
+            'from_email' => 'blocked@noise.test',
+            'received_at' => '2026-12-11 11:00:00',
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => 'thr-domain-auto',
+            'from_email' => 'alerts@jio.com',
+            'received_at' => '2026-12-11 11:05:00',
+        ]);
+
+        $buckets = $this->allThreadBuckets();
+
+        $this->assertSame('spam', $buckets['thr-rule']);
+        $this->assertSame('auto', $buckets['thr-domain-auto']);
+    }
+
+    public function test_not_before_filters_inbox_tab_counts_sidebar_and_dashboard_widget(): void
+    {
+        $agent = $this->supportAgent();
+
+        $this->createIncoming([
+            'thread_id' => 'thr-old',
+            'from_email' => 'old@example.com',
+            'received_at' => '2026-12-10 12:00:00',
+        ]);
+        $this->createIncoming([
+            'thread_id' => 'thr-new',
+            'from_email' => 'new@human.example',
+            'received_at' => '2026-12-11 12:00:00',
+        ]);
+
+        $service = app(EmailInboxService::class);
+        $counts = $service->threads(needsReplyOnly: false)['tab_counts'];
+        $this->assertSame(1, $counts['others']);
+
+        $this->assertTrue($service->sidebarShowsNeedsReplyDot());
+
+        $widget = app(IncomingEmailIntakeCounterService::class)->dashboardWidget($agent);
+        $this->assertNotNull($widget);
+        $this->assertStringContainsString('/email-inbox', (string) $widget['url']);
+        $this->assertSame(1, (int) $widget['needs_attention']);
+
+        $response = $this->actingAs($agent)->get(route('email-inbox.index'));
+        $response->assertOk();
+        $response->assertSee('Email Inbox', false);
+        $response->assertDontSee('thr-old', false);
+    }
+
+    public function test_needs_reply_default_filter_and_owner_auto_assign_on_reply(): void
+    {
+        Http::fake([
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/send' => Http::response([
+                'id' => 'out-1',
+                'threadId' => 'thr-needs',
+            ], 200),
+        ]);
+
+        $agent = $this->supportAgent();
+        $message = $this->createIncoming([
+            'thread_id' => 'thr-needs',
+            'from_email' => 'needs@human.example',
+            'received_at' => '2026-12-11 09:00:00',
+            'provider' => 'gmail',
+            'provider_message_id' => 'gmail-needs-1',
+            'rfc_message_id' => '<needs@example.test>',
+        ]);
+
+        $indexDefault = $this->actingAs($agent)->get(route('email-inbox.index'));
+        $indexDefault->assertOk();
+        $indexDefault->assertSee('Needs Reply', false);
+
+        $this->actingAs($agent)->postJson(route('email-inbox.messages.reply', $message), [
+            'subject' => 'Re: Hello',
+            'body_html' => '<p>On it</p>',
+            'template_key' => 'blank',
+        ])->assertOk();
+
+        $state = EmailInboxThreadState::query()->where('thread_id', 'thr-needs')->first();
+        $this->assertSame($agent->id, (int) $state?->assigned_to_user_id);
+    }
+
+    public function test_support_agent_can_reply_to_unlinked_needs_review_thread(): void
+    {
+        Http::fake([
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/send' => Http::response([
+                'id' => 'out-2',
+                'threadId' => 'thr-review',
+            ], 200),
+        ]);
+
+        $agent = $this->supportAgent();
+        $message = $this->createIncoming([
+            'thread_id' => 'thr-review',
+            'from_email' => 'stranger@example.com',
+            'status' => IncomingEmailMessageStatus::NeedsReview,
+            'received_at' => '2026-12-11 08:00:00',
+            'provider' => 'gmail',
+            'provider_message_id' => 'gmail-review',
+            'rfc_message_id' => '<review@example.test>',
+        ]);
+
+        $this->actingAs($agent)->postJson(route('email-inbox.messages.reply', $message), [
+            'subject' => 'Re: Help',
+            'body_html' => '<p>Sure</p>',
+        ])->assertOk();
+    }
+
+    public function test_internal_note_does_not_send_email(): void
+    {
+        Http::fake();
+
+        $agent = $this->supportAgent();
+        $this->createIncoming([
+            'thread_id' => 'thr-note',
+            'from_email' => 'note@human.example',
+            'received_at' => '2026-12-11 07:00:00',
+        ]);
+
+        $this->actingAs($agent)->postJson(route('email-inbox.threads.notes', ['threadId' => 'thr-note']), [
+            'body' => 'Escalate to lead',
+        ])->assertOk();
+
+        Http::assertSentCount(0);
+        $this->assertSame(1, EmailInboxNote::query()->count());
+    }
+
+    public function test_mime_builder_with_and_without_attachments(): void
+    {
+        $builder = app(OutgoingEmailMimeBuilder::class);
+
+        $plain = $builder->buildRawBase64Url(
+            'support@radiumbox.com',
+            'a@example.com',
+            'Hi',
+            '<p>Hi</p>',
+        );
+        $this->assertStringNotContainsString('multipart/mixed', $this->decodeMime($plain));
+
+        $withAttachment = $builder->buildRawBase64Url(
+            'support@radiumbox.com',
+            'a@example.com',
+            'Hi',
+            '<p>Hi</p>',
+            attachments: [[
+                'filename' => 'test.txt',
+                'mime_type' => 'text/plain',
+                'content' => 'hello',
+            ]],
+        );
+        $decoded = $this->decodeMime($withAttachment);
+        $this->assertStringContainsString('multipart/mixed', $decoded);
+        $this->assertStringContainsString('Content-Disposition: attachment', $decoded);
+    }
+
+    public function test_assignable_owners_exclude_admins(): void
+    {
+        $agent = $this->supportAgent();
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+        $admin->givePermissionTo(RolePermissionSeeder::PERMISSION_EMAIL_REPLY);
+
+        $owners = collect(app(EmailInboxService::class)->assignableInboxOwners())->pluck('id');
+        $this->assertTrue($owners->contains($agent->id));
+        $this->assertFalse($owners->contains($admin->id));
+    }
+
+    public function test_sla_dot_delayed_after_ten_working_minutes(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-11 11:20:00', config('app.timezone')));
+        $this->createIncoming([
+            'thread_id' => 'thr-sla',
+            'from_email' => 'sla@human.example',
+            'received_at' => '2026-12-11 10:55:00',
+        ]);
+
+        $thread = collect(app(EmailInboxService::class)->threads(tab: 'others', needsReplyOnly: false)['threads'])
+            ->firstWhere('thread_id', 'thr-sla');
+
+        $this->assertSame('wa-inbox-dot--delayed', $thread['sla_dot_class'] ?? null);
+        Carbon::setTestNow();
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<string, string>
+     */
+    private function allThreadBuckets()
+    {
+        $service = app(EmailInboxService::class);
+        $merged = [];
+        foreach (['customers', 'others', 'auto', 'spam'] as $tab) {
+            foreach ($service->threads(tab: $tab, needsReplyOnly: false)['threads'] as $thread) {
+                $merged[$thread['thread_id']] = $thread['bucket'];
+            }
+        }
+
+        return collect($merged);
+    }
+
+    private function supportAgent(): User
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $user->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
+        $user->givePermissionTo(RolePermissionSeeder::PERMISSION_EMAIL_REPLY);
+
+        return $user;
+    }
+
+  /**
+     * @param  array<string, mixed>  $overrides
+     */
+    private function createIncoming(array $overrides = []): IncomingEmailMessage
+    {
+        return IncomingEmailMessage::query()->create(array_merge([
+            'intake_channel' => IntakeChannel::Email,
+            'mailbox' => 'support@radiumbox.com',
+            'provider' => 'fixture',
+            'provider_message_id' => 'fixture-'.uniqid(),
+            'rfc_message_id' => '<'.uniqid().'@test.local>',
+            'thread_id' => 'thr-'.uniqid(),
+            'from_email' => 'sender@example.com',
+            'subject' => 'Subject',
+            'preview' => 'Preview',
+            'received_at' => now(),
+            'status' => IncomingEmailMessageStatus::NeedsReview,
+            'labels' => [],
+            'headers' => [],
+        ], $overrides));
+    }
+
+    private function seedOrder(string $email): Order
+    {
+        $creator = User::factory()->create();
+        return Order::query()->create([
+            'order_id' => 'RD-'.uniqid(),
+            'serial_number' => 'SN-'.uniqid(),
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'customer_name' => 'Cust',
+            'customer_email' => $email,
+            'customer_phone' => '9876512345',
+            'status' => 'active',
+            'created_by' => $creator->id,
+        ]);
+    }
+
+    private function decodeMime(string $rawBase64Url): string
+    {
+        $decoded = base64_decode(strtr($rawBase64Url, '-_', '+/'), true);
+
+        return is_string($decoded) ? $decoded : '';
+    }
+}

@@ -452,6 +452,21 @@ class IncomingEmailIntakeCounterService
      */
     private function buildDashboardWidget(Carbon $statDate): array
     {
+        $inboxWidget = app(EmailInboxService::class)->dashboardWidget();
+        if ($inboxWidget !== null) {
+            return [
+                'title' => 'Email Intake',
+                'subtitle' => 'Needs Reply',
+                'needs_attention' => (int) $inboxWidget['needs_attention'],
+                'severity' => (string) $inboxWidget['severity'],
+                'url' => (string) $inboxWidget['url'],
+                'hover' => [
+                    'needs_attention' => $inboxWidget['hover']['needs_reply'],
+                    'ignored' => [],
+                ],
+            ];
+        }
+
         $attention = $this->attentionCategoryService->aggregateCounts();
         $ignoredCounts = $this->counts($statDate);
 
