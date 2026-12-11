@@ -315,7 +315,7 @@ class WhatsAppCloudInboxController extends Controller
         $this->assertEnabled();
 
         $waId = $this->phoneNormalizer->normalizeWaId($waId);
-        $this->inboxService->dismissNeedsReplyForWa($waId);
+        $this->inboxService->dismissNeedsReplyForWa($waId, (int) $request->user()->id);
         $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('state', $waId);
 
         if ($request->expectsJson()) {

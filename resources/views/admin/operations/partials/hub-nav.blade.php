@@ -87,6 +87,22 @@
                 @endforeach
             @endcan
 
+            @if($user?->hasAnyRole([
+                RolePermissionSeeder::ROLE_ADMIN,
+                RolePermissionSeeder::ROLE_OPERATIONS_ADMIN,
+                RolePermissionSeeder::ROLE_SUPERADMIN,
+            ]))
+                <li class="nav-item" role="presentation">
+                    <a
+                        @class(['nav-link', 'active' => request()->routeIs('operations.inbox-performance')])
+                        href="{{ route('operations.inbox-performance') }}"
+                        @if(request()->routeIs('operations.inbox-performance')) aria-current="page" @endif
+                    >
+                        Inbox Performance
+                    </a>
+                </li>
+            @endif
+
             @can('automation-operations.view')
                 @if($onControlCenter)
                     <li class="nav-item" role="presentation">

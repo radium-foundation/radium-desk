@@ -14,6 +14,7 @@ use App\Models\BonvoiceCallEvent;
 use App\Services\Bonvoice\BonvoiceAgentResolver;
 use App\Services\Bonvoice\BonvoiceCustomerCallService;
 use App\Services\Inbox\CustomerLastInteractedAgentResolver;
+use App\Services\Inbox\InboxAcknowledgmentDetector;
 use App\Services\ServiceCaseAssignmentService;
 use App\Services\Operations\BusinessHoursSlaCalculator;
 use App\Services\Operations\WorkCalendarService;
@@ -58,6 +59,7 @@ class WhatsAppCloudInboxService
         private readonly BonvoiceAgentResolver $bonvoiceAgentResolver,
         private readonly CustomerLastInteractedAgentResolver $customerLastInteractedAgentResolver,
         private readonly ServiceCaseAssignmentService $serviceCaseAssignmentService,
+        private readonly InboxAcknowledgmentDetector $inboxAcknowledgmentDetector,
     ) {}
 
     /**
@@ -283,8 +285,13 @@ class WhatsAppCloudInboxService
                 $caseOwner = $classification['case_owner_by_wa_id'][$message->wa_id] ?? null;
                 $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
                 $needsReply = $needsReplyFor($message);
+                $isClosingAck = $needsReply && $this->inboxAcknowledgmentDetector->isWhatsAppClosingAck($message, $lastInboundAt);
                 $slaPresentation = $needsReply
-                    ? $this->slaDotPresentation($lastInboundAt, is_array($caseOwner) ? ($caseOwner['case_owner_user_id'] ?? null) : null)
+                    ? $this->slaDotPresentationForNeedsReply(
+                        $lastInboundAt,
+                        is_array($caseOwner) ? ($caseOwner['case_owner_user_id'] ?? null) : null,
+                        $isClosingAck,
+                    )
                     : ['dot_class' => null, 'tooltip' => null];
                 $displayLines = $this->threadListDisplayLines(
                     $bucket,
@@ -306,6 +313,7 @@ class WhatsAppCloudInboxService
                     'latest_direction' => $message->direction,
                     'latest_is_auto_reply' => (bool) $message->is_auto_reply,
                     'needs_reply' => $needsReply,
+                    'is_closing_ack' => $isClosingAck,
                     'last_inbound_at' => $lastInboundAt,
                     'within_24h_window' => $lastInboundAt !== null && $lastInboundAt->greaterThanOrEqualTo($windowStart),
                     'desk_customer_name' => is_array($desk) ? ($desk['customer_name'] ?? null) : null,
@@ -1627,6 +1635,21 @@ class WhatsAppCloudInboxService
     /**
      * @return array{dot_class: ?string, tooltip: ?string}
      */
+    private function slaDotPresentationForNeedsReply(?Carbon $lastInboundAt, ?int $ownerUserId, bool $isClosingAck): array
+    {
+        if ($isClosingAck) {
+            return [
+                'dot_class' => 'wa-inbox-dot--closing-ack',
+                'tooltip' => 'Closing acknowledgment — safe to Archive',
+            ];
+        }
+
+        return $this->slaDotPresentation($lastInboundAt, $ownerUserId);
+    }
+
+    /**
+     * @return array{dot_class: ?string, tooltip: ?string}
+     */
     private function slaDotPresentation(?Carbon $lastInboundAt, ?int $ownerUserId): array
     {
         if ($lastInboundAt === null) {
@@ -1765,7 +1788,7 @@ class WhatsAppCloudInboxService
         return array_slice($markers, 0, 12);
     }
 
-    public function dismissNeedsReplyForWa(string $waId): void
+    public function dismissNeedsReplyForWa(string $waId, ?int $dismissedByUserId = null): void
     {
         $waId = $this->phoneNormalizer->normalizeWaId($waId);
         $customerPhone = $this->phoneNormalizer->customerPhoneFromWaId($waId);
@@ -1775,6 +1798,7 @@ class WhatsAppCloudInboxService
             [
                 'customer_phone' => $customerPhone,
                 'needs_reply_dismissed_at' => now(),
+                'needs_reply_dismissed_by_user_id' => $dismissedByUserId,
             ],
         );
 
@@ -1788,7 +1812,10 @@ class WhatsAppCloudInboxService
         WhatsAppCloudContact::query()
             ->where('wa_id', $waId)
             ->whereNotNull('needs_reply_dismissed_at')
-            ->update(['needs_reply_dismissed_at' => null]);
+            ->update([
+                'needs_reply_dismissed_at' => null,
+                'needs_reply_dismissed_by_user_id' => null,
+            ]);
     }
 
     public function assignOnInboundIfUnassigned(WhatsAppCloudMessage $message): void

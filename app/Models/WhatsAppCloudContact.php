@@ -17,6 +17,7 @@ class WhatsAppCloudContact extends Model
         'marked_spam_by',
         'marked_spam_at',
         'needs_reply_dismissed_at',
+        'needs_reply_dismissed_by_user_id',
     ];
 
     /** @return array<string, string> */

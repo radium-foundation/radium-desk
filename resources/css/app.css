@@ -25493,6 +25493,7 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-thread-status { display: inline-flex; align-items: center; gap: .35rem; flex-shrink: 0; }
 .wa-inbox-unread-dot { width: 8px; height: 8px; border-radius: 50%; background: #0d6efd; flex-shrink: 0; }
 .wa-inbox-unread-dot.wa-inbox-dot--delayed { background: #dc3545; }
+.wa-inbox-unread-dot.wa-inbox-dot--closing-ack { background: #6b7280; }
 .wa-inbox-owner-chip { font-size: .62rem; font-weight: 700; line-height: 1; padding: .2rem .35rem; border-radius: 6px; background: rgba(0,0,0,.06); color: var(--bs-secondary-color); letter-spacing: .02em; }
 .wa-inbox-service-window-pill { display: inline-flex; align-items: center; gap: .3rem; font-size: .72rem; font-weight: 600; color: #146c43; white-space: nowrap; }
 .wa-inbox-service-window-dot { width: 7px; height: 7px; border-radius: 50%; background: #198754; display: inline-block; }
@@ -25506,6 +25507,7 @@ body.customer-360-drawer-open .app-sidebar {
 .app-sidebar-email-icon { position: relative; }
 .app-sidebar-email-dot { position: absolute; top: 0.05rem; right: -0.15rem; width: 5px; height: 5px; border-radius: 50%; background: #60a5fa; box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.45); pointer-events: none; opacity: 0.9; }
 .wa-inbox-unread-dot.wa-inbox-dot--delayed { background: #dc3545; }
+.wa-inbox-unread-dot.wa-inbox-dot--closing-ack { background: #6b7280; }
 .email-inbox-live-banner-wrap { flex-shrink: 0; }
 .email-inbox-live-banner { display: flex; justify-content: center; padding-bottom: 0.15rem; }
 .email-inbox-page { height: calc(100vh - 7.75rem); min-height: 520px; overflow: hidden; }

@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Services\Inbox;
+
+use App\Models\OutgoingEmailMessage;
+use App\Models\WhatsAppCloudMessage;
+use Illuminate\Support\Carbon;
+
+class InboxAcknowledgmentDetector
+{
+    /** @var list<string> */
+    private const CLOSING_EMOJIS = [
+        '👍', '👍🏻', '👍🏼', '👍🏽', '👍🏾', '👍🏿',
+        '👌', '🙏', '✅', '🤝', '😊', '🙂',
+    ];
+
+    /** @var list<string> */
+    private const CLOSING_PHRASES = [
+        'ok',
+        'okay',
+        'k',
+        'kk',
+        'thanks',
+        'thank you',
+        'thx',
+        'ty',
+        'done',
+        'noted',
+        'great',
+        'got it',
+        'fine',
+        'good',
+        'welcome',
+        'dhanyawad',
+        'shukriya',
+        'theek hai',
+        'thik hai',
+        'ok sir',
+        'okay sir',
+        'thank you sir',
+        'thanks sir',
+    ];
+
+    public function isClosingAckBody(string $body): bool
+    {
+        $trimmed = trim($body);
+        if ($trimmed === '') {
+            return false;
+        }
+
+        if (in_array($trimmed, self::CLOSING_EMOJIS, true)) {
+            return true;
+        }
+
+        $normalized = $this->normalizeAckBody($trimmed);
+
+        return $normalized !== '' && in_array($normalized, self::CLOSING_PHRASES, true);
+    }
+
+    public function isWhatsAppClosingAck(WhatsAppCloudMessage $latestMessage, ?Carbon $lastInboundAt = null): bool
+    {
+        if ($latestMessage->direction !== 'inbound') {
+            return false;
+        }
+
+        $inboundAt = $lastInboundAt ?? $latestMessage->created_at;
+        if ($inboundAt === null) {
+            return false;
+        }
+
+        if (! $this->hasWhatsAppDeskReplyWithin24Hours((string) $latestMessage->wa_id, $inboundAt)) {
+            return false;
+        }
+
+        return $this->isClosingAckBody((string) $latestMessage->body);
+    }
+
+    public function isEmailClosingAck(
+        string $threadId,
+        string $latestInboundBody,
+        mixed $lastInboundAt,
+        mixed $lastOutboundAt,
+    ): bool {
+        if ($lastInboundAt === null || trim($latestInboundBody) === '') {
+            return false;
+        }
+
+        $inbound = $lastInboundAt instanceof Carbon ? $lastInboundAt : Carbon::parse($lastInboundAt);
+        if ($lastOutboundAt !== null) {
+            $outbound = $lastOutboundAt instanceof Carbon ? $lastOutboundAt : Carbon::parse($lastOutboundAt);
+            if (! $inbound->greaterThan($outbound)) {
+                return false;
+            }
+        }
+
+        if (! $this->hasEmailDeskReplyWithin24Hours($threadId, $inbound)) {
+            return false;
+        }
+
+        return $this->isClosingAckBody($latestInboundBody);
+    }
+
+    private function hasWhatsAppDeskReplyWithin24Hours(string $waId, Carbon $inboundAt): bool
+    {
+        $windowStart = $inboundAt->copy()->subHours(24);
+
+        return WhatsAppCloudMessage::query()
+            ->where('wa_id', $waId)
+            ->where('direction', 'outbound')
+            ->where('is_auto_reply', false)
+            ->where('created_at', '>=', $windowStart)
+            ->where('created_at', '<=', $inboundAt)
+            ->exists();
+    }
+
+    private function hasEmailDeskReplyWithin24Hours(string $threadId, Carbon $inboundAt): bool
+    {
+        $windowStart = $inboundAt->copy()->subHours(24);
+
+        return OutgoingEmailMessage::query()
+            ->where('thread_id', $threadId)
+            ->whereNotNull('sent_at')
+            ->where('sent_at', '>=', $windowStart)
+            ->where('sent_at', '<=', $inboundAt)
+            ->exists();
+    }
+
+    private function normalizeAckBody(string $body): string
+    {
+        $body = mb_strtolower(trim($body));
+        $body = preg_replace('/[\p{P}\p{S}]+/u', '', $body) ?? $body;
+        $body = preg_replace('/\s+/u', ' ', $body) ?? $body;
+
+        return trim($body);
+    }
+}

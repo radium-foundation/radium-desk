@@ -85,6 +85,7 @@ use App\Http\Controllers\NotificationPollController;
 use App\Http\Controllers\OnlineReturnRefundAllocationController;
 use App\Http\Controllers\OnlineReturnRefundAllocationOpmConversionController;
 use App\Http\Controllers\OperationalSystemSettingsController;
+use App\Http\Controllers\Operations\InboxPerformanceController;
 use App\Http\Controllers\OperationsDashboardController;
 use App\Http\Controllers\OperationsWorkspaceController;
 use App\Http\Controllers\OrderController;
@@ -571,6 +572,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('admin.platform.zones.show');
     Route::get('/admin/platform/zones/{zone}/expand/{item}', [PlatformDashboardController::class, 'expand'])
         ->name('admin.platform.zones.expand');
+
+    Route::get('/operations/inbox-performance', [InboxPerformanceController::class, 'index'])
+        ->name('operations.inbox-performance');
 
     Route::get('/admin/operations', [OperationsDashboardController::class, 'index'])
         ->name('admin.operations.index');
