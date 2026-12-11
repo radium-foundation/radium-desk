@@ -2,17 +2,24 @@
 
 namespace App\Services\CashBook;
 
+use App\Enums\CashBookEntryStatus;
 use App\Enums\CashBookEntryType;
+use App\Enums\CashBookHandoverStatus;
 use App\Models\CashBookEntry;
+use App\Models\CashBookHandover;
+use App\Services\Finance\FinanceDashboardKpiService;
+use App\Services\Finance\GlCashOnHandBalanceService;
 use Illuminate\Support\Carbon;
 
 /**
- * Operational Cash Book totals. Handover terms are reserved for Phase 2 (always 0 here).
- *
- * Available Cash = All Income − All Expense − Handed Over + Received Back
+ * Cash book KPIs. Company available cash is GL 1000 · Cash on Hand.
  */
 class CashBookSummaryService
 {
+    public function __construct(
+        private readonly GlCashOnHandBalanceService $glCash,
+    ) {}
+
     /**
      * @return array{
      *     todays_income: float,
@@ -26,16 +33,18 @@ class CashBookSummaryService
      */
     public function dashboard(?Carbon $today = null): array
     {
-        $today = ($today ?? now())->toDateString();
+        $today = ($today ?? Carbon::now(FinanceDashboardKpiService::TIMEZONE))->toDateString();
 
         $totals = CashBookEntry::query()
+            ->where('status', CashBookEntryStatus::Posted->value)
             ->selectRaw('type, SUM(amount) as total')
             ->groupBy('type')
             ->pluck('total', 'type');
 
         $todayTotals = CashBookEntry::query()
-            ->selectRaw('type, SUM(amount) as total')
+            ->where('status', CashBookEntryStatus::Posted->value)
             ->whereDate('entry_date', $today)
+            ->selectRaw('type, SUM(amount) as total')
             ->groupBy('type')
             ->pluck('total', 'type');
 
@@ -44,14 +53,13 @@ class CashBookSummaryService
         $todaysIncome = round((float) ($todayTotals[CashBookEntryType::Income->value] ?? 0), 2);
         $todaysExpense = round((float) ($todayTotals[CashBookEntryType::Expense->value] ?? 0), 2);
 
-        // Phase 1: handover not implemented.
-        $cashHandedOver = 0.0;
+        $cashHandedOver = round((float) CashBookHandover::query()
+            ->where('status', CashBookHandoverStatus::Confirmed)
+            ->sum('amount'), 2);
+
         $cashReceivedBack = 0.0;
 
-        $availableCash = round(
-            $allIncome - $allExpense - $cashHandedOver + $cashReceivedBack,
-            2,
-        );
+        $availableCash = $this->glCash->balance();
 
         return [
             'todays_income' => $todaysIncome,

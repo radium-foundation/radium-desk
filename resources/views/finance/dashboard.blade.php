@@ -9,8 +9,11 @@
             <p class="text-muted mb-0">Operational finance overview.</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            @if($canOpenCashBook)
+                <a href="{{ route('cash-book.create') }}" class="btn btn-primary">+ Cash Entry</a>
+            @endif
             @if($canRecordExpense)
-                <a href="{{ route('finance.expenses.create') }}" class="btn btn-primary">+ Record Expense</a>
+                <a href="{{ route('finance.expenses.create') }}" class="btn btn-outline-primary">+ Bank/UPI Expense</a>
             @endif
             @if($canOpenCashBook)
                 <a href="{{ route('cash-book.index') }}" class="btn btn-outline-secondary">Cash Book</a>

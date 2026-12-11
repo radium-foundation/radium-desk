@@ -6,6 +6,11 @@ use App\Enums\CashBookEntryType;
 use App\Enums\CashBookExpenseCategory;
 use App\Enums\CashBookIncomeSource;
 use App\Enums\FinanceExpenseStatus;
+use App\Enums\FinanceJournalSourceType;
+use App\Models\FinanceAccount;
+use App\Models\FinanceJournal;
+use App\Models\FinanceJournalLine;
+use Database\Seeders\FinanceChartOfAccountsSeeder;
 use App\Enums\RefundStatus;
 use App\Models\CashBookEntry;
 use App\Models\CustomerPayment;
@@ -21,6 +26,7 @@ use Database\Seeders\FinanceMasterDataSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -39,7 +45,9 @@ class FinanceDashboardLiveKpiTest extends TestCase
         $this->seed(FinanceMasterDataSeeder::class);
 
         $this->admin = User::factory()->create(['is_active' => true]);
-        $this->admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+        $this->admin->assignRole(RolePermissionSeeder::ROLE_SUPERADMIN);
+
+        $this->seedGlCashBalance('1300.00');
     }
 
     public function test_dashboard_renders_live_kpis_without_placeholder_copy(): void
@@ -47,10 +55,10 @@ class FinanceDashboardLiveKpiTest extends TestCase
         $today = Carbon::now(FinanceDashboardKpiService::TIMEZONE)->toDateString();
         $yesterday = Carbon::now(FinanceDashboardKpiService::TIMEZONE)->subDay()->toDateString();
 
-        $this->cashBook(CashBookEntryType::Income, '1000.00', $today, CashBookIncomeSource::CashSale->value);
-        $this->cashBook(CashBookEntryType::Income, '400.00', $yesterday, CashBookIncomeSource::Accessories->value);
-        $this->cashBook(CashBookEntryType::Expense, '100.00', $today, CashBookExpenseCategory::Tea->value);
-        $removed = $this->cashBook(CashBookEntryType::Income, '999.00', $today, CashBookIncomeSource::Other->value);
+        $this->cashBook(CashBookEntryType::Income, '1000.00', $today, CashBookIncomeSource::CashSale->value, 'posted');
+        $this->cashBook(CashBookEntryType::Income, '400.00', $yesterday, CashBookIncomeSource::Accessories->value, 'posted');
+        $this->cashBook(CashBookEntryType::Expense, '100.00', $today, CashBookExpenseCategory::Tea->value, 'posted');
+        $removed = $this->cashBook(CashBookEntryType::Income, '999.00', $today, CashBookIncomeSource::Other->value, 'posted');
         $removed->delete();
 
         $customer = InventoryCustomer::query()->create([
@@ -76,7 +84,13 @@ class FinanceDashboardLiveKpiTest extends TestCase
 
         $category = FinanceExpenseCategory::query()->where('name', 'Office')->firstOrFail();
         $method = FinancePaymentMethod::query()->where('name', 'Cash')->firstOrFail();
-        $this->expense('75.25', $today, FinanceExpenseStatus::Posted, $category->id, $method->id);
+        $bank = \App\Models\FinanceBankAccount::query()->create([
+            'bank_name' => 'HDFC',
+            'account_name' => 'Ops',
+            'last_four' => '1111',
+            'is_active' => true,
+        ]);
+        $this->expense('75.25', $today, FinanceExpenseStatus::Posted, $category->id, $method->id, $bank->id);
         $this->expense('10.00', $today, FinanceExpenseStatus::Draft, $category->id, $method->id);
         $this->expense('20.00', $yesterday, FinanceExpenseStatus::Draft, $category->id, $method->id);
 
@@ -124,17 +138,17 @@ class FinanceDashboardLiveKpiTest extends TestCase
         $html = $this->actingAs($this->admin)
             ->get(route('finance.dashboard'))
             ->assertOk()
-            ->assertSee('Cash Book Balance')
+            ->assertSee('Cash Drawer Balance')
             ->assertSee('Today\'s Collection')
             ->assertSee('Today\'s Expense')
             ->assertSee('Pending Refunds')
             ->assertSee('Draft Expenses')
             ->assertSee('₹1,300.00', false)
             ->assertSee('₹1,250.50', false)
-            ->assertSee('₹85.25', false)
+            ->assertSee('₹175.25', false)
             ->assertSee('₹1,700.00', false)
             ->assertSee('2 open')
-            ->assertSee('+ Record Expense')
+            ->assertSee('+ Bank/UPI Expense')
             ->assertSee(route('finance.expenses.create'), false)
             ->assertSee(route('cash-book.index'), false)
             ->assertDontSee('Values are placeholders until ledger posting ships')
@@ -153,7 +167,7 @@ class FinanceDashboardLiveKpiTest extends TestCase
             ->filter(fn (string $sql): bool => $this->isKpiQuery($sql))
             ->values();
 
-        $this->assertLessThanOrEqual(6, $kpiSql->count(), $kpiSql->implode("\n"));
+        $this->assertLessThanOrEqual(8, $kpiSql->count(), $kpiSql->implode("\n"));
         $kpiSql->each(function (string $sql): void {
             $this->assertMatchesRegularExpression('/\b(sum|count)\s*\(/i', $sql);
             $this->assertDoesNotMatchRegularExpression('/\bdate\s*\(/i', $sql);
@@ -168,11 +182,17 @@ class FinanceDashboardLiveKpiTest extends TestCase
         return str_contains($normalized, 'cash_book_entries')
             || str_contains($normalized, 'customer_payments')
             || str_contains($normalized, 'finance_expenses')
-            || str_contains($normalized, 'refund_requests');
+            || str_contains($normalized, 'refund_requests')
+            || str_contains($normalized, 'finance_journal_lines');
     }
 
-    private function cashBook(CashBookEntryType $type, string $amount, string $date, string $category): CashBookEntry
-    {
+    private function cashBook(
+        CashBookEntryType $type,
+        string $amount,
+        string $date,
+        string $category,
+        string $status = 'posted',
+    ): CashBookEntry {
         return CashBookEntry::query()->create([
             'entry_no' => 'CB-'.str_replace('.', '', uniqid('', true)),
             'type' => $type,
@@ -181,6 +201,7 @@ class FinanceDashboardLiveKpiTest extends TestCase
             'remark' => 'Dashboard fixture',
             'entry_date' => $date,
             'created_by' => $this->admin->id,
+            'status' => $status,
         ]);
     }
 
@@ -190,6 +211,7 @@ class FinanceDashboardLiveKpiTest extends TestCase
         FinanceExpenseStatus $status,
         int $categoryId,
         int $methodId,
+        ?int $bankAccountId = null,
     ): void {
         FinanceExpense::query()->create([
             'expense_no' => 'EXP-'.str_replace('.', '', uniqid('', true)),
@@ -197,9 +219,39 @@ class FinanceDashboardLiveKpiTest extends TestCase
             'expense_category_id' => $categoryId,
             'amount' => $amount,
             'payment_method_id' => $methodId,
+            'bank_account_id' => $bankAccountId,
             'description' => 'Dashboard fixture',
             'status' => $status,
             'created_by' => $this->admin->id,
         ]);
+    }
+
+    private function seedGlCashBalance(string $netDebit): void
+    {
+        $account = FinanceAccount::query()
+            ->where('code', FinanceChartOfAccountsSeeder::CODE_CASH_ON_HAND)
+            ->firstOrFail();
+
+        $journal = FinanceJournal::query()->create([
+            'journal_no' => 'TEST-KPI-'.uniqid(),
+            'source_type' => FinanceJournalSourceType::OpeningBalance,
+            'source_id' => 1,
+            'idempotency_key' => 'test:kpi:'.uniqid(),
+            'memo' => 'Dashboard fixture',
+            'entry_date' => now()->toDateString(),
+            'posted_by' => $this->admin->id,
+            'posted_at' => now(),
+        ]);
+
+        FinanceJournalLine::query()->create([
+            'journal_id' => $journal->id,
+            'account_id' => $account->id,
+            'line_no' => 1,
+            'debit' => $netDebit,
+            'credit' => '0.00',
+            'description' => 'Fixture',
+        ]);
+
+        Cache::flush();
     }
 }

@@ -35,8 +35,8 @@
     <div class="mb-4 d-flex flex-wrap justify-content-between align-items-start gap-3">
         <div>
             <p class="text-muted small text-uppercase fw-semibold mb-1">Operations</p>
-            <h1 class="h3 mb-1">Cash Book</h1>
-            <p class="text-muted mb-0">Record cash income and expenses in seconds.</p>
+            <h1 class="h3 mb-1">{{ ($companyView ?? false) ? 'Cash Book' : 'My Cash & Expenses' }}</h1>
+            <p class="text-muted mb-0">{{ ($companyView ?? false) ? 'Company cash drawer — GL 1000 unified.' : 'Your cash entries and handovers only.' }}</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
             @if ($canHistorical ?? false)
@@ -45,12 +45,29 @@
                 </a>
             @endif
             @if ($canCreate)
-                <a href="{{ route('cash-book.create') }}" class="btn btn-primary">
-                    + Add Entry
-                </a>
+                <a href="{{ route('cash-book.create') }}" class="btn btn-primary btn-lg">+ Cash In</a>
+                <a href="{{ route('cash-book.create', ['type' => 'expense']) }}" class="btn btn-outline-danger btn-lg">+ Cash Out</a>
+                <a href="{{ route('cash-book.handover.create') }}" class="btn btn-outline-secondary btn-lg">Hand Over Cash</a>
             @endif
         </div>
     </div>
+
+    @if (($companyView ?? false) && ($staffUsers ?? collect())->isNotEmpty())
+        <form method="GET" class="mb-3">
+            <label class="form-label small text-muted">Staff filter</label>
+            <select name="staff_id" class="form-select form-select-sm" style="max-width: 280px;" onchange="this.form.submit()">
+                <option value="">All staff</option>
+                @foreach($staffUsers as $staff)
+                    <option value="{{ $staff->id }}" @selected(($staffFilter ?? 0) === $staff->id)>{{ $staff->name }}</option>
+                @endforeach
+            </select>
+            @foreach($filters as $key => $val)
+                @if($key !== 'created_by' && $val !== '' && $val !== null)
+                    <input type="hidden" name="{{ $key }}" value="{{ $val }}">
+                @endif
+            @endforeach
+        </form>
+    @endif
 
     @if (session('status') === 'cash-book-entry-created')
         <div class="alert alert-success">Entry {{ session('status_entry_no') }} locked and saved.</div>
@@ -63,32 +80,126 @@
     @endif
 
     <div class="row g-3 mb-4">
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Today's Income</p>
-                    <p class="h3 mb-0 text-success">₹{{ number_format($summary['todays_income'], 2) }}</p>
+        @if ($companyView ?? false)
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted small mb-1">Today's Income</p>
+                        <p class="h3 mb-0 text-success">₹{{ number_format($summary['todays_income'], 2) }}</p>
+                    </div>
                 </div>
             </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Today's Expense</p>
-                    <p class="h3 mb-0 text-danger">₹{{ number_format($summary['todays_expense'], 2) }}</p>
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted small mb-1">Today's Expense</p>
+                        <p class="h3 mb-0 text-danger">₹{{ number_format($summary['todays_expense'], 2) }}</p>
+                    </div>
                 </div>
             </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Available Cash</p>
-                    <p class="h3 mb-0">₹{{ number_format($summary['available_cash'], 2) }}</p>
-                    <p class="text-muted small mb-0 mt-2">Income − Expense − Handed Over + Received Back</p>
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted small mb-1">Cash Drawer Balance</p>
+                        <p class="h3 mb-0">₹{{ number_format($summary['available_cash'], 2) }}</p>
+                        <p class="text-muted small mb-0 mt-2">GL 1000 · Cash on Hand</p>
+                    </div>
                 </div>
             </div>
-        </div>
+        @else
+            <div class="col-md-4 col-12">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted small mb-1">My Cash In</p>
+                        <p class="h3 mb-0 text-success">₹{{ number_format($personalSummary['my_cash_in'], 2) }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 col-12">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted small mb-1">My Expenses</p>
+                        <p class="h3 mb-0 text-danger">₹{{ number_format($personalSummary['my_expenses'], 2) }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 col-12">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <p class="text-muted small mb-1">My Cash in Hand</p>
+                        <p class="h3 mb-0">₹{{ number_format($personalSummary['my_cash_in_hand'], 2) }}</p>
+                    </div>
+                </div>
+            </div>
+        @endif
     </div>
+
+    @if (($companyView ?? false) && ($holderStrip ?? collect())->isNotEmpty())
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body py-3">
+                <p class="text-muted small mb-2">Cash held by staff</p>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach($holderStrip as $holder)
+                        <span class="badge text-bg-light border text-dark px-3 py-2">
+                            {{ $holder['user']->name }}:
+                            <strong>₹{{ number_format($holder['cash_in_hand'], 2) }}</strong>
+                        </span>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if (($canApprove ?? false) && ($pendingApprovals ?? collect())->isNotEmpty())
+        <div class="card border-0 shadow-sm mb-4 border-warning">
+            <div class="card-header bg-white fw-semibold">Pending expense approvals</div>
+            <div class="list-group list-group-flush">
+                @foreach($pendingApprovals as $pending)
+                    <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <strong>{{ $pending->entry_no }}</strong> · ₹{{ number_format($pending->amount, 2) }}
+                            · {{ $pending->creator?->name }}
+                            <div class="small text-muted">{{ $pending->remark }}</div>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <form method="POST" action="{{ route('cash-book.entries.approve', $pending) }}">@csrf
+                                <button type="submit" class="btn btn-sm btn-success">Approve & Post</button>
+                            </form>
+                            <form method="POST" action="{{ route('cash-book.entries.reject', $pending) }}" class="d-flex gap-1">@csrf
+                                <input type="text" name="rejected_reason" class="form-control form-control-sm" placeholder="Reason" required maxlength="500">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Reject</button>
+                            </form>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
+    @if (($pendingHandovers ?? collect())->isNotEmpty())
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white fw-semibold">Pending handovers</div>
+            <div class="list-group list-group-flush">
+                @foreach($pendingHandovers as $handover)
+                    <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <span>{{ $handover->fromUser?->name }} → {{ $handover->toUser?->name }} · ₹{{ number_format($handover->amount, 2) }}</span>
+                        @if ($canApprove ?? false)
+                            <div class="d-flex gap-2">
+                                <form method="POST" action="{{ route('cash-book.handovers.confirm', $handover) }}">@csrf
+                                    <button type="submit" class="btn btn-sm btn-primary">Confirm Received</button>
+                                </form>
+                                <form method="POST" action="{{ route('cash-book.handovers.reject', $handover) }}">@csrf
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">Reject</button>
+                                </form>
+                            </div>
+                        @else
+                            <span class="badge text-bg-warning">Awaiting confirmation</span>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">

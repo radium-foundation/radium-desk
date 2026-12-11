@@ -15,7 +15,20 @@ class CashBookEntryPolicy
 
     public function view(User $user, CashBookEntry $cashBookEntry): bool
     {
-        return CashBookAccess::allowsView($user);
+        if (! CashBookAccess::allowsView($user)) {
+            return false;
+        }
+
+        if (CashBookAccess::canViewCompanyTotals($user)) {
+            return true;
+        }
+
+        return $cashBookEntry->created_by === $user->id;
+    }
+
+    public function viewReceipt(User $user, CashBookEntry $cashBookEntry): bool
+    {
+        return $this->view($user, $cashBookEntry);
     }
 
     public function create(User $user): bool

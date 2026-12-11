@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Models\FinanceCashAccount;
 use App\Services\Finance\LedgerAccountMovementReadModel;
+use App\Support\CashBook\CashBookAccess;
 use App\Support\Finance\FinanceAccess;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ class CashLedgerController extends Controller
                 ),
                 403,
             );
+            CashBookAccess::assertCompanyTotals($request->user());
 
             return $next($request);
         });

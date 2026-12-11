@@ -22,6 +22,7 @@ class DashboardController extends Controller
                 ),
                 403,
             );
+            CashBookAccess::assertCompanyTotals($request->user());
 
             return $next($request);
         });

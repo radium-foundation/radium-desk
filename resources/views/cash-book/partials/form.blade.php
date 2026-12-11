@@ -167,6 +167,12 @@
             @enderror
         </div>
     @endif
+
+    @if (empty($historical))
+        @include('cash-book.partials.receipt-upload', [
+            'receiptRequiredThreshold' => $receiptRequiredThreshold ?? 500,
+        ])
+    @endif
 </div>
 
 <input type="hidden" name="category" id="category" value="{{ $category ?? old('category') }}">

@@ -28,12 +28,13 @@ class FinanceExpenseTest extends TestCase
 
     private FinancePaymentMethod $paymentMethod;
 
-    private FinanceCashAccount $cashAccount;
+    private FinanceBankAccount $bankAccount;
 
     protected function setUp(): void
     {
         parent::setUp();
 
+        $this->withoutVite();
         $this->disableRequestForgeryProtection();
         $this->seed(RolePermissionSeeder::class);
         $this->seed(FinanceMasterDataSeeder::class);
@@ -43,10 +44,15 @@ class FinanceExpenseTest extends TestCase
 
         $this->category = FinanceExpenseCategory::query()->where('name', 'Office')->firstOrFail();
         $this->paymentMethod = FinancePaymentMethod::query()->where('name', 'Cash')->firstOrFail();
-        $this->cashAccount = FinanceCashAccount::query()->where('name', 'Main Cash Drawer')->firstOrFail();
+        $this->bankAccount = FinanceBankAccount::query()->create([
+            'bank_name' => 'HDFC',
+            'account_name' => 'Operations',
+            'last_four' => '9876',
+            'is_active' => true,
+        ]);
     }
 
-    public function test_admin_can_create_draft_expense_from_cash_account(): void
+    public function test_admin_can_create_draft_expense_from_bank_account(): void
     {
         $response = $this->actingAs($this->admin)
             ->post(route('finance.expenses.store'), $this->validPayload());
@@ -56,8 +62,8 @@ class FinanceExpenseTest extends TestCase
         $response->assertRedirect(route('finance.expenses.show', $expense));
         $this->assertSame(FinanceExpenseStatus::Draft, $expense->status);
         $this->assertStringStartsWith('EXP-'.now()->format('Y').'-', $expense->expense_no);
-        $this->assertSame($this->cashAccount->id, $expense->cash_account_id);
-        $this->assertNull($expense->bank_account_id);
+        $this->assertNull($expense->cash_account_id);
+        $this->assertSame($this->bankAccount->id, $expense->bank_account_id);
         $this->assertSame($this->admin->id, $expense->created_by);
     }
 
@@ -109,48 +115,20 @@ class FinanceExpenseTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_expense_requires_exactly_one_funding_account(): void
+    public function test_main_cash_drawer_cannot_be_used_on_finance_expense_create(): void
     {
-        $bank = FinanceBankAccount::query()->create([
-            'bank_name' => 'HDFC',
-            'account_name' => 'Ops',
-            'last_four' => '4321',
-            'is_active' => true,
-        ]);
+        $this->actingAs($this->admin)
+            ->get(route('finance.expenses.create'))
+            ->assertOk()
+            ->assertSee('Record it in Cash Book', false)
+            ->assertDontSee('Main Cash Drawer');
 
         $this->actingAs($this->admin)
             ->from(route('finance.expenses.create'))
             ->post(route('finance.expenses.store'), array_merge($this->validPayload(), [
-                'account_type' => 'cash',
-                'cash_account_id' => null,
                 'bank_account_id' => null,
             ]))
-            ->assertSessionHasErrors();
-
-        $this->actingAs($this->admin)
-            ->post(route('finance.expenses.store'), array_merge($this->validPayload(), [
-                'account_type' => 'cash',
-                'cash_account_id' => $this->cashAccount->id,
-                'bank_account_id' => $bank->id,
-            ]))
-            ->assertRedirect();
-
-        $expense = FinanceExpense::query()->latest('id')->firstOrFail();
-        $this->assertSame($this->cashAccount->id, $expense->cash_account_id);
-        $this->assertNull($expense->bank_account_id);
-
-        $this->actingAs($this->admin)
-            ->post(route('finance.expenses.store'), array_merge($this->validPayload(), [
-                'account_type' => 'bank',
-                'cash_account_id' => $this->cashAccount->id,
-                'bank_account_id' => $bank->id,
-                'description' => 'Bank-funded expense',
-            ]))
-            ->assertRedirect();
-
-        $bankExpense = FinanceExpense::query()->where('description', 'Bank-funded expense')->firstOrFail();
-        $this->assertNull($bankExpense->cash_account_id);
-        $this->assertSame($bank->id, $bankExpense->bank_account_id);
+            ->assertSessionHasErrors('bank_account_id');
     }
 
     public function test_expense_list_supports_search_and_status_filter(): void
@@ -203,10 +181,9 @@ class FinanceExpenseTest extends TestCase
             'expense_date' => now()->toDateString(),
             'expense_category_id' => $this->category->id,
             'amount' => '100.00',
-            'payment_method_id' => $this->paymentMethod->id,
-            'account_type' => 'cash',
-            'cash_account_id' => $this->cashAccount->id,
-            'bank_account_id' => null,
+            'account_type' => 'bank',
+            'bank_account_id' => $this->bankAccount->id,
+            'payment_method_id' => FinancePaymentMethod::query()->where('name', 'UPI')->firstOrFail()->id,
             'description' => 'Office supplies',
         ], $overrides);
     }
@@ -221,9 +198,9 @@ class FinanceExpenseTest extends TestCase
             'expense_date' => now()->toDateString(),
             'expense_category_id' => $this->category->id,
             'amount' => 100,
-            'payment_method_id' => $this->paymentMethod->id,
-            'cash_account_id' => $this->cashAccount->id,
-            'bank_account_id' => null,
+            'payment_method_id' => FinancePaymentMethod::query()->where('name', 'UPI')->firstOrFail()->id,
+            'cash_account_id' => null,
+            'bank_account_id' => $this->bankAccount->id,
             'description' => 'Office supplies',
             'status' => FinanceExpenseStatus::Draft,
             'created_by' => $this->admin->id,

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Finance;
 
+use App\Models\FinanceCashAccount;
 use App\Support\Finance\FinanceAccess;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Http\FormRequest;
@@ -20,15 +21,10 @@ class StoreFinanceExpenseRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $accountType = $this->string('account_type')->toString();
-
-        if ($accountType === 'cash') {
-            $this->merge(['bank_account_id' => null]);
-        }
-
-        if ($accountType === 'bank') {
-            $this->merge(['cash_account_id' => null]);
-        }
+        $this->merge([
+            'account_type' => 'bank',
+            'cash_account_id' => null,
+        ]);
     }
 
     /**
@@ -49,16 +45,10 @@ class StoreFinanceExpenseRequest extends FormRequest
                 'integer',
                 Rule::exists('finance_payment_methods', 'id')->where('is_active', true),
             ],
-            'account_type' => ['required', 'in:cash,bank'],
-            'cash_account_id' => [
-                'nullable',
-                'required_if:account_type,cash',
-                'integer',
-                Rule::exists('finance_cash_accounts', 'id')->where('is_active', true),
-            ],
+            'account_type' => ['required', 'in:bank'],
+            'cash_account_id' => ['nullable', 'prohibited'],
             'bank_account_id' => [
-                'nullable',
-                'required_if:account_type,bank',
+                'required',
                 'integer',
                 Rule::exists('finance_bank_accounts', 'id')->where('is_active', true),
             ],
@@ -70,13 +60,16 @@ class StoreFinanceExpenseRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            if ($this->filled('cash_account_id') && $this->filled('bank_account_id')) {
-                $validator->errors()->add('cash_account_id', 'Select either a cash account or a bank account, not both.');
-                $validator->errors()->add('bank_account_id', 'Select either a cash account or a bank account, not both.');
-            }
-
-            if (! $this->filled('cash_account_id') && ! $this->filled('bank_account_id')) {
-                $validator->errors()->add('account_type', 'Select a cash account or a bank account.');
+            if ($this->filled('cash_account_id')) {
+                $mainDrawerId = FinanceCashAccount::query()
+                    ->where('name', 'Main Cash Drawer')
+                    ->value('id');
+                if ($mainDrawerId !== null && (int) $this->input('cash_account_id') === (int) $mainDrawerId) {
+                    $validator->errors()->add(
+                        'cash_account_id',
+                        'Physical cash expenses belong in Cash Book, not Finance Expenses.',
+                    );
+                }
             }
         });
     }

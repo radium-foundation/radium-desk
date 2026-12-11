@@ -17,7 +17,7 @@
 
     <div class="card border-0 shadow-sm">
         <div class="card-body">
-            <form method="POST" action="{{ route('cash-book.store') }}" id="cash-book-entry-form">
+            <form method="POST" action="{{ route('cash-book.store') }}" id="cash-book-entry-form" enctype="multipart/form-data">
                 @csrf
                 @include('cash-book.partials.form')
                 <div class="d-flex flex-wrap gap-2 mt-4">
