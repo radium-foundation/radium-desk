@@ -1,3 +1,12 @@
+## 4.2.119 — 2026-12-11 — Hotfix orders `created_at` sort (P7 / PR #579)
+
+- **P7 (PR #579):** Emergency hotfix — desk `orders` has no `ordered_at` column; `Customer360IncidentResolver` now sorts latest customer order by `created_at` (fixes production HTTP 500 on Email Inbox **360°** and Customer 360 order routes). Code-only. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T012653Z`** (`cloud_uploaded`, `artifacts_verified: true`); **no new dump** required. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.118 / `af8102194` (short `af81021`).
+- Merge commit (PR #579): `095c514a2e32c795e0b41222c0ada373c2610075`.
+
 ## 4.2.118 — 2026-12-11 — Email Inbox 360°, lightbox, From name, live sync (P6 / PR #578)
 
 - **P6 (PR #578):** Email Inbox polish — **360°** resolves the customer’s latest order/case (no order-route 404), same-page Customer 360 drawer for order-only threads; image attachment lightbox + `?inline=1` for PDF/image preview; outbound **`From: "Radium Box" <mailbox>`** via `inbound_email.reply.from_name`; **EmailInboxUpdated** Ably/Reverb event + visibility-gated signature poll on `/email-inbox`. Code-only. No `Interakt*` changes.
