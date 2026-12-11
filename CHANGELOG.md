@@ -1,3 +1,13 @@
+## 4.2.118 — 2026-12-11 — Email Inbox 360°, lightbox, From name, live sync (P6 / PR #578)
+
+- **P6 (PR #578):** Email Inbox polish — **360°** resolves the customer’s latest order/case (no order-route 404), same-page Customer 360 drawer for order-only threads; image attachment lightbox + `?inline=1` for PDF/image preview; outbound **`From: "Radium Box" <mailbox>`** via `inbound_email.reply.from_name`; **EmailInboxUpdated** Ably/Reverb event + visibility-gated signature poll on `/email-inbox`. Code-only. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T012653Z`** (`cloud_uploaded`, `artifacts_verified: true`); **no new dump** required. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.117 / `96b3de7f4` (short `96b3de7`).
+- Merge commit (PR #578): `b22666b5d2cfd471e7a5f8b71903666902e801ad`.
+- Pre-RIP: **`RIP-111226-0847-radium-desk-pre-v42118-p6-96b3de7f-96b3de7`** (`deployed`, build **`96b3de7f`**).
+
 ## 4.2.117 — 2026-12-11 — Unified Needs Reply + sidebar + WA polish (P4 / PR #577)
 
 - **P4 (PR #577):** Unified **Needs Reply** on `/whatsapp-inbox` and `/email-inbox` — Customers first, `Others · N` section divider, combined red superscript; tab clicks and Auto/Spam disable the filter so Auto stays populated. Sidebar: only WhatsApp or Email icon active on inbox routes (Home no longer double-highlighted). WhatsApp polish: compact first-name Owner pills, tab spacing, Others profile + inbound preview (skips auto-reply snippet), suppress empty inbound bubbles, offline auto-reply skipped for empty/unsupported/bot-prompt inbound. Code-only. No `Interakt*` changes.
