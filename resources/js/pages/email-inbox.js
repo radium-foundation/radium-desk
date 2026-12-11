@@ -349,6 +349,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     url.searchParams.set(key, String(value));
                 }
             });
+            url.searchParams.set('needs_reply', '1');
+            url.searchParams.delete('q');
             window.location.assign(url.toString());
         };
         emailSearchClear.addEventListener('click', navigateWithoutQuery);

@@ -464,11 +464,14 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const url = new URL(form.action, window.location.origin);
             const formData = new FormData(form);
+            formData.delete('q');
             formData.forEach((value, key) => {
                 if (value !== '') {
                     url.searchParams.set(key, String(value));
                 }
             });
+            url.searchParams.set('needs_reply', '1');
+            url.searchParams.delete('q');
             window.location.assign(url.toString());
         },
     });

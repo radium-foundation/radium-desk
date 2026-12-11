@@ -31,6 +31,7 @@
         $ownerFirstName = static function (array $ownerOption): string {
             return (string) ($ownerOption['first_name'] ?? Str::before(trim((string) ($ownerOption['name'] ?? '')), ' '));
         };
+        $globalSearch = (bool) ($globalSearch ?? ($search !== ''));
     @endphp
 
     <div class="wa-inbox-page email-inbox-page" id="email-inbox-page"
@@ -85,8 +86,15 @@
                             @elseif($tabKey === 'others')
                                 <i class="bi bi-people" aria-hidden="true"></i>
                             @elseif($tabKey === 'auto')
-                                <svg class="wa-inbox-tab-auto-svg" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-                                    <path fill="currentColor" d="M8 1.75a6.25 6.25 0 1 0 0 12.5 6.25 6.25 0 0 0 0-12.5zm0 1.3a.65.65 0 0 1 .63.49l.18.75 1.05-.43a.65.65 0 0 1 .79.34l.3.82a.65.65 0 0 1-.25.79l-.93.67 1.05 1.02a.65.65 0 0 1 .02.91l-.57.6a.65.65 0 0 1-.91.04L8 9.45l-.75.73a.65.65 0 0 1-.91-.04l-.57-.6a.65.65 0 0 1 .02-.91l1.05-1.02-.93-.67a.65.65 0 0 1-.25-.79l.3-.82a.65.65 0 0 1 .79-.34l1.05.43.18-.75A.65.65 0 0 1 8 3.05zM8 6.25a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5z"/>
+                                <svg class="wa-inbox-tab-auto-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                                    <path d="M11.6 3.4a5 5 0 0 1 .9 2.7"/>
+                                    <path d="M12.5 6.1 14 5.6"/>
+                                    <path d="M12.5 6.1l-.4 1.5"/>
+                                    <path d="M4.4 12.6a5 5 0 0 1-.9-2.7"/>
+                                    <path d="M3.5 9.9 2 10.4"/>
+                                    <path d="M3.5 9.9l.4-1.5"/>
+                                    <circle cx="8" cy="8" r="2.1"/>
+                                    <path d="M8 4.9v.65M8 10.45v.65M4.9 8h.65M10.45 8h.65M5.75 5.75l.46.46M9.79 9.79l.46.46M5.75 10.25l.46-.46M9.79 6.21l.46-.46"/>
                                 </svg>
                             @else
                                 <i class="bi bi-slash-circle" aria-hidden="true"></i>
@@ -106,8 +114,10 @@
                             id="emailInboxManualRefresh"
                             title="Refresh inbox"
                             aria-label="Refresh inbox">↻</button>
-                    <a href="{{ route('email-inbox.index', $inboxQuery(['needs_reply' => $needsReply ? '0' : '1', 'tab' => 'customers', 'thread_id' => null, 'q' => null])) }}"
-                       @class(['wa-inbox-needs-reply', 'email-inbox-needs-reply', 'is-active' => $needsReply])>
+                    <a href="{{ route('email-inbox.index', $inboxQuery($globalSearch
+                            ? ['needs_reply' => '1', 'tab' => 'customers', 'thread_id' => null, 'q' => null]
+                            : ['needs_reply' => $needsReply ? '0' : '1', 'tab' => 'customers', 'thread_id' => null, 'q' => null])) }}"
+                       @class(['wa-inbox-needs-reply', 'email-inbox-needs-reply', 'is-active' => $needsReply && ! $globalSearch])>
                         Needs Reply
                         @if($needsReply && $needsReplyTotal > 0)
                             <sup class="wa-inbox-needs-reply-count" aria-label="{{ (int) $needsReplyTotal }} need reply">{{ (int) $needsReplyTotal }}</sup>
@@ -225,7 +235,7 @@
                             </a>
                         </li>
                     @empty
-                        <li class="wa-inbox-empty p-3 text-muted small">No threads in this tab.</li>
+                        <li class="wa-inbox-empty p-3 text-muted small">{{ $globalSearch ? 'No conversations match your search.' : 'No threads in this tab.' }}</li>
                     @endforelse
                 </ul>
             </aside>
