@@ -1,3 +1,14 @@
+## 4.2.131 — 2026-12-11 — Unified cash book, GL 1000 balance, role privacy & mobile receipts (P20 / PR #593)
+
+- **P20 (PR #593):** Company **Cash Drawer** balance unified on **GL 1000 · Cash on Hand** across `/finance/dashboard`, company `/cash-book`, and `/finance/cash`; today's expense includes posted cash-book + finance expenses.
+- **P20:** `CashBookAccess::canViewCompanyTotals()` — Super Admin, Finance Lead (Operations Admin + finance/closings), env allow-list; others get **My Cash & Expenses** (`created_by` scoped) with handover-aware **My Cash in Hand**; 403 on company finance routes and foreign receipts.
+- **P20:** Mobile receipt upload (R2/local), ₹500 receipt / ₹2 000 approval thresholds; 2-step cash handovers; daily closing vs GL 1000; bank/UPI-only `/finance/expenses/create` (physical cash → Cash Book).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` — additive guarded `2026_12_11_230000_cash_book_p20_receipts_approvals_handovers_closings` (6 columns on `cash_book_entries` + `cash_book_handovers` + `cash_daily_closings`; **no** mutation to existing GL 1000 journal rows).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Fresh verified DB backup required** before migrate — do **not** reuse **`20261211T134731Z`**. `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.130** / **`cc9f2dc17`** (short **`cc9f2dc`**).
+- Merge commit (PR #593): **`0fe888cfe`** (short **`0fe888c`**).
+
 ## 4.2.130 — 2026-12-11 — Inbox performance v2 + daily 18:30 Telegram inbox block (P19 / PR #592)
 
 - **P19 (PR #592):** Inbox **Today/Yesterday** scorecard windows aligned to **18:30 IST → 18:30 IST** business days with active range shown under filters.
