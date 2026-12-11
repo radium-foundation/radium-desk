@@ -1,3 +1,13 @@
+## 4.2.124 — 2026-12-11 — Nightly chunked operational log pruner (P12 / PR #585)
+
+- **P12 (PR #585):** `desk:prune-operational-logs` — zero-lock chunked PK-batch deletes for `interakt_webhook_logs`, `cashfree_webhook_logs`, `bonvoice_webhook_logs`, completed `outbox_events`, `notifications`, and `audit_logs` with env-tunable retention (`config/log_pruning.php`). Scheduled daily **00:00** `Asia/Kolkata`. Code-only; no `Interakt*` application changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T040015Z`** (`cloud_uploaded`, `artifacts_verified: true`); **no new dump** required. `DESK_LOG_PRUNING_ENABLED` defaults **true**; optional tune `DESK_LOG_PRUNE_*` / `DESK_PRUNE_*_DAYS` without redeploy. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.123 / `a959c24bf` (short `a959c24`).
+- Merge commit (PR #585): `c5d33f0f2`.
+- Pre-RIP: capture against live **`a959c24b`** (`v4.2.123`) before deploy; Post-RIP: after **`v4.2.124`** deploy (`status=deployed`; **not** `known-good` until Owner sign-off).
+
 ## 4.2.123 — 2026-12-11 — AJAX inbox thread switching + full Gmail email bodies (P11 / PR #584)
 
 - **P11 (PR #584):** WhatsApp and Email inbox thread links swap the right pane via `X-Inbox-Partial: 1` / `?partial=1` + `inbox-thread-swap.js` (`fetch`, `history.pushState`, `popstate`) without reloading the left thread list. Email thread detail loads full Gmail bodies on demand (`IncomingEmailLiveContentService`, 30-minute cache, preview fallback) and strips quoted reply tails. Email Inbox ZeptoMail detail card drops the ZeptoMail pill; delivery status badges use high-contrast sent/delivered/opened/bounced colors. Code/JS/CSS-only. No `Interakt*` changes.
