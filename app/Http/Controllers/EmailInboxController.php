@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\IncomingEmailMessage;
 use App\Services\IncomingEmail\EmailInboxService;
 use App\Services\IncomingEmail\IncomingEmailLiveContentService;
+use App\Services\OutgoingEmail\OutgoingEmailInboxSignatureService;
 use App\Services\OutgoingEmail\OutgoingEmailReplyService;
 use App\Services\OutgoingEmail\OutgoingEmailTemplatePreviewService;
 use App\Http\Support\InboxListPartialRenderer;
@@ -26,6 +27,7 @@ class EmailInboxController extends Controller
         private readonly OutgoingEmailTemplatePreviewService $templatePreviewService,
         private readonly IncomingEmailLiveContentService $liveContentService,
         private readonly RealtimeRuntimeConfig $realtimeRuntime,
+        private readonly OutgoingEmailInboxSignatureService $inboxSignatureService,
         private readonly InboxLiveBroadcastService $inboxLiveBroadcast,
         private readonly InboxListPartialRenderer $listPartialRenderer,
     ) {}
@@ -106,6 +108,7 @@ class EmailInboxController extends Controller
             'echoHost' => $realtime['echoHost'],
             'echoPort' => $realtime['echoPort'],
             'echoScheme' => $realtime['echoScheme'],
+            ...$this->signatureComposerViewData($request->user()),
         ]);
     }
 
@@ -384,6 +387,20 @@ class EmailInboxController extends Controller
             'templates' => $this->templatePreviewService->availableTemplates($request->user()),
             'replyMailbox' => config('inbound_email.reply.mailboxes.0', 'mail@radiumbox.com'),
             'formatInboxTime' => static fn ($at): string => AppDateFormatter::format($at, 'd M, h:i A'),
+            ...$this->signatureComposerViewData($request->user()),
         ]);
+    }
+
+    /**
+     * @return array{inboxSignatureEnabled: bool, inboxSignaturePreview: string}
+     */
+    private function signatureComposerViewData(?\App\Models\User $user): array
+    {
+        return [
+            'inboxSignatureEnabled' => $this->inboxSignatureService->enabled(),
+            'inboxSignaturePreview' => $user !== null
+                ? $this->inboxSignatureService->composerPreviewLine($user)
+                : '',
+        ];
     }
 }

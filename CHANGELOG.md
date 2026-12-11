@@ -1,3 +1,13 @@
+## 4.2.127 — 2026-12-11 — Email Inbox auto agent signature (P16 / PR #589)
+
+- **P16 (PR #589):** Automatic branded agent signature on `/email-inbox` outbound replies (`INBOUND_EMAIL_SIGNATURE_ENABLED`, default true) via `OutgoingEmailInboxSignatureService`; de-duplication when the body already ends with `Radium Box Support`; muted composer preview (hidden on Internal Note). Customer 360 / ZeptoMail paths unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T071454Z`** (`cloud_uploaded`, `artifacts_verified: true`, `<24h`). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.126 / `712ec69c1` (short `712ec69`).
+- Merge commit (PR #589): pending on `main`.
+- Pre-RIP: capture against live **`712ec69`** (`v4.2.126`) before deploy; Post-RIP: after **`v4.2.127`** deploy (`status=deployed`; **not** `known-good` until Owner visual Email Inbox reply sign-off).
+
 ## 4.2.126 — 2026-12-11 — Global inbox search + silent realtime sync (P14 / PR #587, P15 / PR #588)
 
 - **P14 (PR #587):** Cross-tab **global search** on `/whatsapp-inbox` and `/email-inbox` (`q` bypasses Needs Reply filter; owner filter skipped during search); thin-outline **Auto** tab SVG; empty state **“No conversations match your search.”** when searching.

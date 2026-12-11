@@ -25527,6 +25527,7 @@ body.customer-360-drawer-open .app-sidebar {
 .email-inbox-composer { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; padding: 10px 14px; }
 .email-inbox-composer-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
 .email-inbox-composer-textarea { width: 100%; box-sizing: border-box; resize: none; min-height: 76px; }
+.email-inbox-signature-preview { font-size: .75rem; line-height: 1.35; }
 .email-inbox-page .wa-inbox-composer { display: block; padding: 0; grid-template-columns: unset; }
 .email-inbox-attach-chip { display: inline-flex; align-items: center; gap: .25rem; font-size: .75rem; padding: .2rem .45rem; border-radius: 999px; background: rgba(0,0,0,.06); margin: .15rem .25rem 0 0; text-decoration: none; color: inherit; }
 .wa-inbox-search-panel.is-collapsed { display: none; }
