@@ -35,21 +35,40 @@
         };
         $displayPhone = ($activeWaId ?? null) ? $formatInboxDisplayPhone($activeWaId, $customerPhone) : '';
         $ownerFilter = $ownerFilter ?? 'all';
+        $ownerFirstName = static function (array $ownerOption): string {
+            return (string) ($ownerOption['first_name'] ?? Str::before(trim((string) ($ownerOption['name'] ?? '')), ' '));
+        };
         $inboxQuery = static function (array $extra = []) use ($search, $tab, $needsReply, $activeWaId, $ownerFilter): array {
-            return array_filter(array_merge([
+            $effectiveTab = (string) ($extra['tab'] ?? $tab);
+            $params = array_merge([
                 'q' => $search !== '' ? $search : null,
-                'tab' => $tab,
-                'needs_reply' => $needsReply ? '1' : (in_array($tab, ['customers', 'unknown'], true) ? '0' : null),
+                'tab' => $effectiveTab,
                 'owner' => $ownerFilter !== 'all' ? $ownerFilter : null,
                 'wa_id' => $activeWaId,
-            ], $extra), static fn (mixed $value): bool => $value !== null && $value !== '');
+            ], $extra);
+
+            if (! array_key_exists('needs_reply', $params)) {
+                if ($needsReply && ! in_array($effectiveTab, ['auto', 'spam'], true)) {
+                    $params['needs_reply'] = '1';
+                } elseif (! $needsReply && in_array($effectiveTab, ['customers', 'unknown'], true)) {
+                    $params['needs_reply'] = '0';
+                }
+            }
+
+            return array_filter($params, static fn (mixed $value): bool => $value !== null && $value !== '');
         };
+        $matchedOwner = ctype_digit((string) $ownerFilter)
+            ? collect($assignableOwners ?? [])->firstWhere('id', (int) $ownerFilter)
+            : null;
         $ownerFilterLabel = match ($ownerFilter) {
             'mine' => 'Mine',
             'unassigned' => 'Unassigned',
-            default => ctype_digit((string) $ownerFilter)
-                ? (collect($assignableOwners ?? [])->firstWhere('id', (int) $ownerFilter)['name'] ?? 'Agent')
-                : 'All',
+            default => $matchedOwner ? $ownerFirstName($matchedOwner) : 'All',
+        };
+        $ownerFilterTitle = match ($ownerFilter) {
+            'mine' => 'Assigned to me',
+            'unassigned' => 'Unassigned',
+            default => $matchedOwner ? (string) ($matchedOwner['name'] ?? 'Agent') : 'All agents',
         };
         $searchExpanded = $search !== '';
     @endphp
@@ -66,20 +85,20 @@
                         'auto' => 'Auto',
                         'spam' => 'Spam',
                     ] as $tabKey => $tabLabel)
-                        <a href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['tab' => $tabKey, 'wa_id' => null])) }}"
+                        <a href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['tab' => $tabKey, 'wa_id' => null, 'needs_reply' => '0'])) }}"
                            @class(['wa-inbox-tab', 'is-active' => $tab === $tabKey])>
                             {{ $tabLabel }} ({{ (int) ($tabCounts[$tabKey] ?? 0) }})
                         </a>
                     @endforeach
                 </nav>
-                <div class="wa-inbox-filter-row" id="waInboxFilterRow">
+                <div class="wa-inbox-filter-row wa-inbox-filter-row--compact" id="waInboxFilterRow">
                     <button type="button"
                             class="wa-inbox-filter-icon-btn {{ $searchExpanded ? 'is-active' : '' }}"
                             id="waInboxSearchToggle"
                             aria-expanded="{{ $searchExpanded ? 'true' : 'false' }}"
                             aria-controls="waInboxSearchPanel"
                             title="Search">🔍</button>
-                    <a href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['needs_reply' => $needsReply ? '0' : '1', 'wa_id' => $activeWaId])) }}"
+                    <a href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['needs_reply' => $needsReply ? '0' : '1', 'tab' => 'customers', 'wa_id' => $activeWaId])) }}"
                        @class(['wa-inbox-needs-reply', 'is-active' => $needsReply])>
                         Needs Reply
                         @if($needsReply && (int) ($needsReplyCount ?? 0) > 0)
@@ -87,10 +106,11 @@
                         @endif
                     </a>
                     <div class="wa-inbox-owner-filter dropdown">
-                        <button class="wa-inbox-owner-pill dropdown-toggle"
+                        <button class="wa-inbox-owner-pill wa-inbox-owner-pill--compact dropdown-toggle"
                                 type="button"
                                 data-bs-toggle="dropdown"
-                                aria-expanded="false">
+                                aria-expanded="false"
+                                title="{{ $ownerFilterTitle }}">
                             Owner: {{ $ownerFilterLabel }}
                         </button>
                         <ul class="dropdown-menu dropdown-menu-sm">
@@ -100,8 +120,9 @@
                             @foreach($assignableOwners ?? [] as $ownerOption)
                                 <li>
                                     <a class="dropdown-item {{ (string) $ownerFilter === (string) $ownerOption['id'] ? 'active' : '' }}"
-                                       href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['owner' => (string) $ownerOption['id'], 'wa_id' => $activeWaId])) }}">
-                                        {{ $ownerOption['name'] }}
+                                       href="{{ route('whatsapp-cloud.inbox', $inboxQuery(['owner' => (string) $ownerOption['id'], 'wa_id' => $activeWaId])) }}"
+                                       title="{{ $ownerOption['name'] }}">
+                                        {{ $ownerFirstName($ownerOption) }}
                                     </a>
                                 </li>
                             @endforeach
@@ -134,6 +155,9 @@
                 </form>
                 <ul class="wa-inbox-thread-list list-unstyled mb-0">
                     @forelse($threads as $thread)
+                        @if(! empty($thread['section_divider']))
+                            <li class="wa-inbox-thread-section-divider" aria-hidden="true">{{ $thread['section_divider'] }}</li>
+                        @endif
                         @php
                             $isActive = $activeWaId === $thread['wa_id'];
                             $threadTitle = $thread['display_title'] ?? ($thread['contact_name'] ?? ('+'.$thread['wa_id']));
@@ -231,10 +255,11 @@
                             @if(filled($incidentId))
                                 <div class="dropdown">
                                     <button type="button"
-                                            class="wa-inbox-owner-pill dropdown-toggle"
+                                            class="wa-inbox-owner-pill wa-inbox-owner-pill--compact dropdown-toggle"
                                             data-bs-toggle="dropdown"
-                                            aria-expanded="false">
-                                        Owner: {{ filled($activeCaseOwnerName) ? $activeCaseOwnerName : 'Unassigned' }}
+                                            aria-expanded="false"
+                                            @if(filled($activeCaseOwnerName)) title="{{ $activeCaseOwnerName }}" @endif>
+                                        Owner: {{ filled($activeCaseOwnerName) ? Str::before(trim($activeCaseOwnerName), ' ') : 'Unassigned' }}
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-sm">
                                         <li>
@@ -249,7 +274,7 @@
                                                 <form method="post" action="{{ route('whatsapp-cloud.threads.owner', $activeWaId) }}" class="mb-0">
                                                     @csrf
                                                     <input type="hidden" name="assigned_to_user_id" value="{{ $ownerOption['id'] }}">
-                                                    <button type="submit" class="dropdown-item {{ (int) $activeCaseOwnerUserId === (int) $ownerOption['id'] ? 'active' : '' }}">{{ $ownerOption['name'] }}</button>
+                                                    <button type="submit" class="dropdown-item {{ (int) $activeCaseOwnerUserId === (int) $ownerOption['id'] ? 'active' : '' }}" title="{{ $ownerOption['name'] }}">{{ $ownerFirstName($ownerOption) }}</button>
                                                 </form>
                                             </li>
                                         @endforeach
@@ -289,6 +314,9 @@
                         @php
                             $waTimelineItems = [];
                             foreach ($activeMessages as $msg) {
+                                if (($msg['has_visible_content'] ?? true) === false) {
+                                    continue;
+                                }
                                 $waTimelineItems[] = [
                                     'kind' => 'message',
                                     'at' => (string) ($msg['created_at'] ?? ''),

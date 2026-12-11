@@ -23,6 +23,7 @@
     }
 @endphp
 
+@if($msg['has_visible_content'] ?? true)
 <div @class(['wa-inbox-bubble', 'wa-inbox-bubble--in' => ! $outbound, 'wa-inbox-bubble--out' => $outbound]) data-msg-id="{{ $msg['id'] }}">
     @if($outbound)
         <div class="wa-inbox-bubble-sender">
@@ -120,3 +121,4 @@
         @endif
     </div>
 </div>
+@endif

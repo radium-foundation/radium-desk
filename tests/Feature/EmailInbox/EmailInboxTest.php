@@ -325,6 +325,54 @@ class EmailInboxTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/owner=1[^>]*>\s*Jyotsana Sharma\s*</', $html);
     }
 
+    public function test_unified_needs_reply_lists_customers_before_others_with_combined_superscript(): void
+    {
+        $agent = $this->supportAgent();
+        $this->seedOrder('cust@human.example');
+
+        $this->createIncoming([
+            'thread_id' => 'thr-cust-uni',
+            'from_email' => 'cust@human.example',
+            'received_at' => '2026-12-11 09:30:00',
+        ]);
+        $this->createIncoming([
+            'thread_id' => 'thr-other-uni',
+            'from_email' => 'other@stranger.example',
+            'received_at' => '2026-12-11 10:00:00',
+        ]);
+
+        $payload = app(EmailInboxService::class)->threads(tab: 'customers', needsReplyOnly: true);
+        $ids = collect($payload['threads'])->pluck('thread_id')->values()->all();
+        $this->assertSame(['thr-cust-uni', 'thr-other-uni'], $ids);
+        $this->assertSame(2, (int) $payload['needs_reply_total']);
+
+        $html = (string) $this->actingAs($agent)->get(route('email-inbox.index', ['needs_reply' => 1]))->assertOk()->getContent();
+        $this->assertStringContainsString('Others · 1', $html);
+        $this->assertMatchesRegularExpression('/email-inbox-needs-reply is-active[^<]*<sup>2<\/sup>/', $html);
+    }
+
+    public function test_needs_reply_toggle_off_via_explicit_param(): void
+    {
+        $agent = $this->supportAgent();
+        $this->createIncoming([
+            'thread_id' => 'thr-toggle',
+            'from_email' => 'toggle@human.example',
+            'received_at' => '2026-12-11 10:10:00',
+        ]);
+
+        $off = $this->actingAs($agent)->get(route('email-inbox.index', ['needs_reply' => 0]));
+        $off->assertOk();
+        $off->assertDontSee('email-inbox-needs-reply is-active', false);
+    }
+
+    public function test_email_inbox_sidebar_highlights_only_email_icon_not_home(): void
+    {
+        $agent = $this->supportAgent();
+        $html = (string) $this->actingAs($agent)->get(route('email-inbox.index'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/data-nav-key="email_inbox"[^>]*active|active[^>]*data-nav-key="email_inbox"/s', $html);
+        $this->assertDoesNotMatchRegularExpression('/data-nav-key="home_desk\.destination"[^>]*active|active[^>]*data-nav-key="home_desk\.destination"/s', $html);
+    }
+
     public function test_sla_dot_delayed_after_ten_working_minutes(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-11 11:20:00', config('app.timezone')));

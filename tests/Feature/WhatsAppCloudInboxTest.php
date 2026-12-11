@@ -351,18 +351,21 @@ class WhatsAppCloudInboxTest extends TestCase
         $index->assertSee('Auto (0)', false);
         $index->assertSee('Spam (1)', false);
 
-        $unknownTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'unknown']));
+        $unknownTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'unknown', 'needs_reply' => 0]));
         $unknownTab->assertOk();
         $unknownTab->assertSee('Unknown ping', false);
         $unknownTab->assertDontSee('Customer ping', false);
 
         $needsReply = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'needs_reply' => 1]));
         $needsReply->assertOk();
-        $needsReply->assertSee('No conversations in this tab', false);
+        $needsReply->assertSee('Unknown ping', false);
+        $needsReply->assertDontSee('Customer ping', false);
+        $needsReply->assertDontSee('We replied', false);
 
         $needsReplyUnknown = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'unknown', 'needs_reply' => 1]));
         $needsReplyUnknown->assertOk();
         $needsReplyUnknown->assertSee('Unknown ping', false);
+        $needsReplyUnknown->assertDontSee('Customer ping', false);
     }
 
     public function test_toggle_spam_moves_thread_and_restores_on_second_post(): void
@@ -451,7 +454,8 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $needsReply = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'needs_reply' => 1]));
         $needsReply->assertOk();
-        $needsReply->assertSee('Offline greeting', false);
+        $needsReply->assertSee('Morning ping', false);
+        $needsReply->assertDontSee('Offline greeting', false);
         $needsReply->assertDontSee('No conversations in this tab', false);
 
         WhatsAppCloudMessage::query()->create([
@@ -1548,6 +1552,123 @@ class WhatsAppCloudInboxTest extends TestCase
         $inbox->assertDontSee('app-sidebar-wa-badge', false);
         $inbox->assertSee('WhatsApp Inbox', false);
         $inbox->assertSee('needs reply', false);
+    }
+
+    public function test_auto_tab_returns_threads_when_needs_reply_filter_is_on(): void
+    {
+        $user = $this->agent();
+        $autoWa = '919911223344';
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.AUTO_TAB_ONLY',
+            'phone_number_id' => '100',
+            'wa_id' => $autoWa,
+            'customer_phone' => '9911223344',
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Template blast only',
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+            'created_at' => now(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'auto', 'needs_reply' => 1]));
+        $response->assertOk();
+        $response->assertSee('Template blast only', false);
+    }
+
+    public function test_unified_needs_reply_lists_customers_before_others_with_combined_superscript(): void
+    {
+        $user = $this->agent();
+        $customerWa = self::WA_ID;
+        $unknownWa = '918800001111';
+
+        $this->seedInbound($customerWa, 'wamid.UNI1', 'Customer latest', now()->subMinute());
+        $this->seedInbound($unknownWa, 'wamid.UNI2', 'Others latest', now(), 'Gurmit Singh', '8800001111');
+
+        Order::query()->create([
+            'order_id' => 'RD-UNI',
+            'serial_number' => 'SN-UNI',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-UNI',
+            'customer_name' => 'Desk Unified',
+            'customer_email' => 'uni@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        $payload = app(WhatsAppCloudInboxService::class)->threads(tab: 'customers', needsReplyOnly: true);
+        $titles = collect($payload['threads'])->pluck('display_title')->values()->all();
+        $this->assertSame(['Desk Unified', 'Gurmit Singh'], $titles);
+        $this->assertSame(2, (int) $payload['needs_reply_count']);
+
+        $html = (string) $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['needs_reply' => 1]))->assertOk()->getContent();
+        $customerPos = strpos($html, 'Customer latest');
+        $othersPos = strpos($html, 'Gurmit Singh');
+        $this->assertNotFalse($customerPos);
+        $this->assertNotFalse($othersPos);
+        $this->assertLessThan($othersPos, $customerPos);
+        $this->assertStringContainsString('Others · 1', $html);
+        $this->assertMatchesRegularExpression('/wa-inbox-needs-reply is-active[^<]*<sup[^>]*>2<\/sup>/', $html);
+    }
+
+    public function test_needs_reply_preview_uses_last_inbound_instead_of_auto_reply(): void
+    {
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.PREV_IN', 'Real customer question', now()->subMinutes(5));
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.PREV_AUTO',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'AUTO-REPLY offline greeting',
+            'is_auto_reply' => true,
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+            'created_at' => now(),
+        ]);
+
+        $thread = collect(app(WhatsAppCloudInboxService::class)->threads(tab: 'customers', needsReplyOnly: true)['threads'])
+            ->firstWhere('wa_id', self::WA_ID);
+        $this->assertIsArray($thread);
+        $this->assertSame('Real customer question', $thread['preview']);
+    }
+
+    public function test_inbox_sidebar_highlights_only_whatsapp_icon_not_home(): void
+    {
+        $user = $this->agent();
+
+        $html = (string) $this->actingAs($user)->get(route('whatsapp-cloud.inbox'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/data-nav-key="whatsapp_cloud\.inbox"[^>]*active|active[^>]*data-nav-key="whatsapp_cloud\.inbox"/s', $html);
+        $this->assertDoesNotMatchRegularExpression('/data-nav-key="home_desk\.destination"[^>]*active|active[^>]*data-nav-key="home_desk\.destination"/s', $html);
+    }
+
+    public function test_empty_inbound_bubbles_are_suppressed_in_thread_view(): void
+    {
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.VISIBLE', 'Visible line', now()->subMinute());
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.EMPTY',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'inbound',
+            'message_type' => 'unsupported',
+            'body' => null,
+            'media_status' => 'none',
+            'delivery_status' => 'received',
+            'created_at' => now(),
+        ]);
+
+        $payload = app(WhatsAppCloudInboxService::class)->threadMessages(self::WA_ID);
+        $this->assertCount(1, $payload['messages']);
+        $this->assertSame('wamid.VISIBLE', WhatsAppCloudMessage::query()->find($payload['messages'][0]['id'])?->wamid);
     }
 
     private function agent(): User

@@ -170,7 +170,8 @@ class WhatsAppCloudWebhookProcessor
 
         if ($existing === null
             && config('whatsapp_cloud.offline_auto_reply_enabled')
-            && ! $isSpamContact) {
+            && ! $isSpamContact
+            && $this->inboxService->inboundEligibleForOfflineAutoReply($record)) {
             SendWhatsAppCloudOfflineAutoReplyJob::dispatch($record->id);
         }
 

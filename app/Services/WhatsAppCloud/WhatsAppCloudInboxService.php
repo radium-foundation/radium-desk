@@ -141,49 +141,95 @@ class WhatsAppCloudInboxService
 
         $windowStart = now()->subHours(24);
 
-        $tabMessages = $latestMessages->filter(function (WhatsAppCloudMessage $message) use ($classification, $tab): bool {
-            return ($classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown') === $tab;
-        });
+        $ignoreNeedsReplyFilter = in_array($tab, ['auto', 'spam'], true);
+        $unifiedNeedsReply = $needsReplyOnly && ! $ignoreNeedsReplyFilter;
 
-        $needsReplyCount = $tabMessages
-            ->filter(fn (WhatsAppCloudMessage $message): bool => $this->threadNeedsReply($message))
-            ->filter(fn (WhatsAppCloudMessage $message): bool => $this->threadMatchesOwnerFilter(
-                $classification['case_owner_by_wa_id'][$message->wa_id] ?? null,
-                $ownerFilter,
-                $viewer,
-            ))
-            ->count();
+        $matchesOwner = fn (WhatsAppCloudMessage $message): bool => $this->threadMatchesOwnerFilter(
+            $classification['case_owner_by_wa_id'][$message->wa_id] ?? null,
+            $ownerFilter,
+            $viewer,
+        );
 
-        $filtered = $tabMessages
-            ->filter(function (WhatsAppCloudMessage $message) use ($classification, $needsReplyOnly, $ownerFilter, $viewer): bool {
-                if ($needsReplyOnly && ! $this->threadNeedsReply($message)) {
-                    return false;
-                }
+        if ($unifiedNeedsReply) {
+            $needsReplyMessages = $latestMessages
+                ->filter(function (WhatsAppCloudMessage $message) use ($classification, $matchesOwner): bool {
+                    $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
+                    if (! in_array($bucket, ['customers', 'unknown'], true)) {
+                        return false;
+                    }
+                    if (! $this->threadNeedsReply($message)) {
+                        return false;
+                    }
 
-                return $this->threadMatchesOwnerFilter(
-                    $classification['case_owner_by_wa_id'][$message->wa_id] ?? null,
-                    $ownerFilter,
-                    $viewer,
-                );
-            })
-            ->values();
+                    return $matchesOwner($message);
+                });
+
+            $customerMessages = $needsReplyMessages
+                ->filter(fn (WhatsAppCloudMessage $message): bool => ($classification['bucket_by_wa_id'][$message->wa_id] ?? '') === 'customers')
+                ->sortByDesc('created_at')
+                ->values();
+            $otherMessages = $needsReplyMessages
+                ->filter(fn (WhatsAppCloudMessage $message): bool => ($classification['bucket_by_wa_id'][$message->wa_id] ?? '') === 'unknown')
+                ->sortByDesc('created_at')
+                ->values();
+
+            $needsReplyCount = $needsReplyMessages->count();
+            $filtered = $customerMessages->concat($otherMessages)->take($limit)->values();
+            $insertDividerAt = $customerMessages->isNotEmpty() && $otherMessages->isNotEmpty()
+                ? $customerMessages->count()
+                : null;
+            $othersDividerCount = $otherMessages->count();
+        } else {
+            $tabMessages = $latestMessages->filter(function (WhatsAppCloudMessage $message) use ($classification, $tab): bool {
+                return ($classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown') === $tab;
+            });
+
+            $needsReplyCount = $tabMessages
+                ->filter(fn (WhatsAppCloudMessage $message): bool => $this->threadNeedsReply($message))
+                ->filter($matchesOwner)
+                ->count();
+
+            $filtered = $tabMessages
+                ->filter(function (WhatsAppCloudMessage $message) use ($needsReplyOnly, $ignoreNeedsReplyFilter, $matchesOwner): bool {
+                    if ($needsReplyOnly && ! $ignoreNeedsReplyFilter && ! $this->threadNeedsReply($message)) {
+                        return false;
+                    }
+
+                    return $matchesOwner($message);
+                })
+                ->values();
+
+            $insertDividerAt = null;
+            $othersDividerCount = 0;
+        }
 
         if ($preferredWaId !== null && $preferredWaId !== '') {
             $normalizedPreferred = $this->phoneNormalizer->normalizeWaId($preferredWaId);
             $hasPreferred = $filtered->contains(fn (WhatsAppCloudMessage $message): bool => $message->wa_id === $normalizedPreferred);
             if (! $hasPreferred) {
                 $preferredMessage = $latestMessages->firstWhere('wa_id', $normalizedPreferred);
-                if ($preferredMessage !== null
-                    && ($classification['bucket_by_wa_id'][$normalizedPreferred] ?? '') === $tab) {
+                $preferredBucket = $classification['bucket_by_wa_id'][$normalizedPreferred] ?? '';
+                $preferredAllowed = $unifiedNeedsReply
+                    ? in_array($preferredBucket, ['customers', 'unknown'], true)
+                    : $preferredBucket === $tab;
+                if ($preferredMessage !== null && $preferredAllowed) {
                     $filtered = $filtered->prepend($preferredMessage);
                 }
             }
         }
 
-        $filtered = $filtered->take($limit)->values();
+        $previewInboundByWaId = $this->latestInboundMessagesByWaId($waIds);
 
         $threads = $filtered
-            ->map(function (WhatsAppCloudMessage $message) use ($lastInboundByWaId, $windowStart, $classification): array {
+            ->values()
+            ->map(function (WhatsAppCloudMessage $message, int $index) use (
+                $lastInboundByWaId,
+                $windowStart,
+                $classification,
+                $previewInboundByWaId,
+                $insertDividerAt,
+                $othersDividerCount,
+            ): array {
                 $lastInboundRaw = $lastInboundByWaId->get($message->wa_id);
                 if ($lastInboundRaw === null && $message->direction === 'inbound' && $message->created_at !== null) {
                     $lastInboundRaw = $message->created_at;
@@ -206,14 +252,15 @@ class WhatsAppCloudInboxService
                     $message->contact_name,
                     is_array($desk) ? $desk : null,
                 );
+                $previewInbound = $previewInboundByWaId->get($message->wa_id);
 
-                return [
+                $row = [
                     'wa_id' => $message->wa_id,
                     'customer_phone' => $message->customer_phone,
                     'contact_name' => $message->contact_name,
                     'display_title' => $displayLines['title'],
                     'display_subtitle' => $displayLines['subtitle'],
-                    'preview' => $this->messagePreview($message),
+                    'preview' => $this->threadListPreview($message, $previewInbound),
                     'created_at' => $message->created_at,
                     'latest_direction' => $message->direction,
                     'latest_is_auto_reply' => (bool) $message->is_auto_reply,
@@ -229,6 +276,12 @@ class WhatsAppCloudInboxService
                     'sla_dot_tooltip' => $slaPresentation['tooltip'],
                     'is_spam' => ($classification['bucket_by_wa_id'][$message->wa_id] ?? '') === 'spam',
                 ];
+
+                if ($insertDividerAt !== null && $index === $insertDividerAt) {
+                    $row['section_divider'] = 'Others · '.$othersDividerCount;
+                }
+
+                return $row;
             })
             ->values()
             ->all();
@@ -471,7 +524,11 @@ class WhatsAppCloudInboxService
         }
 
         return [
-            'messages' => $rows->map(fn (WhatsAppCloudMessage $m): array => $this->serializeMessage($m))->all(),
+            'messages' => $rows
+                ->filter(fn (WhatsAppCloudMessage $message): bool => $this->messageHasVisibleContent($message))
+                ->map(fn (WhatsAppCloudMessage $m): array => $this->serializeMessage($m))
+                ->values()
+                ->all(),
             'cross_channel_markers' => $this->crossChannelMarkers(
                 $deskContext['incident_id'],
                 $customerPhone,
@@ -897,6 +954,7 @@ class WhatsAppCloudInboxService
             'id' => $message->id,
             'direction' => $message->direction,
             'message_type' => $message->message_type,
+            'has_visible_content' => $this->messageHasVisibleContent($message),
             'body' => $display['text'],
             'body_is_template' => $display['is_template'],
             'media_mime' => $message->media_mime,
@@ -952,6 +1010,75 @@ class WhatsAppCloudInboxService
                     ->orWhere('customer_phone', 'like', '%'.$digits.'%');
             }
         });
+    }
+
+    /**
+     * @param  list<string>  $waIds
+     * @return Collection<string, WhatsAppCloudMessage>
+     */
+    private function latestInboundMessagesByWaId(array $waIds): Collection
+    {
+        if ($waIds === []) {
+            return collect();
+        }
+
+        return WhatsAppCloudMessage::query()
+            ->where('direction', 'inbound')
+            ->whereIn('wa_id', $waIds)
+            ->orderByDesc('id')
+            ->get()
+            ->unique('wa_id')
+            ->keyBy('wa_id');
+    }
+
+    private function threadListPreview(WhatsAppCloudMessage $latestMessage, ?WhatsAppCloudMessage $latestInbound): string
+    {
+        if ($this->threadNeedsReply($latestMessage)
+            && $latestMessage->direction === 'outbound'
+            && (bool) $latestMessage->is_auto_reply
+            && $latestInbound !== null) {
+            return $this->messagePreview($latestInbound);
+        }
+
+        return $this->messagePreview($latestMessage);
+    }
+
+    public function messageHasVisibleContent(WhatsAppCloudMessage $message): bool
+    {
+        if ($message->direction !== 'inbound') {
+            return true;
+        }
+
+        if (filled($message->body)) {
+            return true;
+        }
+
+        if (filled($message->media_id) || filled($message->media_mime)) {
+            return true;
+        }
+
+        return match ($message->message_type) {
+            'image', 'video', 'audio', 'document', 'sticker', 'template', 'button', 'interactive' => true,
+            default => false,
+        };
+    }
+
+    public function inboundEligibleForOfflineAutoReply(WhatsAppCloudMessage $message): bool
+    {
+        if ($message->direction !== 'inbound') {
+            return false;
+        }
+
+        if (! $this->messageHasVisibleContent($message)) {
+            return false;
+        }
+
+        $body = trim((string) ($message->body ?? ''));
+        if ($body !== '' && str_starts_with($body, '_*Please note, this is an automated chat')) {
+            return false;
+        }
+
+        return true;
     }
 
     private function messagePreview(WhatsAppCloudMessage $message): string
@@ -1302,6 +1429,7 @@ class WhatsAppCloudInboxService
             ->map(static fn (User $user): array => [
                 'id' => (int) $user->id,
                 'name' => (string) $user->name,
+                'first_name' => Str::before(trim((string) $user->name), ' ') ?: trim((string) $user->name),
                 'initials' => $user->initials(),
             ])
             ->values()

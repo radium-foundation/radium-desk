@@ -153,6 +153,32 @@ class WhatsAppCloudOfflineAutoReplyTest extends TestCase
         Queue::assertPushed(SendWhatsAppCloudOfflineAutoReplyJob::class, 1);
     }
 
+    public function test_webhook_skips_offline_auto_reply_for_empty_unsupported_inbound(): void
+    {
+        Queue::fake();
+        config(['whatsapp_cloud.offline_auto_reply_enabled' => true]);
+
+        $payload = $this->webhookPayload('wamid.EMPTY', '919876543210');
+        $payload['entry'][0]['changes'][0]['value']['messages'][0]['type'] = 'unsupported';
+
+        app(WhatsAppCloudWebhookProcessor::class)->process($payload);
+
+        Queue::assertNotPushed(SendWhatsAppCloudOfflineAutoReplyJob::class);
+    }
+
+    public function test_webhook_skips_offline_auto_reply_for_automated_bot_prompt(): void
+    {
+        Queue::fake();
+        config(['whatsapp_cloud.offline_auto_reply_enabled' => true]);
+
+        $payload = $this->webhookPayload('wamid.BOT', '919876543210');
+        $payload['entry'][0]['changes'][0]['value']['messages'][0]['text']['body'] = '_*Please note, this is an automated chat from our bot.*';
+
+        app(WhatsAppCloudWebhookProcessor::class)->process($payload);
+
+        Queue::assertNotPushed(SendWhatsAppCloudOfflineAutoReplyJob::class);
+    }
+
     private function inboundMessage(string $wamid = 'wamid.INBOUND'): WhatsAppCloudMessage
     {
         return WhatsAppCloudMessage::query()->create([
