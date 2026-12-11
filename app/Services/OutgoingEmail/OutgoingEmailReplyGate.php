@@ -5,10 +5,14 @@ namespace App\Services\OutgoingEmail;
 use App\Enums\IncomingEmailMessageStatus;
 use App\Models\IncomingEmailMessage;
 use App\Models\User;
+use App\Services\IncomingEmail\EmailInboxService;
 use Illuminate\Support\Facades\Gate;
 
 class OutgoingEmailReplyGate
 {
+    public function __construct(
+        private readonly EmailInboxService $emailInboxService,
+    ) {}
     /**
      * @return array{allowed: bool, reason: ?string}
      */
@@ -78,7 +82,7 @@ class OutgoingEmailReplyGate
             return ['allowed' => false, 'reason' => 'reply_disabled'];
         }
 
-        if (! $user->can('email.reply')) {
+        if (! $this->emailInboxService->userCanAccessInbox($user)) {
             return ['allowed' => false, 'reason' => 'missing_permission'];
         }
 

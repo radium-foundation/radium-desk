@@ -13,6 +13,7 @@ use App\Models\EmailInboxThreadState;
 use App\Models\Incident;
 use App\Models\IncomingEmailMessage;
 use App\Models\Order;
+use App\Models\OutgoingEmailMessage;
 use App\Models\User;
 use App\Services\IncomingEmail\EmailInboxService;
 use App\Services\IncomingEmail\Gmail\GmailAccessTokenService;
@@ -401,6 +402,87 @@ class EmailInboxTest extends TestCase
         $this->assertSame('thr-auto-needs-reply-param', $threads[0]['thread_id']);
     }
 
+    public function test_support_agent_without_email_reply_permission_can_access_inbox_sidebar_and_reply(): void
+    {
+        Http::fake([
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/send' => Http::response([
+                'id' => 'out-agent',
+                'threadId' => 'thr-agent-access',
+            ], 200),
+        ]);
+
+        $agent = $this->supportAgentWithoutEmailReply();
+
+        $this->assertFalse($agent->can(RolePermissionSeeder::PERMISSION_EMAIL_REPLY));
+
+        $message = $this->createIncoming([
+            'thread_id' => 'thr-agent-access',
+            'from_email' => 'stranger@example.com',
+            'received_at' => '2026-12-11 08:30:00',
+            'provider' => 'gmail',
+            'provider_message_id' => 'gmail-agent-access',
+            'rfc_message_id' => '<agent-access@example.test>',
+        ]);
+
+        $index = $this->actingAs($agent)->get(route('email-inbox.index', ['needs_reply' => 1]));
+        $index->assertOk();
+        $index->assertSee('Email Inbox', false);
+        $index->assertSee('data-nav-key="email_inbox"', false);
+
+        $this->actingAs($agent)->postJson(route('email-inbox.messages.reply', $message), [
+            'subject' => 'Re: Help',
+            'body_html' => '<p>Happy to help</p>',
+        ])->assertOk();
+    }
+
+    public function test_customer_thread_stays_under_customer_after_radiumbox_reply_echo(): void
+    {
+        $order = $this->seedOrder('manusuya2018@gmail.com');
+        $order->update(['customer_name' => 'anusuya m']);
+
+        $this->createIncoming([
+            'thread_id' => 'thr-anusuya',
+            'from_email' => 'manusuya2018@gmail.com',
+            'from_name' => 'anusuya m',
+            'order_id' => $order->id,
+            'received_at' => '2026-12-11 09:00:00',
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => 'thr-anusuya',
+            'from_email' => 'mail@radiumbox.com',
+            'from_name' => 'Radium Box',
+            'classification' => IncomingEmailClassification::OwnOutbound,
+            'received_at' => '2026-12-11 09:15:00',
+        ]);
+
+        OutgoingEmailMessage::query()->create([
+            'mailbox' => 'mail@radiumbox.com',
+            'thread_id' => 'thr-anusuya',
+            'to_email' => 'manusuya2018@gmail.com',
+            'subject' => 'Re: Your request',
+            'body_html' => '<p>Thanks for writing in.</p>',
+            'sent_at' => '2026-12-11 09:15:00',
+            'incoming_email_message_id' => null,
+            'sent_by_user_id' => User::factory()->create()->id,
+        ]);
+
+        $threads = app(EmailInboxService::class)->threads(tab: 'customers', needsReplyOnly: false)['threads'];
+        $thread = collect($threads)->firstWhere('thread_id', 'thr-anusuya');
+
+        $this->assertNotNull($thread);
+        $this->assertSame('customers', $thread['bucket']);
+        $this->assertSame('anusuya m', $thread['display_title']);
+        $this->assertFalse($thread['needs_reply']);
+        $this->assertStringContainsString('manusuya2018@gmail.com', (string) $thread['from_email']);
+
+        $customersOnly = app(EmailInboxService::class)->threads(tab: 'customers', needsReplyOnly: false)['threads'];
+        $this->assertNotNull(collect($customersOnly)->firstWhere('thread_id', 'thr-anusuya'));
+
+        $auto = app(EmailInboxService::class)->threads(tab: 'auto', needsReplyOnly: false)['threads'];
+        $this->assertNull(collect($auto)->firstWhere('thread_id', 'thr-anusuya'));
+    }
+
     public function test_radiumbox_and_own_outbound_messages_marked_outbound_in_stream(): void
     {
         $this->createIncoming([
@@ -529,9 +611,13 @@ class EmailInboxTest extends TestCase
 
     private function supportAgent(): User
     {
+        return $this->supportAgentWithoutEmailReply();
+    }
+
+    private function supportAgentWithoutEmailReply(): User
+    {
         $user = User::factory()->create(['is_active' => true]);
         $user->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
-        $user->givePermissionTo(RolePermissionSeeder::PERMISSION_EMAIL_REPLY);
 
         return $user;
     }

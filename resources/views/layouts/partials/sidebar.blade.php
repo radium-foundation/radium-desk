@@ -45,7 +45,7 @@
                     </a>
                 </li>
             @endif
-            @if(config('inbound_email.enabled') && auth()->user()?->can('email.reply'))
+            @if(config('inbound_email.enabled'))
                 <li class="nav-item">
                     <a @class(['nav-link', 'active' => request()->routeIs('email-inbox.*')])
                        href="{{ route('email-inbox.index', ['needs_reply' => 1]) }}"
