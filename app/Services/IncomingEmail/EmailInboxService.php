@@ -43,6 +43,7 @@ class EmailInboxService
         private readonly WorkCalendarService $workCalendarService,
         private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
         private readonly Customer360IncidentResolver $customer360IncidentResolver,
+        private readonly IncomingEmailLiveContentService $liveContentService,
     ) {}
 
     public function inboxActive(): bool
@@ -1116,24 +1117,58 @@ class EmailInboxService
             return ['html' => $html, 'text' => null, 'collapsed' => false];
         }
 
-        $text = $message->legacyBodyText() ?? $message->displayPreview();
-        if (! is_string($text) || trim($text) === '') {
+        $text = $message->legacyBodyText();
+        if (is_string($text) && trim($text) !== '') {
+            return $this->textBodyPresentation($text);
+        }
+
+        try {
+            $resolved = Cache::remember(
+                'email_inbox:body:'.$message->id,
+                now()->addMinutes(30),
+                fn (): array => $this->liveContentService->resolve($message),
+            );
+
+            $resolvedHtml = $resolved['body_html'] ?? null;
+            if (is_string($resolvedHtml) && trim($resolvedHtml) !== '') {
+                return ['html' => $resolvedHtml, 'text' => null, 'collapsed' => false];
+            }
+
+            $resolvedText = $resolved['body_text'] ?? null;
+            if (is_string($resolvedText) && trim($resolvedText) !== '') {
+                return $this->textBodyPresentation($resolvedText);
+            }
+        } catch (\Throwable) {
+            /* fall back to preview below */
+        }
+
+        $preview = $message->displayPreview();
+        if (! is_string($preview) || trim($preview) === '') {
             return ['html' => null, 'text' => null, 'collapsed' => false];
         }
 
+        return $this->textBodyPresentation($preview);
+    }
+
+    /**
+     * @return array{html: ?string, text: ?string, collapsed: bool}
+     */
+    private function textBodyPresentation(string $text): array
+    {
         $stripped = $this->stripLongQuotedReplyTail($text);
-        $collapsed = strlen($stripped) < strlen($text) && strlen($text) > 480;
+        $quotedTailRemoved = strlen($stripped) < strlen($text);
+        $collapsed = $quotedTailRemoved && strlen($text) > 480;
 
         return [
             'html' => null,
-            'text' => $collapsed ? $stripped : $text,
+            'text' => $quotedTailRemoved ? $stripped : $text,
             'collapsed' => $collapsed,
         ];
     }
 
     private function stripLongQuotedReplyTail(string $text): string
     {
-        if (preg_match('/\nOn .{8,120} wrote:\s*\n/is', $text, $matches, PREG_OFFSET_CAPTURE) === 1) {
+        if (preg_match('/\n+On .{8,120} wrote:\s*\n/is', $text, $matches, PREG_OFFSET_CAPTURE) === 1) {
             $offset = $matches[0][1];
             if ($offset > 80) {
                 return rtrim(substr($text, 0, $offset));
@@ -1143,6 +1178,13 @@ class EmailInboxService
         if (preg_match('/\n-{2,}\s*Original Message\s*-{2,}/i', $text, $matches, PREG_OFFSET_CAPTURE) === 1) {
             $offset = $matches[0][1];
             if ($offset > 80) {
+                return rtrim(substr($text, 0, $offset));
+            }
+        }
+
+        if (preg_match('/\n\s*>/', $text, $matches, PREG_OFFSET_CAPTURE) === 1) {
+            $offset = $matches[0][1];
+            if ($offset > 40) {
                 return rtrim(substr($text, 0, $offset));
             }
         }

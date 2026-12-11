@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Throwable;
 
 class WhatsAppCloudInboxController extends Controller
@@ -33,7 +34,7 @@ class WhatsAppCloudInboxController extends Controller
         private readonly RemarkService $remarkService,
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|HttpResponse
     {
         $this->assertEnabled();
 
@@ -50,6 +51,17 @@ class WhatsAppCloudInboxController extends Controller
         $activeWaId = $request->string('wa_id')->trim()->toString();
         $needsReply = $this->resolveNeedsReplyFilter($request, $search, $activeWaId, $tab);
         $ownerFilter = $request->string('owner')->trim()->toString();
+
+        if ($this->wantsInboxPartial($request)) {
+            return $this->whatsappThreadPaneResponse(
+                $request,
+                $search,
+                $tab,
+                $needsReply,
+                $ownerFilter,
+                $activeWaId,
+            );
+        }
 
         $threadPayload = $this->inboxService->threads(
             search: $search !== '' ? $search : null,
@@ -431,6 +443,43 @@ class WhatsAppCloudInboxController extends Controller
         if (! config('whatsapp_cloud.enabled')) {
             abort(404);
         }
+    }
+
+    private function wantsInboxPartial(Request $request): bool
+    {
+        return $request->header('X-Inbox-Partial') === '1' || $request->boolean('partial');
+    }
+
+    private function whatsappThreadPaneResponse(
+        Request $request,
+        string $search,
+        string $tab,
+        bool $needsReply,
+        string $ownerFilter,
+        string $activeWaId,
+    ): HttpResponse {
+        $activeThread = null;
+        $activeMessages = [];
+
+        if ($activeWaId !== '') {
+            $activeThread = $this->inboxService->threadMessages($activeWaId);
+            $activeMessages = $activeThread['messages'];
+        }
+
+        return response()->view('whatsapp-cloud.partials.thread-pane', [
+            'search' => $search,
+            'needsReply' => $needsReply,
+            'activeWaId' => $activeWaId !== '' ? $activeWaId : null,
+            'activeThread' => $activeThread,
+            'activeMessages' => $activeMessages,
+            'assignableOwners' => $this->inboxService->assignableInboxOwners(),
+            'formatInboxTime' => static fn ($at): string => AppDateFormatter::format($at, 'd M, h:i A'),
+            'quickReplies' => config('whatsapp_cloud.quick_replies', []),
+            'waTemplates' => $this->inboxService->approvedTemplates(),
+            'templateContext' => is_array($activeThread)
+                ? $this->inboxService->normalizeTemplateContext($activeThread['template_context'] ?? [])
+                : $this->inboxService->normalizeTemplateContext([]),
+        ]);
     }
 
     private function resolveNeedsReplyFilter(Request $request, string $search, string $activeWaId, string $tab): bool

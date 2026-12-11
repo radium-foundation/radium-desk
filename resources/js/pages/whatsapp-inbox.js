@@ -1,4 +1,5 @@
 import { initCustomer360Drawer } from '../customer-360-drawer';
+import { initInboxThreadSwap } from '../inbox-thread-swap';
 import { initTooltips } from '../tooltips';
 import { showAppToast } from '../core/toast';
 
@@ -52,25 +53,33 @@ const updateWindowCountdown = (pill) => {
     pill.classList.add(remainingMs >= FOUR_HOURS_MS ? 'is-ok' : 'is-warning');
 };
 
-const initWaWindowCountdown = () => {
-    const pill = document.getElementById('waWindowCountdown');
+let waWindowCountdownTimer = null;
+let waImageLightboxBound = false;
+
+const initWaWindowCountdown = (pageRoot) => {
+    const pill = pageRoot.querySelector('#waWindowCountdown');
     if (!pill) {
         return;
     }
 
+    if (waWindowCountdownTimer !== null) {
+        window.clearInterval(waWindowCountdownTimer);
+    }
+
     updateWindowCountdown(pill);
-    window.setInterval(() => updateWindowCountdown(pill), TICK_MS);
+    waWindowCountdownTimer = window.setInterval(() => updateWindowCountdown(pill), TICK_MS);
 };
 
-const initWaImageLightbox = () => {
+const initWaImageLightbox = (pageRoot) => {
     const lightbox = document.getElementById('waInboxImageLightbox');
     const imgEl = document.getElementById('waInboxLightboxImg');
     const openTab = document.getElementById('waInboxLightboxOpenTab');
-    const messagesEl = document.getElementById('waInboxMessages');
 
-    if (!lightbox || !imgEl || !messagesEl) {
+    if (!lightbox || !imgEl || waImageLightboxBound) {
         return;
     }
+
+    waImageLightboxBound = true;
 
     let lastFocus = null;
 
@@ -102,9 +111,9 @@ const initWaImageLightbox = () => {
         lightbox.querySelector('[data-wa-lightbox-close]')?.focus();
     };
 
-    messagesEl.addEventListener('click', (event) => {
+    pageRoot.addEventListener('click', (event) => {
         const trigger = event.target.closest('[data-wa-image-lightbox]');
-        if (!trigger || !messagesEl.contains(trigger)) {
+        if (!trigger || !pageRoot.contains(trigger)) {
             return;
         }
 
@@ -212,8 +221,8 @@ const openWaCustomer360FromButton = (button) => {
     }));
 };
 
-const initWaCustomer360Button = () => {
-    const button = document.getElementById('waOpenCustomer360');
+const initWaCustomer360Button = (pageRoot) => {
+    const button = pageRoot.querySelector('#waOpenCustomer360');
     if (!button) {
         return;
     }
@@ -287,17 +296,17 @@ const initWaInboxSearchToggle = () => {
     });
 };
 
-const initWaComposerTabs = () => {
-    const form = document.getElementById('waInboxComposer');
+const initWaComposerTabs = (pageRoot) => {
+    const form = pageRoot.querySelector('#waInboxComposer');
     if (!form) {
         return;
     }
 
     const withinWindow = form.dataset.withinWindow === '1';
-    const replyActions = document.getElementById('waComposerReplyActions');
-    const noteActions = document.getElementById('waComposerNoteActions');
-    const tabs = document.querySelectorAll('[data-wa-composer-tab]');
-    const textarea = document.getElementById('waComposerTextarea');
+    const replyActions = pageRoot.querySelector('#waComposerReplyActions');
+    const noteActions = pageRoot.querySelector('#waComposerNoteActions');
+    const tabs = pageRoot.querySelectorAll('[data-wa-composer-tab]');
+    const textarea = pageRoot.querySelector('#waComposerTextarea');
 
     const setMode = (mode) => {
         form.dataset.composerMode = mode;
@@ -330,6 +339,12 @@ const initWaComposerTabs = () => {
     setMode(withinWindow ? 'reply' : 'note');
 };
 
+const bindWhatsAppInboxRightPane = (pageRoot) => {
+    initWaWindowCountdown(pageRoot);
+    initWaCustomer360Button(pageRoot);
+    initWaComposerTabs(pageRoot);
+};
+
 document.addEventListener('DOMContentLoaded', () => {
     const pageRoot = document.getElementById('whatsapp-inbox-page');
     if (!pageRoot) {
@@ -342,10 +357,15 @@ document.addEventListener('DOMContentLoaded', () => {
         initTooltips,
     });
 
-    initWaWindowCountdown();
-    initWaImageLightbox();
-    initWaCustomer360Button();
     initWaCustomer360EnterShortcut();
     initWaInboxSearchToggle();
-    initWaComposerTabs();
+    initWaImageLightbox(pageRoot);
+    bindWhatsAppInboxRightPane(pageRoot);
+
+    initInboxThreadSwap({
+        pageRoot,
+        onPaneSwapped: () => {
+            bindWhatsAppInboxRightPane(pageRoot);
+        },
+    });
 });

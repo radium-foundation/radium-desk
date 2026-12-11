@@ -25462,6 +25462,24 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-thread-time { font-size: 11px; color: var(--bs-secondary-color); white-space: nowrap; flex-shrink: 0; }
 .wa-inbox-thread-preview { font-size: 11.5px; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .wa-inbox-delivery-status-pill { display: inline-flex; align-items: center; flex-shrink: 0; margin-left: .35rem; font-size: 10px; font-weight: 600; line-height: 1; padding: .15rem .4rem; border-radius: 999px; background: #e8f4ff; color: #0b5ed7; vertical-align: middle; }
+.email-inbox-delivery-badge { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; line-height: 1.2; padding: .2rem .5rem; border-radius: 999px; }
+.email-inbox-delivery-badge--sent { color: #1d4ed8; background: #dbeafe; }
+.email-inbox-delivery-badge--delivered { color: #047857; background: #d1fae5; }
+.email-inbox-delivery-badge--opened { color: #6d28d9; background: #ede9fe; }
+.email-inbox-delivery-badge--bounced { color: #b91c1c; background: #fee2e2; }
+.wa-inbox-chat--loading { position: relative; }
+.wa-inbox-chat--loading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.45);
+    animation: wa-inbox-pane-pulse 1.1s ease-in-out infinite;
+}
+@keyframes wa-inbox-pane-pulse {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 0.75; }
+}
 .wa-inbox-thread-status { display: inline-flex; align-items: center; gap: .35rem; flex-shrink: 0; }
 .wa-inbox-unread-dot { width: 8px; height: 8px; border-radius: 50%; background: #0d6efd; flex-shrink: 0; }
 .wa-inbox-unread-dot.wa-inbox-dot--delayed { background: #dc3545; }

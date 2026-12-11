@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class EmailInboxController extends Controller
@@ -25,7 +26,7 @@ class EmailInboxController extends Controller
         private readonly RealtimeRuntimeConfig $realtimeRuntime,
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|HttpResponse
     {
         $this->assertAccess();
 
@@ -46,6 +47,10 @@ class EmailInboxController extends Controller
 
         $activeThreadId = $request->string('thread_id')->trim()->toString();
         $searchExpanded = $search !== '' || $request->boolean('search');
+
+        if ($this->wantsInboxPartial($request)) {
+            return $this->emailThreadPaneResponse($request, $activeThreadId);
+        }
 
         $payload = $this->inboxService->threads(
             search: $search !== '' ? $search : null,
@@ -233,5 +238,27 @@ class EmailInboxController extends Controller
         if (! $this->inboxService->userCanAccessInbox(auth()->user())) {
             abort(404);
         }
+    }
+
+    private function wantsInboxPartial(Request $request): bool
+    {
+        return $request->header('X-Inbox-Partial') === '1' || $request->boolean('partial');
+    }
+
+    private function emailThreadPaneResponse(Request $request, string $activeThreadId): HttpResponse
+    {
+        $activeThread = null;
+        if ($activeThreadId !== '') {
+            $activeThread = $this->inboxService->threadDetail($activeThreadId, $request->user());
+        }
+
+        return response()->view('email-inbox.partials.thread-pane', [
+            'activeThread' => $activeThread,
+            'activeThreadId' => $activeThreadId !== '' ? $activeThreadId : null,
+            'assignableOwners' => $this->inboxService->assignableInboxOwners(),
+            'templates' => $this->templatePreviewService->availableTemplates($request->user()),
+            'replyMailbox' => config('inbound_email.reply.mailboxes.0', 'mail@radiumbox.com'),
+            'formatInboxTime' => static fn ($at): string => AppDateFormatter::format($at, 'd M, h:i A'),
+        ]);
     }
 }

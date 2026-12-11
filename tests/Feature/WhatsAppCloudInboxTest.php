@@ -1679,6 +1679,22 @@ class WhatsAppCloudInboxTest extends TestCase
         return $user;
     }
 
+    public function test_inbox_partial_request_returns_thread_pane_without_layout(): void
+    {
+        $user = $this->agent();
+        $this->seedInbound(self::WA_ID, 'wamid.partial-pane', 'Partial pane hello', now());
+
+        $response = $this->actingAs($user)
+            ->withHeaders(['X-Inbox-Partial' => '1'])
+            ->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+
+        $response->assertOk();
+        $html = (string) $response->getContent();
+        $this->assertStringNotContainsString('<!DOCTYPE', $html);
+        $this->assertStringContainsString('wa-inbox-chat', $html);
+        $this->assertStringContainsString('Partial pane hello', $html);
+    }
+
     private function seedInbound(
         string $waId,
         string $wamid,
