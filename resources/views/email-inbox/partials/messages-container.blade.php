@@ -1,0 +1,110 @@
+@php
+    $zeptomailStatusBadgeClass = static function (?string $eventStatus): string {
+        return match ($eventStatus) {
+            \App\Models\ZeptomailOutboundEmail::STATUS_DELIVERED => 'email-inbox-delivery-badge--delivered',
+            \App\Models\ZeptomailOutboundEmail::STATUS_OPENED => 'email-inbox-delivery-badge--opened',
+            \App\Models\ZeptomailOutboundEmail::STATUS_SOFT_BOUNCE,
+            \App\Models\ZeptomailOutboundEmail::STATUS_HARD_BOUNCE => 'email-inbox-delivery-badge--bounced',
+            default => 'email-inbox-delivery-badge--sent',
+        };
+    };
+@endphp
+<div class="wa-inbox-messages email-inbox-messages" id="emailInboxMessages">
+    @if(! empty($activeThread['is_zeptomail']))
+        @php
+            $zmStatus = $activeThread['zeptomail']['status'] ?? null;
+            $zmBadgeClass = $zeptomailStatusBadgeClass($zmStatus);
+        @endphp
+        <article class="email-inbox-stream-card email-inbox-stream-card--outbound email-inbox-zeptomail-detail w-100">
+            <p class="mb-2">
+                <span class="email-inbox-delivery-badge {{ $zmBadgeClass }}">{{ $activeThread['zeptomail']['status_label'] ?? 'Sent' }}</span>
+            </p>
+            <dl class="row small mb-3 email-inbox-zeptomail-meta">
+                <dt class="col-sm-3">From</dt>
+                <dd class="col-sm-9">{{ $activeThread['from_name'] ?: $activeThread['from_email'] }} &lt;{{ $activeThread['from_email'] }}&gt;</dd>
+                <dt class="col-sm-3">To</dt>
+                <dd class="col-sm-9">{{ $activeThread['to_name'] ?: $activeThread['to_email'] }} &lt;{{ $activeThread['to_email'] }}&gt;</dd>
+                <dt class="col-sm-3">Subject</dt>
+                <dd class="col-sm-9">{{ $activeThread['subject'] }}</dd>
+            </dl>
+            <ul class="list-unstyled small mb-0 email-inbox-zeptomail-timeline">
+                @foreach($activeThread['zeptomail']['timeline'] ?? [] as $step)
+                    <li class="d-flex justify-content-between gap-2 py-1 border-bottom">
+                        <span>{{ $step['label'] }}</span>
+                        <span class="text-muted">{{ ! empty($step['at']) ? $formatInboxTime($step['at']) : '—' }}</span>
+                    </li>
+                @endforeach
+            </ul>
+            @if(! empty($activeThread['zeptomail']['bounce_reason']))
+                <div class="alert alert-warning small mt-3 mb-0">{{ $activeThread['zeptomail']['bounce_reason'] }}</div>
+            @endif
+        </article>
+    @endif
+    @foreach($activeThread['messages'] as $message)
+        @if($message['type'] === 'inbound')
+            <article class="email-inbox-stream-card email-inbox-stream-card--inbound">
+                <div class="small text-muted mb-1">{{ $message['from_name'] ?: $message['from_email'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
+                <div class="email-inbox-body">
+                    @if(! empty($message['body_html']))
+                        {!! $message['body_html'] !!}
+                    @else
+                        {!! nl2br(e((string) ($message['body_text'] ?? ''))) !!}
+                    @endif
+                </div>
+                @foreach($message['attachments'] ?? [] as $attachment)
+                    @if(! empty($attachment['attachment_id']))
+                        @php
+                            $attachName = (string) ($attachment['filename'] ?? 'Attachment');
+                            $attachExt = strtolower(pathinfo($attachName, PATHINFO_EXTENSION));
+                            $attachMime = strtolower((string) ($attachment['mime_type'] ?? ''));
+                            $attachBase = str_replace('__ID__', $attachment['attachment_id'], $message['attachment_download_base']);
+                            $attachInline = $attachBase.(str_contains($attachBase, '?') ? '&' : '?').'inline=1';
+                            $attachIsImage = str_starts_with($attachMime, 'image/')
+                                || in_array($attachExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
+                            $attachIsPdf = $attachMime === 'application/pdf' || $attachExt === 'pdf';
+                        @endphp
+                        @if($attachIsImage)
+                            <button type="button"
+                                    class="email-inbox-attach-chip border-0 bg-transparent p-0"
+                                    data-email-image-lightbox
+                                    data-image-src="{{ $attachInline }}"
+                                    data-download-url="{{ $attachBase }}"
+                                    data-filename="{{ $attachName }}">
+                                📎 {{ $attachName }}
+                            </button>
+                        @elseif($attachIsPdf)
+                            <a class="email-inbox-attach-chip" href="{{ $attachInline }}" target="_blank" rel="noopener">
+                                📎 {{ $attachName }}
+                            </a>
+                        @else
+                            <a class="email-inbox-attach-chip" href="{{ $attachBase }}" download>
+                                📎 {{ $attachName }}
+                            </a>
+                        @endif
+                    @else
+                        <span class="email-inbox-attach-chip opacity-50" title="Download unavailable">📎 {{ $attachment['filename'] ?? 'Attachment' }}</span>
+                    @endif
+                @endforeach
+            </article>
+        @elseif($message['type'] === 'outbound')
+            <article class="email-inbox-stream-card email-inbox-stream-card--outbound">
+                <div class="small text-muted mb-1">{{ $message['agent_name'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
+                <div class="email-inbox-body">
+                    @if(! empty($message['body_html']))
+                        {!! $message['body_html'] !!}
+                    @else
+                        {!! nl2br(e((string) ($message['body_text'] ?? ''))) !!}
+                    @endif
+                </div>
+                @foreach($message['attachments'] ?? [] as $attachment)
+                    <span class="email-inbox-attach-chip">📎 {{ $attachment['filename'] ?? 'Attachment' }}</span>
+                @endforeach
+            </article>
+        @else
+            <article class="email-inbox-stream-card email-inbox-stream-card--note">
+                <div class="small fw-semibold mb-1">Internal Note · {{ $message['agent_name'] }}</div>
+                <div>{{ $message['body_text'] }}</div>
+            </article>
+        @endif
+    @endforeach
+</div>

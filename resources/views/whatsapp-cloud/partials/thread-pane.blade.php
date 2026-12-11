@@ -151,39 +151,12 @@
                         </div>
                     </header>
 
-                    <div class="wa-inbox-messages" id="waInboxMessages" data-messages-url="{{ route('whatsapp-cloud.threads.messages', $activeWaId) }}">
-                        @php
-                            $waTimelineItems = [];
-                            foreach ($activeMessages as $msg) {
-                                if (($msg['has_visible_content'] ?? true) === false) {
-                                    continue;
-                                }
-                                $waTimelineItems[] = [
-                                    'kind' => 'message',
-                                    'at' => (string) ($msg['created_at'] ?? ''),
-                                    'msg' => $msg,
-                                ];
-                            }
-                            foreach ($crossChannelMarkers as $marker) {
-                                if (! is_array($marker)) {
-                                    continue;
-                                }
-                                $waTimelineItems[] = [
-                                    'kind' => 'marker',
-                                    'at' => (string) ($marker['occurred_at'] ?? ''),
-                                    'label' => (string) ($marker['label'] ?? ''),
-                                ];
-                            }
-                            usort($waTimelineItems, static fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
-                        @endphp
-                        @foreach($waTimelineItems as $timelineItem)
-                            @if(($timelineItem['kind'] ?? '') === 'marker')
-                                <div class="wa-inbox-cross-channel-pill">{{ $timelineItem['label'] }}</div>
-                            @else
-                                @include('whatsapp-cloud.partials.message-bubble', ['msg' => $timelineItem['msg'], 'formatInboxTime' => $formatInboxTime])
-                            @endif
-                        @endforeach
-                    </div>
+                    @include('whatsapp-cloud.partials.messages-container', [
+                        'activeWaId' => $activeWaId,
+                        'activeMessages' => $activeMessages,
+                        'crossChannelMarkers' => $crossChannelMarkers,
+                        'formatInboxTime' => $formatInboxTime,
+                    ])
 
                     <div class="wa-inbox-composer-shell" id="waComposerShell">
                         <div class="wa-composer-error" id="waComposerError" role="alert" hidden></div>

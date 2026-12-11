@@ -8,6 +8,8 @@ use App\Services\IncomingEmail\IncomingEmailLiveContentService;
 use App\Services\OutgoingEmail\OutgoingEmailInboxSignatureService;
 use App\Services\OutgoingEmail\OutgoingEmailReplyService;
 use App\Services\OutgoingEmail\OutgoingEmailTemplatePreviewService;
+use App\Http\Support\InboxListPartialRenderer;
+use App\Services\Inbox\InboxLiveBroadcastService;
 use App\Support\AppDateFormatter;
 use App\Services\Realtime\RealtimeRuntimeConfig;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +28,8 @@ class EmailInboxController extends Controller
         private readonly IncomingEmailLiveContentService $liveContentService,
         private readonly RealtimeRuntimeConfig $realtimeRuntime,
         private readonly OutgoingEmailInboxSignatureService $inboxSignatureService,
+        private readonly InboxLiveBroadcastService $inboxLiveBroadcast,
+        private readonly InboxListPartialRenderer $listPartialRenderer,
     ) {}
 
     public function index(Request $request): View|HttpResponse
@@ -38,6 +42,7 @@ class EmailInboxController extends Controller
             $tab = 'customers';
         }
 
+        $globalSearch = $search !== '';
         $needsReply = $request->has('needs_reply')
             ? $request->boolean('needs_reply')
             : ! in_array($tab, ['auto', 'spam'], true);
@@ -50,6 +55,17 @@ class EmailInboxController extends Controller
         $activeThreadId = $request->string('thread_id')->trim()->toString();
         $searchExpanded = $search !== '' || $request->boolean('search');
 
+        if ($this->wantsInboxListPartial($request)) {
+            return $this->emailInboxListPartialResponse(
+                $request,
+                $search,
+                $tab,
+                $needsReply,
+                $ownerFilter,
+                $activeThreadId,
+            );
+        }
+
         if ($this->wantsInboxPartial($request)) {
             return $this->emailThreadPaneResponse($request, $activeThreadId);
         }
@@ -57,7 +73,7 @@ class EmailInboxController extends Controller
         $payload = $this->inboxService->threads(
             search: $search !== '' ? $search : null,
             tab: $tab,
-            needsReplyOnly: $needsReply,
+            needsReplyOnly: $globalSearch ? false : $needsReply,
             ownerFilter: $ownerFilter,
             preferredThreadId: $activeThreadId !== '' ? $activeThreadId : null,
             viewer: $request->user(),
@@ -72,6 +88,7 @@ class EmailInboxController extends Controller
 
         return view('email-inbox.index', [
             'search' => $search,
+            'globalSearch' => $globalSearch,
             'searchExpanded' => $searchExpanded,
             'tab' => $payload['active_tab'],
             'tabCounts' => $payload['tab_counts'],
@@ -141,6 +158,8 @@ class EmailInboxController extends Controller
             $this->inboxService->recordOutbound($threadId, $outgoing->sent_at);
         }
 
+        $this->inboxLiveBroadcast->notifyEmailInboxChange('outbound', $threadId);
+
         return response()->json([
             'ok' => true,
             'thread' => $this->inboxService->threadDetail($threadId, $request->user()),
@@ -177,6 +196,8 @@ class EmailInboxController extends Controller
             $validated['assigned_to_user_id'] ?? null,
         );
 
+        $this->inboxLiveBroadcast->notifyEmailInboxChange('state', $threadId);
+
         return response()->json([
             'ok' => true,
             'thread' => $this->inboxService->threadDetail($threadId, $request->user()),
@@ -188,6 +209,8 @@ class EmailInboxController extends Controller
         $this->assertAccess();
 
         $this->inboxService->archiveNeedsReply($threadId);
+
+        $this->inboxLiveBroadcast->notifyEmailInboxChange('state', $threadId);
 
         return response()->json([
             'ok' => true,
@@ -216,6 +239,8 @@ class EmailInboxController extends Controller
             (bool) ($validated['persist_sender_rule'] ?? false),
             isset($validated['rule_match_type']) ? (string) $validated['rule_match_type'] : null,
         );
+
+        $this->inboxLiveBroadcast->notifyEmailInboxChange('state', $threadId);
 
         return response()->json(['ok' => true]);
     }
@@ -262,6 +287,90 @@ class EmailInboxController extends Controller
     private function wantsInboxPartial(Request $request): bool
     {
         return $request->header('X-Inbox-Partial') === '1' || $request->boolean('partial');
+    }
+
+    private function wantsInboxListPartial(Request $request): bool
+    {
+        return $request->header('X-Inbox-List-Partial') === '1';
+    }
+
+    private function emailInboxListPartialResponse(
+        Request $request,
+        string $search,
+        string $tab,
+        bool $needsReply,
+        string $ownerFilter,
+        string $activeThreadId,
+    ): JsonResponse {
+        $globalSearch = $search !== '';
+        $payload = $this->inboxService->threads(
+            search: $search !== '' ? $search : null,
+            tab: $tab,
+            needsReplyOnly: $globalSearch ? false : $needsReply,
+            ownerFilter: $ownerFilter,
+            preferredThreadId: $activeThreadId !== '' ? $activeThreadId : null,
+            viewer: $request->user(),
+        );
+
+        $formatInboxTime = InboxListPartialRenderer::formatInboxTime();
+        $inboxQuery = $this->emailInboxQueryBuilder($search, $tab, $needsReply, $ownerFilter, $activeThreadId, $request->boolean('search'));
+
+        $messagesContext = InboxListPartialRenderer::messagesPartialContext($request, $activeThreadId);
+        $activeMessagesHtml = null;
+        if ($messagesContext['include']) {
+            $activeThread = $this->inboxService->threadDetail($activeThreadId, $request->user());
+            if ($activeThread !== null) {
+                $activeMessagesHtml = view('email-inbox.partials.messages-container', [
+                    'activeThread' => $activeThread,
+                    'formatInboxTime' => $formatInboxTime,
+                ])->render();
+            }
+        }
+
+        return $this->listPartialRenderer->jsonPartial($request, static fn (): array => [
+            'needs_reply_count' => (int) ($payload['needs_reply_total'] ?? 0),
+            'list_html' => view('email-inbox.partials.thread-list', [
+                'threads' => $payload['threads'],
+                'activeThreadId' => $activeThreadId !== '' ? $activeThreadId : null,
+                'inboxQuery' => $inboxQuery,
+                'formatInboxTime' => $formatInboxTime,
+                'globalSearch' => $globalSearch,
+            ])->render(),
+            'active_messages_html' => $activeMessagesHtml,
+        ]);
+    }
+
+    /**
+     * @return \Closure(array<string, mixed>=): array<string, mixed>
+     */
+    private function emailInboxQueryBuilder(
+        string $search,
+        string $tab,
+        bool $needsReply,
+        string $ownerFilter,
+        ?string $activeThreadId,
+        bool $searchExpanded,
+    ): \Closure {
+        return static function (array $extra = []) use ($search, $tab, $needsReply, $ownerFilter, $activeThreadId, $searchExpanded): array {
+            $effectiveTab = (string) ($extra['tab'] ?? $tab);
+            $params = array_merge([
+                'q' => $search !== '' ? $search : null,
+                'search' => $searchExpanded ? '1' : null,
+                'tab' => $effectiveTab,
+                'owner' => ($ownerFilter ?? 'all') !== 'all' ? $ownerFilter : null,
+                'thread_id' => $activeThreadId,
+            ], $extra);
+
+            if (! array_key_exists('needs_reply', $params)) {
+                if ($needsReply && ! in_array($effectiveTab, ['auto', 'spam'], true)) {
+                    $params['needs_reply'] = '1';
+                } elseif (! $needsReply && in_array($effectiveTab, ['customers', 'others'], true)) {
+                    $params['needs_reply'] = '0';
+                }
+            }
+
+            return array_filter($params, static fn (mixed $value): bool => $value !== null && $value !== '');
+        };
     }
 
     private function emailThreadPaneResponse(Request $request, string $activeThreadId): HttpResponse

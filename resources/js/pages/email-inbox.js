@@ -328,7 +328,6 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     document.getElementById('emailInboxManualRefresh')?.addEventListener('click', refreshInboxPage);
-    document.getElementById('emailInboxLiveBannerRefresh')?.addEventListener('click', refreshInboxPage);
 
     const searchToggle = document.getElementById('emailInboxSearchToggle');
     const searchPanel = document.getElementById('emailInboxSearchPanel');
@@ -359,6 +358,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     url.searchParams.set(key, String(value));
                 }
             });
+            url.searchParams.set('needs_reply', '1');
+            url.searchParams.delete('q');
             window.location.assign(url.toString());
         };
         emailSearchClear.addEventListener('click', navigateWithoutQuery);
