@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Services\DashboardChannelAuthorization;
+use App\Services\IncomingEmail\EmailInboxService;
 use Illuminate\Support\Facades\Broadcast;
 
 Broadcast::channel('App.Models.User.{id}', function (User $user, $id): bool {
@@ -17,7 +18,8 @@ Broadcast::channel('notifications.{userId}', function (User $user, $userId): boo
 });
 
 Broadcast::channel('email-inbox.{userId}', function (User $user, $userId): bool {
-    return (int) $user->id === (int) $userId && $user->can('email.reply');
+    return (int) $user->id === (int) $userId
+        && app(EmailInboxService::class)->userCanAccessInbox($user);
 });
 
 Broadcast::channel('dashboard.incident.{incidentId}', function (User $user, $incidentId): bool {

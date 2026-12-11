@@ -51,6 +51,19 @@ class EmailInboxService
     }
 
     /**
+     * Desk Email Inbox access (parity with WhatsApp Cloud Inbox routes): any active authenticated user
+     * when the inbox feature flag is on. Does not require legacy {@see RolePermissionSeeder::PERMISSION_EMAIL_REPLY}.
+     */
+    public function userCanAccessInbox(?User $user): bool
+    {
+        if (! $this->inboxActive()) {
+            return false;
+        }
+
+        return $user !== null && $user->is_active && ! $user->trashed();
+    }
+
+    /**
      * @return array{
      *     threads: list<array<string, mixed>>,
      *     tab_counts: array{customers: int, others: int, auto: int, spam: int},
@@ -247,7 +260,7 @@ class EmailInboxService
             ->values()
             ->all();
 
-        $replyTarget = $incoming->sortByDesc('received_at')->first();
+        $replyTarget = $this->latestExternalInboundMessage($incoming);
 
         return array_merge($index, [
             'messages' => $stream,
@@ -519,9 +532,10 @@ class EmailInboxService
         $customerEmails = $this->customerEmailLookup($incoming);
         foreach ($groups as $threadId => $messages) {
             /** @var Collection<int, IncomingEmailMessage> $messages */
-            $latestInbound = $messages->sortByDesc('received_at')->first();
-            $lastInboundAt = $messages->isNotEmpty() ? $messages->max('received_at') : null;
-            $outboundOnly = $messages->isEmpty();
+            $externalInbound = $this->externalInboundMessages($messages);
+            $latestExternalInbound = $this->latestExternalInboundMessage($messages);
+            $lastInboundAt = $externalInbound->isNotEmpty() ? $externalInbound->max('received_at') : null;
+            $outboundOnly = $externalInbound->isEmpty();
             $lastOutboundAt = OutgoingEmailMessage::query()
                 ->where('thread_id', $threadId)
                 ->whereNotNull('sent_at')
@@ -550,12 +564,12 @@ class EmailInboxService
             $threads[] = [
                 'thread_id' => $threadId,
                 'bucket' => $bucket,
-                'subject' => (string) ($latestInbound?->subject ?? $latestOutbound?->subject ?? ''),
-                'from_name' => (string) ($latestInbound?->from_name ?? ''),
-                'from_email' => strtolower((string) ($latestInbound?->from_email ?? $latestOutbound?->to_email ?? '')),
+                'subject' => (string) ($latestExternalInbound?->subject ?? $latestOutbound?->subject ?? ''),
+                'from_name' => (string) ($latestExternalInbound?->from_name ?? ''),
+                'from_email' => strtolower((string) ($latestExternalInbound?->from_email ?? $latestOutbound?->to_email ?? '')),
                 'display_title' => $this->displayTitle($messages, $desk),
                 'display_subtitle' => $this->displaySubtitle($messages, $desk),
-                'preview' => (string) ($latestInbound?->displayPreview() ?? ''),
+                'preview' => (string) ($latestExternalInbound?->displayPreview() ?? ''),
                 'has_attachments' => $messages->contains(fn (IncomingEmailMessage $m): bool => (int) $m->attachment_count > 0),
                 'sort_at' => $lastInboundAt ?? now(),
                 'last_inbound_at' => $lastInboundAt instanceof Carbon ? $lastInboundAt : ($lastInboundAt ? Carbon::parse($lastInboundAt) : null),
@@ -717,7 +731,7 @@ class EmailInboxService
             return $override;
         }
 
-        $representative = $messages->sortByDesc('received_at')->first();
+        $representative = $this->latestExternalInboundMessage($messages);
         $fromEmail = strtolower(trim((string) ($representative?->from_email ?? '')));
         $domain = $this->emailDomain($fromEmail);
 
@@ -732,7 +746,11 @@ class EmailInboxService
             }
         }
 
-        if ($outboundOnly || $this->isAutoLikeThread($messages, $fromEmail, $domain)) {
+        if ($outboundOnly) {
+            return 'auto';
+        }
+
+        if ($this->isAutoLikeThread($messages, $fromEmail, $domain)) {
             return 'auto';
         }
 
@@ -857,7 +875,8 @@ class EmailInboxService
      */
     private function deskContext(Collection $messages): array
     {
-        $latestMessage = $messages->sortByDesc('received_at')->first();
+        $latestMessage = $this->latestExternalInboundMessage($messages)
+            ?? $messages->sortByDesc('received_at')->first();
         $fromEmail = strtolower(trim((string) ($latestMessage?->from_email ?? '')));
 
         $order = $this->customer360IncidentResolver->latestOrderForCustomerEmail($fromEmail);
@@ -945,7 +964,7 @@ class EmailInboxService
             return $name;
         }
 
-        $latest = $messages->sortByDesc('received_at')->first();
+        $latest = $this->latestExternalInboundMessage($messages);
         $fromName = trim((string) ($latest?->from_name ?? ''));
 
         return $fromName !== '' ? $fromName : (string) ($latest?->from_email ?? 'Unknown');
@@ -957,7 +976,7 @@ class EmailInboxService
      */
     private function displaySubtitle(Collection $messages, array $desk): string
     {
-        $latest = $messages->sortByDesc('received_at')->first();
+        $latest = $this->latestExternalInboundMessage($messages);
         $orderId = $desk['order_id'] ?? null;
         $email = (string) ($latest?->from_email ?? '');
 
@@ -1039,6 +1058,25 @@ class EmailInboxService
         $fromEmail = strtolower(trim((string) $message->from_email));
 
         return $fromEmail !== '' && str_ends_with($fromEmail, '@radiumbox.com');
+    }
+
+    /**
+     * Customer / third-party inbound messages only (excludes @radiumbox.com echoes and OwnOutbound).
+     *
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     * @return Collection<int, IncomingEmailMessage>
+     */
+    private function externalInboundMessages(Collection $messages): Collection
+    {
+        return $messages->filter(fn (IncomingEmailMessage $message): bool => ! $this->incomingMessageIsOutbound($message));
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     */
+    private function latestExternalInboundMessage(Collection $messages): ?IncomingEmailMessage
+    {
+        return $this->externalInboundMessages($messages)->sortByDesc('received_at')->first();
     }
 
     /**

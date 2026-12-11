@@ -230,13 +230,8 @@ class EmailInboxController extends Controller
 
     private function assertAccess(): void
     {
-        if (! config('inbound_email.enabled')) {
+        if (! $this->inboxService->userCanAccessInbox(auth()->user())) {
             abort(404);
-        }
-
-        $user = auth()->user();
-        if ($user === null || ! $user->can('email.reply')) {
-            abort(403);
         }
     }
 }
