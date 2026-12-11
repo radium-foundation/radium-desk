@@ -9,29 +9,30 @@
 @section('content')
     @php
         $inboxQuery = static function (array $extra = []) use ($search, $tab, $needsReply, $ownerFilter, $activeThreadId, $searchExpanded): array {
+            $effectiveTab = (string) ($extra['tab'] ?? $tab);
+
             return array_filter(array_merge([
                 'q' => $search !== '' ? $search : null,
                 'search' => $searchExpanded ? '1' : null,
                 'tab' => $tab,
-                'needs_reply' => $needsReply ? '1' : '0',
+                'needs_reply' => $needsReply
+                    ? (in_array($effectiveTab, ['auto', 'spam'], true) ? null : '1')
+                    : (in_array($effectiveTab, ['customers', 'others'], true) ? '0' : null),
                 'owner' => ($ownerFilter ?? 'all') !== 'all' ? $ownerFilter : null,
                 'thread_id' => $activeThreadId,
-            ], $extra));
+            ], $extra), static fn (mixed $value): bool => $value !== null && $value !== '');
+        };
+        $ownerFirstName = static function (array $ownerOption): string {
+            return (string) ($ownerOption['first_name'] ?? Str::before(trim((string) ($ownerOption['name'] ?? '')), ' '));
         };
     @endphp
-
-    <nav aria-label="breadcrumb" class="mb-2">
-        <ol class="breadcrumb mb-0 small">
-            <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Home</a></li>
-            <li class="breadcrumb-item">Desk</li>
-            <li class="breadcrumb-item active" aria-current="page">Email Inbox</li>
-        </ol>
-    </nav>
 
     <div class="wa-inbox-page email-inbox-page" id="email-inbox-page"
          data-csrf="{{ csrf_token() }}"
          data-active-thread="{{ $activeThreadId }}"
-         data-reply-url="{{ $activeThread && ! empty($activeThread['reply_incoming_message_id']) ? route('email-inbox.messages.reply', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']]) : '' }}">
+         data-customer-360-url="{{ url('dashboard/service-cases') }}"
+         data-reply-url="{{ $activeThread && ! empty($activeThread['reply_incoming_message_id']) ? route('email-inbox.messages.reply', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']]) : '' }}"
+         data-template-preview-url="{{ $activeThread && ! empty($activeThread['reply_incoming_message_id']) ? route('dashboard.incoming-email-messages.reply-preview', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']]) : '' }}">
         <div class="wa-inbox-shell">
             <aside class="wa-inbox-threads" aria-label="Email threads">
                 <nav class="wa-inbox-tabs" aria-label="Thread categories">
@@ -55,7 +56,8 @@
                             if ($ownerFilter === 'unassigned') {
                                 $ownerLabel = 'Unassigned';
                             } elseif ($ownerFilter !== 'all' && ctype_digit((string) $ownerFilter)) {
-                                $ownerLabel = (string) (collect($assignableOwners)->firstWhere('id', (int) $ownerFilter)['name'] ?? 'Agent');
+                                $matchedOwner = collect($assignableOwners)->firstWhere('id', (int) $ownerFilter);
+                                $ownerLabel = $matchedOwner ? $ownerFirstName($matchedOwner) : 'Agent';
                             }
                         @endphp
                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -67,8 +69,9 @@
                             @foreach($assignableOwners as $ownerOption)
                                 <li>
                                     <a class="dropdown-item {{ (string) $ownerFilter === (string) $ownerOption['id'] ? 'active' : '' }}"
-                                       href="{{ route('email-inbox.index', $inboxQuery(['owner' => (string) $ownerOption['id']])) }}">
-                                        {{ $ownerOption['name'] }}
+                                       href="{{ route('email-inbox.index', $inboxQuery(['owner' => (string) $ownerOption['id']])) }}"
+                                       title="{{ $ownerOption['name'] }}">
+                                        {{ $ownerFirstName($ownerOption) }}
                                     </a>
                                 </li>
                             @endforeach
@@ -79,7 +82,11 @@
                       class="wa-inbox-search-panel mb-0 {{ $searchExpanded ? '' : 'is-collapsed' }}"
                       id="emailInboxSearchPanel">
                     <input type="hidden" name="tab" value="{{ $tab }}">
-                    <input type="hidden" name="needs_reply" value="{{ $needsReply ? '1' : '0' }}">
+                    @if($needsReply)
+                        <input type="hidden" name="needs_reply" value="1">
+                    @elseif(in_array($tab, ['customers', 'others'], true))
+                        <input type="hidden" name="needs_reply" value="0">
+                    @endif
                     @if($ownerFilter !== 'all')
                         <input type="hidden" name="owner" value="{{ $ownerFilter }}">
                     @endif
@@ -150,15 +157,53 @@
                                     @foreach($assignableOwners as $ownerOption)
                                         <li>
                                             <button type="button" class="dropdown-item email-inbox-owner-pick {{ (int) ($activeThread['owner']['user_id'] ?? 0) === (int) $ownerOption['id'] ? 'active' : '' }}"
-                                                    data-owner="{{ $ownerOption['id'] }}">{{ $ownerOption['name'] }}</button>
+                                                    data-owner="{{ $ownerOption['id'] }}"
+                                                    title="{{ $ownerOption['name'] }}">{{ $ownerFirstName($ownerOption) }}</button>
                                         </li>
                                     @endforeach
                                 </ul>
                             </div>
                             <button type="button" class="btn btn-sm btn-outline-secondary email-inbox-bucket-btn" data-bucket="auto">Auto</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary email-inbox-bucket-btn" data-bucket="spam">Spam</button>
-                            @if(! empty($activeThread['customer_360_url']))
-                                <a href="{{ $activeThread['customer_360_url'] }}" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener">360°</a>
+                            @php
+                                $customer360IncidentId = $activeThread['desk']['incident_id'] ?? null;
+                                $customer360OrderPk = $activeThread['desk']['order_pk'] ?? null;
+                                $customer360Reference = $activeThread['desk']['order_id'] ?? null;
+                                $customer360FetchUrl = null;
+                                if ($customer360IncidentId) {
+                                    $customer360FetchUrl = route('dashboard.service-cases.customer-360', ['incident' => $customer360IncidentId]);
+                                } elseif ($customer360OrderPk) {
+                                    $customer360FetchUrl = route('dashboard.orders.customer-360', ['order' => $customer360OrderPk]);
+                                }
+                            @endphp
+                            @if(filled($customer360IncidentId))
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn"
+                                        id="emailOpenCustomer360"
+                                        data-incident-id="{{ $customer360IncidentId }}"
+                                        @if(filled($customer360Reference)) data-reference-label="{{ $customer360Reference }}" @endif
+                                        title="Open Customer 360"
+                                        aria-label="Open Customer 360">
+                                    <svg class="wa-inbox-icon-360" width="24" height="20" viewBox="0 0 28 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                        <text x="14" y="8.5" text-anchor="middle" font-size="7.25" font-weight="700" fill="currentColor" font-family="system-ui, -apple-system, sans-serif">360°</text>
+                                        <path d="M4.5 17.25a10.25 10.25 0 0 1 19 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                        <path d="M21.25 15.25 23.75 17.5 21.5 19.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </button>
+                            @elseif(filled($customer360FetchUrl))
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn"
+                                        id="emailOpenCustomer360"
+                                        data-customer-360-fetch-url="{{ $customer360FetchUrl }}"
+                                        @if(filled($customer360Reference)) data-reference-label="{{ $customer360Reference }}" @endif
+                                        title="Open Customer 360"
+                                        aria-label="Open Customer 360">
+                                    <svg class="wa-inbox-icon-360" width="24" height="20" viewBox="0 0 28 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                        <text x="14" y="8.5" text-anchor="middle" font-size="7.25" font-weight="700" fill="currentColor" font-family="system-ui, -apple-system, sans-serif">360°</text>
+                                        <path d="M4.5 17.25a10.25 10.25 0 0 1 19 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                        <path d="M21.25 15.25 23.75 17.5 21.5 19.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </button>
                             @endif
                         </div>
                     </header>
@@ -168,7 +213,13 @@
                             @if($message['type'] === 'inbound')
                                 <article class="email-inbox-stream-card email-inbox-stream-card--inbound">
                                     <div class="small text-muted mb-1">{{ $message['from_name'] ?: $message['from_email'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
-                                    <div class="email-inbox-body">{!! $message['body_html'] ?: nl2br(e((string) ($message['body_text'] ?? ''))) !!}</div>
+                                    <div class="email-inbox-body">
+                                        @if(! empty($message['body_html']))
+                                            {!! $message['body_html'] !!}
+                                        @else
+                                            {!! nl2br(e((string) ($message['body_text'] ?? ''))) !!}
+                                        @endif
+                                    </div>
                                     @foreach($message['attachments'] ?? [] as $attachment)
                                         @if(! empty($attachment['attachment_id']))
                                             <a class="email-inbox-attach-chip" href="{{ str_replace('__ID__', $attachment['attachment_id'], $message['attachment_download_base']) }}" target="_blank" rel="noopener">
@@ -181,8 +232,14 @@
                                 </article>
                             @elseif($message['type'] === 'outbound')
                                 <article class="email-inbox-stream-card email-inbox-stream-card--outbound">
-                                    <div class="small text-muted mb-1">{{ $message['agent_name'] }} ({{ $message['mailbox'] }}) · {{ $formatInboxTime($message['occurred_at']) }}</div>
-                                    <div class="email-inbox-body">{!! $message['body_html'] ?: nl2br(e((string) ($message['body_text'] ?? ''))) !!}</div>
+                                    <div class="small text-muted mb-1">{{ $message['agent_name'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
+                                    <div class="email-inbox-body">
+                                        @if(! empty($message['body_html']))
+                                            {!! $message['body_html'] !!}
+                                        @else
+                                            {!! nl2br(e((string) ($message['body_text'] ?? ''))) !!}
+                                        @endif
+                                    </div>
                                     @foreach($message['attachments'] ?? [] as $attachment)
                                         <span class="email-inbox-attach-chip">📎 {{ $attachment['filename'] ?? 'Attachment' }}</span>
                                     @endforeach
@@ -197,16 +254,16 @@
                     </div>
 
                     @if(in_array($activeThread['bucket'], ['customers', 'others'], true))
-                        <footer class="wa-inbox-composer border-top p-3" id="emailInboxComposer">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
+                        <footer class="wa-inbox-composer email-inbox-composer border-top" id="emailInboxComposer">
+                            <div class="email-inbox-composer-row email-inbox-composer-row--header">
                                 <div class="btn-group btn-group-sm" role="group">
                                     <button type="button" class="btn btn-outline-secondary active" data-composer-tab="reply">Reply</button>
                                     <button type="button" class="btn btn-outline-secondary" data-composer-tab="note">Note</button>
                                 </div>
                                 <span class="small text-muted">From: {{ $replyMailbox }}</span>
                             </div>
-                            <textarea id="emailInboxComposerBody" class="form-control mb-2" rows="4" placeholder="Write a reply… Type / for canned templates"></textarea>
-                            <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                            <textarea id="emailInboxComposerBody" class="form-control email-inbox-composer-textarea" rows="4" placeholder="Write a reply… Type / for canned templates"></textarea>
+                            <div class="email-inbox-composer-row email-inbox-composer-row--actions">
                                 <div class="d-flex flex-wrap gap-2 align-items-center">
                                     <label class="btn btn-sm btn-outline-secondary mb-0">
                                         Attach
@@ -236,4 +293,6 @@
             </section>
         </div>
     </div>
+
+    @include('dashboard.partials.customer-360-drawer-host')
 @endsection

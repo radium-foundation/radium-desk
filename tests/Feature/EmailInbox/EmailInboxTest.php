@@ -3,6 +3,7 @@
 namespace Tests\Feature\EmailInbox;
 
 use App\Enums\IntakeChannel;
+use App\Enums\IncomingEmailClassification;
 use App\Enums\IncomingEmailMessageStatus;
 use App\Models\EmailInboxSenderRule;
 use App\Models\EmailInboxNote;
@@ -261,6 +262,67 @@ class EmailInboxTest extends TestCase
         $owners = collect(app(EmailInboxService::class)->assignableInboxOwners())->pluck('id');
         $this->assertTrue($owners->contains($agent->id));
         $this->assertFalse($owners->contains($admin->id));
+    }
+
+    public function test_auto_tab_returns_threads_when_needs_reply_filter_is_on(): void
+    {
+        $this->createIncoming([
+            'thread_id' => 'thr-auto-needs-reply-param',
+            'from_email' => 'notify@amazon.com',
+            'received_at' => '2026-12-11 10:20:00',
+        ]);
+
+        $service = app(EmailInboxService::class);
+        $threads = $service->threads(tab: 'auto', needsReplyOnly: true)['threads'];
+
+        $this->assertNotEmpty($threads);
+        $this->assertSame('thr-auto-needs-reply-param', $threads[0]['thread_id']);
+    }
+
+    public function test_radiumbox_and_own_outbound_messages_marked_outbound_in_stream(): void
+    {
+        $this->createIncoming([
+            'thread_id' => 'thr-outbound-marks',
+            'from_email' => 'mail@radiumbox.com',
+            'from_name' => 'Radium Box',
+            'classification' => IncomingEmailClassification::OwnOutbound,
+            'received_at' => '2026-12-11 11:00:00',
+            'raw_payload' => [
+                'body_text' => "Dear Customer,\n\nWe received your note.\n",
+            ],
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => 'thr-outbound-marks',
+            'from_email' => 'buyer@example.com',
+            'received_at' => '2026-12-11 11:05:00',
+            'raw_payload' => [
+                'body_text' => "Need help with install.\n",
+            ],
+        ]);
+
+        $messages = app(EmailInboxService::class)->threadDetail('thr-outbound-marks')['messages'];
+        $directions = collect($messages)->pluck('direction', 'from_email');
+
+        $this->assertSame('outbound', $directions['mail@radiumbox.com']);
+        $this->assertSame('inbound', $directions['buyer@example.com']);
+    }
+
+    public function test_assignable_owners_expose_first_name_for_dropdowns(): void
+    {
+        $agent = $this->supportAgent();
+        $agent->update(['name' => 'Jyotsana Sharma']);
+
+        $owners = collect(app(EmailInboxService::class)->assignableInboxOwners());
+        $match = $owners->firstWhere('id', $agent->id);
+
+        $this->assertNotNull($match);
+        $this->assertSame('Jyotsana', $match['first_name']);
+
+        $html = (string) $this->actingAs($agent)->get(route('email-inbox.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('title="Jyotsana Sharma"', $html);
+        $this->assertMatchesRegularExpression('/owner=1[^>]*>\s*Jyotsana\s*</', $html);
+        $this->assertDoesNotMatchRegularExpression('/owner=1[^>]*>\s*Jyotsana Sharma\s*</', $html);
     }
 
     public function test_sla_dot_delayed_after_ten_working_minutes(): void
