@@ -1,3 +1,14 @@
+## 4.2.126 — 2026-12-11 — Global inbox search + silent realtime sync (P14 / PR #587, P15 / PR #588)
+
+- **P14 (PR #587):** Cross-tab **global search** on `/whatsapp-inbox` and `/email-inbox` (`q` bypasses Needs Reply filter; owner filter skipped during search); thin-outline **Auto** tab SVG; empty state **“No conversations match your search.”** when searching.
+- **P15 (PR #588):** Shared Ably channels `private-email-inbox` / `private-whatsapp-inbox` with tiny `{ type, thread_key, ts }` payloads; `X-Inbox-List-Partial: 1` silent list/message refresh; composer-safe client sync (`inbox-silent-sync.js`, `whatsapp-inbox-live.js`) with 500ms debounce, 2m hidden disconnect, 30s visibility-gated fallback polling.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T071454Z`** (`cloud_uploaded`, `artifacts_verified: true`, `<24h`). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.125 / `8a4fcfcf9` (short `8a4fcfcf`).
+- Merge commits: P14 `da92c3065`; P15 `ff7d5197c` (release tag includes changelog commit on `main`).
+- Pre-RIP: capture against live **`8a4fcfcf`** (`v4.2.125`) before deploy; Post-RIP: after **`v4.2.126`** deploy (`status=deployed`; **not** `known-good` until Owner two-tab live inbox verification).
+
 ## 4.2.125 — 2026-12-11 — WhatsApp & Email inbox polish (P13 / PR #586)
 
 - **P13 (PR #586):** Lock **Needs Reply** default on Customers/Others (including deep links); preserve `needs_reply` + `owner` on inbox actions; **Archive** dismisses threads without outbound messages; icon-only category tabs; search `×` / Esc; Owner dropdown z-index; Others card tint; delegated media/lightbox after AJAX thread swap; icon Reply/Note/Archive composer; `CustomerLastInteractedAgentResolver` auto-assign on inbound + non-admin reply. Additive nullable `needs_reply_dismissed_at` on `whatsapp_cloud_contacts` and `email_inbox_thread_states`.
