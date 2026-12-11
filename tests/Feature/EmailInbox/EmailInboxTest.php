@@ -2,12 +2,15 @@
 
 namespace Tests\Feature\EmailInbox;
 
+use App\Enums\IncidentSource;
+use App\Enums\IncidentStatus;
 use App\Enums\IntakeChannel;
 use App\Enums\IncomingEmailClassification;
 use App\Enums\IncomingEmailMessageStatus;
 use App\Models\EmailInboxSenderRule;
 use App\Models\EmailInboxNote;
 use App\Models\EmailInboxThreadState;
+use App\Models\Incident;
 use App\Models\IncomingEmailMessage;
 use App\Models\Order;
 use App\Models\User;
@@ -250,6 +253,125 @@ class EmailInboxTest extends TestCase
         $decoded = $this->decodeMime($withAttachment);
         $this->assertStringContainsString('multipart/mixed', $decoded);
         $this->assertStringContainsString('Content-Disposition: attachment', $decoded);
+    }
+
+    public function test_mime_builder_formats_from_display_name_for_bare_mailbox(): void
+    {
+        config(['inbound_email.reply.from_name' => 'Radium Box']);
+
+        $builder = app(OutgoingEmailMimeBuilder::class);
+        $raw = $builder->buildRawBase64Url(
+            'mail@radiumbox.com',
+            'a@example.com',
+            'Hi',
+            '<p>Hi</p>',
+        );
+
+        $decoded = $this->decodeMime($raw);
+        $this->assertStringContainsString('From: "Radium Box" <mail@radiumbox.com>', $decoded);
+    }
+
+    public function test_email_inbox_inline_attachment_returns_image_disposition_inline(): void
+    {
+        $agent = $this->supportAgent();
+        $order = $this->seedOrder('attach@example.com');
+        $incident = Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => 'SC-ATT',
+            'category' => 'General',
+            'source' => IncidentSource::Email,
+            'title' => 'Attach case',
+            'description' => 'Attach.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $agent->id,
+            'updated_by' => $agent->id,
+        ]);
+
+        $message = $this->createIncoming([
+            'provider' => 'gmail',
+            'provider_message_id' => 'msg-inline-img',
+            'thread_id' => 'thr-inline-att',
+            'from_email' => 'attach@example.com',
+            'order_id' => $order->id,
+            'incident_id' => $incident->id,
+            'status' => IncomingEmailMessageStatus::Linked,
+            'received_at' => '2026-12-11 08:00:00',
+            'attachment_count' => 1,
+            'raw_payload' => [
+                'attachments' => [[
+                    'attachment_id' => 'att-img',
+                    'filename' => 'IMG_8385.jpg',
+                    'mime_type' => 'image/jpeg',
+                    'size' => 12,
+                ]],
+            ],
+        ]);
+
+        $binary = "\xFF\xD8\xFF\xE0";
+        $encoded = rtrim(strtr(base64_encode($binary), '+/', '-_'), '=');
+
+        Http::fake([
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/msg-inline-img/attachments/att-img*' => Http::response([
+                'data' => $encoded,
+            ], 200),
+        ]);
+
+        $response = $this->actingAs($agent)->get(
+            route('email-inbox.messages.attachments.download', [
+                'incomingEmailMessage' => $message,
+                'attachment' => 'att-img',
+                'inline' => 1,
+            ]),
+        );
+
+        $response->assertOk();
+        $this->assertStringContainsString('image/jpeg', (string) $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('inline', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('max-age=300', (string) $response->headers->get('Cache-Control'));
+    }
+
+    public function test_desk_context_prefers_latest_order_for_customer_email(): void
+    {
+        $email = 'multi-order@example.com';
+
+        $older = $this->seedOrder($email);
+        $older->update(['order_id' => 'RD-OLD', 'ordered_at' => now()->subDays(10)]);
+
+        $newer = Order::query()->create([
+            'order_id' => 'RD-NEW',
+            'serial_number' => 'SN-NEW',
+            'customer_name' => 'Buyer',
+            'customer_email' => $email,
+            'customer_phone' => '9876500000',
+            'ordered_at' => now(),
+            'status' => 'active',
+            'created_by' => $older->created_by,
+        ]);
+
+        $incident = Incident::query()->create([
+            'order_id' => $newer->id,
+            'reference_no' => 'SC-NEW',
+            'category' => 'General',
+            'source' => IncidentSource::Email,
+            'title' => 'Newest',
+            'description' => 'Newest.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $older->created_by,
+            'updated_by' => $older->created_by,
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => 'thr-multi-order',
+            'from_email' => $email,
+            'order_id' => $older->id,
+            'received_at' => '2026-12-11 09:00:00',
+        ]);
+
+        $thread = app(EmailInboxService::class)->threadDetail('thr-multi-order');
+        $this->assertSame($newer->id, $thread['desk']['order_pk']);
+        $this->assertSame($incident->id, $thread['desk']['incident_id']);
+        $this->assertSame('RD-NEW', $thread['desk']['order_id']);
     }
 
     public function test_assignable_owners_exclude_admins(): void

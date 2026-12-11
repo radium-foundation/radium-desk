@@ -307,6 +307,8 @@ return [
     'reply' => [
         'enabled' => filter_var(env('INBOUND_EMAIL_REPLY_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
 
+        'from_name' => trim((string) env('INBOUND_EMAIL_REPLY_FROM_NAME', 'Radium Box')),
+
         'mailboxes' => ($mailboxes = trim((string) env('INBOUND_EMAIL_REPLY_MAILBOXES', 'support@radiumbox.com'))) !== ''
             ? array_values(array_filter(array_map(
                 static fn (string $email): string => strtolower(trim($email)),

@@ -36,6 +36,14 @@
     <div class="wa-inbox-page email-inbox-page" id="email-inbox-page"
          data-csrf="{{ csrf_token() }}"
          data-active-thread="{{ $activeThreadId }}"
+         data-user-id="{{ auth()->id() }}"
+         data-live-signature="{{ $liveSignature }}"
+         data-live-signature-url="{{ route('email-inbox.live-signature') }}"
+         data-echo-broadcaster="{{ $echoBroadcaster }}"
+         data-echo-key="{{ $echoKey }}"
+         data-echo-host="{{ $echoHost }}"
+         data-echo-port="{{ $echoPort }}"
+         data-echo-scheme="{{ $echoScheme }}"
          data-customer-360-url="{{ url('dashboard/service-cases') }}"
          data-reply-url="{{ $activeThread && ! empty($activeThread['reply_incoming_message_id']) ? route('email-inbox.messages.reply', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']]) : '' }}"
          data-template-preview-url="{{ $activeThread && ! empty($activeThread['reply_incoming_message_id']) ? route('dashboard.incoming-email-messages.reply-preview', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']]) : '' }}">
@@ -185,25 +193,12 @@
                                     $customer360FetchUrl = route('dashboard.orders.customer-360', ['order' => $customer360OrderPk]);
                                 }
                             @endphp
-                            @if(filled($customer360IncidentId))
+                            @if(filled($customer360IncidentId) || filled($customer360FetchUrl))
                                 <button type="button"
                                         class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn"
                                         id="emailOpenCustomer360"
-                                        data-incident-id="{{ $customer360IncidentId }}"
-                                        @if(filled($customer360Reference)) data-reference-label="{{ $customer360Reference }}" @endif
-                                        title="Open Customer 360"
-                                        aria-label="Open Customer 360">
-                                    <svg class="wa-inbox-icon-360" width="24" height="20" viewBox="0 0 28 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                                        <text x="14" y="8.5" text-anchor="middle" font-size="7.25" font-weight="700" fill="currentColor" font-family="system-ui, -apple-system, sans-serif">360°</text>
-                                        <path d="M4.5 17.25a10.25 10.25 0 0 1 19 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                                        <path d="M21.25 15.25 23.75 17.5 21.5 19.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                                    </svg>
-                                </button>
-                            @elseif(filled($customer360FetchUrl))
-                                <button type="button"
-                                        class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn"
-                                        id="emailOpenCustomer360"
-                                        data-customer-360-fetch-url="{{ $customer360FetchUrl }}"
+                                        @if(filled($customer360IncidentId)) data-incident-id="{{ $customer360IncidentId }}" @endif
+                                        @if(filled($customer360FetchUrl)) data-customer-360-fetch-url="{{ $customer360FetchUrl }}" @endif
                                         @if(filled($customer360Reference)) data-reference-label="{{ $customer360Reference }}" @endif
                                         title="Open Customer 360"
                                         aria-label="Open Customer 360">
@@ -231,9 +226,34 @@
                                     </div>
                                     @foreach($message['attachments'] ?? [] as $attachment)
                                         @if(! empty($attachment['attachment_id']))
-                                            <a class="email-inbox-attach-chip" href="{{ str_replace('__ID__', $attachment['attachment_id'], $message['attachment_download_base']) }}" target="_blank" rel="noopener">
-                                                📎 {{ $attachment['filename'] ?? 'Attachment' }}
-                                            </a>
+                                            @php
+                                                $attachName = (string) ($attachment['filename'] ?? 'Attachment');
+                                                $attachExt = strtolower(pathinfo($attachName, PATHINFO_EXTENSION));
+                                                $attachMime = strtolower((string) ($attachment['mime_type'] ?? ''));
+                                                $attachBase = str_replace('__ID__', $attachment['attachment_id'], $message['attachment_download_base']);
+                                                $attachInline = $attachBase.(str_contains($attachBase, '?') ? '&' : '?').'inline=1';
+                                                $attachIsImage = str_starts_with($attachMime, 'image/')
+                                                    || in_array($attachExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
+                                                $attachIsPdf = $attachMime === 'application/pdf' || $attachExt === 'pdf';
+                                            @endphp
+                                            @if($attachIsImage)
+                                                <button type="button"
+                                                        class="email-inbox-attach-chip border-0 bg-transparent p-0"
+                                                        data-email-image-lightbox
+                                                        data-image-src="{{ $attachInline }}"
+                                                        data-download-url="{{ $attachBase }}"
+                                                        data-filename="{{ $attachName }}">
+                                                    📎 {{ $attachName }}
+                                                </button>
+                                            @elseif($attachIsPdf)
+                                                <a class="email-inbox-attach-chip" href="{{ $attachInline }}" target="_blank" rel="noopener">
+                                                    📎 {{ $attachName }}
+                                                </a>
+                                            @else
+                                                <a class="email-inbox-attach-chip" href="{{ $attachBase }}" download>
+                                                    📎 {{ $attachName }}
+                                                </a>
+                                            @endif
                                         @else
                                             <span class="email-inbox-attach-chip opacity-50" title="Download unavailable">📎 {{ $attachment['filename'] ?? 'Attachment' }}</span>
                                         @endif
@@ -300,6 +320,21 @@
                     <div class="wa-inbox-empty-state p-5 text-muted">Select a thread to read and reply.</div>
                 @endif
             </section>
+        </div>
+    </div>
+
+    <div id="emailInboxImageLightbox"
+         class="wa-inbox-image-lightbox email-inbox-image-lightbox"
+         hidden
+         role="dialog"
+         aria-modal="true"
+         aria-label="Email attachment preview">
+        <button type="button" class="wa-inbox-image-lightbox__backdrop" data-email-lightbox-close aria-label="Close preview"></button>
+        <div class="wa-inbox-image-lightbox__frame">
+            <button type="button" class="wa-inbox-image-lightbox__close" data-email-lightbox-close aria-label="Close">×</button>
+            <p class="email-inbox-image-lightbox__filename small text-white mb-2" id="emailInboxLightboxFilename"></p>
+            <img src="" alt="Email attachment preview" class="wa-inbox-image-lightbox__img" id="emailInboxLightboxImg">
+            <a href="#" class="btn btn-sm btn-light email-inbox-image-lightbox__download" id="emailInboxLightboxDownload" download>Download</a>
         </div>
     </div>
 

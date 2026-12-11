@@ -20,6 +20,7 @@ use App\Services\OutgoingEmail\OutgoingEmailReplyService;
 use App\Services\RadiumBox\RadiumBoxAutoSyncTriggerService;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentService;
 use App\Services\Wallet\WalletLedgerReadService;
+use App\Support\Customer360\Customer360IncidentResolver;
 use App\Support\Finance\WalletLedgerAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,6 +43,7 @@ class Customer360Controller extends Controller
         private readonly WalletLedgerReadService $walletLedgerReadService,
         private readonly Customer360HardwareTrackingRefreshService $hardwareTrackingRefreshService,
         private readonly Customer360HardwareTrackingShareService $hardwareTrackingShareService,
+        private readonly Customer360IncidentResolver $customer360IncidentResolver,
     ) {}
 
     public function show(Incident $incident, ?Request $request = null): Response
@@ -82,7 +84,7 @@ class Customer360Controller extends Controller
 
     public function showForOrder(Order $order): Response
     {
-        $incident = $order->incidents()->latest()->first();
+        $incident = $this->customer360IncidentResolver->incidentForOrderCustomer360($order);
 
         if ($incident === null) {
             abort(404, 'No service case found for this order.');

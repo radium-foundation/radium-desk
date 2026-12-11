@@ -140,6 +140,8 @@ class IncomingEmailIngestService
             );
         }
 
+        app(EmailInboxLiveBroadcastService::class)->notifyIncomingMessageStored($message);
+
         return $message->fresh();
     }
 

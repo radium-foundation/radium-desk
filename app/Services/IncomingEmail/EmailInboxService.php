@@ -14,6 +14,7 @@ use App\Models\OutgoingEmailMessage;
 use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WhatsAppCloudMessage;
+use App\Support\Customer360\Customer360IncidentResolver;
 use App\Services\Operations\BusinessHoursSlaCalculator;
 use App\Services\Operations\WorkCalendarService;
 use App\Services\WhatsAppCloud\WhatsAppCloudPhoneNormalizer;
@@ -40,6 +41,7 @@ class EmailInboxService
         private readonly BusinessHoursSlaCalculator $businessHoursSlaCalculator,
         private readonly WorkCalendarService $workCalendarService,
         private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
+        private readonly Customer360IncidentResolver $customer360IncidentResolver,
     ) {}
 
     public function inboxActive(): bool
@@ -432,6 +434,37 @@ class EmailInboxService
         Cache::forget(self::NEEDS_REPLY_CACHE_KEY);
     }
 
+    public function inboxCutoff(): ?Carbon
+    {
+        return $this->inboxNotBefore();
+    }
+
+    public function inboxLiveSignature(): string
+    {
+        if (! $this->inboxActive() || $this->inboxNotBefore() === null) {
+            return '';
+        }
+
+        $query = IncomingEmailMessage::query()->orderByDesc('received_at')->orderByDesc('id');
+        $this->applyInboxNotBefore($query);
+        $latest = $query->first(['id', 'received_at', 'thread_id']);
+
+        if ($latest === null) {
+            return 'empty';
+        }
+
+        $receivedAt = $latest->received_at instanceof Carbon
+            ? $latest->received_at->toIso8601String()
+            : (string) $latest->received_at;
+
+        return sha1(implode('|', [
+            (string) $latest->id,
+            $receivedAt,
+            (string) $latest->thread_id,
+            (string) $this->needsReplyCounts()['total'],
+        ]));
+    }
+
     public function effectiveThreadId(IncomingEmailMessage $message): string
     {
         $threadId = trim((string) $message->thread_id);
@@ -679,25 +712,34 @@ class EmailInboxService
      */
     private function deskContext(Collection $messages): array
     {
-        $message = $messages->first(fn (IncomingEmailMessage $m): bool => $m->incident_id !== null || $m->order_id !== null)
-            ?? $messages->sortByDesc('received_at')->first();
+        $latestMessage = $messages->sortByDesc('received_at')->first();
+        $fromEmail = strtolower(trim((string) ($latestMessage?->from_email ?? '')));
 
-        $order = null;
-        if ($message?->order_id !== null) {
-            $order = Order::query()->find($message->order_id);
-        } elseif ($message?->incident_id !== null) {
-            $order = Incident::query()->with('order')->find($message->incident_id)?->order;
+        $order = $this->customer360IncidentResolver->latestOrderForCustomerEmail($fromEmail);
+
+        if ($order === null) {
+            $message = $messages->first(fn (IncomingEmailMessage $m): bool => $m->incident_id !== null || $m->order_id !== null)
+                ?? $latestMessage;
+
+            if ($message?->order_id !== null) {
+                $order = Order::query()->find($message->order_id);
+            } elseif ($message?->incident_id !== null) {
+                $order = Incident::query()->with('order')->find($message->incident_id)?->order;
+            }
         }
 
-        $incidentId = $message?->incident_id;
-        if ($incidentId === null && $order !== null) {
-            $incidentId = $order->incidents()->latest('id')->value('id');
+        $incident = $order !== null
+            ? $this->customer360IncidentResolver->incidentForOrderCustomer360($order)
+            : null;
+
+        if ($order !== null && $incident !== null && $incident->order_id !== $order->id) {
+            $order = $incident->order;
         }
 
         return [
             'order_id' => $order?->order_id,
             'order_pk' => $order?->id,
-            'incident_id' => $incidentId,
+            'incident_id' => $incident?->id,
             'customer_name' => $order?->customer_name,
             'customer_phone' => $order?->customer_phone,
         ];

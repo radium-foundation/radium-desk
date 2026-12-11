@@ -46,7 +46,7 @@ class OutgoingEmailMimeBuilder
 
         $headers = [
             'MIME-Version: 1.0',
-            'From: '.$this->sanitizeAddress($fromEmail),
+            'From: '.$this->formatFromAddress($fromEmail),
             'To: '.$this->sanitizeAddress($toEmail),
             'Subject: '.$encodedSubject,
             'Message-ID: '.$messageId,
@@ -132,6 +132,28 @@ class OutgoingEmailMimeBuilder
     private function sanitizeAddress(string $email): string
     {
         return str_replace(["\r", "\n", ',', ';'], '', trim($email));
+    }
+
+    private function formatFromAddress(string $fromEmail): string
+    {
+        $trimmed = $this->sanitizeAddress($fromEmail);
+
+        if ($trimmed === '') {
+            return $trimmed;
+        }
+
+        if (str_contains($trimmed, '<') && str_contains($trimmed, '>')) {
+            return $trimmed;
+        }
+
+        $displayName = trim((string) config('inbound_email.reply.from_name', 'Radium Box'));
+        if ($displayName === '') {
+            return $trimmed;
+        }
+
+        $escapedName = str_replace(['"', '\\'], '', $displayName);
+
+        return '"'.$escapedName.'" <'.$trimmed.'>';
     }
 
     private function normalizeReferences(string $references): string
