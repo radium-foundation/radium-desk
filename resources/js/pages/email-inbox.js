@@ -87,6 +87,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     initEmailInboxLive(page);
 
+    const refreshInboxPage = () => {
+        window.location.reload();
+    };
+
+    document.getElementById('emailInboxManualRefresh')?.addEventListener('click', refreshInboxPage);
+    document.getElementById('emailInboxLiveBannerRefresh')?.addEventListener('click', refreshInboxPage);
+
     const initEmailImageLightbox = () => {
         const lightbox = document.getElementById('emailInboxImageLightbox');
         const imgEl = document.getElementById('emailInboxLightboxImg');
@@ -265,8 +272,6 @@ document.addEventListener('DOMContentLoaded', () => {
         return response.json();
     };
 
-    const reload = () => window.location.reload();
-
     sendBtn?.addEventListener('click', async () => {
         const text = bodyEl?.value?.trim() ?? '';
         if (text === '') {
@@ -291,7 +296,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 files.forEach((file) => form.append('attachments[]', file));
                 await postJson(replyUrl, form, true);
             }
-            reload();
+            if (bodyEl) {
+                bodyEl.value = '';
+            }
+            if (attachChips) {
+                attachChips.innerHTML = '';
+            }
+            files.length = 0;
+            if (attachInput) {
+                attachInput.value = '';
+            }
+            showAppToast(mode === 'note' ? 'Note saved. Use ↻ Refresh to update.' : 'Sent. Use ↻ Refresh to update.');
         } catch {
             window.alert('Could not send. Check your connection and try again.');
         }
@@ -315,7 +330,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 await postJson(ownerUrl, {
                     assigned_to_user_id: owner === '' ? null : Number(owner),
                 });
-                reload();
+                showAppToast('Owner updated. Use ↻ Refresh to update.');
             } catch {
                 window.alert('Could not update owner.');
             }
@@ -336,7 +351,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     persist_sender_rule: persist,
                     rule_match_type: persist ? 'email' : null,
                 });
-                reload();
+                showAppToast('Tab updated. Use ↻ Refresh to update.');
             } catch {
                 window.alert('Could not update tab.');
             }

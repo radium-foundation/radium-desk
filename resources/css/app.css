@@ -25479,6 +25479,8 @@ body.customer-360-drawer-open .app-sidebar {
 .app-sidebar-email-icon { position: relative; }
 .app-sidebar-email-dot { position: absolute; top: 0.05rem; right: -0.15rem; width: 5px; height: 5px; border-radius: 50%; background: #60a5fa; box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.45); pointer-events: none; opacity: 0.9; }
 .wa-inbox-unread-dot.wa-inbox-dot--delayed { background: #dc3545; }
+.email-inbox-live-banner-wrap { flex-shrink: 0; }
+.email-inbox-live-banner { display: flex; justify-content: center; padding-bottom: 0.15rem; }
 .email-inbox-page { height: calc(100vh - 7.75rem); min-height: 520px; overflow: hidden; }
 .email-inbox-page .wa-inbox-shell { min-height: 0; }
 .email-inbox-page .wa-inbox-threads { min-height: 0; }

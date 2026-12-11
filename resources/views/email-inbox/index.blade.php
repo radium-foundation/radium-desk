@@ -47,6 +47,13 @@
          data-customer-360-url="{{ url('dashboard/service-cases') }}"
          data-reply-url="{{ $activeThread && ! empty($activeThread['reply_incoming_message_id']) ? route('email-inbox.messages.reply', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']]) : '' }}"
          data-template-preview-url="{{ $activeThread && ! empty($activeThread['reply_incoming_message_id']) ? route('dashboard.incoming-email-messages.reply-preview', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']]) : '' }}">
+        <div class="email-inbox-live-banner-wrap px-2 pt-1">
+            <div id="emailInboxLiveBanner" class="email-inbox-live-banner" hidden>
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" id="emailInboxLiveBannerRefresh">
+                    New email arrived — Refresh
+                </button>
+            </div>
+        </div>
         <div class="wa-inbox-shell">
             <aside class="wa-inbox-threads" aria-label="Email threads">
                 <nav class="wa-inbox-tabs" aria-label="Thread categories">
@@ -59,6 +66,7 @@
                 </nav>
                 <div class="wa-inbox-toolbar wa-inbox-toolbar--compact d-flex flex-nowrap align-items-center gap-2">
                     <button type="button" class="btn btn-sm btn-link text-secondary px-1" id="emailInboxSearchToggle" aria-expanded="{{ $searchExpanded ? 'true' : 'false' }}" title="Search">🔍</button>
+                    <button type="button" class="btn btn-sm btn-link text-secondary px-1" id="emailInboxManualRefresh" title="Refresh inbox" aria-label="Refresh inbox">↻</button>
                     <a href="{{ route('email-inbox.index', $inboxQuery(['needs_reply' => $needsReply ? '0' : '1', 'tab' => 'customers', 'thread_id' => null])) }}"
                        @class(['wa-inbox-needs-reply', 'email-inbox-needs-reply', 'is-active' => $needsReply])>
                         Needs Reply
