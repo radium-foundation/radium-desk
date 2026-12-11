@@ -5,6 +5,7 @@ namespace App\Http\Requests\CashBook;
 use App\Enums\CashBookEntryType;
 use App\Enums\CashBookExpenseCategory;
 use App\Enums\CashBookIncomeSource;
+use App\Services\CashBook\CashBookEntryService;
 use App\Support\CashBook\CashBookAccess;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,6 +32,7 @@ class StoreCashBookEntryRequest extends FormRequest
             'entry_date' => ['required', 'date'],
             'backdate_reason' => ['nullable', 'string', 'max:500'],
             'confirmed' => ['sometimes', 'boolean'],
+            'receipt' => ['nullable', 'file', 'max:8192', 'mimes:pdf,jpg,jpeg,png,webp'],
         ];
     }
 
@@ -49,6 +51,17 @@ class StoreCashBookEntryRequest extends FormRequest
             if ($type === CashBookEntryType::Expense->value) {
                 if (! in_array($category, CashBookExpenseCategory::values(), true)) {
                     $validator->errors()->add('category', 'Select a valid expense category.');
+                }
+
+                $amount = (float) $this->input('amount');
+                /** @var CashBookEntryService $entries */
+                $entries = app(CashBookEntryService::class);
+                if ($entries->receiptRequiredForExpenseAmount($amount) && ! $this->hasFile('receipt')) {
+                    $threshold = (int) config('finance.cash_book_receipt_required_threshold', 500);
+                    $validator->errors()->add(
+                        'receipt',
+                        "A receipt photo or PDF is required for cash expenses of ₹{$threshold} or more.",
+                    );
                 }
             }
 

@@ -2,6 +2,8 @@
 
 namespace App\Services\CashBook;
 
+use App\Enums\CashBookEntryStatus;
+use App\Enums\CashBookEntryType;
 use App\Enums\CashBookExpenseCategory;
 use App\Enums\FinanceJournalSourceType;
 use App\Models\CashBookEntry;
@@ -10,8 +12,10 @@ use App\Models\FinanceJournal;
 use App\Models\User;
 use App\Services\AuditLogService;
 use App\Services\Finance\Data\JournalLineDraft;
+use App\Services\Finance\FinanceReceiptStorageService;
 use App\Services\Finance\FinanceSettingsService;
 use App\Services\Finance\JournalPostingService;
+use Illuminate\Http\UploadedFile;
 use App\Support\CashBook\CashBookAccess;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +28,26 @@ class CashBookEntryService
         private readonly JournalPostingService $journals,
         private readonly FinanceSettingsService $settings,
         private readonly AuditLogService $auditLogService,
+        private readonly FinanceReceiptStorageService $receipts,
     ) {}
+
+    public function receiptRequiredForExpenseAmount(float $amount): bool
+    {
+        return $amount >= (float) config('finance.cash_book_receipt_required_threshold', 500);
+    }
+
+    public function needsApproval(User $actor, string $type, float $amount): bool
+    {
+        if ($type !== CashBookEntryType::Expense->value) {
+            return false;
+        }
+
+        if (CashBookAccess::canViewCompanyTotals($actor)) {
+            return false;
+        }
+
+        return $amount >= (float) config('finance.cash_book_approval_threshold', 2000);
+    }
 
     /**
      * @param  array{
@@ -48,11 +71,16 @@ class CashBookEntryService
         return DB::transaction(function () use ($actor, $data): CashBookEntry {
             $entryDate = Carbon::parse($data['entry_date'])->toDateString();
             $isBackdated = Carbon::parse($entryDate)->startOfDay()->lt(now()->startOfDay());
+            $amount = round((float) $data['amount'], 2);
+            $receiptMeta = $this->resolveReceiptMeta($data['receipt'] ?? null);
+            $status = $this->needsApproval($actor, (string) $data['type'], $amount)
+                ? CashBookEntryStatus::PendingApproval
+                : CashBookEntryStatus::Posted;
 
             $entry = CashBookEntry::query()->create([
                 'entry_no' => $this->references->generate(),
                 'type' => $data['type'],
-                'amount' => round((float) $data['amount'], 2),
+                'amount' => $amount,
                 'category' => $data['category'],
                 'person' => $this->nullablePerson($data['person'] ?? null),
                 'remark' => $data['remark'],
@@ -61,11 +89,16 @@ class CashBookEntryService
                 'locked_at' => now(),
                 'is_historical' => false,
                 'backdate_reason' => $isBackdated ? trim((string) ($data['backdate_reason'] ?? '')) : null,
+                'receipt_path' => $receiptMeta['path'] ?? null,
+                'receipt_disk' => $receiptMeta['disk'] ?? null,
+                'status' => $status,
             ]);
 
-            $journal = $this->postJournal($entry, $actor, 'cashbook:'.$entry->id);
-            if ($journal !== null) {
-                $entry->update(['journal_id' => $journal->id]);
+            if ($status === CashBookEntryStatus::Posted) {
+                $journal = $this->postJournal($entry, $actor, 'cashbook:'.$entry->id);
+                if ($journal !== null) {
+                    $entry->update(['journal_id' => $journal->id]);
+                }
             }
 
             $entry = $entry->fresh(['creator', 'journal']);
@@ -145,6 +178,7 @@ class CashBookEntryService
                 'is_historical' => true,
                 'historical_reason' => $reason,
                 'imported_at' => now(),
+                'status' => CashBookEntryStatus::Posted,
             ]);
 
             $journal = $this->postJournal($entry, $actor, 'cashbook:'.$entry->id);
@@ -337,6 +371,23 @@ class CashBookEntryService
             lines: $lines,
             actor: $actor,
         );
+    }
+
+    public function postJournalForEntry(CashBookEntry $entry, User $actor, string $idempotencyKey): ?FinanceJournal
+    {
+        return $this->postJournal($entry, $actor, $idempotencyKey);
+    }
+
+    /**
+     * @return array{path: string, disk: string}|null
+     */
+    private function resolveReceiptMeta(mixed $receipt): ?array
+    {
+        if (! $receipt instanceof UploadedFile) {
+            return null;
+        }
+
+        return $this->receipts->storeUploadedReceipt($receipt);
     }
 
     private function postJournal(CashBookEntry $entry, User $actor, string $idempotencyKey): ?FinanceJournal

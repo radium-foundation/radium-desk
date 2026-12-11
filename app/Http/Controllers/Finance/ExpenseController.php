@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Finance\StoreFinanceExpenseRequest;
 use App\Http\Requests\Finance\UpdateFinanceExpenseRequest;
 use App\Models\FinanceBankAccount;
-use App\Models\FinanceCashAccount;
 use App\Models\FinanceExpense;
 use App\Models\FinanceExpenseCategory;
 use App\Models\FinancePaymentMethod;
@@ -141,7 +140,6 @@ class ExpenseController extends Controller
      * @return array{
      *     categories: \Illuminate\Support\Collection<int, FinanceExpenseCategory>,
      *     paymentMethods: \Illuminate\Support\Collection<int, FinancePaymentMethod>,
-     *     cashAccounts: \Illuminate\Support\Collection<int, FinanceCashAccount>,
      *     bankAccounts: \Illuminate\Support\Collection<int, FinanceBankAccount>
      * }
      */
@@ -150,8 +148,8 @@ class ExpenseController extends Controller
         return [
             'categories' => FinanceExpenseCategory::query()->where('is_active', true)->ordered()->get(),
             'paymentMethods' => FinancePaymentMethod::query()->where('is_active', true)->ordered()->get(),
-            'cashAccounts' => FinanceCashAccount::query()->where('is_active', true)->ordered()->get(),
             'bankAccounts' => FinanceBankAccount::query()->where('is_active', true)->ordered()->get(),
+            'cashBookUrl' => route('cash-book.create'),
         ];
     }
 }

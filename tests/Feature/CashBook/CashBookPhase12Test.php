@@ -34,6 +34,7 @@ class CashBookPhase12Test extends TestCase
     {
         parent::setUp();
 
+        $this->withoutVite();
         $this->disableRequestForgeryProtection();
         $this->seed(RolePermissionSeeder::class);
         $this->seed(FinanceMasterDataSeeder::class);

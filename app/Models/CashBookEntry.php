@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CashBookEntryStatus;
 use App\Enums\CashBookEntryType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,6 +29,12 @@ class CashBookEntry extends Model
         'backdate_reason',
         'historical_reason',
         'imported_at',
+        'receipt_path',
+        'receipt_disk',
+        'status',
+        'approved_by',
+        'approved_at',
+        'rejected_reason',
     ];
 
     protected function casts(): array
@@ -39,7 +46,19 @@ class CashBookEntry extends Model
             'locked_at' => 'datetime',
             'is_historical' => 'boolean',
             'imported_at' => 'datetime',
+            'status' => CashBookEntryStatus::class,
+            'approved_at' => 'datetime',
         ];
+    }
+
+    public function isPosted(): bool
+    {
+        return ($this->status ?? CashBookEntryStatus::Posted) === CashBookEntryStatus::Posted;
+    }
+
+    public function isPendingApproval(): bool
+    {
+        return $this->status === CashBookEntryStatus::PendingApproval;
     }
 
     public function isIncome(): bool
@@ -124,5 +143,10 @@ class CashBookEntry extends Model
     public function journal(): BelongsTo
     {
         return $this->belongsTo(FinanceJournal::class, 'journal_id');
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Finance;
 
+use App\Enums\CashBookEntryStatus;
 use App\Enums\CashBookEntryType;
 use App\Enums\FinanceExpenseStatus;
 use App\Enums\RefundStatus;
@@ -16,16 +17,16 @@ use Illuminate\Support\Carbon;
 /**
  * Read-only finance dashboard totals.
  *
- * Cash book balance is the net of cash-book income and expense.
- * Today's collection is today's IST cash-book income plus finance customer
- * payments dated today. Those books are recorded separately.
- * Today's expense is finance expenses dated today.
- * Pending refunds are open approval and execution rows.
- * Draft expenses are unposted expense records.
+ * Cash drawer balance is GL 1000 · Cash on Hand. Today's expense includes
+ * posted cash-book expenses and posted finance expenses for today (IST).
  */
 class FinanceDashboardKpiService
 {
     public const TIMEZONE = 'Asia/Kolkata';
+
+    public function __construct(
+        private readonly GlCashOnHandBalanceService $glCash,
+    ) {}
 
     /**
      * @return list<array{key: string, label: string, value: string, hint: string}>
@@ -33,7 +34,7 @@ class FinanceDashboardKpiService
     public function cards(): array
     {
         $today = Carbon::now(self::TIMEZONE)->toDateString();
-        $balance = $this->cashBookBalance();
+        $balance = $this->glCash->balance();
         $collection = $this->todaysCollection($today);
         $expense = $this->todaysExpense($today);
         $refunds = $this->pendingRefunds();
@@ -42,9 +43,9 @@ class FinanceDashboardKpiService
         return [
             [
                 'key' => 'cash_book_balance',
-                'label' => 'Cash Book Balance',
+                'label' => 'Cash Drawer Balance',
                 'value' => $this->inr($balance),
-                'hint' => 'Net cash book',
+                'hint' => 'GL 1000 · Cash on Hand',
             ],
             [
                 'key' => 'todays_collection',
@@ -56,7 +57,7 @@ class FinanceDashboardKpiService
                 'key' => 'todays_expense',
                 'label' => "Today's Expense",
                 'value' => $this->inr($expense),
-                'hint' => 'Recorded expenses · today',
+                'hint' => 'Cash book + finance · today',
             ],
             [
                 'key' => 'pending_refunds',
@@ -73,23 +74,11 @@ class FinanceDashboardKpiService
         ];
     }
 
-    private function cashBookBalance(): float
-    {
-        $totals = CashBookEntry::query()
-            ->selectRaw('type, SUM(amount) as total')
-            ->groupBy('type')
-            ->pluck('total', 'type');
-
-        $income = (float) ($totals[CashBookEntryType::Income->value] ?? 0);
-        $expense = (float) ($totals[CashBookEntryType::Expense->value] ?? 0);
-
-        return round($income - $expense, 2);
-    }
-
     private function todaysCollection(string $today): float
     {
         $cashBookIncome = (float) $this->onDate(CashBookEntry::query(), 'entry_date', $today)
             ->where('type', CashBookEntryType::Income->value)
+            ->where('status', CashBookEntryStatus::Posted->value)
             ->sum('amount');
 
         $customerPayments = (float) $this->onDate(CustomerPayment::query(), 'payment_date', $today)
@@ -100,8 +89,16 @@ class FinanceDashboardKpiService
 
     private function todaysExpense(string $today): float
     {
-        return round((float) $this->onDate(FinanceExpense::query(), 'expense_date', $today)
-            ->sum('amount'), 2);
+        $cashBookExpense = (float) $this->onDate(CashBookEntry::query(), 'entry_date', $today)
+            ->where('type', CashBookEntryType::Expense->value)
+            ->where('status', CashBookEntryStatus::Posted->value)
+            ->sum('amount');
+
+        $financeExpense = (float) $this->onDate(FinanceExpense::query(), 'expense_date', $today)
+            ->where('status', FinanceExpenseStatus::Posted->value)
+            ->sum('amount');
+
+        return round($cashBookExpense + $financeExpense, 2);
     }
 
     /**

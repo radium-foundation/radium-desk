@@ -18,7 +18,8 @@ class CashBookLedgerQuery
      *     period?: string|null,
      *     type?: string|null,
      *     date_from?: string|null,
-     *     date_to?: string|null
+     *     date_to?: string|null,
+     *     created_by?: int|null
      * }  $filters
      */
     public function paginate(array $filters, int $perPage = 50): LengthAwarePaginator
@@ -44,6 +45,10 @@ class CashBookLedgerQuery
     public function query(array $filters): Builder
     {
         $query = CashBookEntry::query();
+
+        if (! empty($filters['created_by'])) {
+            $query->where('created_by', (int) $filters['created_by']);
+        }
 
         $type = trim((string) ($filters['type'] ?? ''));
         if ($type === CashBookEntryType::Income->value || $type === CashBookEntryType::Expense->value) {

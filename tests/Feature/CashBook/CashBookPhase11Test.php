@@ -29,6 +29,7 @@ class CashBookPhase11Test extends TestCase
     {
         parent::setUp();
 
+        $this->withoutVite();
         $this->disableRequestForgeryProtection();
         $this->seed(RolePermissionSeeder::class);
         $this->seed(FinanceMasterDataSeeder::class);
@@ -124,7 +125,7 @@ class CashBookPhase11Test extends TestCase
         $this->actingAs($this->agent)
             ->get(route('cash-book.index'))
             ->assertOk()
-            ->assertSee('Available Cash')
+            ->assertSee('My Cash in Hand')
             ->assertSee('Income Source / Expense Category')
             ->assertSee('Received From / Paid To')
             ->assertSee('ABC Traders')

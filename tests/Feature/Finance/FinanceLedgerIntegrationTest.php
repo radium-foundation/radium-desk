@@ -5,7 +5,9 @@ namespace Tests\Feature\Finance;
 use App\Enums\FinanceJournalSourceType;
 use App\Enums\OrderStatus;
 use App\Enums\RefundStatus;
-use App\Models\FinanceCashAccount;
+use App\Models\FinanceAccount;
+use App\Models\FinanceBankAccount;
+use Database\Seeders\FinanceChartOfAccountsSeeder;
 use App\Models\FinanceExpense;
 use App\Models\FinanceExpenseCategory;
 use App\Models\FinanceJournal;
@@ -44,18 +46,27 @@ class FinanceLedgerIntegrationTest extends TestCase
     {
         $category = FinanceExpenseCategory::query()->where('name', 'Office')->firstOrFail();
         $method = FinancePaymentMethod::query()->where('name', 'Cash')->firstOrFail();
-        $cash = FinanceCashAccount::query()->where('name', 'Main Cash Drawer')->firstOrFail();
+        $glBank = FinanceAccount::query()
+            ->where('code', FinanceChartOfAccountsSeeder::CODE_BANK_CLEARING)
+            ->firstOrFail();
+        $bank = FinanceBankAccount::query()->create([
+            'bank_name' => 'HDFC',
+            'account_name' => 'Operations',
+            'last_four' => '4321',
+            'is_active' => true,
+            'gl_account_id' => $glBank->id,
+        ]);
 
         $this->assertNotNull($category->default_gl_account_id);
-        $this->assertNotNull($cash->gl_account_id);
+        $this->assertNotNull($bank->gl_account_id);
 
         $response = $this->actingAs($this->admin)->post(route('finance.expenses.store'), [
             'expense_date' => now()->toDateString(),
             'expense_category_id' => $category->id,
             'amount' => '120.00',
-            'payment_method_id' => $method->id,
-            'account_type' => 'cash',
-            'cash_account_id' => $cash->id,
+            'payment_method_id' => FinancePaymentMethod::query()->where('name', 'UPI')->firstOrFail()->id,
+            'account_type' => 'bank',
+            'bank_account_id' => $bank->id,
             'description' => 'Office stationery',
         ]);
 

@@ -9,6 +9,45 @@ use Illuminate\Validation\ValidationException;
 
 final class CashBookAccess
 {
+    /**
+     * Company-wide cash totals (GL 1000, all-staff cash book, finance dashboard).
+     * Super Admin, Finance Lead (Operations Admin + finance tabs), or explicit allow-list.
+     */
+    public static function canViewCompanyTotals(?User $user): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        if ($user->hasRole(RolePermissionSeeder::ROLE_SUPERADMIN)) {
+            return true;
+        }
+
+        $allowIds = config('finance.company_totals_user_ids', []);
+        if (in_array($user->id, $allowIds, true)) {
+            return true;
+        }
+
+        $email = strtolower(trim((string) $user->email));
+        $allowEmails = config('finance.company_totals_emails', []);
+        if ($email !== '' && in_array($email, $allowEmails, true)) {
+            return true;
+        }
+
+        if ($user->hasRole(RolePermissionSeeder::ROLE_OPERATIONS_ADMIN)
+            && $user->can(RolePermissionSeeder::PERMISSION_FINANCE_DASHBOARD_VIEW)
+            && $user->can(RolePermissionSeeder::PERMISSION_FINANCE_CLOSINGS_VIEW)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public static function assertCompanyTotals(?User $user): void
+    {
+        abort_unless(self::canViewCompanyTotals($user), 403);
+    }
+
     public static function allowsView(?User $user): bool
     {
         return $user !== null && $user->can(RolePermissionSeeder::PERMISSION_CASHBOOK_VIEW);

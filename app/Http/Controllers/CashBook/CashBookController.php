@@ -10,8 +10,14 @@ use App\Http\Requests\CashBook\StoreCashBookEntryRequest;
 use App\Http\Requests\CashBook\StoreHistoricalCashBookEntryRequest;
 use App\Http\Requests\CashBook\UpdateCashBookEntryRequest;
 use App\Models\CashBookEntry;
+use App\Enums\CashBookEntryStatus;
+use App\Enums\CashBookHandoverStatus;
+use App\Models\CashBookHandover;
+use App\Models\User;
 use App\Services\CashBook\CashBookEntryService;
+use App\Services\CashBook\CashBookHolderStripService;
 use App\Services\CashBook\CashBookLedgerQuery;
+use App\Services\CashBook\CashBookPersonalSummaryService;
 use App\Services\CashBook\CashBookSummaryService;
 use App\Support\CashBook\CashBookAccess;
 use Illuminate\Http\RedirectResponse;
@@ -24,6 +30,8 @@ class CashBookController extends Controller
         private readonly CashBookEntryService $entries,
         private readonly CashBookSummaryService $summary,
         private readonly CashBookLedgerQuery $ledgerQuery,
+        private readonly CashBookPersonalSummaryService $personalSummary,
+        private readonly CashBookHolderStripService $holderStrip,
     ) {
         $this->middleware(function ($request, $next) {
             abort_unless(CashBookAccess::allowsView($request->user()), 403);
@@ -34,6 +42,9 @@ class CashBookController extends Controller
 
     public function index(Request $request): View
     {
+        $user = $request->user();
+        $companyView = CashBookAccess::canViewCompanyTotals($user);
+
         $filters = [
             'q' => $request->string('q')->trim()->toString(),
             'period' => $request->string('period')->trim()->toString() ?: 'today',
@@ -46,14 +57,55 @@ class CashBookController extends Controller
             $filters['period'] = 'today';
         }
 
+        $staffFilter = $companyView ? $request->integer('staff_id') : null;
+        if (! $companyView) {
+            $filters['created_by'] = $user->id;
+        } elseif ($staffFilter > 0) {
+            $filters['created_by'] = $staffFilter;
+        }
+
+        $pendingApprovals = $companyView
+            ? \App\Models\CashBookEntry::query()
+                ->where('status', CashBookEntryStatus::PendingApproval)
+                ->with('creator')
+                ->latest('created_at')
+                ->limit(20)
+                ->get()
+            : collect();
+
+        $pendingHandovers = $companyView
+            ? CashBookHandover::query()
+                ->where('status', CashBookHandoverStatus::Pending)
+                ->with(['fromUser', 'toUser'])
+                ->latest('created_at')
+                ->get()
+            : CashBookHandover::query()
+                ->where(function ($q) use ($user): void {
+                    $q->where('from_user_id', $user->id)->orWhere('to_user_id', $user->id);
+                })
+                ->where('status', CashBookHandoverStatus::Pending)
+                ->with(['fromUser', 'toUser'])
+                ->latest('created_at')
+                ->get();
+
         return view('cash-book.index', [
-            'summary' => $this->summary->dashboard(),
+            'companyView' => $companyView,
+            'personalSummary' => $companyView ? null : $this->personalSummary->forUser($user),
+            'summary' => $companyView ? $this->summary->dashboard() : null,
+            'holderStrip' => $companyView ? $this->holderStrip->holders() : null,
+            'staffUsers' => $companyView
+                ? User::query()->where('is_active', true)->orderBy('name')->get()
+                : collect(),
+            'staffFilter' => $staffFilter,
             'entries' => $this->ledgerQuery->paginate($filters),
             'filters' => $filters,
-            'canCreate' => CashBookAccess::allowsCreate($request->user()),
-            'canManage' => CashBookAccess::allowsManage($request->user()),
-            'canHistorical' => CashBookAccess::allowsHistoricalImport($request->user()),
-            'canBackdate' => CashBookAccess::allowsBackdate($request->user()),
+            'pendingApprovals' => $pendingApprovals,
+            'pendingHandovers' => $pendingHandovers,
+            'canCreate' => CashBookAccess::allowsCreate($user),
+            'canManage' => CashBookAccess::allowsManage($user),
+            'canHistorical' => CashBookAccess::allowsHistoricalImport($user),
+            'canBackdate' => CashBookAccess::allowsBackdate($user),
+            'canApprove' => $companyView,
         ]);
     }
 
@@ -61,16 +113,25 @@ class CashBookController extends Controller
     {
         abort_unless(CashBookAccess::allowsCreate($request->user()), 403);
 
+        $defaultType = $request->string('type')->toString() === CashBookEntryType::Expense->value
+            ? CashBookEntryType::Expense->value
+            : CashBookEntryType::Income->value;
+
         return view('cash-book.create', $this->formOptions([
-            'type' => old('type', CashBookEntryType::Income->value),
+            'type' => old('type', $defaultType),
             'entry_date' => old('entry_date', now()->toDateString()),
             'canBackdate' => CashBookAccess::allowsBackdate($request->user()),
+            'receiptRequiredThreshold' => (int) config('finance.cash_book_receipt_required_threshold', 500),
+            'approvalThreshold' => (int) config('finance.cash_book_approval_threshold', 2000),
         ]));
     }
 
     public function store(StoreCashBookEntryRequest $request): View|RedirectResponse
     {
         $data = $request->safe()->except(['confirmed']);
+        if ($request->hasFile('receipt')) {
+            $data['receipt'] = $request->file('receipt');
+        }
 
         if (! $request->boolean('confirmed')) {
             return view('cash-book.confirm', $this->formOptions([

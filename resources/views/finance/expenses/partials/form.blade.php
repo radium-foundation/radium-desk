@@ -1,11 +1,13 @@
 @php
     /** @var \App\Models\FinanceExpense|null $expense */
     $expense = $expense ?? null;
-    $accountType = old(
-        'account_type',
-        $expense?->cash_account_id ? 'cash' : ($expense?->bank_account_id ? 'bank' : 'cash')
-    );
+    $defaultBankId = $bankAccounts->first()?->id;
 @endphp
+
+<div class="alert alert-info py-2">
+    Paying in physical cash?
+    <a href="{{ $cashBookUrl ?? route('cash-book.create') }}">Record it in Cash Book →</a>
+</div>
 
 <div class="row g-3">
     <div class="col-md-4">
@@ -73,6 +75,7 @@
         >
             <option value="">Select method</option>
             @foreach($paymentMethods as $method)
+                @continue($method->name === 'Cash')
                 <option
                     value="{{ $method->id }}"
                     @selected((string) old('payment_method_id', $expense?->payment_method_id) === (string) $method->id)
@@ -86,57 +89,21 @@
         @enderror
     </div>
 
+    <input type="hidden" name="account_type" value="bank">
+
     <div class="col-md-4">
-        <label for="account_type" class="form-label">Paid from</label>
-        <select
-            id="account_type"
-            name="account_type"
-            class="form-select @error('account_type') is-invalid @enderror"
-            required
-            data-finance-account-type
-        >
-            <option value="cash" @selected($accountType === 'cash')>Cash account</option>
-            <option value="bank" @selected($accountType === 'bank')>Bank account</option>
-        </select>
-        @error('account_type')
-            <div class="invalid-feedback">{{ $message }}</div>
-        @enderror
-    </div>
-
-    <div class="col-md-4" data-finance-cash-account @style(['display: none' => $accountType !== 'cash'])>
-        <label for="cash_account_id" class="form-label">Cash account</label>
-        <select
-            id="cash_account_id"
-            name="cash_account_id"
-            class="form-select @error('cash_account_id') is-invalid @enderror"
-        >
-            <option value="">Select cash account</option>
-            @foreach($cashAccounts as $cashAccount)
-                <option
-                    value="{{ $cashAccount->id }}"
-                    @selected((string) old('cash_account_id', $expense?->cash_account_id) === (string) $cashAccount->id)
-                >
-                    {{ $cashAccount->name }}
-                </option>
-            @endforeach
-        </select>
-        @error('cash_account_id')
-            <div class="invalid-feedback">{{ $message }}</div>
-        @enderror
-    </div>
-
-    <div class="col-md-4" data-finance-bank-account @style(['display: none' => $accountType !== 'bank'])>
-        <label for="bank_account_id" class="form-label">Bank account</label>
+        <label for="bank_account_id" class="form-label">Bank / UPI account</label>
         <select
             id="bank_account_id"
             name="bank_account_id"
             class="form-select @error('bank_account_id') is-invalid @enderror"
+            required
         >
             <option value="">Select bank account</option>
             @foreach($bankAccounts as $bankAccount)
                 <option
                     value="{{ $bankAccount->id }}"
-                    @selected((string) old('bank_account_id', $expense?->bank_account_id) === (string) $bankAccount->id)
+                    @selected((string) old('bank_account_id', $expense?->bank_account_id ?? $defaultBankId) === (string) $bankAccount->id)
                 >
                     {{ $bankAccount->bank_name }} · {{ $bankAccount->account_name }} ({{ $bankAccount->last_four }})
                 </option>
@@ -177,25 +144,3 @@
         <div class="form-text">PDF or image, max 5 MB.@if($expense?->receipt_path) Uploading a new file replaces the current receipt.@endif</div>
     </div>
 </div>
-
-@once
-    @push('scripts')
-        <script>
-            (() => {
-                const typeSelect = document.querySelector('[data-finance-account-type]');
-                const cashBlock = document.querySelector('[data-finance-cash-account]');
-                const bankBlock = document.querySelector('[data-finance-bank-account]');
-                if (!typeSelect || !cashBlock || !bankBlock) return;
-
-                const sync = () => {
-                    const isCash = typeSelect.value === 'cash';
-                    cashBlock.style.display = isCash ? '' : 'none';
-                    bankBlock.style.display = isCash ? 'none' : '';
-                };
-
-                typeSelect.addEventListener('change', sync);
-                sync();
-            })();
-        </script>
-    @endpush
-@endonce
