@@ -1,3 +1,15 @@
+## 4.2.129 — 2026-12-11 — Inbox closing ack, archive accountability, performance scorecard (P18 / PR #591)
+
+- **P18 (PR #591):** `InboxAcknowledgmentDetector` treats short thanks/emoji as **closing ack** only after a recent Desk outbound; threads stay in Needs Reply with muted `wa-inbox-dot--closing-ack` instead of red SLA breach dot (WhatsApp + Email).
+- **P18:** Archive accountability via nullable `needs_reply_dismissed_by_user_id` on `whatsapp_cloud_contacts` and `email_inbox_thread_states` (set on Archive, cleared on next inbound).
+- **P18:** Admin scorecard `GET /operations/inbox-performance` — date/channel filters, working-hours FRT & SLA KPIs, per-agent table; link on Operations hub nav.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` (additive `2026_12_11_180000_add_needs_reply_dismissed_by_user_id_to_inbox_tables`).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Fresh verified DB backup required** before deploy — **`20261211T134731Z`** (`cloud_uploaded`, `artifacts_verified: true`). Do **not** reuse **`20261211T071454Z`**. `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.128 / `aea3b36dd` (short `aea3b36`).
+- Merge commit (PR #591): `e6b13ec30` (short `e6b13ec`).
+- Pre-RIP: **`RIP-111226-1917-radium-desk-pre-v42129-p18-aea3b36`** (live **`aea3b36`** / `v4.2.128`); Post-RIP: after **`v4.2.129`** deploy (`status=deployed`; **not** `known-good` until Owner visual sign-off on `/operations/inbox-performance`).
+
 ## 4.2.128 — 2026-12-11 — Official Email Inbox signature + unlinked template preview (P17 (2026-12-11))
 
 - **P17:** `/email-inbox` outbound replies use the official Phil Technologies / Radium Box signature (`{Agent Name}`, Customer Service, team + company contact block) via `OutgoingEmailInboxSignatureService`; composer preview updated; de-duplication when the body already ends with `Phil Technologies (P) Limited` (legacy `Radium Box Support` still respected).
