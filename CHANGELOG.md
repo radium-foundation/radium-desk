@@ -1,3 +1,12 @@
+## 4.2.116 — 2026-12-11 — Email Inbox v1.1 polish (P3 / PR #576)
+
+- **P3 (PR #576):** Email Inbox UX polish — remove duplicate breadcrumb; **Auto** / **Spam** tabs stay populated when Needs Reply is on; owner dropdowns show agent first names; **360°** opens same-page Customer 360 drawer; mint outbound vs white inbound message cards with full body text; viewport-locked two-pane layout and stacked composer; `/ Templates` inserts real preview text. Code-only; no backend query contract changes beyond stream direction/body. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T012653Z`** (`cloud_uploaded`, `artifacts_verified: true`); **no new dump** required. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.115 / `0794e1185` (short `0794e11`).
+- Merge commit (PR #576): `1d0c7e2db`.
+
 ## 4.2.115 — 2026-12-11 — Dashboard KPI single row, uniform compact style & hover popovers (P2 / PR #575)
 
 - **P2 (PR #575):** Operations dashboard KPI strip keeps up to nine compact cards on one desktop row (`≥1200px`) with uniform 11px labels and 15px metrics; Email Intake, WhatsApp, and To-Do match the icon + two-line layout; shared downward hover popovers with right-edge alignment for trailing cards and higher stacking so tooltips are not clipped above Ready Queue. Code-only; no backend query changes. No `Interakt*` changes.
