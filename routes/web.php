@@ -234,6 +234,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('email-inbox.threads.bucket');
     Route::post('/email-inbox/threads/{threadId}/archive', [EmailInboxController::class, 'archive'])
         ->name('email-inbox.threads.archive');
+    Route::post('/email-inbox/messages/{incomingEmailMessage}/reply-preview', [EmailInboxController::class, 'replyPreview'])
+        ->middleware('throttle:60,1')
+        ->name('email-inbox.messages.reply-preview');
     Route::post('/email-inbox/messages/{incomingEmailMessage}/reply', [EmailInboxController::class, 'reply'])
         ->middleware('throttle:30,1')
         ->name('email-inbox.messages.reply');

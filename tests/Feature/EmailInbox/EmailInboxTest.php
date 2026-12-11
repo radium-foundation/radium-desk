@@ -7,6 +7,7 @@ use App\Enums\IncidentStatus;
 use App\Enums\IntakeChannel;
 use App\Enums\IncomingEmailClassification;
 use App\Enums\IncomingEmailMessageStatus;
+use App\Enums\NotificationType;
 use App\Models\EmailInboxSenderRule;
 use App\Models\EmailInboxNote;
 use App\Models\EmailInboxThreadState;
@@ -265,11 +266,15 @@ class EmailInboxTest extends TestCase
         $this->assertStringContainsString('text/plain', $decoded);
         $this->assertStringContainsString('text/html', $decoded);
         $this->assertStringContainsString('Asha Patel', $decoded);
-        $this->assertStringContainsString('Radium Box Support', $decoded);
-        $this->assertStringContainsString('84343 84343', $decoded);
+        $this->assertStringContainsString('(Customer Service)', $decoded);
+        $this->assertStringContainsString('Radium Box, Team', $decoded);
+        $this->assertStringContainsString('Phil Technologies (P) Limited', $decoded);
+        $this->assertStringContainsString('970 200 4343', $decoded);
+        $this->assertStringContainsString('48435 03425', $decoded);
         $this->assertStringContainsString('radiumbox.com', $decoded);
-        $this->assertStringContainsString('Warm regards,', $decoded);
-        $this->assertStringContainsString('border-top: 1px solid #e2e8f0', $decoded);
+        $this->assertStringContainsString('mail@radiumbox.com', $decoded);
+        $this->assertStringContainsString('Harmony Mall', $decoded);
+        $this->assertStringContainsString('#e11d48', $decoded);
     }
 
     public function test_inbox_reply_skips_duplicate_signature_when_body_already_branded(): void
@@ -298,12 +303,12 @@ class EmailInboxTest extends TestCase
 
         $this->actingAs($agent)->postJson(route('email-inbox.messages.reply', $message), [
             'subject' => 'Re: Thanks',
-            'body_html' => '<p>Cheers</p><div>Warm regards,<br>Radium Box Support</div>',
+            'body_html' => '<p>Cheers</p><div>Phil Technologies (P) Limited</div>',
         ])->assertOk();
 
         $decoded = $this->decodeMime((string) $capturedRaw);
-        $this->assertStringNotContainsString('tel:+918434384343', $decoded);
-        $this->assertStringNotContainsString('border-top: 1px solid #e2e8f0', $decoded);
+        $this->assertStringNotContainsString('tel:+919702004343', $decoded);
+        $this->assertStringNotContainsString('#e11d48', $decoded);
     }
 
     public function test_inbox_reply_omits_auto_signature_when_config_disabled(): void
@@ -340,8 +345,37 @@ class EmailInboxTest extends TestCase
         ])->assertOk();
 
         $decoded = $this->decodeMime((string) $capturedRaw);
-        $this->assertStringNotContainsString('Warm regards,', $decoded);
-        $this->assertStringNotContainsString('84343 84343', $decoded);
+        $this->assertStringNotContainsString('Phil Technologies (P) Limited', $decoded);
+        $this->assertStringNotContainsString('970 200 4343', $decoded);
+    }
+
+    public function test_unlinked_thread_can_preview_canned_templates_via_inbox_reply_preview_route(): void
+    {
+        $agent = $this->supportAgent();
+        $message = $this->createIncoming([
+            'thread_id' => 'thr-unlinked-template',
+            'from_email' => 'stranger@example.com',
+            'from_name' => 'Priya Nair',
+            'subject' => 'Need help with install',
+            'status' => IncomingEmailMessageStatus::NeedsReview,
+            'received_at' => '2026-12-11 13:00:00',
+        ]);
+
+        $this->actingAs($agent)->postJson(
+            route('email-inbox.messages.reply-preview', $message),
+            ['template_key' => 'blank'],
+        )->assertOk()->assertJsonPath('template_key', 'blank');
+
+        $canned = $this->actingAs($agent)->postJson(
+            route('email-inbox.messages.reply-preview', $message),
+            ['template_key' => NotificationType::CallbackSchedule->value],
+        );
+        $canned->assertOk();
+        $canned->assertJsonPath('template_key', NotificationType::CallbackSchedule->value);
+        $bodyHtml = (string) $canned->json('body_html');
+        $this->assertStringContainsString('Priya Nair', $bodyHtml);
+        $this->assertStringContainsString('Need help with install', $bodyHtml);
+        $this->assertStringContainsString('Schedule Callback', $bodyHtml);
     }
 
     public function test_mime_builder_with_and_without_attachments(): void

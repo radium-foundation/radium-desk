@@ -47,7 +47,7 @@
          data-echo-scheme="{{ $echoScheme }}"
          data-customer-360-url="{{ url('dashboard/service-cases') }}"
          data-reply-url="{{ $activeThread && ! empty($activeThread['reply_incoming_message_id']) ? route('email-inbox.messages.reply', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']]) : '' }}"
-         data-template-preview-url="{{ $activeThread && ! empty($activeThread['reply_incoming_message_id']) ? route('dashboard.incoming-email-messages.reply-preview', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']]) : '' }}">
+         data-template-preview-url="{{ $activeThread && ! empty($activeThread['reply_incoming_message_id']) ? route('email-inbox.messages.reply-preview', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']]) : '' }}">
         <div class="wa-inbox-shell">
             <aside class="wa-inbox-threads" aria-label="Email threads">
                 <nav class="wa-inbox-tabs" aria-label="Thread categories">

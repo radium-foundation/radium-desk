@@ -6,7 +6,7 @@
         ? route('email-inbox.messages.reply', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']])
         : '';
     $templatePreviewUrl = $activeThread && ! empty($activeThread['reply_incoming_message_id'])
-        ? route('dashboard.incoming-email-messages.reply-preview', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']])
+        ? route('email-inbox.messages.reply-preview', ['incomingEmailMessage' => $activeThread['reply_incoming_message_id']])
         : '';
 @endphp
 <section class="wa-inbox-chat" aria-label="Email thread"
