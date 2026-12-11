@@ -666,4 +666,97 @@ class EmailInboxTest extends TestCase
 
         return is_string($decoded) ? $decoded : '';
     }
+
+    public function test_inbox_partial_request_returns_thread_pane_without_layout(): void
+    {
+        $agent = $this->supportAgent();
+        $threadId = 'thr-partial-pane';
+        $this->createIncoming([
+            'thread_id' => $threadId,
+            'from_email' => 'partial@example.com',
+            'subject' => 'Partial pane subject',
+            'preview' => 'Preview only',
+            'received_at' => '2026-12-11 09:00:00',
+        ]);
+
+        $response = $this->actingAs($agent)
+            ->withHeaders(['X-Inbox-Partial' => '1'])
+            ->get(route('email-inbox.index', ['thread_id' => $threadId, 'needs_reply' => 0]));
+
+        $response->assertOk();
+        $html = (string) $response->getContent();
+        $this->assertStringNotContainsString('<!DOCTYPE', $html);
+        $this->assertStringContainsString('wa-inbox-chat', $html);
+        $this->assertStringContainsString('Partial pane subject', $html);
+    }
+
+    public function test_thread_detail_fetches_full_gmail_body_beyond_preview(): void
+    {
+        $threadId = 'thr-gmail-full-body';
+        $fullBody = "Dear Prakash ji,\n\nThank you for reaching out.\n\nWe will respond shortly.\n\nOn Mon, Jan 1, 2026 at 10:00 AM Writer <writer@example.com> wrote:\n> old quoted line";
+
+        Http::fake([
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/gmail-full-body*' => Http::response(
+                $this->gmailPlainMessagePayload('gmail-full-body', $threadId, $fullBody),
+                200,
+            ),
+        ]);
+
+        $this->createIncoming([
+            'provider' => 'gmail',
+            'provider_message_id' => 'gmail-full-body',
+            'thread_id' => $threadId,
+            'from_email' => 'prakash@example.com',
+            'preview' => 'Dear Prakash ji,',
+            'received_at' => '2026-12-11 09:15:00',
+        ]);
+
+        $detail = app(EmailInboxService::class)->threadDetail($threadId);
+        $inbound = collect($detail['messages'])->firstWhere('type', 'inbound');
+        $this->assertNotNull($inbound);
+        $this->assertStringContainsString('Thank you for reaching out.', (string) ($inbound['body_text'] ?? ''));
+        $this->assertStringNotContainsString('old quoted line', (string) ($inbound['body_text'] ?? ''));
+    }
+
+    public function test_thread_detail_falls_back_to_preview_when_gmail_fetch_fails(): void
+    {
+        $threadId = 'thr-gmail-fallback';
+
+        Http::fake([
+            'https://gmail.googleapis.com/gmail/v1/users/me/messages/gmail-fallback*' => Http::response([], 500),
+        ]);
+
+        $this->createIncoming([
+            'provider' => 'gmail',
+            'provider_message_id' => 'gmail-fallback',
+            'thread_id' => $threadId,
+            'preview' => 'Dear Prakash ji,',
+            'received_at' => '2026-12-11 09:20:00',
+        ]);
+
+        $detail = app(EmailInboxService::class)->threadDetail($threadId);
+        $inbound = collect($detail['messages'])->firstWhere('type', 'inbound');
+        $this->assertSame('Dear Prakash ji,', $inbound['body_text'] ?? null);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function gmailPlainMessagePayload(string $messageId, string $threadId, string $plainBody): array
+    {
+        $encoded = rtrim(strtr(base64_encode($plainBody), '+/', '-_'), '=');
+
+        return [
+            'id' => $messageId,
+            'threadId' => $threadId,
+            'payload' => [
+                'mimeType' => 'text/plain',
+                'body' => ['data' => $encoded],
+                'headers' => [
+                    ['name' => 'From', 'value' => 'Prakash <prakash@example.com>'],
+                    ['name' => 'Subject', 'value' => 'Help'],
+                ],
+            ],
+        ];
+    }
 }

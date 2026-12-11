@@ -148,4 +148,32 @@ class EmailInboxZeptomailTest extends TestCase
         $this->assertStringNotContainsString('email-inbox-zeptomail-pill', $html);
         $this->assertDoesNotMatchRegularExpression('/wa-inbox-owner-chip[^>]*>\s*ZM\s*</', $html);
     }
+
+    public function test_zeptomail_detail_pane_omits_zeptomail_badge(): void
+    {
+        $mail = ZeptomailOutboundEmail::query()->create([
+            'request_id' => 'zm-detail-pane',
+            'from_email' => 'notify@radiumbox.com',
+            'to_email' => 'buyer@example.com',
+            'subject' => 'Status detail',
+            'event_status' => ZeptomailOutboundEmail::STATUS_SENT,
+            'sent_at' => '2026-12-11 12:30:00',
+        ]);
+
+        $agent = User::factory()->create(['is_active' => true]);
+        $agent->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
+
+        $html = (string) $this->actingAs($agent)
+            ->withHeaders(['X-Inbox-Partial' => '1'])
+            ->get(route('email-inbox.index', [
+                'tab' => 'auto',
+                'thread_id' => ZeptomailOutboundEmail::inboxThreadId((int) $mail->id),
+            ]))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('>ZeptoMail<', $html);
+        $this->assertStringContainsString('email-inbox-delivery-badge--sent', $html);
+        $this->assertStringContainsString('>Sent<', $html);
+    }
 }

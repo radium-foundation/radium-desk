@@ -1,5 +1,6 @@
 import { initCustomer360Drawer } from '../customer-360-drawer';
 import { initEmailInboxLive } from '../email-inbox-live';
+import { initInboxThreadSwap } from '../inbox-thread-swap';
 import { initTooltips } from '../tooltips';
 import { showAppToast } from '../core/toast';
 
@@ -9,17 +10,19 @@ const htmlToPlainText = (html) => {
     return (template.content.textContent ?? '').replace(/\s+\n/g, '\n').trim();
 };
 
-document.addEventListener('DOMContentLoaded', () => {
-    const page = document.getElementById('email-inbox-page');
-    if (!page) {
+let emailImageLightboxBound = false;
+
+const bindEmailInboxRightPane = (page) => {
+    const pane = page.querySelector('section.wa-inbox-chat');
+    if (!pane) {
         return;
     }
 
-    initCustomer360Drawer({
-        pageRoot: page,
-        showToast: showAppToast,
-        initTooltips,
-    });
+    const replyUrl = pane.dataset.emailReplyUrl ?? '';
+    const templatePreviewUrl = pane.dataset.emailTemplatePreviewUrl ?? '';
+    page.dataset.replyUrl = replyUrl;
+    page.dataset.templatePreviewUrl = templatePreviewUrl;
+    page.dataset.activeThread = pane.dataset.emailActiveThread ?? '';
 
     const openEmailCustomer360FromIncident = (incidentId, referenceLabel) => {
         document.dispatchEvent(new CustomEvent('customer360:open', {
@@ -80,118 +83,86 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    const customer360Button = document.getElementById('emailOpenCustomer360');
+    const customer360Button = pane.querySelector('#emailOpenCustomer360');
     customer360Button?.addEventListener('click', () => {
         openEmailCustomer360(customer360Button);
     });
 
-    initEmailInboxLive(page);
-
-    const refreshInboxPage = () => {
-        window.location.reload();
-    };
-
-    document.getElementById('emailInboxManualRefresh')?.addEventListener('click', refreshInboxPage);
-    document.getElementById('emailInboxLiveBannerRefresh')?.addEventListener('click', refreshInboxPage);
-
-    const initEmailImageLightbox = () => {
+    if (!emailImageLightboxBound) {
         const lightbox = document.getElementById('emailInboxImageLightbox');
         const imgEl = document.getElementById('emailInboxLightboxImg');
         const filenameEl = document.getElementById('emailInboxLightboxFilename');
         const downloadEl = document.getElementById('emailInboxLightboxDownload');
-        const messagesEl = document.getElementById('emailInboxMessages');
 
-        if (!lightbox || !imgEl || !messagesEl) {
-            return;
-        }
+        if (lightbox && imgEl) {
+            const close = () => {
+                lightbox.hidden = true;
+                imgEl.removeAttribute('src');
+                if (filenameEl) {
+                    filenameEl.textContent = '';
+                }
+                document.body.classList.remove('wa-inbox-lightbox-open');
+            };
 
-        const close = () => {
-            lightbox.hidden = true;
-            imgEl.removeAttribute('src');
-            if (filenameEl) {
-                filenameEl.textContent = '';
-            }
-            document.body.classList.remove('wa-inbox-lightbox-open');
-        };
+            page.addEventListener('click', (event) => {
+                const trigger = event.target.closest('[data-email-image-lightbox]');
+                if (!trigger || !page.contains(trigger)) {
+                    return;
+                }
 
-        const open = (src, filename, downloadUrl) => {
-            imgEl.src = src;
-            imgEl.alt = filename || 'Email attachment preview';
+                event.preventDefault();
+                const src = trigger.getAttribute('data-image-src');
+                if (!src) {
+                    return;
+                }
 
-            if (filenameEl) {
-                filenameEl.textContent = filename || '';
-            }
+                const filename = trigger.getAttribute('data-filename') ?? '';
+                imgEl.src = src;
+                imgEl.alt = filename || 'Email attachment preview';
 
-            if (downloadEl) {
-                downloadEl.href = downloadUrl || src;
-                downloadEl.download = filename || '';
-            }
+                if (filenameEl) {
+                    filenameEl.textContent = filename;
+                }
 
-            lightbox.hidden = false;
-            document.body.classList.add('wa-inbox-lightbox-open');
-            lightbox.querySelector('[data-email-lightbox-close]')?.focus();
-        };
+                if (downloadEl) {
+                    downloadEl.href = trigger.getAttribute('data-download-url') ?? src;
+                    downloadEl.download = filename;
+                }
 
-        messagesEl.addEventListener('click', (event) => {
-            const trigger = event.target.closest('[data-email-image-lightbox]');
-            if (!trigger) {
-                return;
-            }
+                lightbox.hidden = false;
+                document.body.classList.add('wa-inbox-lightbox-open');
+                lightbox.querySelector('[data-email-lightbox-close]')?.focus();
+            });
 
-            event.preventDefault();
-            const src = trigger.getAttribute('data-image-src');
-            if (!src) {
-                return;
-            }
+            lightbox.addEventListener('click', (event) => {
+                if (event.target.closest('[data-email-lightbox-close]')) {
+                    close();
+                }
+            });
 
-            open(
-                src,
-                trigger.getAttribute('data-filename') ?? '',
-                trigger.getAttribute('data-download-url') ?? src,
-            );
-        });
+            document.addEventListener('keydown', (event) => {
+                if (event.key !== 'Escape' || lightbox.hidden) {
+                    return;
+                }
 
-        lightbox.addEventListener('click', (event) => {
-            if (event.target.closest('[data-email-lightbox-close]')) {
                 close();
-            }
-        });
+            });
 
-        document.addEventListener('keydown', (event) => {
-            if (event.key !== 'Escape' || lightbox.hidden) {
-                return;
-            }
-
-            close();
-        });
-    };
-
-    initEmailImageLightbox();
-
-    const csrf = page.dataset.csrf;
-    const searchToggle = document.getElementById('emailInboxSearchToggle');
-    const searchPanel = document.getElementById('emailInboxSearchPanel');
-    if (searchToggle && searchPanel) {
-        searchToggle.addEventListener('click', () => {
-            const collapsed = searchPanel.classList.toggle('is-collapsed');
-            searchToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-            if (!collapsed) {
-                searchPanel.querySelector('input[type="search"]')?.focus();
-            }
-        });
+            emailImageLightboxBound = true;
+        }
     }
 
-    const composer = document.getElementById('emailInboxComposer');
+    const composer = pane.querySelector('#emailInboxComposer');
     if (!composer) {
         return;
     }
 
+    const csrf = page.dataset.csrf;
     let mode = 'reply';
-    const bodyEl = document.getElementById('emailInboxComposerBody');
-    const sendBtn = document.getElementById('emailInboxSendBtn');
-    const attachInput = document.getElementById('emailInboxAttachInput');
-    const attachChips = document.getElementById('emailInboxAttachChips');
-    const templatePreviewUrl = page.dataset.templatePreviewUrl ?? '';
+    const bodyEl = pane.querySelector('#emailInboxComposerBody');
+    const sendBtn = pane.querySelector('#emailInboxSendBtn');
+    const attachInput = pane.querySelector('#emailInboxAttachInput');
+    const attachChips = pane.querySelector('#emailInboxAttachChips');
     const files = [];
 
     composer.querySelectorAll('[data-composer-tab]').forEach((btn) => {
@@ -199,7 +170,9 @@ document.addEventListener('DOMContentLoaded', () => {
             mode = btn.getAttribute('data-composer-tab') === 'note' ? 'note' : 'reply';
             composer.querySelectorAll('[data-composer-tab]').forEach((b) => b.classList.remove('active'));
             btn.classList.add('active');
-            sendBtn.textContent = mode === 'note' ? 'Save Note' : 'Send Reply';
+            if (sendBtn) {
+                sendBtn.textContent = mode === 'note' ? 'Save Note' : 'Send Reply';
+            }
         });
     });
 
@@ -217,7 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    document.querySelectorAll('.email-inbox-template-pick').forEach((item) => {
+    pane.querySelectorAll('.email-inbox-template-pick').forEach((item) => {
         item.addEventListener('click', async () => {
             if (!bodyEl) {
                 return;
@@ -279,18 +252,17 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         try {
             if (mode === 'note') {
-                const noteUrl = document.getElementById('emailInboxNoteUrl')?.value;
+                const noteUrl = pane.querySelector('#emailInboxNoteUrl')?.value;
                 if (!noteUrl) {
                     return;
                 }
                 await postJson(noteUrl, { body: text });
             } else {
-                const replyUrl = page.dataset.replyUrl;
                 if (!replyUrl) {
                     return;
                 }
                 const form = new FormData();
-                form.append('subject', `Re: ${document.querySelector('.wa-inbox-chat-header .fw-bold')?.textContent ?? 'Message'}`);
+                form.append('subject', `Re: ${pane.querySelector('.wa-inbox-chat-header .fw-bold')?.textContent ?? 'Message'}`);
                 form.append('body_html', `<p>${text.replace(/</g, '&lt;')}</p>`);
                 form.append('template_key', 'blank');
                 files.forEach((file) => form.append('attachments[]', file));
@@ -319,9 +291,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    document.querySelectorAll('.email-inbox-owner-pick').forEach((btn) => {
+    pane.querySelectorAll('.email-inbox-owner-pick').forEach((btn) => {
         btn.addEventListener('click', async () => {
-            const ownerUrl = document.getElementById('emailInboxOwnerUrl')?.value;
+            const ownerUrl = pane.querySelector('#emailInboxOwnerUrl')?.value;
             if (!ownerUrl) {
                 return;
             }
@@ -337,9 +309,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    document.querySelectorAll('.email-inbox-bucket-btn').forEach((btn) => {
+    pane.querySelectorAll('.email-inbox-bucket-btn').forEach((btn) => {
         btn.addEventListener('click', async () => {
-            const bucketUrl = document.getElementById('emailInboxBucketUrl')?.value;
+            const bucketUrl = pane.querySelector('#emailInboxBucketUrl')?.value;
             if (!bucketUrl) {
                 return;
             }
@@ -356,5 +328,48 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.alert('Could not update tab.');
             }
         });
+    });
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    const page = document.getElementById('email-inbox-page');
+    if (!page) {
+        return;
+    }
+
+    initCustomer360Drawer({
+        pageRoot: page,
+        showToast: showAppToast,
+        initTooltips,
+    });
+
+    initEmailInboxLive(page);
+
+    const refreshInboxPage = () => {
+        window.location.reload();
+    };
+
+    document.getElementById('emailInboxManualRefresh')?.addEventListener('click', refreshInboxPage);
+    document.getElementById('emailInboxLiveBannerRefresh')?.addEventListener('click', refreshInboxPage);
+
+    const searchToggle = document.getElementById('emailInboxSearchToggle');
+    const searchPanel = document.getElementById('emailInboxSearchPanel');
+    if (searchToggle && searchPanel) {
+        searchToggle.addEventListener('click', () => {
+            const collapsed = searchPanel.classList.toggle('is-collapsed');
+            searchToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            if (!collapsed) {
+                searchPanel.querySelector('input[type="search"]')?.focus();
+            }
+        });
+    }
+
+    bindEmailInboxRightPane(page);
+
+    initInboxThreadSwap({
+        pageRoot: page,
+        onPaneSwapped: () => {
+            bindEmailInboxRightPane(page);
+        },
     });
 });
