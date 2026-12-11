@@ -25470,6 +25470,16 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-bubble-template-tag { display: inline-block; margin-top: .25rem; font-size: .65rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--bs-secondary-color); opacity: .85; }
 .app-sidebar-wa-icon { position: relative; }
 .app-sidebar-wa-dot { position: absolute; top: 0.05rem; right: -0.15rem; width: 5px; height: 5px; border-radius: 50%; background: #60a5fa; box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.45); pointer-events: none; opacity: 0.9; }
+.app-sidebar-email-icon { position: relative; }
+.app-sidebar-email-dot { position: absolute; top: 0.05rem; right: -0.15rem; width: 5px; height: 5px; border-radius: 50%; background: #60a5fa; box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.45); pointer-events: none; opacity: 0.9; }
+.wa-inbox-unread-dot.wa-inbox-dot--delayed { background: #dc3545; }
+.email-inbox-stream-card { width: 100%; border-radius: 10px; padding: .75rem 1rem; border: 1px solid var(--bs-border-color); }
+.email-inbox-stream-card--inbound { background: #fff; border-left: 3px solid #0d6efd; }
+.email-inbox-stream-card--outbound { background: #e8f8f0; border-color: #b7e4c7; }
+.email-inbox-stream-card--note { background: #fff8e6; border-color: #ffe08a; }
+.email-inbox-attach-chip { display: inline-flex; align-items: center; gap: .25rem; font-size: .75rem; padding: .2rem .45rem; border-radius: 999px; background: rgba(0,0,0,.06); margin: .15rem .25rem 0 0; text-decoration: none; color: inherit; }
+.email-inbox-needs-reply sup { color: #dc3545; font-size: .65em; margin-left: .15rem; }
+.wa-inbox-search-panel.is-collapsed { display: none; }
 .wa-inbox-chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .wa-inbox-chat-header { padding: .85rem 1rem; border-bottom: 1px solid var(--bs-border-color); display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
 .wa-inbox-messages { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .65rem; background: #eef1f5; }

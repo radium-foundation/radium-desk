@@ -146,6 +146,7 @@ use App\Http\Controllers\TeamWorkScheduleController;
 use App\Http\Controllers\TodoController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserTelegramSettingsController;
+use App\Http\Controllers\EmailInboxController;
 use App\Http\Controllers\WhatsAppCloudInboxController;
 use App\Http\Controllers\Workforce\EmployeeSalaryController;
 use App\Http\Controllers\Workforce\LateLoginUnblockController;
@@ -220,6 +221,20 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/whatsapp-inbox/media/{message}', [WhatsAppCloudInboxController::class, 'media'])
         ->whereNumber('message')
         ->name('whatsapp-cloud.media');
+
+    Route::get('/email-inbox', [EmailInboxController::class, 'index'])->name('email-inbox.index');
+    Route::post('/email-inbox/threads/{threadId}/notes', [EmailInboxController::class, 'note'])
+        ->middleware('throttle:60,1')
+        ->name('email-inbox.threads.notes');
+    Route::post('/email-inbox/threads/{threadId}/owner', [EmailInboxController::class, 'assignOwner'])
+        ->name('email-inbox.threads.owner');
+    Route::post('/email-inbox/threads/{threadId}/bucket', [EmailInboxController::class, 'bucket'])
+        ->name('email-inbox.threads.bucket');
+    Route::post('/email-inbox/messages/{incomingEmailMessage}/reply', [EmailInboxController::class, 'reply'])
+        ->middleware('throttle:30,1')
+        ->name('email-inbox.messages.reply');
+    Route::get('/email-inbox/messages/{incomingEmailMessage}/attachments/{attachment}', [EmailInboxController::class, 'downloadAttachment'])
+        ->name('email-inbox.messages.attachments.download');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/live', [DashboardLiveController::class, 'refresh'])->name('dashboard.live');

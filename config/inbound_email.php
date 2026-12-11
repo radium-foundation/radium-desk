@@ -332,4 +332,37 @@ return [
             env('SERVICE_CASE_ESCALATION_LEVEL_1_EMAIL', 'shubhanshi@radiumbox.com'),
         ))),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Agent Email Inbox (/email-inbox)
+    |--------------------------------------------------------------------------
+    */
+
+    'inbox' => [
+        'not_before' => ($notBefore = trim((string) env('INBOUND_EMAIL_INBOX_NOT_BEFORE', ''))) !== ''
+            ? $notBefore
+            : null,
+
+        'default_auto_domains' => [
+            'rdserviceonline.com',
+            'radiumbox.com',
+            'amazon.com',
+            'amazon.in',
+            'alerts.amazon.in',
+            'members.ebay.in',
+            'naukri.com',
+            'tenderdetail.com',
+            'jio.com',
+            'info.hostinger.com',
+            'x.com',
+            '143online.com',
+            'evitamin.in',
+            'vartc.com',
+        ],
+
+        'max_attachments' => 3,
+
+        'max_attachment_mb' => 10,
+    ],
 ];

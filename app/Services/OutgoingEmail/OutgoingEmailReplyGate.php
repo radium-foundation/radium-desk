@@ -68,6 +68,39 @@ class OutgoingEmailReplyGate
     }
 
     /**
+     * Email Inbox: reply without IRA disposition; allows NeedsReview / unlinked operational threads.
+     *
+     * @return array{allowed: bool, reason: ?string}
+     */
+    public function evaluateForInbox(User $user, IncomingEmailMessage $message): array
+    {
+        if (! (bool) config('inbound_email.reply.enabled')) {
+            return ['allowed' => false, 'reason' => 'reply_disabled'];
+        }
+
+        if (! $user->can('email.reply')) {
+            return ['allowed' => false, 'reason' => 'missing_permission'];
+        }
+
+        $mailbox = strtolower(trim((string) $message->mailbox));
+        $allowedMailboxes = array_map('strtolower', config('inbound_email.reply.mailboxes', []));
+
+        if ($mailbox === '' || ! in_array($mailbox, $allowedMailboxes, true)) {
+            return ['allowed' => false, 'reason' => 'mailbox_not_enabled'];
+        }
+
+        if ($message->thread_id === null || trim((string) $message->thread_id) === '') {
+            return ['allowed' => false, 'reason' => 'missing_thread_id'];
+        }
+
+        if ($message->from_email === null || trim((string) $message->from_email) === '') {
+            return ['allowed' => false, 'reason' => 'missing_recipient'];
+        }
+
+        return ['allowed' => true, 'reason' => null];
+    }
+
+    /**
      * Narrow exception: Linked inbound email on a Service Case assigned to this user.
      * Does not grant email.reply and does not apply to Historical / unassigned mail.
      */

@@ -1,3 +1,12 @@
+## 4.2.114 — 2026-12-11 — Agent Email Inbox v1 (`/email-inbox`) (P1 / PR #574)
+
+- **P1 (PR #574):** Two-pane **Email Inbox** at `/email-inbox` — Customers / Others / Auto / Spam tabs, needs-reply SLA dots, non-admin owner assignment, internal notes, spam/auto sender rules, inbox replies (including unlinked Needs Review) with optional attachments, cross-channel WhatsApp + Customer 360 links. Cutover via `INBOUND_EMAIL_INBOX_NOT_BEFORE` for inbox list, sidebar dot, and Email Intake KPI (legacy IRA Learning Center unchanged).
+- **Migrations:** `2026_12_11_000000_create_email_inbox_tables` (`email_inbox_thread_states`, `email_inbox_notes`, `email_inbox_sender_rules`; optional `outgoing_email_messages.attachments` JSON). Set **`DEPLOY_RUN_MIGRATIONS=1`** for this release.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Fresh** verified DB backup required before migrate (do not reuse `20261210T063359Z`). Suggested inbox cutover: `INBOUND_EMAIL_INBOX_NOT_BEFORE=2026-12-11 00:00:00` when ready. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.113 / `eb36527b8` (short `eb36527`).
+- Merge commit (PR #574): `451795b73`.
+
 ## 4.2.113 — 2026-12-11 — WhatsApp Inbox v2: collapsible search, owner, SLA, cutoff (P36 / PR #573)
 
 - **P36 (PR #573):** Collapsible search + default **Needs Reply** on Customers/Others with red superscript count; **Owner** filter and header assignment via existing `incidents.assigned_to_user_id` (non-admin support agents only); working-hours SLA dot (>10m red); **Reply | Note** composer (internal remarks); cross-channel timeline pills; optional `WHATSAPP_CLOUD_INBOX_NOT_BEFORE` non-destructive inbox cutoff. No `Interakt*` changes.

@@ -452,13 +452,16 @@ class AppServiceProvider extends ServiceProvider
         View::composer('layouts.partials.sidebar', function ($view): void {
             if (! config('whatsapp_cloud.enabled')) {
                 $view->with('whatsappSidebarNeedsReplyDot', false);
-
-                return;
+            } else {
+                $view->with(
+                    'whatsappSidebarNeedsReplyDot',
+                    app(\App\Services\WhatsAppCloud\WhatsAppCloudInboxService::class)->sidebarShowsNeedsReplyDot(),
+                );
             }
 
             $view->with(
-                'whatsappSidebarNeedsReplyDot',
-                app(\App\Services\WhatsAppCloud\WhatsAppCloudInboxService::class)->sidebarShowsNeedsReplyDot(),
+                'emailSidebarNeedsReplyDot',
+                app(\App\Services\IncomingEmail\EmailInboxService::class)->sidebarShowsNeedsReplyDot(),
             );
         });
 

@@ -18,6 +18,7 @@ class OutgoingEmailMessage extends Model
         'body_html',
         'body_text',
         'preview',
+        'attachments',
         'thread_id',
         'rfc_message_id',
         'provider',
@@ -34,6 +35,7 @@ class OutgoingEmailMessage extends Model
         return [
             'status' => OutgoingEmailMessageStatus::class,
             'sent_at' => 'datetime',
+            'attachments' => 'array',
         ];
     }
 
