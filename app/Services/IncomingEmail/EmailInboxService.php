@@ -8,6 +8,7 @@ use App\Models\EmailInboxNote;
 use App\Models\EmailInboxSenderRule;
 use App\Models\EmailInboxThreadState;
 use App\Services\Inbox\CustomerLastInteractedAgentResolver;
+use App\Services\Inbox\InboxAcknowledgmentDetector;
 use App\Models\Incident;
 use App\Models\IncomingEmailMessage;
 use App\Models\Order;
@@ -46,6 +47,7 @@ class EmailInboxService
         private readonly Customer360IncidentResolver $customer360IncidentResolver,
         private readonly IncomingEmailLiveContentService $liveContentService,
         private readonly CustomerLastInteractedAgentResolver $customerLastInteractedAgentResolver,
+        private readonly InboxAcknowledgmentDetector $inboxAcknowledgmentDetector,
     ) {}
 
     public function inboxActive(): bool
@@ -137,20 +139,7 @@ class EmailInboxService
                 ->take($limit)
                 ->values();
 
-            $listRows = $filtered->map(function (array $thread) use ($viewer): array {
-                $sla = $thread['needs_reply']
-                    ? $this->slaDotPresentation(
-                        $thread['last_inbound_at'],
-                        $thread['owner']['user_id'] ?? null,
-                        $viewer?->id,
-                    )
-                    : ['dot_class' => null, 'tooltip' => null];
-
-                return array_merge($thread, [
-                    'sla_dot_class' => $sla['dot_class'],
-                    'sla_dot_tooltip' => $sla['tooltip'],
-                ]);
-            })->all();
+            $listRows = $filtered->map(fn (array $thread): array => $this->threadRowWithSlaPresentation($thread, $viewer))->all();
         } elseif ($unifiedNeedsReply) {
             $needsReplyThreads = collect($threads)
                 ->filter(function (array $thread) use ($baseFilter): bool {
@@ -177,18 +166,7 @@ class EmailInboxService
                 : null;
 
             $listRows = $ordered->values()->map(function (array $thread, int $index) use ($viewer, $insertDividerAt, $othersDividerCount): array {
-                $sla = $thread['needs_reply']
-                    ? $this->slaDotPresentation(
-                        $thread['last_inbound_at'],
-                        $thread['owner']['user_id'] ?? null,
-                        $viewer?->id,
-                    )
-                    : ['dot_class' => null, 'tooltip' => null];
-
-                $row = array_merge($thread, [
-                    'sla_dot_class' => $sla['dot_class'],
-                    'sla_dot_tooltip' => $sla['tooltip'],
-                ]);
+                $row = $this->threadRowWithSlaPresentation($thread, $viewer);
 
                 if ($insertDividerAt !== null && $index === $insertDividerAt) {
                     $row['section_divider'] = 'Others · '.$othersDividerCount;
@@ -212,20 +190,7 @@ class EmailInboxService
                 ->take($limit)
                 ->values();
 
-            $listRows = $filtered->map(function (array $thread) use ($viewer): array {
-            $sla = $thread['needs_reply']
-                ? $this->slaDotPresentation(
-                    $thread['last_inbound_at'],
-                    $thread['owner']['user_id'] ?? null,
-                    $viewer?->id,
-                )
-                : ['dot_class' => null, 'tooltip' => null];
-
-                return array_merge($thread, [
-                    'sla_dot_class' => $sla['dot_class'],
-                    'sla_dot_tooltip' => $sla['tooltip'],
-                ]);
-            })->all();
+            $listRows = $filtered->map(fn (array $thread): array => $this->threadRowWithSlaPresentation($thread, $viewer))->all();
         }
 
         return [
@@ -600,6 +565,8 @@ class EmailInboxService
                 'display_title' => $this->displayTitle($messages, $desk),
                 'display_subtitle' => $this->displaySubtitle($messages, $desk),
                 'preview' => (string) ($latestExternalInbound?->displayPreview() ?? ''),
+                'latest_inbound_preview' => (string) ($latestExternalInbound?->displayPreview() ?? ''),
+                'last_outbound_at' => $lastOutboundAt instanceof Carbon ? $lastOutboundAt : ($lastOutboundAt ? Carbon::parse($lastOutboundAt) : null),
                 'has_attachments' => $messages->contains(fn (IncomingEmailMessage $m): bool => (int) $m->attachment_count > 0),
                 'sort_at' => $lastInboundAt ?? now(),
                 'last_inbound_at' => $lastInboundAt instanceof Carbon ? $lastInboundAt : ($lastInboundAt ? Carbon::parse($lastInboundAt) : null),
@@ -1469,6 +1436,62 @@ class EmailInboxService
     }
 
     /**
+     * @param  array<string, mixed>  $thread
+     * @return array<string, mixed>
+     */
+    private function threadRowWithSlaPresentation(array $thread, ?User $viewer): array
+    {
+        $isClosingAck = false;
+        if ($thread['needs_reply']) {
+            $isClosingAck = $this->inboxAcknowledgmentDetector->isEmailClosingAck(
+                (string) $thread['thread_id'],
+                (string) ($thread['latest_inbound_preview'] ?? $thread['preview'] ?? ''),
+                $thread['last_inbound_at'] ?? null,
+                $thread['last_outbound_at'] ?? null,
+            );
+        }
+
+        $lastInboundRaw = $thread['last_inbound_at'] ?? null;
+        $lastInboundAt = $lastInboundRaw instanceof Carbon
+            ? $lastInboundRaw
+            : ($lastInboundRaw !== null ? Carbon::parse($lastInboundRaw) : null);
+
+        $sla = $thread['needs_reply']
+            ? $this->slaDotPresentationForNeedsReply(
+                $lastInboundAt,
+                $thread['owner']['user_id'] ?? null,
+                $viewer?->id,
+                $isClosingAck,
+            )
+            : ['dot_class' => null, 'tooltip' => null];
+
+        return array_merge($thread, [
+            'is_closing_ack' => $isClosingAck,
+            'sla_dot_class' => $sla['dot_class'],
+            'sla_dot_tooltip' => $sla['tooltip'],
+        ]);
+    }
+
+    /**
+     * @return array{dot_class: ?string, tooltip: ?string}
+     */
+    private function slaDotPresentationForNeedsReply(
+        ?Carbon $lastInboundAt,
+        ?int $ownerUserId,
+        ?int $viewerUserId,
+        bool $isClosingAck,
+    ): array {
+        if ($isClosingAck) {
+            return [
+                'dot_class' => 'wa-inbox-dot--closing-ack',
+                'tooltip' => 'Closing acknowledgment — safe to Archive',
+            ];
+        }
+
+        return $this->slaDotPresentation($lastInboundAt, $ownerUserId, $viewerUserId);
+    }
+
+    /**
      * @return array{dot_class: ?string, tooltip: ?string}
      */
     private function slaDotPresentation(?Carbon $lastInboundAt, ?int $ownerUserId, ?int $viewerUserId): array
@@ -1535,9 +1558,12 @@ class EmailInboxService
         ]);
     }
 
-    public function archiveNeedsReply(string $threadId): void
+    public function archiveNeedsReply(string $threadId, ?int $dismissedByUserId = null): void
     {
-        $this->touchThreadState($threadId)->update(['needs_reply_dismissed_at' => now()]);
+        $this->touchThreadState($threadId)->update([
+            'needs_reply_dismissed_at' => now(),
+            'needs_reply_dismissed_by_user_id' => $dismissedByUserId,
+        ]);
         $this->forgetNeedsReplyCache();
     }
 
@@ -1546,7 +1572,10 @@ class EmailInboxService
         EmailInboxThreadState::query()
             ->where('thread_id', $threadId)
             ->whereNotNull('needs_reply_dismissed_at')
-            ->update(['needs_reply_dismissed_at' => null]);
+            ->update([
+                'needs_reply_dismissed_at' => null,
+                'needs_reply_dismissed_by_user_id' => null,
+            ]);
     }
 
     public function handleInboundMessage(IncomingEmailMessage $message): void

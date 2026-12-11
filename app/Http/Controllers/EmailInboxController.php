@@ -232,7 +232,7 @@ class EmailInboxController extends Controller
     {
         $this->assertAccess();
 
-        $this->inboxService->archiveNeedsReply($threadId);
+        $this->inboxService->archiveNeedsReply($threadId, (int) $request->user()->id);
 
         $this->inboxLiveBroadcast->notifyEmailInboxChange('state', $threadId);
 

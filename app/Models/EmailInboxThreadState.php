@@ -14,6 +14,7 @@ class EmailInboxThreadState extends Model
         'last_inbound_at',
         'last_outbound_at',
         'needs_reply_dismissed_at',
+        'needs_reply_dismissed_by_user_id',
     ];
 
     protected function casts(): array
