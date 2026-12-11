@@ -17,7 +17,7 @@ class Customer360IncidentResolver
 
         return Order::query()
             ->whereRaw('LOWER(TRIM(customer_email)) = ?', [$normalized])
-            ->orderByDesc('ordered_at')
+            ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->first();
     }
@@ -39,7 +39,7 @@ class Customer360IncidentResolver
             ->whereHas('incidents', static function (Builder $query): void {
                 $query->whereNotNull('id');
             })
-            ->orderByDesc('ordered_at')
+            ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->first();
 

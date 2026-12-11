@@ -35,7 +35,7 @@ class Customer360OrderRouteLatestCaseTest extends TestCase
             'serial_number' => 'SN-OLD',
             'customer_name' => 'Ravi',
             'customer_email' => $email,
-            'ordered_at' => now()->subDays(30),
+            'created_at' => now()->subDays(30),
             'status' => 'active',
             'created_by' => $agent->id,
         ]);
@@ -45,7 +45,7 @@ class Customer360OrderRouteLatestCaseTest extends TestCase
             'serial_number' => 'SN-NEW',
             'customer_name' => 'Ravi',
             'customer_email' => $email,
-            'ordered_at' => now()->subDay(),
+            'created_at' => now()->subDay(),
             'status' => 'active',
             'created_by' => $agent->id,
         ]);
@@ -67,7 +67,7 @@ class Customer360OrderRouteLatestCaseTest extends TestCase
             'serial_number' => 'SN-STALE',
             'customer_name' => 'Ravi',
             'customer_email' => $email,
-            'ordered_at' => now()->subDays(60),
+            'created_at' => now()->subDays(60),
             'status' => 'active',
             'created_by' => $agent->id,
         ]);
