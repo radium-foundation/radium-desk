@@ -1,3 +1,12 @@
+## 4.2.115 — 2026-12-11 — Dashboard KPI single row, uniform compact style & hover popovers (P2 / PR #575)
+
+- **P2 (PR #575):** Operations dashboard KPI strip keeps up to nine compact cards on one desktop row (`≥1200px`) with uniform 11px labels and 15px metrics; Email Intake, WhatsApp, and To-Do match the icon + two-line layout; shared downward hover popovers with right-edge alignment for trailing cards and higher stacking so tooltips are not clipped above Ready Queue. Code-only; no backend query changes. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup from **`v4.2.114`** deploy (or **`20261210T063359Z`** if deploying before **`v4.2.114`** went live and before **12:03 IST**); **no new dump** required for this release. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.114 / `6985d0dc8` (short `6985d0d`).
+- Merge commit (PR #575): `a423faffb`.
+
 ## 4.2.114 — 2026-12-11 — Agent Email Inbox v1 (`/email-inbox`) (P1 / PR #574)
 
 - **P1 (PR #574):** Two-pane **Email Inbox** at `/email-inbox` — Customers / Others / Auto / Spam tabs, needs-reply SLA dots, non-admin owner assignment, internal notes, spam/auto sender rules, inbox replies (including unlinked Needs Review) with optional attachments, cross-channel WhatsApp + Customer 360 links. Cutover via `INBOUND_EMAIL_INBOX_NOT_BEFORE` for inbox list, sidebar dot, and Email Intake KPI (legacy IRA Learning Center unchanged).
