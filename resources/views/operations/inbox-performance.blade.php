@@ -36,6 +36,11 @@
             </div>
             <button type="submit" class="btn btn-sm btn-primary">Apply</button>
         </div>
+        @if (! empty($report['window_label']))
+            <div class="card-footer py-2 px-3 text-muted small border-top-0 pt-0">
+                Active window (IST): {{ $report['window_label'] }}
+            </div>
+        @endif
     </form>
 
     @php
@@ -98,14 +103,58 @@
                     <tbody>
                         @forelse($report['agents'] ?? [] as $agent)
                             <tr>
-                                <td class="fw-semibold">{{ $agent['agent_name'] }}</td>
-                                <td class="text-end">{{ number_format((int) $agent['replied']) }}</td>
+                                <td class="fw-semibold">
+                                    {{ $agent['agent_name'] }}
+                                    @if ((int) ($agent['off_hours_count'] ?? 0) > 0)
+                                        <div class="text-muted small fw-normal">🌙 {{ (int) $agent['off_hours_count'] }} off-hrs</div>
+                                    @endif
+                                </td>
+                                <td class="text-end">
+                                    {{ number_format((int) $agent['replied']) }}
+                                    @if ($channel === 'all')
+                                        @php
+                                            $waReplied = (int) ($agent['whatsapp']['replied'] ?? 0);
+                                            $mailReplied = (int) ($agent['email']['replied'] ?? 0);
+                                        @endphp
+                                        @if ($waReplied > 0 || $mailReplied > 0)
+                                            <div class="text-muted small">
+                                                @if ($waReplied > 0)
+                                                    WA {{ $waReplied }}@if ($mailReplied > 0) · @endif
+                                                @endif
+                                                @if ($mailReplied > 0)
+                                                    Mail {{ $mailReplied }}
+                                                @endif
+                                            </div>
+                                        @endif
+                                    @endif
+                                </td>
                                 <td class="text-end">{{ number_format((int) $agent['messages_sent']) }}</td>
                                 <td @class(['text-end', 'text-warning' => ! empty($agent['archive_abuse']), 'fw-semibold' => ! empty($agent['archive_abuse'])])>
                                     {{ number_format((int) $agent['archived']) }}
                                     <span class="text-muted small">({{ number_format((float) $agent['archived_pct'], 1) }}%)</span>
+                                    @if ((int) ($agent['reopened_count'] ?? 0) > 0)
+                                        <div @class([
+                                            'small',
+                                            'text-warning' => ! empty($agent['reopen_alert']),
+                                            'text-danger' => ! empty($agent['reopen_alert']),
+                                            'text-muted' => empty($agent['reopen_alert']),
+                                        ])>
+                                            {{ (int) $agent['reopened_count'] }} returned · med {{ $agent['median_reopen_label'] }}
+                                        </div>
+                                    @endif
                                 </td>
-                                <td class="text-end">{{ $agent['median_frt_label'] }}</td>
+                                <td class="text-end">
+                                    @if ($channel === 'all')
+                                        @php
+                                            $waFrt = $agent['whatsapp']['median_frt_label'] ?? '—';
+                                            $mailFrt = $agent['email']['median_frt_label'] ?? '—';
+                                        @endphp
+                                        <div>WA {{ $waFrt }}</div>
+                                        <div class="text-muted small">Mail {{ $mailFrt }}</div>
+                                    @else
+                                        {{ $agent['median_frt_label'] }}
+                                    @endif
+                                </td>
                                 <td class="text-end">{{ isset($agent['sla_met_pct']) ? number_format((float) $agent['sla_met_pct'], 1).'%' : '—' }}</td>
                                 <td class="text-end">
                                     @php

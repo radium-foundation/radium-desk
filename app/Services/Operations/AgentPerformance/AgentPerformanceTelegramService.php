@@ -7,6 +7,7 @@ use App\Enums\LeaveDuration;
 use App\Models\AgentPerformanceTelegramReceipt;
 use App\Models\User;
 use App\Services\Dashboard\TeamActivityCallMetricsService;
+use App\Services\Inbox\InboxPerformanceService;
 use App\Services\Operations\SuperAdminTelegramRecipientService;
 use App\Services\Operations\TeamBroadcast\ApprovedLeaveCoverage;
 use App\Services\Operations\TeamBroadcast\QualifyingWorkSessionQuery;
@@ -49,6 +50,7 @@ final class AgentPerformanceTelegramService
         private readonly TeamActivityCallMetricsService $callMetrics,
         private readonly SuperAdminTelegramRecipientService $recipients,
         private readonly TelegramBotService $telegram,
+        private readonly InboxPerformanceService $inboxPerformance,
     ) {}
 
     /**
@@ -308,7 +310,18 @@ final class AgentPerformanceTelegramService
             $worked = array_keys($worked);
         }
 
-        return new AgentPerformanceGroupContext($leave, $calls, $unavailable, $worked);
+        $inboxSnapshot = null;
+
+        try {
+            $inboxSnapshot = $this->inboxPerformance->buildTelegramSnapshot($window->startsAt, $window->endsAt);
+        } catch (Throwable $exception) {
+            Log::warning('Agent performance Telegram: inbox snapshot unavailable.', [
+                'exception' => $exception::class,
+                'message' => $exception->getMessage(),
+            ]);
+        }
+
+        return new AgentPerformanceGroupContext($leave, $calls, $unavailable, $worked, $inboxSnapshot);
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Services\Operations\AgentPerformance;
 
 use App\Data\TeamActivityCallMetrics;
 use App\Enums\LeaveDuration;
+use App\Services\Inbox\InboxPerformanceTelegramSnapshot;
 
 /**
  * Daily-only additions for the common group leaderboard.
@@ -32,5 +33,6 @@ final class AgentPerformanceGroupContext
         public readonly array $callsByUserId,
         public readonly bool $callsUnavailable = false,
         public readonly ?array $workedUserIds = null,
+        public readonly ?InboxPerformanceTelegramSnapshot $inboxSnapshot = null,
     ) {}
 }

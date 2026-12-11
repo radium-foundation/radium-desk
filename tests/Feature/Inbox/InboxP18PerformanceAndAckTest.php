@@ -181,7 +181,7 @@ class InboxP18PerformanceAndAckTest extends TestCase
             ],
         );
 
-        return WhatsAppCloudMessage::query()->create([
+        $message = WhatsAppCloudMessage::query()->create([
             'wamid' => $wamid,
             'phone_number_id' => '100',
             'wa_id' => self::WA_ID,
@@ -193,9 +193,13 @@ class InboxP18PerformanceAndAckTest extends TestCase
             'delivery_status' => 'sent',
             'is_auto_reply' => $autoReply,
             'sent_by_user_id' => $sentByUserId,
+        ]);
+        $message->forceFill([
             'created_at' => $at,
             'updated_at' => $at,
-        ]);
+        ])->saveQuietly();
+
+        return $message->fresh();
     }
 
     private function createIncomingEmail(string $threadId): void

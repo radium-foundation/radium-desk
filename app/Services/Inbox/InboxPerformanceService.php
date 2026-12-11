@@ -10,6 +10,9 @@ use App\Models\User;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\IncomingEmail\EmailInboxService;
+use App\Services\Operations\AgentPerformance\AgentPerformanceWindow;
+use App\Services\Operations\AgentPerformance\AgentPerformanceWindowResolver;
+use App\Services\Operations\AgentPerformance\StaffDisplayNames;
 use App\Services\Operations\BusinessHoursSlaCalculator;
 use App\Services\Operations\WorkCalendarService;
 use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
@@ -27,6 +30,9 @@ class InboxPerformanceService
         private readonly WorkCalendarService $workCalendarService,
         private readonly WhatsAppCloudInboxService $whatsAppInboxService,
         private readonly EmailInboxService $emailInboxService,
+        private readonly InboxAcknowledgmentDetector $ackDetector,
+        private readonly AgentPerformanceWindowResolver $agentPerformanceWindows,
+        private readonly StaffDisplayNames $staffDisplayNames = new StaffDisplayNames,
     ) {}
 
     /**
@@ -34,19 +40,109 @@ class InboxPerformanceService
      */
     public function buildReport(string $range = 'today', string $channel = 'all'): array
     {
-        [$start, $end] = $this->resolveRange($range);
+        [$start, $end, $windowLabel, $halfOpen] = $this->resolveRange($range);
+        $report = $this->buildReportForPeriod($start, $end, $channel, $windowLabel, $halfOpen);
+        $report['range'] = $range;
+
+        return $report;
+    }
+
+    public function buildTelegramSnapshot(Carbon $startsAt, Carbon $endsAt): InboxPerformanceTelegramSnapshot
+    {
+        $report = $this->buildReportForPeriod($startsAt, $endsAt, 'all', '', true);
+        $kpis = $report['kpis'];
+        $headline = sprintf(
+            '💬 Inbox: WA %s · Mail %s · SLA %s · Cleared %d',
+            $kpis['team_median_frt_whatsapp'] ?? '—',
+            $kpis['team_median_frt_email'] ?? '—',
+            isset($kpis['team_sla_met_pct']) ? number_format((float) $kpis['team_sla_met_pct'], 0).'%' : '—',
+            (int) ($kpis['total_cleared'] ?? 0),
+        );
+
+        $people = array_map(
+            static fn (array $row): array => ['id' => (int) $row['agent_id'], 'name' => (string) $row['agent_name']],
+            $report['agents'],
+        );
+        $labels = $this->staffDisplayNames->labels($people);
+
+        $agentLines = [];
+        foreach ($report['agents'] as $row) {
+            $activity = (int) ($row['replied'] ?? 0) + (int) ($row['archived'] ?? 0) + (int) ($row['messages_sent'] ?? 0);
+            if ($activity <= 0) {
+                continue;
+            }
+
+            $segments = [];
+            $waReplied = (int) ($row['whatsapp']['replied'] ?? 0);
+            if ($waReplied > 0) {
+                $segments[] = sprintf(
+                    'WA %d (%s)',
+                    $waReplied,
+                    $row['whatsapp']['median_frt_label'] ?? '—',
+                );
+            }
+            $mailReplied = (int) ($row['email']['replied'] ?? 0);
+            if ($mailReplied > 0) {
+                $segments[] = sprintf(
+                    'Mail %d (%s)',
+                    $mailReplied,
+                    $row['email']['median_frt_label'] ?? '—',
+                );
+            }
+
+            $line = '• '.$labels[(int) $row['agent_id']].': '.($segments === [] ? '—' : implode(' · ', $segments));
+
+            if (isset($row['sla_met_pct'])) {
+                $line .= ' · SLA '.number_format((float) $row['sla_met_pct'], 0).'%';
+            }
+
+            if ((int) ($row['off_hours_count'] ?? 0) > 0) {
+                $line .= ' · 🌙 '.(int) $row['off_hours_count'];
+            }
+
+            if ((int) ($row['reopened_count'] ?? 0) > 0) {
+                $line .= ' · ↩ '.(int) $row['reopened_count'].' ('.($row['median_reopen_label'] ?? '—').')';
+            }
+
+            if ((int) ($row['live_red_dots'] ?? 0) > 0) {
+                $line .= ' · 🔴 '.(int) $row['live_red_dots'];
+            }
+
+            $agentLines[] = $line;
+        }
+
+        $assignedRed = (int) ($kpis['live_red_dots'] ?? 0);
+        $unassignedRed = (int) ($kpis['live_unassigned_red'] ?? 0);
+        $pendingLine = ($assignedRed > 0 || $unassignedRed > 0)
+            ? sprintf('⚠️ Pending: %d red · UA %d', $assignedRed, $unassignedRed)
+            : null;
+
+        return new InboxPerformanceTelegramSnapshot($headline, $agentLines, $pendingLine);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildReportForPeriod(
+        Carbon $start,
+        Carbon $end,
+        string $channel,
+        string $windowLabel,
+        bool $halfOpen,
+    ): array {
         $agents = $this->activeSupportAgents();
         $agentRows = $agents
-            ->map(fn (User $agent): array => $this->agentRow($agent, $start, $end, $channel))
+            ->map(fn (User $agent): array => $this->agentRow($agent, $start, $end, $channel, $halfOpen))
             ->values()
             ->all();
 
         return [
-            'range' => $range,
+            'window_label' => $windowLabel,
             'channel' => $channel,
             'period_start' => $start,
             'period_end' => $end,
-            'kpis' => $this->teamKpis($agentRows, $channel, $start, $end),
+            'period_half_open' => $halfOpen,
+            'kpis' => $this->teamKpis($agentRows, $channel, $start, $end, $halfOpen),
             'agents' => $agentRows,
         ];
     }
@@ -65,40 +161,95 @@ class InboxPerformanceService
     }
 
     /**
-     * @return array{0: Carbon, 1: Carbon}
+     * @return array{0: Carbon, 1: Carbon, 2: string, 3: bool}
      */
     private function resolveRange(string $range): array
     {
-        $tz = config('app.timezone');
+        $tz = AgentPerformanceWindow::TIMEZONE;
         $now = now($tz);
 
+        if ($range === 'today') {
+            $startsAt = $this->mostRecentBusinessDayStart($now);
+
+            return [
+                $startsAt,
+                $now->copy(),
+                $this->formatWindowLabel($startsAt, $now),
+                false,
+            ];
+        }
+
+        if ($range === 'yesterday') {
+            $todayStart = $this->mostRecentBusinessDayStart($now);
+            $startsAt = $todayStart->copy()->subDay();
+
+            return [
+                $startsAt,
+                $todayStart->copy(),
+                $this->formatWindowLabel($startsAt, $todayStart),
+                true,
+            ];
+        }
+
         return match ($range) {
-            'yesterday' => [
-                $now->copy()->subDay()->startOfDay(),
-                $now->copy()->subDay()->endOfDay(),
-            ],
             '7d' => [
                 $now->copy()->subDays(6)->startOfDay(),
                 $now->copy()->endOfDay(),
+                $this->formatWindowLabel(
+                    $now->copy()->subDays(6)->startOfDay(),
+                    $now->copy()->endOfDay(),
+                ),
+                false,
             ],
             '30d' => [
                 $now->copy()->subDays(29)->startOfDay(),
                 $now->copy()->endOfDay(),
+                $this->formatWindowLabel(
+                    $now->copy()->subDays(29)->startOfDay(),
+                    $now->copy()->endOfDay(),
+                ),
+                false,
             ],
             default => [
                 $now->copy()->startOfDay(),
                 $now->copy()->endOfDay(),
+                $this->formatWindowLabel($now->copy()->startOfDay(), $now->copy()->endOfDay()),
+                false,
             ],
         };
+    }
+
+    private function mostRecentBusinessDayStart(Carbon $now): Carbon
+    {
+        $candidate = $now->copy()->startOfDay()->setTime(18, 30, 0);
+
+        if ($now->lt($candidate)) {
+            return $candidate->subDay();
+        }
+
+        return $candidate;
+    }
+
+    private function formatWindowLabel(Carbon $start, Carbon $end): string
+    {
+        $tz = AgentPerformanceWindow::TIMEZONE;
+        $from = $start->copy()->timezone($tz);
+        $to = $end->copy()->timezone($tz);
+
+        return sprintf(
+            '%s → %s IST',
+            $from->format('j M H:i'),
+            $to->format('j M H:i'),
+        );
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function agentRow(User $agent, Carbon $start, Carbon $end, string $channel): array
+    private function agentRow(User $agent, Carbon $start, Carbon $end, string $channel, bool $halfOpen): array
     {
-        $wa = $channel === 'email' ? $this->emptyChannelMetrics() : $this->whatsappAgentMetrics($agent, $start, $end);
-        $email = $channel === 'whatsapp' ? $this->emptyChannelMetrics() : $this->emailAgentMetrics($agent, $start, $end);
+        $wa = $channel === 'email' ? $this->emptyChannelMetrics() : $this->whatsappAgentMetrics($agent, $start, $end, $halfOpen);
+        $email = $channel === 'whatsapp' ? $this->emptyChannelMetrics() : $this->emailAgentMetrics($agent, $start, $end, $halfOpen);
 
         $replied = $wa['replied_threads'] + $email['replied_threads'];
         $messagesSent = $wa['messages_sent'] + $email['messages_sent'];
@@ -109,8 +260,15 @@ class InboxPerformanceService
         $frtMinutes = array_merge($wa['frt_minutes'], $email['frt_minutes']);
         $slaEpisodes = $wa['sla_episodes'] + $email['sla_episodes'];
         $slaMet = $wa['sla_met'] + $email['sla_met'];
+        $reopenedCount = $wa['reopened_count'] + $email['reopened_count'];
+        $reopenMinutes = array_merge($wa['reopen_minutes'], $email['reopen_minutes']);
+        $offHoursCount = $wa['off_hours_count'] + $email['off_hours_count'];
 
         $live = $this->liveOpenAndRedDots($agent, $channel);
+
+        $waMedian = $this->median($wa['frt_minutes']);
+        $emailMedian = $this->median($email['frt_minutes']);
+        $medianReopen = $this->median($reopenMinutes);
 
         return [
             'agent_id' => $agent->id,
@@ -119,11 +277,26 @@ class InboxPerformanceService
             'messages_sent' => $messagesSent,
             'archived' => $archived,
             'archived_pct' => $archivedPct,
+            'reopened_count' => $reopenedCount,
+            'median_reopen_minutes' => $medianReopen,
+            'median_reopen_label' => $this->formatMinutes($medianReopen),
+            'reopen_alert' => $reopenedCount > 0 && $medianReopen !== null && $medianReopen < 120,
             'cleared' => $cleared,
             'archive_abuse' => $archivedPct > 25 && $cleared >= 5,
+            'off_hours_count' => $offHoursCount,
             'median_frt_minutes' => $this->median($frtMinutes),
             'median_frt_label' => $this->formatMinutes($this->median($frtMinutes)),
             'sla_met_pct' => $slaEpisodes > 0 ? round(($slaMet / $slaEpisodes) * 100, 1) : null,
+            'whatsapp' => [
+                'replied' => $wa['replied_threads'],
+                'median_frt_minutes' => $waMedian,
+                'median_frt_label' => $this->formatMinutes($waMedian),
+            ],
+            'email' => [
+                'replied' => $email['replied_threads'],
+                'median_frt_minutes' => $emailMedian,
+                'median_frt_label' => $this->formatMinutes($emailMedian),
+            ],
             'live_open' => $live['open'],
             'live_red_dots' => $live['red'],
             'live_unassigned_red' => $live['unassigned_red'],
@@ -139,30 +312,43 @@ class InboxPerformanceService
     }
 
     /**
-     * @return array{replied_threads: int, messages_sent: int, archived: int, frt_minutes: list<int>, sla_episodes: int, sla_met: int}
+     * @return array{
+     *     replied_threads: int,
+     *     messages_sent: int,
+     *     archived: int,
+     *     frt_minutes: list<int>,
+     *     sla_episodes: int,
+     *     sla_met: int,
+     *     reopened_count: int,
+     *     reopen_minutes: list<int>,
+     *     off_hours_count: int
+     * }
      */
-    private function whatsappAgentMetrics(User $agent, Carbon $start, Carbon $end): array
+    private function whatsappAgentMetrics(User $agent, Carbon $start, Carbon $end, bool $halfOpen): array
     {
-        $outbound = WhatsAppCloudMessage::query()
+        $outboundQuery = WhatsAppCloudMessage::query()
             ->where('direction', 'outbound')
             ->where('is_auto_reply', false)
-            ->where('sent_by_user_id', $agent->id)
-            ->whereBetween('created_at', [$start, $end])
-            ->get(['wa_id', 'created_at']);
+            ->where('sent_by_user_id', $agent->id);
+        $this->applyPeriod($outboundQuery, 'created_at', $start, $end, $halfOpen);
+        $outbound = $outboundQuery->get(['wa_id', 'created_at']);
 
         $repliedWaIds = $outbound->pluck('wa_id')->unique();
         $messagesSent = $outbound->count();
 
-        $archivedRows = WhatsAppCloudContact::query()
-            ->where('needs_reply_dismissed_by_user_id', $agent->id)
-            ->whereBetween('needs_reply_dismissed_at', [$start, $end])
-            ->get(['wa_id', 'needs_reply_dismissed_at']);
+        $archivedQuery = WhatsAppCloudContact::query()
+            ->where('needs_reply_dismissed_by_user_id', $agent->id);
+        $this->applyPeriod($archivedQuery, 'needs_reply_dismissed_at', $start, $end, $halfOpen);
+        $archivedRows = $archivedQuery->get(['wa_id', 'needs_reply_dismissed_at']);
 
         $archived = $archivedRows->count();
 
         $frtMinutes = [];
         $slaEpisodes = 0;
         $slaMet = 0;
+        $reopenedCount = 0;
+        $reopenMinutes = [];
+        $offHoursTouches = [];
 
         foreach ($outbound as $reply) {
             $episode = $this->whatsappEpisodeStart((string) $reply->wa_id, $reply->created_at);
@@ -175,6 +361,9 @@ class InboxPerformanceService
             if ($minutes <= self::WHATSAPP_SLA_MINUTES) {
                 $slaMet++;
             }
+            if ($this->isOffHoursHandling($agent, $reply->created_at)) {
+                $offHoursTouches[(string) $reply->wa_id] = true;
+            }
         }
 
         foreach ($archivedRows as $row) {
@@ -185,6 +374,11 @@ class InboxPerformanceService
             if ($clearedAt === null) {
                 continue;
             }
+            $reopenedAt = $this->whatsappArchiveReopenAt((string) $row->wa_id, $clearedAt);
+            if ($reopenedAt !== null) {
+                $reopenedCount++;
+                $reopenMinutes[] = max(0, (int) $clearedAt->diffInMinutes($reopenedAt));
+            }
             $episode = $this->whatsappEpisodeStart((string) $row->wa_id, $clearedAt);
             if ($episode === null) {
                 continue;
@@ -192,8 +386,11 @@ class InboxPerformanceService
             $minutes = $this->workingMinutesForAgent($agent, $episode, $clearedAt);
             $frtMinutes[] = $minutes;
             $slaEpisodes++;
-            if ($minutes <= self::WHATSAPP_SLA_MINUTES) {
+            if ($minutes <= self::WHATSAPP_SLA_MINUTES && $reopenedAt === null) {
                 $slaMet++;
+            }
+            if ($this->isOffHoursHandling($agent, $clearedAt)) {
+                $offHoursTouches[(string) $row->wa_id] = true;
             }
         }
 
@@ -204,33 +401,49 @@ class InboxPerformanceService
             'frt_minutes' => $frtMinutes,
             'sla_episodes' => $slaEpisodes,
             'sla_met' => $slaMet,
+            'reopened_count' => $reopenedCount,
+            'reopen_minutes' => $reopenMinutes,
+            'off_hours_count' => count($offHoursTouches),
         ];
     }
 
     /**
-     * @return array{replied_threads: int, messages_sent: int, archived: int, frt_minutes: list<int>, sla_episodes: int, sla_met: int}
+     * @return array{
+     *     replied_threads: int,
+     *     messages_sent: int,
+     *     archived: int,
+     *     frt_minutes: list<int>,
+     *     sla_episodes: int,
+     *     sla_met: int,
+     *     reopened_count: int,
+     *     reopen_minutes: list<int>,
+     *     off_hours_count: int
+     * }
      */
-    private function emailAgentMetrics(User $agent, Carbon $start, Carbon $end): array
+    private function emailAgentMetrics(User $agent, Carbon $start, Carbon $end, bool $halfOpen): array
     {
-        $outbound = OutgoingEmailMessage::query()
+        $outboundQuery = OutgoingEmailMessage::query()
             ->where('sent_by_user_id', $agent->id)
-            ->whereNotNull('sent_at')
-            ->whereBetween('sent_at', [$start, $end])
-            ->get(['thread_id', 'sent_at']);
+            ->whereNotNull('sent_at');
+        $this->applyPeriod($outboundQuery, 'sent_at', $start, $end, $halfOpen);
+        $outbound = $outboundQuery->get(['thread_id', 'sent_at']);
 
         $repliedThreads = $outbound->pluck('thread_id')->filter()->unique();
         $messagesSent = $outbound->count();
 
-        $archivedRows = EmailInboxThreadState::query()
-            ->where('needs_reply_dismissed_by_user_id', $agent->id)
-            ->whereBetween('needs_reply_dismissed_at', [$start, $end])
-            ->get(['thread_id', 'needs_reply_dismissed_at']);
+        $archivedQuery = EmailInboxThreadState::query()
+            ->where('needs_reply_dismissed_by_user_id', $agent->id);
+        $this->applyPeriod($archivedQuery, 'needs_reply_dismissed_at', $start, $end, $halfOpen);
+        $archivedRows = $archivedQuery->get(['thread_id', 'needs_reply_dismissed_at']);
 
         $archived = $archivedRows->count();
 
         $frtMinutes = [];
         $slaEpisodes = 0;
         $slaMet = 0;
+        $reopenedCount = 0;
+        $reopenMinutes = [];
+        $offHoursTouches = [];
 
         foreach ($outbound as $reply) {
             $threadId = (string) $reply->thread_id;
@@ -247,6 +460,9 @@ class InboxPerformanceService
             if ($minutes <= self::EMAIL_SLA_MINUTES) {
                 $slaMet++;
             }
+            if ($this->isOffHoursHandling($agent, $reply->sent_at)) {
+                $offHoursTouches[$threadId] = true;
+            }
         }
 
         foreach ($archivedRows as $row) {
@@ -257,15 +473,24 @@ class InboxPerformanceService
             if ($clearedAt === null) {
                 continue;
             }
-            $episode = $this->emailEpisodeStart((string) $row->thread_id, $clearedAt);
+            $threadId = (string) $row->thread_id;
+            $reopenedAt = $this->emailArchiveReopenAt($threadId, $clearedAt);
+            if ($reopenedAt !== null) {
+                $reopenedCount++;
+                $reopenMinutes[] = max(0, (int) $clearedAt->diffInMinutes($reopenedAt));
+            }
+            $episode = $this->emailEpisodeStart($threadId, $clearedAt);
             if ($episode === null) {
                 continue;
             }
             $minutes = $this->workingMinutesForAgent($agent, $episode, $clearedAt);
             $frtMinutes[] = $minutes;
             $slaEpisodes++;
-            if ($minutes <= self::EMAIL_SLA_MINUTES) {
+            if ($minutes <= self::EMAIL_SLA_MINUTES && $reopenedAt === null) {
                 $slaMet++;
+            }
+            if ($this->isOffHoursHandling($agent, $clearedAt)) {
+                $offHoursTouches[$threadId] = true;
             }
         }
 
@@ -276,11 +501,24 @@ class InboxPerformanceService
             'frt_minutes' => $frtMinutes,
             'sla_episodes' => $slaEpisodes,
             'sla_met' => $slaMet,
+            'reopened_count' => $reopenedCount,
+            'reopen_minutes' => $reopenMinutes,
+            'off_hours_count' => count($offHoursTouches),
         ];
     }
 
     /**
-     * @return array{replied_threads: int, messages_sent: int, archived: int, frt_minutes: list<int>, sla_episodes: int, sla_met: int}
+     * @return array{
+     *     replied_threads: int,
+     *     messages_sent: int,
+     *     archived: int,
+     *     frt_minutes: list<int>,
+     *     sla_episodes: int,
+     *     sla_met: int,
+     *     reopened_count: int,
+     *     reopen_minutes: list<int>,
+     *     off_hours_count: int
+     * }
      */
     private function emptyChannelMetrics(): array
     {
@@ -291,7 +529,54 @@ class InboxPerformanceService
             'frt_minutes' => [],
             'sla_episodes' => 0,
             'sla_met' => 0,
+            'reopened_count' => 0,
+            'reopen_minutes' => [],
+            'off_hours_count' => 0,
         ];
+    }
+
+    private function whatsappArchiveReopenAt(string $waId, Carbon $dismissedAt): ?Carbon
+    {
+        $deadline = $dismissedAt->copy()->addHours(24);
+        $inbounds = WhatsAppCloudMessage::query()
+            ->where('wa_id', $waId)
+            ->where('direction', 'inbound')
+            ->where('created_at', '>', $dismissedAt)
+            ->where('created_at', '<=', $deadline)
+            ->orderBy('created_at')
+            ->get(['body', 'created_at', 'direction', 'wa_id']);
+
+        foreach ($inbounds as $message) {
+            if ($this->ackDetector->isWhatsAppClosingAck($message)) {
+                continue;
+            }
+
+            return $message->created_at;
+        }
+
+        return null;
+    }
+
+    private function emailArchiveReopenAt(string $threadId, Carbon $dismissedAt): ?Carbon
+    {
+        $deadline = $dismissedAt->copy()->addHours(24);
+        $inbounds = IncomingEmailMessage::query()
+            ->where('thread_id', $threadId)
+            ->where('received_at', '>', $dismissedAt)
+            ->where('received_at', '<=', $deadline)
+            ->orderBy('received_at')
+            ->get(['preview', 'received_at', 'thread_id']);
+
+        foreach ($inbounds as $message) {
+            $body = (string) ($message->preview ?? '');
+            if ($this->ackDetector->isClosingAckBody($body)) {
+                continue;
+            }
+
+            return $message->received_at !== null ? Carbon::parse($message->received_at) : null;
+        }
+
+        return null;
     }
 
     private function whatsappEpisodeStart(string $waId, Carbon $clearedAt): ?Carbon
@@ -342,12 +627,60 @@ class InboxPerformanceService
     {
         $schedule = $this->workCalendarService->scheduleFor($agent) ?? $this->defaultSchedule();
 
+        if ($this->isFullyOffHoursEpisode($agent, $schedule, $from, $to)) {
+            return 0;
+        }
+
         return $this->slaCalculator->elapsedBusinessMinutes($from, $to, $agent, $schedule);
+    }
+
+    private function isFullyOffHoursEpisode(User $agent, TeamMemberWorkSchedule $schedule, Carbon $from, Carbon $to): bool
+    {
+        return ! $this->isAgentWorkingInstant($agent, $schedule, $from)
+            && ! $this->isAgentWorkingInstant($agent, $schedule, $to);
+    }
+
+    private function isOffHoursHandling(User $agent, Carbon $at): bool
+    {
+        $schedule = $this->workCalendarService->scheduleFor($agent, $at) ?? $this->defaultSchedule();
+
+        return ! $this->isAgentWorkingInstant($agent, $schedule, $at);
+    }
+
+    private function isAgentWorkingInstant(User $agent, TeamMemberWorkSchedule $schedule, Carbon $at): bool
+    {
+        if ($this->workCalendarService->isCompanyHoliday($at)) {
+            return false;
+        }
+
+        if ($this->workCalendarService->hasApprovedLeave($agent, $at)) {
+            return false;
+        }
+
+        if (! $this->workCalendarService->isWorkingDay($schedule, $at)) {
+            return false;
+        }
+
+        return $this->workCalendarService->isWithinWorkingHours($schedule, $at);
     }
 
     private function defaultSchedule(): TeamMemberWorkSchedule
     {
         return $this->slaCalculator->defaultSchedule();
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>  $query
+     */
+    private function applyPeriod($query, string $column, Carbon $start, Carbon $end, bool $halfOpen): void
+    {
+        $query->where($column, '>=', $start);
+
+        if ($halfOpen) {
+            $query->where($column, '<', $end);
+        } else {
+            $query->where($column, '<=', $end);
+        }
     }
 
     /**
@@ -389,7 +722,7 @@ class InboxPerformanceService
      * @param  list<array<string, mixed>>  $agentRows
      * @return array<string, mixed>
      */
-    private function teamKpis(array $agentRows, string $channel, Carbon $start, Carbon $end): array
+    private function teamKpis(array $agentRows, string $channel, Carbon $start, Carbon $end, bool $halfOpen): array
     {
         $waFrt = [];
         $emailFrt = [];
@@ -414,13 +747,13 @@ class InboxPerformanceService
         $agents = $this->activeSupportAgents();
         foreach ($agents as $agent) {
             if ($channel !== 'email') {
-                $wa = $this->whatsappAgentMetrics($agent, $start, $end);
+                $wa = $this->whatsappAgentMetrics($agent, $start, $end, $halfOpen);
                 $waFrt = array_merge($waFrt, $wa['frt_minutes']);
                 $slaEpisodes += $wa['sla_episodes'];
                 $slaMet += $wa['sla_met'];
             }
             if ($channel !== 'whatsapp') {
-                $em = $this->emailAgentMetrics($agent, $start, $end);
+                $em = $this->emailAgentMetrics($agent, $start, $end, $halfOpen);
                 $emailFrt = array_merge($emailFrt, $em['frt_minutes']);
                 $slaEpisodes += $em['sla_episodes'];
                 $slaMet += $em['sla_met'];

@@ -147,6 +147,17 @@ class AgentPerformanceGroupFormatter
                 );
                 $footer[] = '★ Calls: '.implode(', ', $summary);
             }
+
+            $inbox = $context->inboxSnapshot;
+            if ($inbox !== null) {
+                $footer[] = $this->escape($inbox->headline);
+                foreach ($inbox->agentLines as $line) {
+                    $footer[] = $this->escape($line);
+                }
+                if ($inbox->pendingLine !== null) {
+                    $footer[] = $this->escape($inbox->pendingLine);
+                }
+            }
         }
 
         $footer[] = $legend;
