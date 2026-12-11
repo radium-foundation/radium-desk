@@ -1,4 +1,5 @@
 import { initCustomer360Drawer } from '../customer-360-drawer';
+import { initWhatsAppInboxLive } from '../whatsapp-inbox-live';
 import { initInboxThreadSwap } from '../inbox-thread-swap';
 import { initTooltips } from '../tooltips';
 import { showAppToast } from '../core/toast';
@@ -445,6 +446,8 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast: showAppToast,
         initTooltips,
     });
+
+    initWhatsAppInboxLive(pageRoot);
 
     initWaCustomer360EnterShortcut();
     initWaInboxSearchToggle();

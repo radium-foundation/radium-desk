@@ -3,7 +3,6 @@
 namespace App\Events\Dashboard;
 
 use App\Broadcasting\Concerns\UsesQueuedRealtimeBroadcast;
-use App\Models\User;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -18,8 +17,9 @@ class EmailInboxUpdated implements ShouldBroadcast
     use UsesQueuedRealtimeBroadcast;
 
     public function __construct(
-        public User $recipient,
-        public string $signature,
+        public string $type,
+        public string $threadKey,
+        public int $ts,
     ) {}
 
     /**
@@ -28,7 +28,7 @@ class EmailInboxUpdated implements ShouldBroadcast
     public function broadcastOn(): array
     {
         return [
-            new PrivateChannel('email-inbox.'.$this->recipient->id),
+            new PrivateChannel('email-inbox'),
         ];
     }
 
@@ -43,7 +43,9 @@ class EmailInboxUpdated implements ShouldBroadcast
     public function broadcastWith(): array
     {
         return [
-            'signature' => $this->signature,
+            'type' => $this->type,
+            'thread_key' => $this->threadKey,
+            'ts' => $this->ts,
         ];
     }
 }
