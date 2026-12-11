@@ -5,8 +5,10 @@
 - **P17 (addendum):** Official HTML signature styling (`#e11d48` accent bar, agent + company blocks); composer preview `Auto-signature: {Name} (Customer Service) · Phil Technologies (P) Limited`.
 - **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
 - **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
-- **Protected configuration:** do not edit production `.env` unless Owner authorizes.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T071454Z`** (`cloud_uploaded`, `artifacts_verified: true`, `<24h`). `META_WHATSAPP_ENABLED=false` unless separately authorized.
 - Rollback target: v4.2.127 / `8e59801f8` (short `8e59801`).
+- Merge commit (PR #590): `d1db8606e` (short `d1db860`).
+- Pre-RIP: **`RIP-111226-1736-radium-desk-pre-v42128-p17-8e59801`** (live **`8e59801`** / `v4.2.127`); Post-RIP: after **`v4.2.128`** deploy (`status=deployed`; **not** `known-good` until Owner visual Email Inbox signature/template sign-off).
 
 ## 4.2.127 — 2026-12-11 — Email Inbox auto agent signature (P16 / PR #589)
 
