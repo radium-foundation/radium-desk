@@ -42,9 +42,12 @@
                 data-todo-url="{{ route('todos.index') }}"
                 aria-label="Open to-dos"
                 title="{{ $tooltipTitle }}">
-            <div class="dashboard-todo-kpi__body">
-                <div class="dashboard-todo-kpi__title">To-Do</div>
-                <div class="dashboard-todo-kpi__value">{{ number_format($pending) }}</div>
+            <div class="dashboard-kpi-icon text-secondary">
+                <i class="bi bi-check2-square" aria-hidden="true"></i>
+            </div>
+            <div class="dashboard-kpi-content">
+                <div class="dashboard-kpi-label dashboard-todo-kpi__title">To-Do</div>
+                <div class="dashboard-kpi-value dashboard-todo-kpi__value">{{ number_format($pending) }}</div>
             </div>
         </button>
     @endif

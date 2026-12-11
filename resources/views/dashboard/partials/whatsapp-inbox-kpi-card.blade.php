@@ -16,16 +16,19 @@
        ])
        data-whatsapp-inbox-kpi
        aria-label="WhatsApp: {{ number_format($widget['needs_attention']) }} needs reply">
-        <div class="dashboard-whatsapp-inbox-kpi__body">
-            <div class="dashboard-whatsapp-inbox-kpi__title">{{ $widget['title'] }}</div>
-            <div class="dashboard-whatsapp-inbox-kpi__value">{{ number_format($widget['needs_attention']) }}</div>
+        <div class="dashboard-kpi-icon text-success">
+            <i class="bi bi-whatsapp" aria-hidden="true"></i>
+        </div>
+        <div class="dashboard-kpi-content">
+            <div class="dashboard-kpi-label dashboard-whatsapp-inbox-kpi__title">{{ $widget['title'] }}</div>
+            <div class="dashboard-kpi-value dashboard-whatsapp-inbox-kpi__value">{{ number_format($widget['needs_attention']) }}</div>
         </div>
 
-        <div class="dashboard-whatsapp-inbox-kpi__hover" role="tooltip" aria-hidden="true">
-            <div class="dashboard-whatsapp-inbox-kpi__hover-title">Needs Reply</div>
+        <div class="dashboard-kpi-hover-popover dashboard-kpi-hover-popover--align-end dashboard-whatsapp-inbox-kpi__hover" role="tooltip" aria-hidden="true">
+            <div class="dashboard-kpi-hover-popover__heading dashboard-whatsapp-inbox-kpi__hover-title">Needs Reply</div>
             <div class="dashboard-whatsapp-inbox-kpi__hover-list">
                 @foreach($widget['hover']['needs_reply'] as $row)
-                    <div class="dashboard-whatsapp-inbox-kpi__hover-row">
+                    <div class="dashboard-kpi-hover-popover__row dashboard-whatsapp-inbox-kpi__hover-row">
                         <span class="dashboard-whatsapp-inbox-kpi__hover-label">{{ $row['label'] }}</span>
                         <span class="dashboard-whatsapp-inbox-kpi__hover-count">{{ number_format($row['count']) }}</span>
                     </div>

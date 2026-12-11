@@ -14,9 +14,12 @@ const METRIC_SELECTOR = [
     '.dashboard-kpi-value',
     '.dashboard-kpi-value-number',
     '.dashboard-email-intake-kpi__value',
+    '.dashboard-whatsapp-inbox-kpi__value',
     '.dashboard-email-intake-kpi__subtitle',
     '.dashboard-email-intake-kpi__hover-count',
     '.dashboard-email-intake-kpi__hover-label',
+    '.dashboard-whatsapp-inbox-kpi__hover-count',
+    '.dashboard-whatsapp-inbox-kpi__hover-label',
     '.agent-kpi-tile__value',
     '.agent-kpi-tile__meta',
     '.agent-kpi-tile__detail',
@@ -25,6 +28,9 @@ const METRIC_SELECTOR = [
     '.agent-kpi-tile__title',
     '.dashboard-kpi-label',
     '.dashboard-email-intake-kpi__title',
+    '.dashboard-whatsapp-inbox-kpi__title',
+    '.dashboard-todo-kpi__value',
+    '.dashboard-todo-kpi__title',
 ].join(', ');
 
 const normalizeWhitespace = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -62,7 +68,7 @@ export const kpiItemStructureKey = (element) => {
     }
 
     const label = element.querySelector(
-        '.dashboard-kpi-label, .agent-kpi-tile__title, .dashboard-email-intake-kpi__title',
+        '.dashboard-kpi-label, .agent-kpi-tile__title, .dashboard-email-intake-kpi__title, .dashboard-whatsapp-inbox-kpi__title, .dashboard-todo-kpi__title',
     )?.textContent;
 
     return [
@@ -70,6 +76,7 @@ export const kpiItemStructureKey = (element) => {
         element.dataset.workspace ?? '',
         element.getAttribute('href') ?? '',
         element.hasAttribute('data-email-intake-kpi') ? 'email-intake' : '',
+        element.hasAttribute('data-whatsapp-inbox-kpi') ? 'whatsapp-inbox' : '',
         element.classList.contains('dashboard-kpi-item--total-users') ? 'total-users' : '',
         element.classList.contains('dashboard-kpi-item--online-users') ? 'online-users' : '',
         element.classList.contains('agent-kpi-tile--work') ? 'agent-work' : '',
@@ -97,7 +104,7 @@ export const kpiStripStructureSignature = (root) => {
         ].join('>');
     }
 
-    return Array.from(root.querySelectorAll('.dashboard-kpi-item, [data-email-intake-kpi]'))
+    return Array.from(root.querySelectorAll('.dashboard-kpi-item, [data-email-intake-kpi], [data-whatsapp-inbox-kpi]'))
         .map(kpiItemStructureKey)
         .join('>');
 };
@@ -115,7 +122,7 @@ export const kpiStripMetricSignature = (root) => {
         .join('|');
 
     const itemClasses = Array.from(clone.querySelectorAll(
-        '.dashboard-kpi-item, .agent-kpi-tile, [data-email-intake-kpi], .agent-appointment-banner-sticky-host',
+        '.dashboard-kpi-item, .agent-kpi-tile, [data-email-intake-kpi], [data-whatsapp-inbox-kpi], .agent-appointment-banner-sticky-host',
     ))
         .map((el) => normalizeWhitespace(el.getAttribute('class')))
         .join('|');
@@ -194,8 +201,8 @@ const patchMetricSubtree = (current, next) => {
         syncClassList(node, nextNode);
     });
 
-    const currentHover = current.querySelector('.dashboard-email-intake-kpi__hover');
-    const nextHover = next.querySelector('.dashboard-email-intake-kpi__hover');
+    const currentHover = current.querySelector('.dashboard-email-intake-kpi__hover, .dashboard-whatsapp-inbox-kpi__hover');
+    const nextHover = next.querySelector('.dashboard-email-intake-kpi__hover, .dashboard-whatsapp-inbox-kpi__hover');
 
     if (currentHover && nextHover && currentHover.innerHTML !== nextHover.innerHTML) {
         currentHover.innerHTML = nextHover.innerHTML;
@@ -250,8 +257,8 @@ export const patchKpiStrip = (currentRoot, nextRoot, nextFragment = null) => {
         return kpiStripMetricSignature(currentRoot) === kpiStripMetricSignature(nextRoot);
     }
 
-    const currentItems = Array.from(currentRoot.querySelectorAll('.dashboard-kpi-item, [data-email-intake-kpi]'));
-    const nextItems = Array.from(nextRoot.querySelectorAll('.dashboard-kpi-item, [data-email-intake-kpi]'));
+    const currentItems = Array.from(currentRoot.querySelectorAll('.dashboard-kpi-item, [data-email-intake-kpi], [data-whatsapp-inbox-kpi]'));
+    const nextItems = Array.from(nextRoot.querySelectorAll('.dashboard-kpi-item, [data-email-intake-kpi], [data-whatsapp-inbox-kpi]'));
 
     if (currentItems.length !== nextItems.length) {
         return false;

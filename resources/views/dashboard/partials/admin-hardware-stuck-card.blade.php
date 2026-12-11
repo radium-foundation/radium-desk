@@ -73,13 +73,13 @@
             <i class="bi bi-chevron-down" aria-hidden="true"></i>
         </button>
         <div id="{{ $breakdownId }}"
-             class="admin-hardware-stuck-kpi__breakdown"
+             class="dashboard-kpi-hover-popover admin-hardware-stuck-kpi__breakdown"
              data-hardware-stuck-breakdown-panel
              role="region"
              aria-label="Hardware needs action breakdown">
             @foreach($breakdown as $item)
                 <a href="{{ $hardwareUrl($item['filter']) }}#dashboard-service-cases-panel"
-                   class="admin-hardware-stuck-kpi__breakdown-row admin-hardware-stuck-kpi__breakdown-row--{{ $item['tone'] }}"
+                   class="dashboard-kpi-hover-popover__row admin-hardware-stuck-kpi__breakdown-row admin-hardware-stuck-kpi__breakdown-row--{{ $item['tone'] }}"
                    data-workspace="hardware"
                    data-hw-filter="{{ $item['filter'] }}">
                     <span class="admin-hardware-stuck-kpi__breakdown-label">{{ $item['label'] }}</span>
