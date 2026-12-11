@@ -5,8 +5,8 @@
 - **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
 - **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T071454Z`** (`cloud_uploaded`, `artifacts_verified: true`, `<24h`). `META_WHATSAPP_ENABLED=false` unless separately authorized.
 - Rollback target: v4.2.126 / `712ec69c1` (short `712ec69`).
-- Merge commit (PR #589): pending on `main`.
-- Pre-RIP: capture against live **`712ec69`** (`v4.2.126`) before deploy; Post-RIP: after **`v4.2.127`** deploy (`status=deployed`; **not** `known-good` until Owner visual Email Inbox reply sign-off).
+- Merge commit (PR #589): `4c556f7d` (short `4c556f7`).
+- Pre-RIP: **`RIP-111226-1643-radium-desk-pre-v42127-p16-712ec69`** (live **`712ec69`** / `v4.2.126`); Post-RIP: after **`v4.2.127`** deploy (`status=deployed`; **not** `known-good` until Owner visual Email Inbox reply sign-off).
 
 ## 4.2.126 — 2026-12-11 — Global inbox search + silent realtime sync (P14 / PR #587, P15 / PR #588)
 
