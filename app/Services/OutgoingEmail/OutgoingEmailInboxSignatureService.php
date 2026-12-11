@@ -10,7 +10,9 @@ class OutgoingEmailInboxSignatureService
 
     private const COMPANY_LINE = 'Phil Technologies (P) Limited';
 
-    private const TEAM_LINE = 'Radium Box, Team';
+    private const TEAM_LINE_PREFIX = 'Radium Box,';
+
+    private const TEAM_LINE_SUFFIX = 'Team';
 
     private const ROLE_LINE = '(Customer Service)';
 
@@ -25,6 +27,8 @@ class OutgoingEmailInboxSignatureService
     private const EMAIL = 'mail@radiumbox.com';
 
     private const ADDRESS = '40GF, Harmony Mall, Goregaon (W) Mumbai, 400104';
+
+    private const ACCENT = '#e11d48';
 
     public function enabled(): bool
     {
@@ -42,8 +46,7 @@ class OutgoingEmailInboxSignatureService
             ? $name.' '.self::ROLE_LINE
             : self::ROLE_LINE;
 
-        return 'Auto-signature: '.$agentPart.' · '.self::TEAM_LINE.' · '.self::COMPANY_LINE
-            .' · '.self::MOBILE_PRIMARY;
+        return 'Auto-signature: '.$agentPart.' · '.self::COMPANY_LINE;
     }
 
     public function appendToBodyHtml(string $bodyHtml, User $user): string
@@ -78,28 +81,38 @@ class OutgoingEmailInboxSignatureService
 
     private function htmlSignatureBlock(?string $agentName): string
     {
-        $style = 'border-top: 1px solid #e2e8f0; margin-top: 16px; padding-top: 12px; color: #475569; font-size: 13px; line-height: 1.5;';
         $mobilePrimary = htmlspecialchars(self::MOBILE_PRIMARY, ENT_QUOTES, 'UTF-8');
         $mobileSecondary = htmlspecialchars(self::MOBILE_SECONDARY, ENT_QUOTES, 'UTF-8');
         $webUrl = htmlspecialchars(self::WEB_URL, ENT_QUOTES, 'UTF-8');
         $webLabel = htmlspecialchars(self::WEB_LABEL, ENT_QUOTES, 'UTF-8');
         $email = htmlspecialchars(self::EMAIL, ENT_QUOTES, 'UTF-8');
         $address = htmlspecialchars(self::ADDRESS, ENT_QUOTES, 'UTF-8');
+        $accent = self::ACCENT;
 
-        $lines = '';
+        $agentBlock = '';
         if ($agentName !== null) {
-            $lines .= htmlspecialchars($agentName, ENT_QUOTES, 'UTF-8').'<br>';
+            $agentBlock .= '<div style="color: #111827; font-size: 14px; font-weight: 600;">'
+                .htmlspecialchars($agentName, ENT_QUOTES, 'UTF-8').'</div>';
         }
-        $lines .= self::ROLE_LINE.'<br><br>';
-        $lines .= self::TEAM_LINE.'<br>';
-        $lines .= self::COMPANY_LINE.'<br>';
-        $lines .= 'm: <a href="tel:+919702004343" style="color: #475569;">'.$mobilePrimary.'</a>'
-            .' / <a href="tel:+914843503425" style="color: #475569;">'.$mobileSecondary.'</a><br>';
-        $lines .= 'w: <a href="'.$webUrl.'" style="color: #475569;">'.$webLabel.'</a>'
-            .'&nbsp; e: <a href="mailto:'.$email.'" style="color: #475569;">'.$email.'</a><br>';
-        $lines .= 'a: '.$address;
+        $agentBlock .= '<div style="color: #6b7280; font-size: 13px; margin-top: 2px;">'.self::ROLE_LINE.'</div>';
+        $agentBlock .= '<div style="border-bottom: 1px solid #d1d5db; padding-bottom: 8px; margin-bottom: 12px; margin-top: 10px;"></div>';
 
-        return '<p style="margin: 16px 0 0; color: #475569; font-size: 13px; line-height: 1.5;">--</p>'
-            .'<div style="'.$style.'">'.$lines.'</div>';
+        $companyBlock = '<div style="border-left: 3px solid '.$accent.'; padding-left: 12px; font-size: 13px; line-height: 1.5;">';
+        $companyBlock .= '<div style="margin: 0 0 4px;">'
+            .'<span style="color: #6b7280;">'.self::TEAM_LINE_PREFIX.'</span> '
+            .'<span style="color: #374151;">'.self::TEAM_LINE_SUFFIX.'</span></div>';
+        $companyBlock .= '<div style="color: #111827; font-weight: 600; margin: 0 0 8px;">'.self::COMPANY_LINE.'</div>';
+        $companyBlock .= '<div style="margin: 0 0 4px;"><span style="color: '.$accent.';">m:</span> '
+            .'<span style="color: #374151;">'.$mobilePrimary.' / '.$mobileSecondary.'</span></div>';
+        $companyBlock .= '<div style="margin: 0 0 4px;"><span style="color: '.$accent.';">w:</span> '
+            .'<a href="'.$webUrl.'" style="color: #374151; text-decoration: underline;">'.$webLabel.'</a>'
+            .'&nbsp;<span style="color: '.$accent.';">e:</span> '
+            .'<a href="mailto:'.$email.'" style="color: #374151; text-decoration: underline;">'.$email.'</a></div>';
+        $companyBlock .= '<div style="margin: 0;"><span style="color: '.$accent.';">a:</span> '
+            .'<span style="color: #374151;">'.$address.'</span></div>';
+        $companyBlock .= '</div>';
+
+        return '<p style="margin: 16px 0 0; color: #6b7280; font-size: 13px; line-height: 1.5;">--</p>'
+            .'<div style="margin-top: 12px; color: #374151;">'.$agentBlock.$companyBlock.'</div>';
     }
 }

@@ -1,7 +1,8 @@
 ## 4.2.128 — 2026-12-11 — Official Email Inbox signature + unlinked template preview (P17 (2026-12-11))
 
 - **P17:** `/email-inbox` outbound replies use the official Phil Technologies / Radium Box signature (`{Agent Name}`, Customer Service, team + company contact block) via `OutgoingEmailInboxSignatureService`; composer preview updated; de-duplication when the body already ends with `Phil Technologies (P) Limited` (legacy `Radium Box Support` still respected).
-- **P17:** `/ Templates` on unlinked threads calls `POST /email-inbox/messages/{id}/reply-preview` (inbox reply gate) so blank previews work and linked templates return a clear 422; dashboard IRA preview unchanged.
+- **P17:** `/ Templates` on unlinked threads calls `POST /email-inbox/messages/{id}/reply-preview` with sender-derived placeholders so **all** canned templates render **HTTP 200** without a linked order/case; dashboard IRA preview unchanged.
+- **P17 (addendum):** Official HTML signature styling (`#e11d48` accent bar, agent + company blocks); composer preview `Auto-signature: {Name} (Customer Service) · Phil Technologies (P) Limited`.
 - **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
 - **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
 - **Protected configuration:** do not edit production `.env` unless Owner authorizes.

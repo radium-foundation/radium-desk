@@ -9,6 +9,7 @@ use App\Models\IncomingEmailMessage;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Notifications\NotificationMailTemplateRegistry;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class OutgoingEmailTemplatePreviewService
@@ -31,6 +32,20 @@ class OutgoingEmailTemplatePreviewService
     }
 
     /**
+     * Email Inbox: render any canned template using thread sender context when Desk links are missing.
+     *
+     * @return array{subject: string, body_html: string, template_key: string}
+     */
+    public function previewForInbox(
+        IncomingEmailMessage $message,
+        string $templateKey,
+        User $actor,
+        array $extraVariables = [],
+    ): array {
+        return $this->renderTemplatePreview($message, $templateKey, $actor, $extraVariables, allowUnlinkedContext: true);
+    }
+
+    /**
      * @return array{subject: string, body_html: string, template_key: string}
      */
     public function preview(
@@ -38,6 +53,19 @@ class OutgoingEmailTemplatePreviewService
         string $templateKey,
         User $actor,
         array $extraVariables = [],
+    ): array {
+        return $this->renderTemplatePreview($message, $templateKey, $actor, $extraVariables, allowUnlinkedContext: false);
+    }
+
+    /**
+     * @return array{subject: string, body_html: string, template_key: string}
+     */
+    private function renderTemplatePreview(
+        IncomingEmailMessage $message,
+        string $templateKey,
+        User $actor,
+        array $extraVariables,
+        bool $allowUnlinkedContext,
     ): array {
         $templateKey = trim($templateKey);
 
@@ -57,12 +85,30 @@ class OutgoingEmailTemplatePreviewService
             throw new InvalidArgumentException('Unknown reply template: '.$templateKey);
         }
 
-        $incident = $this->resolveIncident($message);
-        $order = $this->resolveOrder($message, $incident);
+        $linkedIncident = $this->resolveIncident($message);
+        $linkedOrder = $this->resolveOrder($message, $linkedIncident);
 
-        if ($incident === null || $order === null) {
-            throw new InvalidArgumentException('Template replies require a linked incident and order.');
+        if ($linkedIncident === null || $linkedOrder === null) {
+            if (! $allowUnlinkedContext) {
+                throw new InvalidArgumentException('Template replies require a linked incident and order.');
+            }
+
+            if ($linkedOrder === null) {
+                $linkedOrder = $this->syntheticOrderFromIncomingEmail($message);
+            }
+
+            if ($linkedIncident === null) {
+                $linkedIncident = $this->syntheticIncidentFromIncomingEmail($message);
+            }
+
+            $extraVariables = array_merge(
+                $this->inboxUnlinkedTemplateOverrides($message),
+                $extraVariables,
+            );
         }
+
+        $incident = $linkedIncident;
+        $order = $linkedOrder;
 
         $registry = app(NotificationMailTemplateRegistry::class);
         $definition = $registry->resolve($type);
@@ -123,5 +169,87 @@ class OutgoingEmailTemplatePreviewService
         $incident?->loadMissing('order');
 
         return $incident?->order;
+    }
+
+    private function syntheticOrderFromIncomingEmail(IncomingEmailMessage $message): Order
+    {
+        $order = new Order;
+        $order->customer_name = $this->resolveIncomingCustomerName($message);
+        $order->customer_email = strtolower(trim((string) $message->from_email));
+        $order->order_id = 'Not yet linked';
+        $order->serial_number = 'Not available';
+
+        return $order;
+    }
+
+    private function syntheticIncidentFromIncomingEmail(IncomingEmailMessage $message): Incident
+    {
+        $incident = new Incident;
+        $incident->reference_no = $this->inboxThreadReference($message);
+
+        return $incident;
+    }
+
+    /**
+     * @return array<string, scalar>
+     */
+    private function inboxUnlinkedTemplateOverrides(IncomingEmailMessage $message): array
+    {
+        $reference = $this->inboxThreadReference($message);
+        $customerName = $this->resolveIncomingCustomerName($message);
+        $web = self::WEB_PLACEHOLDER_URL;
+
+        return [
+            'customer_name' => $customerName,
+            'reference' => $reference,
+            'booking_url' => $web,
+            'support_booking_link' => $web,
+            'order_id' => 'Not yet linked',
+            'order_number' => 'Not yet linked',
+            'case_number' => 'Not yet linked',
+            'reference_number' => $reference,
+            'model_name' => 'your device',
+            'driver_download_link' => $web,
+            'refund_amount' => '—',
+            'refund_reference' => '—',
+            'preferred_date' => 'To be confirmed',
+            'preferred_time_slot' => 'To be confirmed',
+            'buy_rd_service_url' => $web,
+            'buy_device_url' => $web,
+            'review_url' => $web,
+            'restart_instructions' => '',
+            'company_name' => trim((string) config('communication_actions.company_name', 'Radium Box')),
+        ];
+    }
+
+    private const WEB_PLACEHOLDER_URL = 'https://www.radiumbox.com';
+
+    private function resolveIncomingCustomerName(IncomingEmailMessage $message): string
+    {
+        $name = trim((string) $message->from_name);
+        if ($name !== '') {
+            return $name;
+        }
+
+        $email = strtolower(trim((string) $message->from_email));
+        if ($email !== '' && str_contains($email, '@')) {
+            $local = Str::before($email, '@');
+            $local = str_replace(['.', '_', '-'], ' ', $local);
+
+            return Str::title(trim($local));
+        }
+
+        return 'Customer';
+    }
+
+    private function inboxThreadReference(IncomingEmailMessage $message): string
+    {
+        $subject = trim((string) $message->subject);
+
+        if ($subject !== '') {
+            return Str::limit($subject, 80, '…');
+        }
+
+        return 'your support request';
     }
 }

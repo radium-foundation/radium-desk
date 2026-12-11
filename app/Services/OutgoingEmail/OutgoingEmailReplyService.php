@@ -75,7 +75,7 @@ class OutgoingEmailReplyService
             abort(403, 'Email reply is not allowed: '.($gate['reason'] ?? 'denied'));
         }
 
-        return $this->templatePreviewService->preview($message, $templateKey, $user);
+        return $this->templatePreviewService->previewForInbox($message, $templateKey, $user);
     }
 
     /**

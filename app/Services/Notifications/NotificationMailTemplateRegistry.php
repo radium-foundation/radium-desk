@@ -112,29 +112,29 @@ class NotificationMailTemplateRegistry
         $defaults = match ($message->type) {
             NotificationType::RequestSerialNumber => [
                 'customer_name' => $this->resolveCustomerName($message),
-                'booking_url' => $this->supportAppointmentUrlService->bookingUrl($message->incident),
+                'booking_url' => $this->resolveBookingUrl($message),
             ],
             NotificationType::RequestCorrectSerial => [
                 'customer_name' => $this->resolveCustomerName($message),
                 'order_id' => $message->customer instanceof Order
                     ? trim((string) $message->customer->order_id)
                     : '',
-                'booking_url' => $this->supportAppointmentUrlService->bookingUrl($message->incident),
+                'booking_url' => $this->resolveBookingUrl($message),
             ],
             NotificationType::CustomerWaitingFollowup => [
                 'customer_name' => $this->resolveCustomerName($message),
                 'reference' => trim((string) ($message->incident->reference_no ?? '')),
-                'booking_url' => $this->supportAppointmentUrlService->bookingUrl($message->incident),
+                'booking_url' => $this->resolveBookingUrl($message),
             ],
             NotificationType::CallbackSchedule => [
                 'customer_name' => $this->resolveCustomerName($message),
                 'reference' => trim((string) ($message->incident->reference_no ?? '')),
-                'booking_url' => $this->supportAppointmentUrlService->bookingUrl($message->incident),
+                'booking_url' => $this->resolveBookingUrl($message),
             ],
             NotificationType::FinalReminderBeforeClosure => [
                 'customer_name' => $this->resolveCustomerName($message),
                 'reference' => trim((string) ($message->incident->reference_no ?? '')),
-                'booking_url' => $this->supportAppointmentUrlService->bookingUrl($message->incident),
+                'booking_url' => $this->resolveBookingUrl($message),
                 'company_name' => trim((string) ($message->variables['company_name'] ?? config('communication_actions.company_name'))),
             ],
             NotificationType::SupportAppointmentBooked => [
@@ -235,8 +235,15 @@ class NotificationMailTemplateRegistry
             return $explicitLink;
         }
 
-        if ($message->incident === null) {
-            return '';
+        return $this->resolveBookingUrl($message);
+    }
+
+    private function resolveBookingUrl(NotificationMessage $message): string
+    {
+        $explicit = trim((string) ($message->variables['booking_url'] ?? ''));
+
+        if ($message->incident->id === null) {
+            return $explicit;
         }
 
         return $this->supportAppointmentUrlService->bookingUrl($message->incident);

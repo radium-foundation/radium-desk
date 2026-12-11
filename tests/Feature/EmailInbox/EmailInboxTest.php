@@ -271,10 +271,10 @@ class EmailInboxTest extends TestCase
         $this->assertStringContainsString('Phil Technologies (P) Limited', $decoded);
         $this->assertStringContainsString('970 200 4343', $decoded);
         $this->assertStringContainsString('48435 03425', $decoded);
-        $this->assertStringContainsString('www.radiumbox.com', $decoded);
+        $this->assertStringContainsString('radiumbox.com', $decoded);
         $this->assertStringContainsString('mail@radiumbox.com', $decoded);
         $this->assertStringContainsString('Harmony Mall', $decoded);
-        $this->assertStringContainsString('#e2e8f0', $decoded);
+        $this->assertStringContainsString('#e11d48', $decoded);
     }
 
     public function test_inbox_reply_skips_duplicate_signature_when_body_already_branded(): void
@@ -308,7 +308,7 @@ class EmailInboxTest extends TestCase
 
         $decoded = $this->decodeMime((string) $capturedRaw);
         $this->assertStringNotContainsString('tel:+919702004343', $decoded);
-        $this->assertStringNotContainsString('border-top: 1px solid #e2e8f0', $decoded);
+        $this->assertStringNotContainsString('#e11d48', $decoded);
     }
 
     public function test_inbox_reply_omits_auto_signature_when_config_disabled(): void
@@ -349,12 +349,14 @@ class EmailInboxTest extends TestCase
         $this->assertStringNotContainsString('970 200 4343', $decoded);
     }
 
-    public function test_unlinked_thread_can_preview_blank_template_via_inbox_reply_preview_route(): void
+    public function test_unlinked_thread_can_preview_canned_templates_via_inbox_reply_preview_route(): void
     {
         $agent = $this->supportAgent();
         $message = $this->createIncoming([
             'thread_id' => 'thr-unlinked-template',
             'from_email' => 'stranger@example.com',
+            'from_name' => 'Priya Nair',
+            'subject' => 'Need help with install',
             'status' => IncomingEmailMessageStatus::NeedsReview,
             'received_at' => '2026-12-11 13:00:00',
         ]);
@@ -364,12 +366,16 @@ class EmailInboxTest extends TestCase
             ['template_key' => 'blank'],
         )->assertOk()->assertJsonPath('template_key', 'blank');
 
-        $this->actingAs($agent)->postJson(
+        $canned = $this->actingAs($agent)->postJson(
             route('email-inbox.messages.reply-preview', $message),
             ['template_key' => NotificationType::CallbackSchedule->value],
-        )->assertStatus(422)
-            ->assertJsonFragment(['message' => 'Template replies require a linked incident and order.']);
-
+        );
+        $canned->assertOk();
+        $canned->assertJsonPath('template_key', NotificationType::CallbackSchedule->value);
+        $bodyHtml = (string) $canned->json('body_html');
+        $this->assertStringContainsString('Priya Nair', $bodyHtml);
+        $this->assertStringContainsString('Need help with install', $bodyHtml);
+        $this->assertStringContainsString('Schedule Callback', $bodyHtml);
     }
 
     public function test_mime_builder_with_and_without_attachments(): void
