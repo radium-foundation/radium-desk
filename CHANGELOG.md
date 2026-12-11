@@ -1,3 +1,13 @@
+## 4.2.122 — 2026-12-11 — Inbox UI parity + remove ZeptoMail list branding (P10 / PR #583)
+
+- **P10 (PR #583):** Email Inbox **Auto** list rows drop ZeptoMail/ZM badges; show customer name + order · email and inline delivery status on the preview line. Shared inbox CSS (`340px` left pane, flexible tabs, compact filter bar, unified thread typography) for `/whatsapp-inbox` and `/email-inbox`; Email **Owner: All** matches WhatsApp. Code/CSS-only. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T040015Z`** (`cloud_uploaded`, `artifacts_verified: true`); **no new dump** required. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.121 / `9f2938a4` (short `9f2938a`).
+- Merge commit (PR #583): `b7915c1f8` (release tag commit records changelog pin after merge).
+- Pre-RIP: capture against live **`9f2938a4`** before deploy; Post-RIP: after **`v4.2.122`** deploy (`status=deployed`; **not** `known-good` until Owner visual sign-off on both inboxes).
+
 ## 4.2.121 — 2026-12-11 — Email Inbox support-agent access + no auto-reload (P8 / PR #581, P9 / PR #582)
 
 - **P8 (PR #581):** Support specialists get the same **Email Inbox** access as WhatsApp Inbox (sidebar, `/email-inbox` routes, inbox reply gate, Echo channel) without legacy `email.reply`; customer threads stay in **Customers** / **Others** after `mail@radiumbox.com` replies (external-party classification). Code-only. No `Interakt*` changes.
