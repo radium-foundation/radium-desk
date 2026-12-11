@@ -38,7 +38,7 @@ class EmailInboxController extends Controller
 
         $needsReply = $request->has('needs_reply')
             ? $request->boolean('needs_reply')
-            : true;
+            : ! in_array($tab, ['auto', 'spam'], true);
 
         $ownerFilter = $request->string('owner')->toString();
         if ($ownerFilter === '') {
@@ -177,6 +177,22 @@ class EmailInboxController extends Controller
         return response()->json([
             'ok' => true,
             'thread' => $this->inboxService->threadDetail($threadId, $request->user()),
+        ]);
+    }
+
+    public function archive(Request $request, string $threadId): JsonResponse
+    {
+        $this->assertAccess();
+
+        $this->inboxService->archiveNeedsReply($threadId);
+
+        return response()->json([
+            'ok' => true,
+            'redirect' => route('email-inbox.index', array_filter([
+                'needs_reply' => '1',
+                'owner' => $request->string('owner')->toString() ?: null,
+                'tab' => $request->string('tab')->toString() ?: 'customers',
+            ])),
         ]);
     }
 

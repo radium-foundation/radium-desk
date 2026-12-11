@@ -131,6 +131,8 @@ class IncomingEmailIngestService
             return $message->fresh();
         }
 
+        app(EmailInboxService::class)->handleInboundMessage($message);
+
         $this->outboxWriter->writeProcessingJob($message->id);
 
         if ($processImmediately) {

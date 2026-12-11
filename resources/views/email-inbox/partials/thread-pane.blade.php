@@ -185,9 +185,28 @@
                     @if(in_array($activeThread['bucket'], ['customers', 'others'], true))
                         <footer class="wa-inbox-composer email-inbox-composer border-top" id="emailInboxComposer">
                             <div class="email-inbox-composer-row email-inbox-composer-row--header">
-                                <div class="btn-group btn-group-sm" role="group">
-                                    <button type="button" class="btn btn-outline-secondary active" data-composer-tab="reply">Reply</button>
-                                    <button type="button" class="btn btn-outline-secondary" data-composer-tab="note">Note</button>
+                                <div class="wa-inbox-composer-tabs" role="group" aria-label="Composer mode">
+                                    <button type="button"
+                                            class="wa-inbox-composer-tab wa-inbox-composer-tab--icon active"
+                                            data-composer-tab="reply"
+                                            title="Reply"
+                                            aria-label="Reply">
+                                        <i class="bi bi-reply-fill" aria-hidden="true"></i>
+                                    </button>
+                                    <button type="button"
+                                            class="wa-inbox-composer-tab wa-inbox-composer-tab--icon"
+                                            data-composer-tab="note"
+                                            title="Internal Note"
+                                            aria-label="Internal Note">
+                                        <i class="bi bi-sticky" aria-hidden="true"></i>
+                                    </button>
+                                    <button type="button"
+                                            class="wa-inbox-composer-tab wa-inbox-composer-tab--icon"
+                                            id="emailInboxArchiveBtn"
+                                            title="Archive — dismiss from Needs Reply"
+                                            aria-label="Archive — dismiss from Needs Reply">
+                                        <i class="bi bi-archive" aria-hidden="true"></i>
+                                    </button>
                                 </div>
                                 <span class="small text-muted">From: {{ $replyMailbox }}</span>
                             </div>
@@ -214,6 +233,7 @@
                             <input type="hidden" id="emailInboxNoteUrl" value="{{ route('email-inbox.threads.notes', ['threadId' => $activeThreadId]) }}">
                             <input type="hidden" id="emailInboxOwnerUrl" value="{{ route('email-inbox.threads.owner', ['threadId' => $activeThreadId]) }}">
                             <input type="hidden" id="emailInboxBucketUrl" value="{{ route('email-inbox.threads.bucket', ['threadId' => $activeThreadId]) }}">
+                            <input type="hidden" id="emailInboxArchiveUrl" value="{{ route('email-inbox.threads.archive', ['threadId' => $activeThreadId]) }}">
                         </footer>
                     @endif
                 @else

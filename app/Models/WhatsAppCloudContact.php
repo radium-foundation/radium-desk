@@ -16,6 +16,7 @@ class WhatsAppCloudContact extends Model
         'is_spam',
         'marked_spam_by',
         'marked_spam_at',
+        'needs_reply_dismissed_at',
     ];
 
     /** @return array<string, string> */
@@ -24,6 +25,7 @@ class WhatsAppCloudContact extends Model
         return [
             'is_spam' => 'boolean',
             'marked_spam_at' => 'datetime',
+            'needs_reply_dismissed_at' => 'datetime',
         ];
     }
 

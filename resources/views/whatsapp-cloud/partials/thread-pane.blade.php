@@ -38,6 +38,8 @@
     };
     $search = $search ?? '';
     $needsReply = $needsReply ?? false;
+    $tab = $tab ?? 'customers';
+    $ownerFilter = $ownerFilter ?? 'all';
     $quickReplies = $quickReplies ?? config('whatsapp_cloud.quick_replies', []);
     $waTemplates = $waTemplates ?? [];
     $templateContext = $templateContext ?? [];
@@ -188,12 +190,39 @@
                         <div class="wa-slash-menu" id="waSlashMenu" hidden role="listbox" aria-label="Quick reply shortcuts"></div>
                         <div class="wa-inbox-composer-tabs" role="tablist" aria-label="Composer mode">
                             <button type="button"
-                                    class="wa-inbox-composer-tab is-active"
+                                    class="wa-inbox-composer-tab wa-inbox-composer-tab--icon is-active"
                                     data-wa-composer-tab="reply"
                                     role="tab"
                                     aria-selected="true"
-                                    @unless($withinWindow) disabled @endunless>Reply</button>
-                            <button type="button" class="wa-inbox-composer-tab" data-wa-composer-tab="note" role="tab" aria-selected="false">Note</button>
+                                    title="Reply"
+                                    aria-label="Reply"
+                                    @unless($withinWindow) disabled @endunless>
+                                <i class="bi bi-reply-fill" aria-hidden="true"></i>
+                            </button>
+                            <button type="button"
+                                    class="wa-inbox-composer-tab wa-inbox-composer-tab--icon"
+                                    data-wa-composer-tab="note"
+                                    role="tab"
+                                    aria-selected="false"
+                                    title="Internal Note"
+                                    aria-label="Internal Note">
+                                <i class="bi bi-sticky" aria-hidden="true"></i>
+                            </button>
+                            <form method="post"
+                                  action="{{ route('whatsapp-cloud.threads.archive', $activeWaId) }}"
+                                  class="d-inline mb-0">
+                                @csrf
+                                <input type="hidden" name="tab" value="{{ $tab }}">
+                                <input type="hidden" name="owner" value="{{ $ownerFilter !== 'all' ? $ownerFilter : '' }}">
+                                <input type="hidden" name="needs_reply" value="1">
+                                <input type="hidden" name="q" value="{{ $search }}">
+                                <button type="submit"
+                                        class="wa-inbox-composer-tab wa-inbox-composer-tab--icon"
+                                        title="Archive — dismiss from Needs Reply"
+                                        aria-label="Archive — dismiss from Needs Reply">
+                                    <i class="bi bi-archive" aria-hidden="true"></i>
+                                </button>
+                            </form>
                         </div>
                         @unless($withinWindow)
                             <div class="wa-inbox-composer-expired" id="waComposerExpiredBanner">
@@ -209,6 +238,10 @@
                               data-within-window="{{ $withinWindow ? '1' : '0' }}"
                               enctype="multipart/form-data">
                             @csrf
+                            <input type="hidden" name="tab" value="{{ $tab }}">
+                            <input type="hidden" name="owner" value="{{ $ownerFilter !== 'all' ? $ownerFilter : '' }}">
+                            <input type="hidden" name="needs_reply" value="{{ $needsReply ? '1' : '0' }}">
+                            <input type="hidden" name="q" value="{{ $search }}">
                             <textarea name="body"
                                       id="waComposerTextarea"
                                       class="form-control"

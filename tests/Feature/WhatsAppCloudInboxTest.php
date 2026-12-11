@@ -140,7 +140,11 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('whatsapp-cloud.threads.reply', self::WA_ID), ['body' => 'On it'])
-            ->assertRedirect(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
+            ->assertRedirect(route('whatsapp-cloud.inbox', [
+                'wa_id' => self::WA_ID,
+                'tab' => 'customers',
+                'needs_reply' => 1,
+            ]));
 
         $this->assertDatabaseHas('whatsapp_cloud_messages', [
             'wamid' => 'wamid.OUTBOUND2',

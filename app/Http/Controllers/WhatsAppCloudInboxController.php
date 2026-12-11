@@ -140,6 +140,7 @@ class WhatsAppCloudInboxController extends Controller
                 $validated['body'],
                 sentByUserId: $request->user()?->id,
             );
+            $this->inboxService->assignOnReplyIfUnassigned($request->user(), $waId);
         } catch (Throwable $exception) {
             return $this->respondToWhatsAppCloudSendFailure(
                 $request,
@@ -157,7 +158,7 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         return redirect()
-            ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+            ->route('whatsapp-cloud.inbox', $this->whatsAppInboxRedirectParams($request, ['wa_id' => $waId]))
             ->with('status', 'Message sent.');
     }
 
@@ -218,7 +219,7 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         return redirect()
-            ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+            ->route('whatsapp-cloud.inbox', $this->whatsAppInboxRedirectParams($request, ['wa_id' => $waId]))
             ->with('status', 'Media sent.');
     }
 
@@ -276,8 +277,24 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         return redirect()
-            ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+            ->route('whatsapp-cloud.inbox', $this->whatsAppInboxRedirectParams($request, ['wa_id' => $waId]))
             ->with('status', 'Template sent.');
+    }
+
+    public function archive(Request $request, string $waId): JsonResponse|RedirectResponse
+    {
+        $this->assertEnabled();
+
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+        $this->inboxService->dismissNeedsReplyForWa($waId);
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true]);
+        }
+
+        return redirect()
+            ->route('whatsapp-cloud.inbox', $this->whatsAppInboxRedirectParams($request, ['wa_id' => null]))
+            ->with('status', 'Archived from Needs Reply.');
     }
 
     public function assignOwner(Request $request, string $waId): JsonResponse|RedirectResponse
@@ -340,13 +357,7 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         return redirect()
-            ->route('whatsapp-cloud.inbox', array_filter([
-                'wa_id' => $waId,
-                'tab' => $request->string('tab')->toString() ?: null,
-                'owner' => $request->string('owner')->toString() ?: null,
-                'needs_reply' => $request->has('needs_reply') ? ($request->boolean('needs_reply') ? '1' : '0') : null,
-                'q' => trim($request->string('q')->toString()) ?: null,
-            ]))
+            ->route('whatsapp-cloud.inbox', $this->whatsAppInboxRedirectParams($request, ['wa_id' => $waId]))
             ->with('status', 'Owner updated.');
     }
 
@@ -385,7 +396,7 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         return redirect()
-            ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
+            ->route('whatsapp-cloud.inbox', $this->whatsAppInboxRedirectParams($request, ['wa_id' => $waId]))
             ->with('status', 'Note saved.');
     }
 
@@ -414,11 +425,9 @@ class WhatsAppCloudInboxController extends Controller
             : 'Contact restored from spam.';
 
         return redirect()
-            ->route('whatsapp-cloud.inbox', array_filter([
+            ->route('whatsapp-cloud.inbox', $this->whatsAppInboxRedirectParams($request, [
                 'wa_id' => $waId,
                 'tab' => $markAsSpam ? 'spam' : $this->inboxService->tabForWaId($waId),
-                'q' => trim($request->string('q')->toString()) ?: null,
-                'needs_reply' => $request->boolean('needs_reply') ? '1' : null,
             ]))
             ->with('status', $status);
     }
@@ -469,6 +478,8 @@ class WhatsAppCloudInboxController extends Controller
         return response()->view('whatsapp-cloud.partials.thread-pane', [
             'search' => $search,
             'needsReply' => $needsReply,
+            'tab' => $request->string('tab')->toString() ?: 'customers',
+            'ownerFilter' => $ownerFilter !== '' ? $ownerFilter : 'all',
             'activeWaId' => $activeWaId !== '' ? $activeWaId : null,
             'activeThread' => $activeThread,
             'activeMessages' => $activeMessages,
@@ -484,15 +495,47 @@ class WhatsAppCloudInboxController extends Controller
 
     private function resolveNeedsReplyFilter(Request $request, string $search, string $activeWaId, string $tab): bool
     {
+        unset($search, $activeWaId);
+
         if ($request->has('needs_reply')) {
             return $request->boolean('needs_reply');
         }
 
-        if ($search !== '' || $activeWaId !== '') {
+        if (in_array($tab, ['auto', 'spam'], true)) {
             return false;
         }
 
-        return in_array($tab, ['customers', 'unknown'], true);
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function whatsAppInboxRedirectParams(Request $request, array $overrides = []): array
+    {
+        $tab = (string) ($overrides['tab'] ?? $request->string('tab')->toString());
+        if ($tab === '') {
+            $tab = 'customers';
+        }
+
+        $params = [
+            'wa_id' => array_key_exists('wa_id', $overrides)
+                ? $overrides['wa_id']
+                : ($request->string('wa_id')->trim()->toString() ?: null),
+            'tab' => $tab,
+            'owner' => $request->string('owner')->trim()->toString() ?: null,
+            'q' => trim($request->string('q')->toString()) ?: null,
+        ];
+
+        if ($request->has('needs_reply')) {
+            $params['needs_reply'] = $request->boolean('needs_reply') ? '1' : '0';
+        } elseif (! in_array($tab, ['auto', 'spam'], true)) {
+            $params['needs_reply'] = '1';
+        }
+
+        $params = array_merge($params, $overrides);
+
+        return array_filter($params, static fn (mixed $value): bool => $value !== null && $value !== '');
     }
 
     private function respondToWhatsAppCloudSendFailure(

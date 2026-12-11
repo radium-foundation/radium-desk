@@ -256,6 +256,106 @@ const initWaCustomer360EnterShortcut = () => {
     });
 };
 
+const loadedMediaHtml = (url, kind) => {
+    if (kind === 'image') {
+        return '<button type="button" class="wa-inbox-media-img-btn" data-wa-image-lightbox data-image-src="'
+            + url
+            + '"><img src="'
+            + url
+            + '" class="wa-inbox-media-img" alt="WhatsApp media"></button>';
+    }
+    if (kind === 'video') {
+        return '<video controls autoplay playsinline class="wa-inbox-media-video" src="' + url + '"></video>';
+    }
+    if (kind === 'audio') {
+        return '<audio controls autoplay class="wa-inbox-media-audio" src="' + url + '"></audio>';
+    }
+
+    return '';
+};
+
+const initWaMediaLoadDelegation = (pageRoot) => {
+    if (pageRoot.dataset.waMediaDelegateBound === '1') {
+        return;
+    }
+
+    pageRoot.dataset.waMediaDelegateBound = '1';
+
+    pageRoot.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-wa-load-media]');
+        if (!btn || !pageRoot.contains(btn)) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        const url = btn.getAttribute('data-media-url');
+        const kind = btn.getAttribute('data-media-kind');
+        if (!url || !kind) {
+            return;
+        }
+
+        const placeholder = btn.matches('.wa-inbox-media-placeholder--load')
+            ? btn
+            : btn.closest('.wa-inbox-media-placeholder');
+        if (!placeholder) {
+            return;
+        }
+
+        const mount = document.createElement('div');
+        mount.innerHTML = loadedMediaHtml(url, kind);
+        const node = mount.firstElementChild;
+        if (node) {
+            placeholder.replaceWith(node);
+        }
+    });
+};
+
+const initInboxSearchClear = ({
+    form,
+    input,
+    clearButton,
+    onClearNavigate,
+}) => {
+    if (!form || !input || !clearButton) {
+        return;
+    }
+
+    const syncClearVisibility = () => {
+        const hasValue = input.value.trim() !== '';
+        clearButton.classList.toggle('d-none', !hasValue);
+    };
+
+    syncClearVisibility();
+    input.addEventListener('input', syncClearVisibility);
+
+    clearButton.addEventListener('click', () => {
+        input.value = '';
+        syncClearVisibility();
+        if (typeof onClearNavigate === 'function') {
+            onClearNavigate();
+        } else {
+            form.requestSubmit();
+        }
+    });
+
+    input.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') {
+            return;
+        }
+
+        event.preventDefault();
+        input.value = '';
+        syncClearVisibility();
+        if (typeof onClearNavigate === 'function') {
+            onClearNavigate();
+        } else {
+            form.requestSubmit();
+        }
+    });
+};
+
 const initWaInboxSearchToggle = () => {
     const toggle = document.getElementById('waInboxSearchToggle');
     const panel = document.getElementById('waInboxSearchPanel');
@@ -276,17 +376,6 @@ const initWaInboxSearchToggle = () => {
 
     toggle.addEventListener('click', () => {
         setExpanded(panel.classList.contains('is-collapsed'));
-    });
-
-    input?.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') {
-            return;
-        }
-
-        event.preventDefault();
-        if (input.value.trim() === '') {
-            setExpanded(false);
-        }
     });
 
     input?.addEventListener('search', () => {
@@ -359,6 +448,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
     initWaCustomer360EnterShortcut();
     initWaInboxSearchToggle();
+    initWaMediaLoadDelegation(pageRoot);
+    initInboxSearchClear({
+        form: document.getElementById('waInboxSearchPanel'),
+        input: document.getElementById('waInboxSearchInput'),
+        clearButton: document.getElementById('waInboxSearchClear'),
+        onClearNavigate: () => {
+            const form = document.getElementById('waInboxSearchPanel');
+            if (!form) {
+                return;
+            }
+            const qInput = form.querySelector('input[name="q"]');
+            if (qInput instanceof HTMLInputElement) {
+                qInput.remove();
+            }
+            const url = new URL(form.action, window.location.origin);
+            const formData = new FormData(form);
+            formData.forEach((value, key) => {
+                if (value !== '') {
+                    url.searchParams.set(key, String(value));
+                }
+            });
+            window.location.assign(url.toString());
+        },
+    });
     initWaImageLightbox(pageRoot);
     bindWhatsAppInboxRightPane(pageRoot);
 
