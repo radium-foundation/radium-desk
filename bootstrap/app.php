@@ -427,6 +427,14 @@ return Application::configure(basePath: dirname(__DIR__))
         //     ->withoutOverlapping()
         //     ->appendOutputTo(storage_path('logs/radiumbox-backfill.log'));
 
+        $schedule->command('desk:prune-operational-logs')
+            ->dailyAt('00:00')
+            ->timezone('Asia/Kolkata')
+            ->when(fn (): bool => (bool) config('log_pruning.enabled', true))
+            ->withoutOverlapping(60)
+            ->runInBackground()
+            ->appendOutputTo(storage_path('logs/desk-prune-operational-logs.log'));
+
         $schedule->command('ca-monthly-report:prune-exports --execute')
             ->dailyAt('03:30')
             ->withoutOverlapping()
