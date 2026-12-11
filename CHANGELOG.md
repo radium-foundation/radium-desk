@@ -1,3 +1,13 @@
+## 4.2.123 — 2026-12-11 — AJAX inbox thread switching + full Gmail email bodies (P11 / PR #584)
+
+- **P11 (PR #584):** WhatsApp and Email inbox thread links swap the right pane via `X-Inbox-Partial: 1` / `?partial=1` + `inbox-thread-swap.js` (`fetch`, `history.pushState`, `popstate`) without reloading the left thread list. Email thread detail loads full Gmail bodies on demand (`IncomingEmailLiveContentService`, 30-minute cache, preview fallback) and strips quoted reply tails. Email Inbox ZeptoMail detail card drops the ZeptoMail pill; delivery status badges use high-contrast sent/delivered/opened/bounced colors. Code/JS/CSS-only. No `Interakt*` changes.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. Reuse verified DB backup **`20261211T040015Z`** (`cloud_uploaded`, `artifacts_verified: true`); **no new dump** required. Leave `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: v4.2.122 / `f20846eb5` (short `f20846e`).
+- Merge commit (PR #584): `ed62048c6`.
+- Pre-RIP: capture against live **`f20846e`** (`v4.2.122`) before deploy; Post-RIP: after **`v4.2.123`** deploy (`status=deployed`; **not** `known-good` until Owner visual sign-off on both inboxes).
+
 ## 4.2.122 — 2026-12-11 — Inbox UI parity + remove ZeptoMail list branding (P10 / PR #583)
 
 - **P10 (PR #583):** Email Inbox **Auto** list rows drop ZeptoMail/ZM badges; show customer name + order · email and inline delivery status on the preview line. Shared inbox CSS (`340px` left pane, flexible tabs, compact filter bar, unified thread typography) for `/whatsapp-inbox` and `/email-inbox`; Email **Owner: All** matches WhatsApp. Code/CSS-only. No `Interakt*` changes.
