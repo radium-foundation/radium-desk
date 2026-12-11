@@ -162,7 +162,7 @@ const visibleOemIncidentIds = () => {
     document.querySelectorAll('[data-oem-warranty-check][data-incident-id][data-oem-vendor]').forEach((el) => {
         const incidentId = el.getAttribute('data-incident-id');
         const vendor = el.getAttribute('data-oem-vendor');
-        if (incidentId && (vendor === 'mantra' || vendor === 'morpho')) {
+        if (incidentId && (vendor === 'mantra' || vendor === 'morpho' || vendor === 'startek')) {
             ids.add(Number(incidentId));
         }
     });
@@ -259,6 +259,56 @@ export const initDashboardOemWarrantyHandoff = (showToast) => {
         });
     });
 
+    const startStartekDeskLiveHandoff = async ({ incidentId, oem, serial, baseUrl, showToast, publishStatus }) => {
+        if (!incidentId || !serial) {
+            publishStatus({ status: 'error', code: 'missing-serial-or-oem' }, incidentId);
+            return;
+        }
+
+        if (!handoffEnabled) {
+            publishStatus({ status: 'error', code: 'session-disabled' }, incidentId);
+            return;
+        }
+
+        try {
+            const sessionUrl = `${baseUrl}/${incidentId}/oem-handoff/sessions`;
+            const started = await postJson(sessionUrl);
+            if (started.startek_capture_enabled !== true) {
+                publishStatus({ status: 'error', code: 'session-disabled' }, incidentId);
+                showToast?.('Startek ACPL desk lookup is disabled. Enable STARTEK_ACPL and DASHBOARD_OEM_HANDOFF_STARTEK_CAPTURE.', { variant: 'warning' });
+                return;
+            }
+
+            const lookup = await postJson('/oem/startek/lookup', { serial_number: serial });
+            if (lookup.enabled === false) {
+                showToast?.(lookup.message ?? 'Startek ACPL is disabled.', { variant: 'warning' });
+                return;
+            }
+
+            const device = lookup.device ?? {};
+            const draftUrl = `${baseUrl}/${incidentId}/oem-handoff/sessions/${started.session_public_id}/draft`;
+            const result = await postJson(draftUrl, {
+                handoff_token: started.handoff_token,
+                outcome: 'found',
+                fields: {
+                    serial_number: device.serial ?? serial,
+                    device_code: device.device_code ?? null,
+                    firmware: device.firmware ?? null,
+                    validity_date: device.validity_date ?? null,
+                    warranty_date: device.warranty_date ?? null,
+                    is_blocked: Boolean(device.is_blocked),
+                    last_registration: device.last_registration ?? null,
+                },
+            });
+
+            registerOemDraftForInlineRefCompletion(Number(incidentId), result.session, baseUrl, showToast);
+            publishStatus({ status: 'ok', code: 'startek-desk-live' }, incidentId);
+        } catch (error) {
+            publishStatus({ status: 'error', code: 'handoff-failed' }, incidentId);
+            showToast?.(error.message, { variant: 'danger' });
+        }
+    };
+
     const startSessionBackedHandoff = async ({ incidentId, oem, serial }) => {
         if (!incidentId || !oem || !serial) {
             publishStatus({ status: 'error', code: 'missing-serial-or-oem' }, incidentId);
@@ -267,6 +317,11 @@ export const initDashboardOemWarrantyHandoff = (showToast) => {
 
         if (!handoffEnabled) {
             publishStatus({ status: 'error', code: 'session-disabled' }, incidentId);
+            return;
+        }
+
+        if (oem === 'startek') {
+            await startStartekDeskLiveHandoff({ incidentId, oem, serial, baseUrl, showToast, publishStatus });
             return;
         }
 

@@ -23,6 +23,8 @@
 
     @include('finance.partials.workspace-nav', ['active' => 'dashboard'])
 
+    @include('finance.partials.startek-acpl-panel')
+
     <div class="row g-3 mb-4">
         @foreach($kpis as $kpi)
             <div class="col-12 col-sm-6 col-xl" data-finance-kpi="{{ $kpi['key'] }}">

@@ -43,6 +43,7 @@ class DashboardOemHandoffSessionController extends Controller
             'handoff_token' => $result['handoff_token'],
             'mantra_capture_enabled' => $result['mantra_capture_enabled'],
             'morpho_capture_enabled' => $result['morpho_capture_enabled'],
+            'startek_capture_enabled' => $result['startek_capture_enabled'],
             'result_capture_enabled' => $result['result_capture_enabled'],
             'status' => $session->status->value,
         ]);

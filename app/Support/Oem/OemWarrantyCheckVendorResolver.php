@@ -18,10 +18,14 @@ final class OemWarrantyCheckVendorResolver
             return null;
         }
 
+        if (str_starts_with($model, 'fm 220')) {
+            return OemWarrantyCheckVendor::Startek;
+        }
+
         return match ($model) {
             'mis 100', 'mfs 110' => OemWarrantyCheckVendor::Mantra,
             'mso e3', 'marc 11' => OemWarrantyCheckVendor::Morpho,
-            'fm 220', 'pb 1000' => null,
+            'pb 1000' => null,
             default => null,
         };
     }
