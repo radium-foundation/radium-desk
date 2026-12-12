@@ -1,3 +1,15 @@
+## 4.2.137 — 2026-12-12 — Email Inbox agent speed, shimmer UX, ZeptoMail body, 360 icon (P5 / PR #599)
+
+- **P5 (PR #599):** Instant Email Inbox shell — shimmer skeleton on first paint, async `X-Inbox-List-Partial` / `X-Inbox-Partial` hydration, tab/filter partial navigation, and debounced hover pane prefetch (15s cache).
+- **P5:** Versioned 30s thread-index cache (`email_inbox:index_version`) with immediate invalidation on inbox mutations (inbound ingest, notes, owner/bucket/archive, outbound, ZeptoMail logger/webhook).
+- **P5:** ZeptoMail Sent lazy full-body (`bi-file-text` + `GET /email-inbox/zeptomail/{id}/body`); desk sends store `raw_payload.body_text` snapshot (4k cap).
+- **P5:** HTML-to-text spacing fix for block/table tags; Customer 360 header uses `bi-person-vcard`; Learning Center CI removes stale `bi-envelope` sidebar assertion.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.136** / **`5840132d0`** (short **`5840132`**).
+- Merge commit (PR #599): **`9792ea1ba`** (short **`9792ea1`**).
+
 ## 4.2.136 — 2026-12-12 — Email Inbox speed, Sent tab, text-first HTML, promo triage (P4 / PR #598)
 
 - **P4 (PR #598):** Faster Email Inbox list/thread loads — lightweight thread index (no default `body_html`), text-first bubbles with collapsible quoted chains, on-demand sanitized HTML via `GET /email-inbox/messages/{id}/html`.
