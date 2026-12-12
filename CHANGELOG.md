@@ -1,3 +1,13 @@
+## 4.2.146 — 2026-12-12 — To-Do speed & delegation upgrade (P17 / PR #608)
+
+- **P17 (PR #608):** Fix null-first `due_at` ordering; **Overdue** / **Today** and manager **assignee** filters on drawer and `/todos`.
+- **P17:** Inline quick-add, one-click complete/reopen in panel (`quick=1` stays on list); `TodoAssignedNotification` on delegation; Action Needed bell category.
+- **P17:** Top-bar To-Do icon open/overdue badge (single aggregated query) with live updates from drawer AJAX.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Rollback target: **v4.2.145** / **`e84d66745`** (short **`e84d667`**); pre-deploy `TodoController.php` SHA256 **`a4053cdde52274d1a1fb53d4453e4d136a96689f1722608c51415d390d3bd9cf`**; `TodoService.php` SHA256 **`6f724a2c6dbfa693cabe7166b60cd7b6e72332d105071dacfe615100213809a5`**; `public/build/manifest.json` SHA256 **`7e60db47ca01d0b6b6aecff34d9773f4843623ede7842feebcd102148a816d94`**.
+- Merge commit (PR #608): **`2b8d21cbc`** (short **`2b8d21c`**).
+
 ## 4.2.145 — 2026-12-12 — Notification zero-fatigue upgrade (P16 / PR #607)
 
 - **P16 (PR #607):** Bell dropdown **Mark all read** (AJAX) + category icons; unread-first bell preview; single-SQL bulk mark-read and JSON responses for mark-one / mark-all endpoints.
