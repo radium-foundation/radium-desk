@@ -166,10 +166,33 @@ const createTodoModal = (root = document) => {
         }
     };
 
+    const syncModalListCount = () => {
+        const countEl = modalEl.querySelector('[data-todo-modal-count]');
+        const panel = contentHost?.querySelector('[data-todo-panel="list"]');
+
+        if (!countEl || !panel) {
+            return;
+        }
+
+        const total = panel.getAttribute('data-todo-list-total');
+
+        if (total === null || total === '') {
+            countEl.hidden = true;
+            countEl.textContent = '';
+
+            return;
+        }
+
+        countEl.textContent = total;
+        countEl.hidden = false;
+    };
+
     const applyPanelHtml = (html, responseUrl = null) => {
         if (contentHost) {
             contentHost.innerHTML = html;
         }
+
+        syncModalListCount();
 
         if (responseUrl) {
             currentUrl = responseUrl;

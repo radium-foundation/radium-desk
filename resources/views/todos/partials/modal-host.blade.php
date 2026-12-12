@@ -11,9 +11,9 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable todo-modal__dialog">
         <div class="modal-content">
             <div class="modal-header todo-modal__header">
-                <div>
+                <div class="todo-modal__header-title d-flex align-items-center gap-2 min-w-0">
                     <h2 id="todoModalTitle" class="modal-title h6 mb-0">To-Dos</h2>
-                    <p class="text-muted small mb-0">Tasks without leaving this page</p>
+                    <span class="todo-modal__count" data-todo-modal-count hidden></span>
                 </div>
                 <button
                     type="button"
