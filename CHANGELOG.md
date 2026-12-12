@@ -1,3 +1,13 @@
+## 4.2.133 — 2026-12-12 — Finance dashboard KPI drill-downs (P1 / PR #595)
+
+- **P1 (PR #595):** Finance dashboard KPI cards — owner-facing **Company cash on hand · View breakdown** copy (GL 1000 jargon removed from dashboard); clickable **Cash Drawer Balance**, **Today's Collection**, and **Today's Expense** with lazy-loaded person-wise breakdown panels on `/finance/dashboard`.
+- **P1:** Read-only drill-down JSON (`CashBookAccess::assertCompanyTotals` + `finance.dashboard.view`) — cash drawer reconciliation to GL 1000 (opening/POS row), IST-today collection by person/mode, IST-today expenses with receipt links; refunds/draft KPIs link through to refunds and draft expenses index.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.132** / **`37ed8d3d1`** (short **`37ed8d3`**).
+- Merge commit (PR #595): **`604cc67ce`** (short **`604cc67`**).
+
 ## 4.2.132 — 2026-12-12 — Startek ACPL Phase 1 read-only OEM (P22 / PR #594)
 
 - **P22 (PR #594):** `App\Services\Oem\Startek\` — ASP.NET WebForms ACPL portal client (login, ViewState round-trip, read-only submit whitelist: no `btnActivate` / `btnConfirm`).
