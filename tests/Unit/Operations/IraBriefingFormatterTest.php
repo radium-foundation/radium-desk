@@ -206,6 +206,12 @@ class IraBriefingFormatterTest extends TestCase
         $this->assertStringContainsString('Ready Queue: 6', $message);
         $this->assertStringContainsString('Scheduled Today: 4', $message);
         $this->assertStringContainsString('AWO: 2 (08 Dec)', $message);
+        $this->assertStringContainsString('AWOC: 0 (08 Dec)', $message);
+        $awoPos = strpos($message, 'AWO:');
+        $awocPos = strpos($message, 'AWOC:');
+        $this->assertNotFalse($awoPos);
+        $this->assertNotFalse($awocPos);
+        $this->assertGreaterThan($awoPos, $awocPos);
         $this->assertStringContainsString('Working Now: 3', $message);
         $this->assertStringContainsString('On Leave: 1', $message);
         $this->assertStringContainsString('2 being monitored', $message);
@@ -255,6 +261,7 @@ class IraBriefingFormatterTest extends TestCase
         $this->assertStringNotContainsString('waiting customer follow-up', $message);
         $this->assertStringContainsString('Ready Queue: 4', $message);
         $this->assertStringContainsString('AWO: 0 (08 Dec)', $message);
+        $this->assertStringContainsString('AWOC: 0 (08 Dec)', $message);
         $this->assertStringContainsString('Working Now: 2', $message);
         $this->assertStringContainsString('On Leave: 0', $message);
     }

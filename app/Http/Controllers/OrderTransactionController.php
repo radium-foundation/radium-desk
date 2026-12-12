@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\BulkUpdateOrderTransactionRequest;
+use App\Http\Requests\CorrectOrderTransactionRequest;
 use App\Http\Requests\UnlockOrderTransactionRequest;
 use App\Http\Requests\UpdateOrderTransactionRequest;
 use App\Models\Incident;
@@ -159,5 +160,40 @@ class OrderTransactionController extends Controller
         return redirect()
             ->route('orders.show', $order)
             ->with('status', 'order-transaction-unlocked');
+    }
+
+    public function correct(CorrectOrderTransactionRequest $request, Order $order): JsonResponse
+    {
+        $user = $request->user();
+        $note = $request->filled('note')
+            ? $request->string('note')->trim()->toString()
+            : null;
+
+        try {
+            $order = $this->orderTransactionService->correctTransactionId(
+                order: $order,
+                newTransactionId: $request->string('transaction_id')->trim()->toString(),
+                note: $note !== '' ? $note : null,
+                actor: $user,
+            );
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => $exception->validator->errors()->first() ?? 'Validation failed.',
+                'errors' => $exception->errors(),
+            ], 422);
+        }
+
+        $correctedAt = now();
+
+        return response()->json([
+            'ok' => true,
+            'transaction_id' => $order->transaction_id,
+            'message' => 'Reference number updated.',
+            'correction' => [
+                'actor' => $user->name,
+                'note' => $note !== '' ? $note : null,
+                'corrected_at' => $correctedAt->toIso8601String(),
+            ],
+        ]);
     }
 }
