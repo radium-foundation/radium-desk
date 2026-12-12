@@ -58,14 +58,14 @@ class DashboardOemWarrantyCheckIconTest extends TestCase
             ->assertDontSee('data-oem-serial=', false);
     }
 
-    public function test_dashboard_hides_oem_check_for_unsupported_fm220(): void
+    public function test_dashboard_shows_startek_desk_live_trigger_for_fm220_without_chrome_extension_selector(): void
     {
         $agent = User::factory()->create();
         $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
 
         $order = Order::query()->create([
             'order_id' => 'RD-OEM-ICON-2',
-            'serial_number' => '6540663',
+            'serial_number' => 'M240327686',
             'product_name' => 'FM 220',
             'device_model' => 'FM 220',
             'status' => 'active',
@@ -77,8 +77,8 @@ class DashboardOemWarrantyCheckIconTest extends TestCase
             'reference_no' => app(IncidentReferenceService::class)->generate(),
             'category' => 'General',
             'source' => IncidentSource::Call,
-            'title' => 'OEM icon hidden test',
-            'description' => 'OEM icon hidden test.',
+            'title' => 'Startek OEM icon test',
+            'description' => 'Startek OEM icon test.',
             'status' => 'open',
             'created_by' => $agent->id,
             'assigned_to_user_id' => $agent->id,
@@ -87,6 +87,9 @@ class DashboardOemWarrantyCheckIconTest extends TestCase
         $this->actingAs($agent)
             ->get(route('dashboard'))
             ->assertOk()
+            ->assertSee('data-startek-oem-check', false)
+            ->assertSee('data-oem-vendor="startek"', false)
+            ->assertSee('data-serial="M240327686"', false)
             ->assertDontSee('data-oem-warranty-check', false);
     }
 }

@@ -1,4 +1,4 @@
-@props(['vendor' => null, 'incidentId' => null])
+@props(['vendor' => null, 'incidentId' => null, 'serial' => null])
 
 @php
     use App\Support\Oem\OemWarrantyCheckVendor;
@@ -9,7 +9,14 @@
 @if($vendorEnum)
     <button type="button"
             class="serial-validation-indicator oem-warranty-check-trigger"
-            data-oem-warranty-check
+            @if($vendorEnum === OemWarrantyCheckVendor::Startek)
+                data-startek-oem-check
+                @if(filled($serial))
+                    data-serial="{{ $serial }}"
+                @endif
+            @else
+                data-oem-warranty-check
+            @endif
             data-oem-vendor="{{ $vendorEnum->value }}"
             @if($incidentId)
                 data-incident-id="{{ $incidentId }}"
