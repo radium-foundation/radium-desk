@@ -1,3 +1,13 @@
+## 4.2.143 — 2026-12-12 — Inbox reply on-demand translate (P14 / PR #605)
+
+- **P14 (PR #605):** On-demand **Translate** in WhatsApp (24h composer) and Email reply toolbars — local Unicode script detection on latest customer inbound (no page-load API calls), `POST /inbox/translate-reply` with Gemini/OpenAI (`auto` provider), 24h cache, Undo before send.
+- **P14:** Preserves order IDs, serials, phones, URLs, currency, WhatsApp `*bold*`, and brand terms in LLM translations.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized. Set `GEMINI_API_KEY` and/or `OPENAI_API_KEY` (plus `INBOX_TRANSLATE_ENABLED`) for live translation — keys are not committed.
+- Rollback target: **v4.2.142** / **`9cae2eb3e`** (short **`9cae2eb`**).
+- Merge commit (PR #605): **`cae514810`** (short **`cae5148`**).
+
 ## 4.2.142 — 2026-12-12 — WhatsApp auto-assign, call pill, inbox header (P13 / PR #604)
 
 - **P13 (PR #604):** WhatsApp inbox ownership transfers to the replying support agent (`assignOnReply`); inbound unassigned threads use `CustomerLastInteractedAgentResolver`; answered Bonvoice webhooks auto-assign unassigned threads at write-time.
