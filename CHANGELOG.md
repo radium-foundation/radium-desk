@@ -1,3 +1,14 @@
+## 4.2.136 — 2026-12-12 — Email Inbox speed, Sent tab, text-first HTML, promo triage (P4 / PR #598)
+
+- **P4 (PR #598):** Faster Email Inbox list/thread loads — lightweight thread index (no default `body_html`), text-first bubbles with collapsible quoted chains, on-demand sanitized HTML via `GET /email-inbox/messages/{id}/html`.
+- **P4:** Dedicated **Sent** tab (`tab=sent`) for ZeptoMail and outbound-only desk threads; promos/updates (Gmail categories, List-Unsubscribe, bulk headers) route to **Auto** with **Promo** / **Update** badges and never Needs Reply; ingest ignores only SPAM/TRASH.
+- **P4:** Fix outbound-only Auto rows — stable timestamps (no `now()` fallback) and orphan outbound thread indexing when inbound is empty.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.135** / **`cf8a0f46f`** (short **`cf8a0f46`**).
+- Merge commit (PR #598): **`f7d594a2d`** (short **`f7d594a`**).
+
 ## 4.2.135 — 2026-12-12 — WhatsApp non-actionable inbound types (P3 / PR #597)
 
 - **P3 (PR #597):** Shared `NON_ACTIONABLE_INBOUND_TYPES` (`unsupported`, `reaction`, `system`, `request_welcome`) — excluded from Needs Reply, SLA dots, inbox performance archive-reopen/episode math, and archive dismiss clearing on inbound.
