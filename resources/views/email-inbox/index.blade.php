@@ -19,7 +19,7 @@
             ], $extra);
 
             if (! array_key_exists('needs_reply', $params)) {
-                if ($needsReply && ! in_array($effectiveTab, ['auto', 'spam'], true)) {
+                if ($needsReply && ! in_array($effectiveTab, ['auto', 'sent', 'spam'], true)) {
                     $params['needs_reply'] = '1';
                 } elseif (! $needsReply && in_array($effectiveTab, ['customers', 'others'], true)) {
                     $params['needs_reply'] = '0';
@@ -51,10 +51,10 @@
         <div class="wa-inbox-shell">
             <aside class="wa-inbox-threads" aria-label="Email threads">
                 <nav class="wa-inbox-tabs" aria-label="Thread categories">
-                    @foreach(['customers', 'others', 'auto', 'spam'] as $tabKey)
+                    @foreach(['customers', 'others', 'auto', 'sent', 'spam'] as $tabKey)
                         @php
                             $tabHrefParams = $inboxQuery(['tab' => $tabKey, 'thread_id' => null]);
-                            if (in_array($tabKey, ['auto', 'spam'], true)) {
+                            if (in_array($tabKey, ['auto', 'sent', 'spam'], true)) {
                                 unset($tabHrefParams['needs_reply']);
                             } else {
                                 $tabHrefParams['needs_reply'] = '1';
@@ -66,18 +66,22 @@
                                'customers' => 'Customers',
                                'others' => 'Others',
                                'auto' => 'Auto',
+                               'sent' => 'Sent',
                                default => 'Spam',
                            } }}"
                            aria-label="{{ match ($tabKey) {
                                'customers' => 'Customers',
                                'others' => 'Others',
                                'auto' => 'Auto',
+                               'sent' => 'Sent',
                                default => 'Spam',
                            } }}">
                             @if($tabKey === 'customers')
                                 <i class="bi bi-person-check" aria-hidden="true"></i>
                             @elseif($tabKey === 'others')
                                 <i class="bi bi-people" aria-hidden="true"></i>
+                            @elseif($tabKey === 'sent')
+                                <i class="bi bi-send" aria-hidden="true"></i>
                             @elseif($tabKey === 'auto')
                                 <svg class="wa-inbox-tab-auto-svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                                     <path d="M11.6 3.4a5 5 0 0 1 .9 2.7"/>

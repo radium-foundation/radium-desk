@@ -78,8 +78,8 @@ class EmailInboxTest extends TestCase
 
         $this->createIncoming([
             'thread_id' => 'thr-spam',
-            'from_email' => 'promo@marketing.example',
-            'labels' => ['CATEGORY_PROMOTIONS'],
+            'from_email' => 'scam@marketing.example',
+            'labels' => ['SPAM'],
             'received_at' => '2026-12-11 10:15:00',
         ]);
 
@@ -750,7 +750,7 @@ class EmailInboxTest extends TestCase
     {
         $service = app(EmailInboxService::class);
         $merged = [];
-        foreach (['customers', 'others', 'auto', 'spam'] as $tab) {
+        foreach (['customers', 'others', 'auto', 'sent', 'spam'] as $tab) {
             foreach ($service->threads(tab: $tab, needsReplyOnly: false)['threads'] as $thread) {
                 $merged[$thread['thread_id']] = $thread['bucket'];
             }

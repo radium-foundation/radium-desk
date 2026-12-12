@@ -38,7 +38,7 @@ class EmailInboxZeptomailTest extends TestCase
         });
     }
 
-    public function test_zeptomail_rows_appear_only_on_auto_tab_and_respect_not_before(): void
+    public function test_zeptomail_rows_appear_only_on_sent_tab_and_respect_not_before(): void
     {
         ZeptomailOutboundEmail::query()->create([
             'request_id' => 'zm-auto-1',
@@ -75,9 +75,12 @@ class EmailInboxZeptomailTest extends TestCase
         ]);
 
         $service = app(EmailInboxService::class);
+        $sentThreads = collect($service->threads(tab: 'sent', needsReplyOnly: false)['threads']);
+        $this->assertTrue($sentThreads->contains(fn (array $t): bool => ($t['is_zeptomail'] ?? false) && $t['subject'] === 'After cutover'));
+        $this->assertFalse($sentThreads->contains(fn (array $t): bool => ($t['subject'] ?? '') === 'Before cutover'));
+
         $autoThreads = collect($service->threads(tab: 'auto', needsReplyOnly: false)['threads']);
-        $this->assertTrue($autoThreads->contains(fn (array $t): bool => ($t['is_zeptomail'] ?? false) && $t['subject'] === 'After cutover'));
-        $this->assertFalse($autoThreads->contains(fn (array $t): bool => ($t['subject'] ?? '') === 'Before cutover'));
+        $this->assertEmpty(array_filter($autoThreads->all(), fn (array $t): bool => (bool) ($t['is_zeptomail'] ?? false)));
 
         foreach (['customers', 'others'] as $tab) {
             $tabThreads = $service->threads(tab: $tab, needsReplyOnly: false)['threads'];
@@ -102,7 +105,7 @@ class EmailInboxZeptomailTest extends TestCase
 
         $detail = app(EmailInboxService::class)->threadDetail(ZeptomailOutboundEmail::inboxThreadId((int) $mail->id));
         $this->assertTrue($detail['is_zeptomail']);
-        $this->assertSame('auto', $detail['bucket']);
+        $this->assertSame('sent', $detail['bucket']);
         $this->assertNull($detail['reply_incoming_message_id']);
         $this->assertSame('Delivered', $detail['zeptomail']['status_label']);
     }
@@ -132,7 +135,7 @@ class EmailInboxZeptomailTest extends TestCase
             'sent_at' => '2026-12-11 10:00:00',
         ]);
 
-        $threads = collect(app(EmailInboxService::class)->threads(tab: 'auto', needsReplyOnly: false)['threads']);
+        $threads = collect(app(EmailInboxService::class)->threads(tab: 'sent', needsReplyOnly: false)['threads']);
         $row = $threads->first(fn (array $t): bool => ($t['is_zeptomail'] ?? false) && $t['subject'] === 'Your shipment is on the way');
         $this->assertNotNull($row);
         $this->assertSame('JOHN MATHEWS', $row['display_title']);
@@ -141,7 +144,7 @@ class EmailInboxZeptomailTest extends TestCase
 
         $agent = User::factory()->create(['is_active' => true]);
         $agent->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
-        $html = (string) $this->actingAs($agent)->get(route('email-inbox.index', ['tab' => 'auto']))->assertOk()->getContent();
+        $html = (string) $this->actingAs($agent)->get(route('email-inbox.index', ['tab' => 'sent']))->assertOk()->getContent();
         $this->assertStringContainsString('JOHN MATHEWS', $html);
         $this->assertStringContainsString('wa-inbox-delivery-status-pill', $html);
         $this->assertStringContainsString('>Opened<', $html);
@@ -166,7 +169,7 @@ class EmailInboxZeptomailTest extends TestCase
         $html = (string) $this->actingAs($agent)
             ->withHeaders(['X-Inbox-Partial' => '1'])
             ->get(route('email-inbox.index', [
-                'tab' => 'auto',
+                'tab' => 'sent',
                 'thread_id' => ZeptomailOutboundEmail::inboxThreadId((int) $mail->id),
             ]))
             ->assertOk()

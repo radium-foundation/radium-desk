@@ -42,15 +42,32 @@
     @endif
     @foreach($activeThread['messages'] as $message)
         @if($message['type'] === 'inbound')
-            <article class="email-inbox-stream-card email-inbox-stream-card--inbound">
-                <div class="small text-muted mb-1">{{ $message['from_name'] ?: $message['from_email'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
-                <div class="email-inbox-body">
-                    @if(! empty($message['body_html']))
-                        {!! $message['body_html'] !!}
-                    @else
-                        {!! nl2br(e((string) ($message['body_text'] ?? ''))) !!}
+            <article class="email-inbox-stream-card email-inbox-stream-card--inbound" @if(! empty($message['html_url'])) data-email-html-url="{{ $message['html_url'] }}" @endif>
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                    <div class="small text-muted">{{ $message['from_name'] ?: $message['from_email'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
+                    @if(! empty($message['has_full_html']) && ! empty($message['html_url']))
+                        <button type="button"
+                                class="btn btn-sm btn-link px-1 py-0 text-muted email-inbox-view-html-btn"
+                                data-email-view-html
+                                data-html-url="{{ $message['html_url'] }}"
+                                title="Load full HTML email"
+                                aria-label="Load full HTML email">
+                            <i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>
+                        </button>
                     @endif
                 </div>
+                <div class="email-inbox-body email-inbox-body--text">
+                    {!! nl2br(e((string) ($message['body_text'] ?? ''))) !!}
+                </div>
+                @if(! empty($message['body_collapsed']) && ! empty($message['body_quoted_text']))
+                    <button type="button" class="btn btn-sm btn-link px-0 email-inbox-quoted-toggle" data-email-quoted-toggle>
+                        ··· Show quoted text
+                    </button>
+                    <div class="email-inbox-quoted text-muted small" data-email-quoted hidden>
+                        {!! nl2br(e((string) $message['body_quoted_text'])) !!}
+                    </div>
+                @endif
+                <div class="email-inbox-html-sandbox" data-email-html-sandbox hidden></div>
                 @foreach($message['attachments'] ?? [] as $attachment)
                     @if(! empty($attachment['attachment_id']))
                         @php
@@ -89,11 +106,11 @@
         @elseif($message['type'] === 'outbound')
             <article class="email-inbox-stream-card email-inbox-stream-card--outbound">
                 <div class="small text-muted mb-1">{{ $message['agent_name'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
-                <div class="email-inbox-body">
-                    @if(! empty($message['body_html']))
+                <div class="email-inbox-body email-inbox-body--text">
+                    @if(! empty($message['body_text']))
+                        {!! nl2br(e((string) $message['body_text'])) !!}
+                    @elseif(! empty($message['body_html']))
                         {!! $message['body_html'] !!}
-                    @else
-                        {!! nl2br(e((string) ($message['body_text'] ?? ''))) !!}
                     @endif
                 </div>
                 @foreach($message['attachments'] ?? [] as $attachment)
