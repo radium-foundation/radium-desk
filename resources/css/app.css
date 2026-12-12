@@ -5673,6 +5673,12 @@ a.dashboard-hardware-pagination__btn:focus {
     z-index: 1090;
 }
 
+.notification-action-needed-toast {
+    min-width: min(20rem, calc(100vw - 2rem));
+    border-left: 0.25rem solid #ffc107 !important;
+    background-color: var(--bs-body-bg, #fff);
+}
+
 .notification-bell-btn {
     width: 2.5rem;
     height: 2.5rem;

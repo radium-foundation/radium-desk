@@ -37,13 +37,14 @@ class NotificationPollController extends Controller
                 return $notification->created_at?->toIso8601String() > $since;
             })
             ->take(5)
-            ->map(function ($notification) {
+            ->map(function ($notification) use ($categoryMapper) {
                 $item = [
                     'id' => $notification->id,
                     'title' => $notification->data['title'] ?? 'Notification',
                     'message' => $notification->data['message'] ?? '',
                     'url' => $notification->data['url'] ?? route('notifications.index'),
                     'created_at' => $notification->created_at?->toIso8601String(),
+                    'category' => $categoryMapper->categoryForType((string) $notification->type),
                 ];
 
                 if (isset($notification->data['interaction'])) {

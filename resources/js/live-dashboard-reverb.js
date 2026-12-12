@@ -5,6 +5,7 @@ import {
     animateNotificationBell,
     bindNotificationDropdownSession,
     replaceNotificationBell,
+    showActionNeededToast,
     showBrowserNotification,
     updateUnreadBadge,
 } from './live-notifications';
@@ -325,6 +326,15 @@ const handleNotificationCreated = (pageRoot, payload) => {
             url: payload.url,
         });
     }
+
+    showActionNeededToast({
+        id: payload.id,
+        title: payload.title,
+        message: payload.message,
+        url: payload.url,
+        category: payload.category,
+        interaction: payload.interaction,
+    });
 
     maybeShowIncomingCallCardFromNotification(payload);
     maybeHandleIncomingCallInteraction(payload.interaction);

@@ -476,6 +476,7 @@ class DashboardBroadcastService
             };
 
             $latestNotifications = \App\Support\Notifications\NotificationBellPreview::latestForUser($freshRecipient);
+            $categoryMapper = new \App\Support\Notifications\NotificationCategoryMapper();
 
             $this->realtimeBroadcaster->dispatch(new NotificationCreated(
                 recipient: $freshRecipient,
@@ -488,10 +489,11 @@ class DashboardBroadcastService
                     'notificationUnreadCount' => $unreadCount,
                     'notificationUnreadBadge' => $badge,
                     'latestNotifications' => $latestNotifications,
-                    'categoryMapper' => new \App\Support\Notifications\NotificationCategoryMapper(),
+                    'categoryMapper' => $categoryMapper,
                 ])->render(),
                 interaction: $notification->data['interaction'] ?? null,
                 suppressDesktopNotification: $suppressDesktopNotification,
+                category: $categoryMapper->categoryForType((string) $notification->type),
             ));
         });
     }
