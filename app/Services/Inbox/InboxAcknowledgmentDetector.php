@@ -85,9 +85,16 @@ class InboxAcknowledgmentDetector
             return false;
         }
 
-        $inbound = $lastInboundAt instanceof Carbon ? $lastInboundAt : Carbon::parse($lastInboundAt);
+        $inbound = $this->coerceCarbon($lastInboundAt);
+        if ($inbound === null) {
+            return false;
+        }
+
         if ($lastOutboundAt !== null) {
-            $outbound = $lastOutboundAt instanceof Carbon ? $lastOutboundAt : Carbon::parse($lastOutboundAt);
+            $outbound = $this->coerceCarbon($lastOutboundAt);
+            if ($outbound === null) {
+                return false;
+            }
             if (! $inbound->greaterThan($outbound)) {
                 return false;
             }
@@ -132,5 +139,34 @@ class InboxAcknowledgmentDetector
         $body = preg_replace('/\s+/u', ' ', $body) ?? $body;
 
         return trim($body);
+    }
+
+    private function coerceCarbon(mixed $value): ?Carbon
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof Carbon) {
+            return $value;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return Carbon::instance($value);
+        }
+
+        if (is_object($value)) {
+            return null;
+        }
+
+        if (! is_string($value) && ! is_int($value) && ! is_float($value)) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }
