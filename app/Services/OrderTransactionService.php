@@ -667,6 +667,70 @@ class OrderTransactionService
         ]);
     }
 
+    public function correctTransactionId(
+        Order $order,
+        string $newTransactionId,
+        ?string $note,
+        User $actor,
+    ): Order {
+        if (! $order->isTransactionLocked()) {
+            throw ValidationException::withMessages([
+                'transaction_id' => 'This order is not locked.',
+            ]);
+        }
+
+        $newTransactionId = trim($newTransactionId);
+
+        if ($newTransactionId === '') {
+            throw ValidationException::withMessages([
+                'transaction_id' => 'Transaction ID is required.',
+            ]);
+        }
+
+        $oldTransactionId = trim((string) $order->transaction_id);
+
+        if ($newTransactionId === $oldTransactionId) {
+            throw ValidationException::withMessages([
+                'transaction_id' => 'New reference number must be different from the current one.',
+            ]);
+        }
+
+        $normalizedNote = filled($note) ? trim($note) : null;
+
+        $freshOrder = DB::transaction(function () use ($order, $newTransactionId, $normalizedNote, $actor, $oldTransactionId): Order {
+            $order->update([
+                'transaction_id' => $newTransactionId,
+                'updated_by' => $actor->id,
+            ]);
+
+            $freshOrder = $order->fresh(['transactionAssigner']);
+
+            $newValues = [
+                'transaction_id' => $newTransactionId,
+            ];
+
+            if ($normalizedNote !== null) {
+                $newValues['note'] = $normalizedNote;
+            }
+
+            $this->auditLogService->log(
+                userId: $actor->id,
+                event: 'service_reference.corrected',
+                auditable: $freshOrder,
+                oldValues: [
+                    'transaction_id' => $oldTransactionId,
+                ],
+                newValues: $newValues,
+            );
+
+            return $freshOrder;
+        });
+
+        $this->dashboardSnapshotStore->forget();
+
+        return $freshOrder;
+    }
+
     public function unlockTransaction(Order $order, User $actor, ?string $reason = null): Order
     {
         if (! $order->isTransactionLocked()) {

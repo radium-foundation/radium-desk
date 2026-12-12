@@ -60,6 +60,19 @@ class OrderPolicy
         return $user->hasRole(RolePermissionSeeder::ROLE_SUPERADMIN) && $order->isTransactionLocked();
     }
 
+    public function correctTransaction(User $user, Order $order): bool
+    {
+        if (! $order->isTransactionLocked() || ! filled($order->transaction_id)) {
+            return false;
+        }
+
+        return $user->hasAnyRole([
+            RolePermissionSeeder::ROLE_SUPERADMIN,
+            RolePermissionSeeder::ROLE_ADMIN,
+            RolePermissionSeeder::ROLE_OPERATIONS_ADMIN,
+        ]);
+    }
+
     public function assignSerial(User $user, Order $order): bool
     {
         return $user->can('incidents.update') && ! $order->isSerialLocked();

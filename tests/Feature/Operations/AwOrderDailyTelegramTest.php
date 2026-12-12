@@ -117,6 +117,7 @@ class AwOrderDailyTelegramTest extends TestCase
 
         $this->assertStringContainsString('Report date: 2026-11-23', $message);
         $this->assertStringContainsString('Orders created: 0', $message);
+        $this->assertStringContainsString('AWOC: 0', $message);
         $this->assertStringNotContainsString('customer', strtolower($message));
     }
 

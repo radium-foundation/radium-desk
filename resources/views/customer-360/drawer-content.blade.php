@@ -118,6 +118,54 @@
 
         <section class="c360-stitch-card" data-c360-stitch-card="payment" data-customer-360-section="payment">
             <h3 class="c360-stitch-card-title">Payment & invoice</h3>
+            @if($order && filled($referenceNumber))
+                <div class="c360-ref-no-row mb-2"
+                     data-c360-ref-no-block
+                     @if($order->isTransactionLocked())
+                         data-c360-ref-no-correct-url="{{ route('orders.transaction.correct', $order) }}"
+                     @endif>
+                    <div class="d-flex align-items-center flex-wrap gap-1">
+                        <span class="c360-snapshot-field-label me-1">Ref. No.</span>
+                        <span class="font-monospace" data-c360-ref-no-value>{{ $referenceNumber }}</span>
+                        @if($order->isTransactionLocked() && auth()->user()?->can('correctTransaction', $order))
+                            <button type="button"
+                                    class="c360-device-card-sync-btn"
+                                    data-c360-ref-no-edit
+                                    title="Correct Ref. No."
+                                    aria-label="Correct Ref. No.">
+                                <i class="bi bi-pencil" aria-hidden="true"></i>
+                            </button>
+                        @endif
+                        <span class="badge text-bg-secondary d-none c360-ref-no-corrected-badge"
+                              data-c360-ref-no-corrected-badge
+                              tabindex="0"></span>
+                    </div>
+                    <div class="d-none mt-2 c360-ref-no-correction-form"
+                         data-c360-ref-no-form
+                         hidden>
+                        <div class="d-flex flex-column gap-2" style="max-width: 20rem;">
+                            <label class="form-label small mb-0" for="c360-ref-no-input-{{ $order->id }}">New Ref. No.</label>
+                            <input id="c360-ref-no-input-{{ $order->id }}"
+                                   type="text"
+                                   class="form-control form-control-sm font-monospace"
+                                   data-c360-ref-no-input
+                                   value="{{ $order->transaction_id }}"
+                                   maxlength="120"
+                                   autocomplete="off">
+                            <input type="text"
+                                   class="form-control form-control-sm"
+                                   data-c360-ref-no-note
+                                   placeholder="Optional note (e.g. Already whitelisted)"
+                                   maxlength="500"
+                                   autocomplete="off">
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-primary" data-c360-ref-no-save>Save</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-c360-ref-no-cancel>Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            @endif
             @include('customer-360.partials.payment-invoice-refund', [
                 'healthCard' => $healthCard,
                 'incident' => $incident,

@@ -2,6 +2,7 @@
 
 namespace App\Services\Operations;
 
+use App\Models\AuditLog;
 use App\Models\Order;
 use Illuminate\Support\Carbon;
 
@@ -52,15 +53,29 @@ final class AwOrderDailyCountService
             ->count();
     }
 
+    public function countCorrectionsForReportDate(Carbon $reportDateIst): int
+    {
+        [$start, $end] = $this->halfOpenBoundsForReportDate($reportDateIst);
+
+        return AuditLog::query()
+            ->where('event', 'service_reference.corrected')
+            ->where('created_at', '>=', $start->format('Y-m-d H:i:s'))
+            ->where('created_at', '<', $end->format('Y-m-d H:i:s'))
+            ->count();
+    }
+
     public function formatSummaryMessage(Carbon $reportDateIst, int $count): string
     {
         $tz = $this->reportingTimezone();
         $dateLabel = $reportDateIst->copy()->timezone($tz)->toDateString();
+        $awocDateLabel = $reportDateIst->copy()->timezone($tz)->format('d M');
+        $correctionCount = $this->countCorrectionsForReportDate($reportDateIst);
 
         return implode("\n", [
             'AW- order summary (Service Reference)',
             "Report date: {$dateLabel} ({$tz})",
             "Orders created: {$count}",
+            "AWOC: {$correctionCount} ({$awocDateLabel})",
         ]);
     }
 }

@@ -403,6 +403,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('orders/{order}/service-cases', [OrderController::class, 'storeServiceCase'])
         ->name('orders.service-cases.store');
     Route::post('orders/{order}/transaction', [OrderTransactionController::class, 'store'])->name('orders.transaction.store');
+    Route::patch('orders/{order}/transaction/correct', [OrderTransactionController::class, 'correct'])
+        ->name('orders.transaction.correct');
     Route::post('orders/{order}/legacy-verification', [OrderLegacyVerificationController::class, 'store'])
         ->name('orders.legacy-verification.store');
     Route::delete('orders/{order}/transaction', [OrderTransactionController::class, 'destroy'])->name('orders.transaction.destroy');

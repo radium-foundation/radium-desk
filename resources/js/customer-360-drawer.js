@@ -354,9 +354,142 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         devicePollTimer = null;
     };
 
+    const updateC360SearchReference = (newReference) => {
+        const cockpit = contentHost.querySelector('[data-customer-360-content]');
+
+        if (!cockpit?.dataset.c360SearchIndex) {
+            return;
+        }
+
+        try {
+            const index = JSON.parse(cockpit.dataset.c360SearchIndex);
+            index.reference = newReference;
+            cockpit.dataset.c360SearchIndex = JSON.stringify(index);
+        } catch {
+            // Ignore malformed search index payloads.
+        }
+    };
+
+    const bindRefNoCorrectionActions = () => {
+        const block = contentHost.querySelector('[data-c360-ref-no-block]');
+
+        if (!block) {
+            return;
+        }
+
+        const editButton = block.querySelector('[data-c360-ref-no-edit]');
+        const form = block.querySelector('[data-c360-ref-no-form]');
+        const valueEl = block.querySelector('[data-c360-ref-no-value]');
+        const input = block.querySelector('[data-c360-ref-no-input]');
+        const noteInput = block.querySelector('[data-c360-ref-no-note]');
+        const saveButton = block.querySelector('[data-c360-ref-no-save]');
+        const cancelButton = block.querySelector('[data-c360-ref-no-cancel]');
+        const badge = block.querySelector('[data-c360-ref-no-corrected-badge]');
+        const correctUrl = block.dataset.c360RefNoCorrectUrl?.trim() ?? '';
+
+        const collapseForm = () => {
+            form?.classList.add('d-none');
+            form?.setAttribute('hidden', 'hidden');
+            editButton?.removeAttribute('hidden');
+        };
+
+        const expandForm = () => {
+            if (!form || !input) {
+                return;
+            }
+
+            input.value = valueEl?.textContent?.trim() ?? '';
+            if (noteInput instanceof HTMLInputElement) {
+                noteInput.value = '';
+            }
+            form.classList.remove('d-none');
+            form.removeAttribute('hidden');
+            editButton?.setAttribute('hidden', 'hidden');
+            input.focus();
+            input.select();
+        };
+
+        editButton?.addEventListener('click', () => {
+            if (form?.hasAttribute('hidden')) {
+                expandForm();
+            } else {
+                collapseForm();
+            }
+        });
+
+        cancelButton?.addEventListener('click', () => {
+            collapseForm();
+        });
+
+        saveButton?.addEventListener('click', async () => {
+            if (correctUrl === '' || !(input instanceof HTMLInputElement) || saveButton.disabled) {
+                return;
+            }
+
+            const previousValue = valueEl?.textContent?.trim() ?? '';
+            const nextValue = input.value.trim();
+            const note = noteInput instanceof HTMLInputElement ? noteInput.value.trim() : '';
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+
+            saveButton.disabled = true;
+
+            try {
+                const response = await c360Fetch(correctUrl, {
+                    method: 'PATCH',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                    },
+                    body: JSON.stringify({
+                        transaction_id: nextValue,
+                        ...(note !== '' ? { note } : {}),
+                    }),
+                });
+
+                const payload = await response.json().catch(() => ({}));
+
+                if (!response.ok || payload.ok !== true) {
+                    const message = payload.message
+                        ?? payload.errors?.transaction_id?.[0]
+                        ?? 'Unable to update reference number.';
+                    showToast?.(message, 'danger');
+
+                    return;
+                }
+
+                const applied = String(payload.transaction_id ?? nextValue);
+                if (valueEl) {
+                    valueEl.textContent = applied;
+                }
+                updateC360SearchReference(applied);
+                collapseForm();
+
+                if (badge instanceof HTMLElement) {
+                    const actor = payload.correction?.actor ?? 'Staff';
+                    const correctedAt = payload.correction?.corrected_at ?? '';
+                    const tooltip = `Corrected by ${actor}: ${previousValue} → ${applied}${correctedAt !== '' ? ` (${correctedAt})` : ''}`;
+                    badge.textContent = 'Corrected';
+                    badge.title = tooltip;
+                    badge.setAttribute('aria-label', tooltip);
+                    badge.classList.remove('d-none');
+                }
+
+                showToast?.(payload.message ?? 'Reference number updated.', 'success');
+            } catch (error) {
+                logCustomer360Failure(correctUrl, null, 'ref-no-correct', error);
+                showToast?.('Unable to update reference number. Please try again.', 'danger');
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
+    };
+
     const bindDeviceSectionInteractions = () => {
         bindCopyActions();
         bindRadiumBoxSyncActions();
+        bindRefNoCorrectionActions();
         initTooltips?.(contentHost);
     };
 
