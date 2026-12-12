@@ -37,7 +37,7 @@
                     <div class="wa-inbox-thread-desk text-muted small">{{ $threadSubtitle }}</div>
                 @endif
                 <div class="wa-inbox-thread-bottom">
-                    <span class="wa-inbox-thread-preview">{{ Str::limit($thread['preview'], 72) }}</span>
+                    <span @class(['wa-inbox-thread-preview', 'wa-inbox-thread-preview--muted' => ! empty($thread['preview_muted'])])>{{ Str::limit($thread['preview'], 72) }}</span>
                     <span class="wa-inbox-thread-status">
                         @if(! empty($thread['needs_reply']))
                             <span class="{{ $dotClass }}"

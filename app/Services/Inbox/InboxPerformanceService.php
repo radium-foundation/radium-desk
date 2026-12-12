@@ -540,13 +540,17 @@ class InboxPerformanceService
         $deadline = $dismissedAt->copy()->addHours(24);
         $inbounds = WhatsAppCloudMessage::query()
             ->where('wa_id', $waId)
-            ->where('direction', 'inbound')
+            ->actionableInbound()
             ->where('created_at', '>', $dismissedAt)
             ->where('created_at', '<=', $deadline)
             ->orderBy('created_at')
-            ->get(['body', 'created_at', 'direction', 'wa_id']);
+            ->get(['body', 'created_at', 'direction', 'wa_id', 'message_type']);
 
         foreach ($inbounds as $message) {
+            if ($message->isNonActionableInbound()) {
+                continue;
+            }
+
             if ($this->ackDetector->isWhatsAppClosingAck($message)) {
                 continue;
             }
@@ -590,7 +594,7 @@ class InboxPerformanceService
 
         $inboundQuery = WhatsAppCloudMessage::query()
             ->where('wa_id', $waId)
-            ->where('direction', 'inbound')
+            ->actionableInbound()
             ->where('created_at', '<=', $clearedAt);
 
         if ($lastOutboundBefore !== null) {

@@ -1652,7 +1652,7 @@ class WhatsAppCloudInboxTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/data-nav-key="home_desk\.destination"[^>]*active|active[^>]*data-nav-key="home_desk\.destination"/s', $html);
     }
 
-    public function test_empty_inbound_bubbles_are_suppressed_in_thread_view(): void
+    public function test_unsupported_inbound_renders_muted_system_notice_in_thread_view(): void
     {
         $user = $this->agent();
         $this->seedInbound(self::WA_ID, 'wamid.VISIBLE', 'Visible line', now()->subMinute());
@@ -1665,14 +1665,30 @@ class WhatsAppCloudInboxTest extends TestCase
             'direction' => 'inbound',
             'message_type' => 'unsupported',
             'body' => null,
+            'raw_payload' => [
+                'message' => [
+                    'errors' => [
+                        ['title' => 'Message type is not supported'],
+                    ],
+                ],
+            ],
             'media_status' => 'none',
             'delivery_status' => 'received',
             'created_at' => now(),
         ]);
 
         $payload = app(WhatsAppCloudInboxService::class)->threadMessages(self::WA_ID);
-        $this->assertCount(1, $payload['messages']);
-        $this->assertSame('wamid.VISIBLE', WhatsAppCloudMessage::query()->find($payload['messages'][0]['id'])?->wamid);
+        $this->assertCount(2, $payload['messages']);
+        $unsupported = collect($payload['messages'])->firstWhere('message_type', 'unsupported');
+        $this->assertIsArray($unsupported);
+        $this->assertSame('Message type is not supported', $unsupported['unsupported_notice']);
+
+        $html = (string) $this->actingAs($user)
+            ->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('wa-inbox-system-pill', $html);
+        $this->assertStringContainsString('Message type is not supported', $html);
     }
 
     private function agent(): User
