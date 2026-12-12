@@ -98,6 +98,74 @@ class NotificationInboxUpgradeTest extends TestCase
         );
     }
 
+    public function test_notifications_index_exposes_category_unread_counts_in_one_view_payload(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $this->seedNotificationOfType($user, RefundRequestSubmittedNotification::class, 'Refund submitted');
+        $this->seedNotificationOfType($user, ServiceCaseAssignedNotification::class, 'Case assigned');
+        $this->seedNotificationOfType($user, TransactionCompletedNotification::class, 'System ping');
+
+        $response = $this->actingAs($user)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertViewHas('categoryUnreadCounts');
+
+        /** @var array<string, int> $counts */
+        $counts = $response->viewData('categoryUnreadCounts');
+
+        $this->assertSame(3, $counts['all']);
+        $this->assertSame(1, $counts[NotificationCategoryMapper::CATEGORY_ACTION_NEEDED]);
+        $this->assertSame(1, $counts[NotificationCategoryMapper::CATEGORY_CASES_INBOX]);
+        $this->assertSame(1, $counts[NotificationCategoryMapper::CATEGORY_OTHER]);
+    }
+
+    public function test_notifications_index_renders_date_group_headers_for_today_and_earlier(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        DB::table('notifications')->insert([
+            'id' => (string) str()->uuid(),
+            'type' => ServiceCaseAssignedNotification::class,
+            'notifiable_type' => User::class,
+            'notifiable_id' => $user->id,
+            'data' => json_encode([
+                'title' => 'Today item',
+                'message' => 'Today message',
+                'url' => route('notifications.index'),
+            ], JSON_THROW_ON_ERROR),
+            'read_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('notifications')->insert([
+            'id' => (string) str()->uuid(),
+            'type' => ServiceCaseAssignedNotification::class,
+            'notifiable_type' => User::class,
+            'notifiable_id' => $user->id,
+            'data' => json_encode([
+                'title' => 'Earlier item',
+                'message' => 'Earlier message',
+                'url' => route('notifications.index'),
+            ], JSON_THROW_ON_ERROR),
+            'read_at' => null,
+            'created_at' => now()->subDays(3),
+            'updated_at' => now()->subDays(3),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertSee('notif-inbox-date-header', false)
+            ->assertSee('Today', false)
+            ->assertSee('Earlier', false)
+            ->assertSee('data-notifications-unread-pill', false)
+            ->assertDontSee('>Open<', false);
+    }
+
     public function test_notification_bell_shows_mark_all_read_only_when_unread_exists(): void
     {
         $user = User::factory()->create();

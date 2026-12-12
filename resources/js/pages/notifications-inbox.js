@@ -2,10 +2,48 @@ import { handleHttpAuthStatus } from '../core/session-lifecycle';
 import { updateUnreadBadge } from '../live-notifications';
 import { csrfToken } from '../workspace/http';
 
+const formatUnreadPillText = (unreadCount) => (unreadCount > 0 ? `${unreadCount} unread` : 'All caught up');
+
 const markNotificationReadInDom = (item) => {
-    item.classList.remove('notification-list-item--unread');
+    item.classList.remove('notification-list-item--unread', 'notif-inbox-row--unread');
+    item.classList.remove('notif-inbox-row--action_needed', 'notif-inbox-row--cases_inbox', 'notif-inbox-row--other');
     item.querySelector('[data-notification-unread-dot]')?.remove();
     item.querySelector('[data-notification-mark-read-form]')?.remove();
+
+    const title = item.querySelector('[data-notif-row-title]');
+
+    if (title instanceof HTMLElement) {
+        title.classList.remove('fw-semibold');
+        title.classList.add('fw-medium', 'text-secondary');
+    }
+};
+
+const updateUnreadPill = (root, unreadCount) => {
+    const pill = root.querySelector('[data-notifications-unread-pill]');
+
+    if (pill) {
+        pill.textContent = formatUnreadPillText(unreadCount);
+    }
+
+    if (unreadCount === 0) {
+        root.querySelector('[data-notifications-mark-all-form]')?.remove();
+    }
+};
+
+const syncCategoryBadges = (unreadCount) => {
+    document.querySelectorAll('[data-notifications-category-badge]').forEach((badge) => {
+        if (unreadCount === 0) {
+            badge.remove();
+
+            return;
+        }
+
+        const key = badge.getAttribute('data-notifications-category-badge');
+
+        if (key === 'all') {
+            badge.textContent = String(unreadCount);
+        }
+    });
 };
 
 const syncNavbarUnreadBadge = (unreadCount) => {
@@ -14,6 +52,47 @@ const syncNavbarUnreadBadge = (unreadCount) => {
     if (bellRoot) {
         updateUnreadBadge(bellRoot, unreadCount);
     }
+};
+
+const decrementCategoryBadgesForRow = (item, unreadCount) => {
+    const categoryKeys = ['action_needed', 'cases_inbox', 'other'];
+    const rowCategory = categoryKeys.find((key) => item.classList.contains(`notif-inbox-row--${key}`));
+
+    if (rowCategory) {
+        const badge = document.querySelector(`[data-notifications-category-badge="${rowCategory}"]`);
+
+        if (badge) {
+            const next = Math.max(0, Number.parseInt(badge.textContent ?? '0', 10) - 1);
+
+            if (next === 0) {
+                badge.remove();
+            } else {
+                badge.textContent = String(next);
+            }
+        }
+    }
+
+    const allBadge = document.querySelector('[data-notifications-category-badge="all"]');
+
+    if (allBadge) {
+        allBadge.textContent = String(unreadCount);
+    } else if (unreadCount === 0) {
+        syncCategoryBadges(0);
+    }
+};
+
+const fadeOutAndRemoveRow = (item) => {
+    const group = item.closest('[data-notif-date-group]');
+
+    item.classList.add('notif-inbox-row--fading-out');
+
+    window.setTimeout(() => {
+        item.remove();
+
+        if (group instanceof HTMLElement && group.querySelectorAll('[data-notification-id]').length === 0) {
+            group.remove();
+        }
+    }, 200);
 };
 
 const postMarkRead = async (url) => {
@@ -34,6 +113,12 @@ const postMarkRead = async (url) => {
     }
 
     return response.json();
+};
+
+const isUnreadOnlyView = () => {
+    const params = new URLSearchParams(window.location.search);
+
+    return params.get('unread') === '1';
 };
 
 const initNotificationsInbox = () => {
@@ -76,28 +161,39 @@ const initNotificationsInbox = () => {
 
             const unreadCount = Number(data.unread_count ?? 0);
             syncNavbarUnreadBadge(unreadCount);
+            updateUnreadPill(pageRoot, unreadCount);
 
             if (isSingleRead) {
                 const item = form.closest('[data-notification-id]');
 
                 if (item instanceof HTMLElement) {
-                    markNotificationReadInDom(item);
+                    if (unreadCount === 0) {
+                        syncCategoryBadges(0);
+                    } else {
+                        decrementCategoryBadgesForRow(item, unreadCount);
+                    }
+
+                    if (isUnreadOnlyView()) {
+                        fadeOutAndRemoveRow(item);
+                    } else {
+                        markNotificationReadInDom(item);
+                    }
                 }
             }
 
             if (isMarkAll) {
                 document.querySelectorAll('.notification-list-item--unread').forEach((item) => {
-                    if (item instanceof HTMLElement) {
+                    if (!(item instanceof HTMLElement)) {
+                        return;
+                    }
+
+                    if (isUnreadOnlyView()) {
+                        fadeOutAndRemoveRow(item);
+                    } else {
                         markNotificationReadInDom(item);
                     }
                 });
-                pageRoot.querySelector('[data-notifications-mark-all-form]')?.remove();
-
-                const unreadFilterLink = document.querySelector('.btn-group a[href*="unread=1"]');
-
-                if (unreadFilterLink instanceof HTMLAnchorElement) {
-                    unreadFilterLink.textContent = `Unread (${unreadCount})`;
-                }
+                syncCategoryBadges(0);
             }
         } catch (error) {
             form.submit();

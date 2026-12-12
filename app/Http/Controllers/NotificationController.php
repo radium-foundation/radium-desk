@@ -35,9 +35,30 @@ class NotificationController extends Controller
         $notifications = $query->paginate(20)->withQueryString();
         $unreadCount = $request->user()->unreadNotifications()->count();
 
+        $unreadCountsByType = $request->user()
+            ->unreadNotifications()
+            ->selectRaw('type, COUNT(*) as aggregate')
+            ->groupBy('type')
+            ->pluck('aggregate', 'type');
+
+        $categoryUnreadCounts = [
+            'all' => $unreadCount,
+            'action_needed' => 0,
+            'cases_inbox' => 0,
+            'other' => 0,
+        ];
+
+        foreach ($unreadCountsByType as $type => $count) {
+            $mappedCategory = $categoryMapper->categoryForType((string) $type);
+            if (isset($categoryUnreadCounts[$mappedCategory])) {
+                $categoryUnreadCounts[$mappedCategory] += (int) $count;
+            }
+        }
+
         return view('notifications.index', [
             'notifications' => $notifications,
             'unreadCount' => $unreadCount,
+            'categoryUnreadCounts' => $categoryUnreadCounts,
             'category' => $category,
             'unreadOnly' => $unreadOnly,
             'categoryMapper' => $categoryMapper,
