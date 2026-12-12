@@ -1,3 +1,13 @@
+## 4.2.141 — 2026-12-12 — Email Inbox warm-cache Carbon fix + SSR list (P12 / PR #603)
+
+- **P12 (PR #603):** Fix production list-partial 500 — thread-index cache now stores timestamps as ISO strings (no `__PHP_Incomplete_Class` / `Carbon::parse` TypeError on warm cache); safe carbon coercion in closing-ack / SLA paths.
+- **P12:** Email Inbox server-renders thread list on first paint (`?defer=1` optional); `list_partial=1` + `no-store` partial fetches with `Vary` headers; strip `list_partial` from thread links.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.140** / **`5e99eaa5f`** (short **`5e99eaa`**).
+- Merge commit (PR #603): **`a7e5a305e`** (short **`a7e5a30`**).
+
 ## 4.2.140 — 2026-12-12 — Email Inbox thread index N+1 fix (P11 / PR #602)
 
 - **P11 (PR #602):** Eliminate Email Inbox thread-index N+1 — batch preload orders, incidents, users, and latest-order-by-email once per cache rebuild; defer WhatsApp cross-channel and Customer 360 URLs to `threadDetail()` only.
