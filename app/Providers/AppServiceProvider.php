@@ -484,7 +484,8 @@ class AppServiceProvider extends ServiceProvider
                     $unreadCount > 99 => '99+',
                     default => (string) $unreadCount,
                 },
-                'latestNotifications' => $user->notifications()->latest()->limit(10)->get(),
+                'latestNotifications' => \App\Support\Notifications\NotificationBellPreview::latestForUser($user),
+                'categoryMapper' => new \App\Support\Notifications\NotificationCategoryMapper(),
             ]);
         });
 

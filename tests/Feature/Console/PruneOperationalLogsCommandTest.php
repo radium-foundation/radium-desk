@@ -90,8 +90,8 @@ class PruneOperationalLogsCommandTest extends TestCase
                 'notifiable_type' => User::class,
                 'notifiable_id' => $user->id,
                 'data' => '{}',
-                'created_at' => $now->copy()->subDays(90),
-                'updated_at' => $now->copy()->subDays(90),
+                'created_at' => $now->copy()->subDays(91),
+                'updated_at' => $now->copy()->subDays(91),
             ]);
         }
 
@@ -217,8 +217,8 @@ class PruneOperationalLogsCommandTest extends TestCase
                 'notifiable_type' => User::class,
                 'notifiable_id' => $user->id,
                 'data' => '{}',
-                'created_at' => $now->copy()->subDays(90),
-                'updated_at' => $now->copy()->subDays(90),
+                'created_at' => $now->copy()->subDays(91),
+                'updated_at' => $now->copy()->subDays(91),
             ],
             [
                 'id' => (string) str()->uuid(),

@@ -37,6 +37,7 @@
     <div class="app-topbar__actions">
         <div id="notification-bell-root"
              data-poll-url="{{ route('notifications.poll') }}"
+             data-read-all-url="{{ route('notifications.read-all') }}"
              data-poll-interval="{{ $performanceRuntime['notificationPollIntervalMs'] ?? 45000 }}">
             @include('layouts.partials.notification-bell')
         </div>

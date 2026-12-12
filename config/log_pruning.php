@@ -13,6 +13,8 @@ return [
         'bonvoice_webhook_logs' => (int) env('DESK_PRUNE_BONVOICE_WEBHOOK_LOGS_DAYS', 60),
         'outbox_events' => (int) env('DESK_PRUNE_OUTBOX_EVENTS_DAYS', 30),
         'notifications' => (int) env('DESK_PRUNE_NOTIFICATIONS_DAYS', 60),
+        'notifications_read' => (int) env('DESK_PRUNE_NOTIFICATIONS_READ_DAYS', 30),
+        'notifications_unread' => (int) env('DESK_PRUNE_NOTIFICATIONS_UNREAD_DAYS', 90),
         'audit_logs' => (int) env('DESK_PRUNE_AUDIT_LOGS_DAYS', 180),
     ],
 ];

@@ -89,7 +89,7 @@ class OperationalLogPruner
         }
 
         $primaryKey = 'id';
-        $candidateCount = $this->eligibleQuery($table, $cutoff)->count();
+        $candidateCount = $this->eligibleQuery($table, $cutoff, $at)->count();
 
         if ($dryRun) {
             return [
@@ -109,7 +109,7 @@ class OperationalLogPruner
         while ($chunksExecuted < $maxChunks && $deletedCount < $maxDeletes) {
             $batchLimit = min($chunkSize, $maxDeletes - $deletedCount);
 
-            $ids = $this->eligibleQuery($table, $cutoff)
+            $ids = $this->eligibleQuery($table, $cutoff, $at)
                 ->orderBy($primaryKey)
                 ->limit($batchLimit)
                 ->pluck($primaryKey);
@@ -144,7 +144,7 @@ class OperationalLogPruner
     /**
      * @return \Illuminate\Database\Query\Builder
      */
-    private function eligibleQuery(string $table, Carbon $cutoff)
+    private function eligibleQuery(string $table, Carbon $cutoff, Carbon $at)
     {
         $query = DB::table($table);
 
@@ -153,6 +153,25 @@ class OperationalLogPruner
                 ->where('status', OutboxEventStatus::Completed->value)
                 ->whereNotNull('processed_at')
                 ->where('processed_at', '<', $cutoff);
+        }
+
+        if ($table === 'notifications') {
+            $readCutoff = $at->copy()->subDays(max(1, (int) config('log_pruning.retention_days.notifications_read', 30)));
+            $unreadCutoff = $at->copy()->subDays(max(1, (int) config('log_pruning.retention_days.notifications_unread', 90)));
+
+            return $query->where(function ($builder) use ($readCutoff, $unreadCutoff) {
+                $builder
+                    ->where(function ($readQuery) use ($readCutoff) {
+                        $readQuery
+                            ->whereNotNull('read_at')
+                            ->where('created_at', '<', $readCutoff);
+                    })
+                    ->orWhere(function ($unreadQuery) use ($unreadCutoff) {
+                        $unreadQuery
+                            ->whereNull('read_at')
+                            ->where('created_at', '<', $unreadCutoff);
+                    });
+            });
         }
 
         return $query->where('created_at', '<', $cutoff);

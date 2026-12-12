@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Notifications\NotificationBellPreview;
+use App\Support\Notifications\NotificationCategoryMapper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -18,7 +20,8 @@ class NotificationPollController extends Controller
             default => (string) $unreadCount,
         };
 
-        $latestNotifications = $user->notifications()->latest()->limit(10)->get();
+        $latestNotifications = NotificationBellPreview::latestForUser($user);
+        $categoryMapper = new NotificationCategoryMapper();
 
         $since = $request->query('since');
         $newNotifications = $latestNotifications
@@ -58,6 +61,7 @@ class NotificationPollController extends Controller
                 'notificationUnreadCount' => $unreadCount,
                 'notificationUnreadBadge' => $badge,
                 'latestNotifications' => $latestNotifications,
+                'categoryMapper' => $categoryMapper,
             ])->render(),
             'new_notifications' => $newNotifications,
         ]);
