@@ -123,6 +123,13 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping(max(1, (int) config('scheduler.overlap_minutes.hourly', 55)))
             ->appendOutputTo(storage_path('logs/executive-snapshot.log'));
 
+        $schedule->command('desk:check-operational-alerts')
+            ->everyThirtyMinutes()
+            ->between('09:00', '20:30')
+            ->timezone('Asia/Kolkata')
+            ->withoutOverlapping(10)
+            ->appendOutputTo(storage_path('logs/operational-notification-alerts.log'));
+
         // Phase 10: align with zone TTLs (120–300s); default every 5 minutes.
         // Stagger +1 off clock — same cadence (1-59/5 → :01,:06,:11,…).
         $schedule->command('platform:snapshots:warm')

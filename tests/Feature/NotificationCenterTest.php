@@ -27,6 +27,9 @@ class NotificationCenterTest extends TestCase
     {
         parent::setUp();
 
+        config(['notifications.minimal_in_app_mode' => false]);
+        $this->withoutVite();
+
         $this->seed(RolePermissionSeeder::class);
         $this->seed(SettingsSeeder::class);
     }
