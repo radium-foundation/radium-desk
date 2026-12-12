@@ -11,6 +11,7 @@ use App\Models\Todo;
 use App\Models\User;
 use App\Services\Todos\TodoService;
 use App\Support\Todos\TodoPanelRenderer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -30,7 +31,7 @@ class TodoController extends Controller
         $data = $this->indexData($request);
 
         if ($this->wantsTodoPanel($request)) {
-            return $this->panelRenderer->list($data);
+            return $this->panelRenderer->list($data, badgeUser: $request->user());
         }
 
         return view('todos.index', $data);
@@ -47,12 +48,16 @@ class TodoController extends Controller
         ]);
     }
 
-    public function store(StoreTodoRequest $request): RedirectResponse|Response
+    public function store(StoreTodoRequest $request): RedirectResponse|Response|JsonResponse
     {
         $todo = $this->todoService->create(
             actor: $request->user(),
             data: $request->todoData(),
         );
+
+        if ($this->wantsQuickPanelResponse($request)) {
+            return $this->quickPanelResponse($request, 'todo-created');
+        }
 
         if ($this->wantsTodoPanel($request)) {
             return $this->panelRenderer->detail($request, $todo, 'todo-created');
@@ -120,7 +125,7 @@ class TodoController extends Controller
         );
 
         if ($this->wantsTodoPanel($request)) {
-            return $this->panelRenderer->list($this->indexData($request), 'todo-deleted');
+            return $this->panelRenderer->list($this->indexData($request), flashStatus: 'todo-deleted', badgeUser: $request->user());
         }
 
         return redirect()
@@ -128,7 +133,7 @@ class TodoController extends Controller
             ->with('status', 'todo-deleted');
     }
 
-    public function complete(Request $request, Todo $todo): RedirectResponse|Response
+    public function complete(Request $request, Todo $todo): RedirectResponse|Response|JsonResponse
     {
         $this->authorize('complete', $todo);
 
@@ -136,6 +141,10 @@ class TodoController extends Controller
             actor: $request->user(),
             todo: $todo,
         );
+
+        if ($this->wantsQuickPanelResponse($request)) {
+            return $this->quickPanelResponse($request, 'todo-completed');
+        }
 
         if ($this->wantsTodoPanel($request)) {
             return $this->panelRenderer->detail($request, $todo, 'todo-completed');
@@ -146,7 +155,7 @@ class TodoController extends Controller
             ->with('status', 'todo-completed');
     }
 
-    public function reopen(Request $request, Todo $todo): RedirectResponse|Response
+    public function reopen(Request $request, Todo $todo): RedirectResponse|Response|JsonResponse
     {
         $this->authorize('update', $todo);
 
@@ -154,6 +163,10 @@ class TodoController extends Controller
             actor: $request->user(),
             todo: $todo,
         );
+
+        if ($this->wantsQuickPanelResponse($request)) {
+            return $this->quickPanelResponse($request, 'todo-reopened');
+        }
 
         if ($this->wantsTodoPanel($request)) {
             return $this->panelRenderer->detail($request, $todo, 'todo-reopened');
@@ -204,7 +217,9 @@ class TodoController extends Controller
     /**
      * @return array{
      *     todos: \Illuminate\Contracts\Pagination\LengthAwarePaginator,
-     *     filters: array{status: string, scope: string}
+     *     filters: array{status: string, scope: string, due: string, assignee_id: string},
+     *     assignableUsers: \Illuminate\Support\Collection<int, User>,
+     *     managerFilterUsers: \Illuminate\Support\Collection<int, User>
      * }
      */
     private function indexData(Request $request): array
@@ -218,6 +233,7 @@ class TodoController extends Controller
             $user,
         )
             ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [TodoStatus::Open->value])
+            ->orderByRaw('CASE WHEN due_at IS NULL THEN 1 ELSE 0 END ASC')
             ->orderBy('due_at')
             ->latest('id')
             ->paginate(20)
@@ -226,11 +242,39 @@ class TodoController extends Controller
         return [
             'todos' => $todos,
             'filters' => $filters,
+            'assignableUsers' => $this->panelRenderer->assignableUsers($user),
+            'managerFilterUsers' => $this->panelRenderer->managerFilterUsers($user),
         ];
     }
 
     private function wantsTodoPanel(Request $request): bool
     {
         return TodoPanelRenderer::wantsPanel($request);
+    }
+
+    private function wantsQuickPanelResponse(Request $request): bool
+    {
+        return $this->wantsTodoPanel($request) && $request->boolean('quick');
+    }
+
+    private function quickPanelResponse(Request $request, ?string $flashStatus): Response|JsonResponse
+    {
+        $user = $request->user();
+        $counts = \App\Support\Todos\TodoNavbarBadgeCounts::forUser($user);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'status' => $flashStatus,
+                'open_count' => $counts['open_count'],
+                'overdue_count' => $counts['overdue_count'],
+            ]);
+        }
+
+        return $this->panelRenderer->list(
+            $this->indexData($request),
+            $flashStatus,
+            badgeUser: $user,
+        );
     }
 }

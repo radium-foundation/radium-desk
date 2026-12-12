@@ -11,6 +11,8 @@
         @include('todos.partials.panel-list', [
             'todos' => $todos,
             'filters' => $filters,
+            'assignableUsers' => $assignableUsers,
+            'managerFilterUsers' => $managerFilterUsers,
         ])
     </div>
 @endsection

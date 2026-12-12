@@ -476,8 +476,13 @@ class AppServiceProvider extends ServiceProvider
             }
 
             $unreadCount = $user->unreadNotifications()->count();
+            $todoNavbarBadgeCounts = $user->can('viewAny', \App\Models\Todo::class)
+                ? \App\Support\Todos\TodoNavbarBadgeCounts::forUser($user)
+                : ['open_count' => 0, 'overdue_count' => 0];
 
             $view->with([
+                'todoNavbarOpenCount' => $todoNavbarBadgeCounts['open_count'],
+                'todoNavbarOverdueCount' => $todoNavbarBadgeCounts['overdue_count'],
                 'notificationUnreadCount' => $unreadCount,
                 'notificationUnreadBadge' => match (true) {
                     $unreadCount <= 0 => null,

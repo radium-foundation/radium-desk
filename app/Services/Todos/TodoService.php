@@ -8,6 +8,7 @@ use App\Enums\TodoStatus;
 use App\Models\Reminder;
 use App\Models\Todo;
 use App\Models\User;
+use App\Notifications\TodoAssignedNotification;
 use App\Services\AuditLogService;
 use App\Services\Reminders\TodoReminderIdempotencyKeyGenerator;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -69,7 +70,7 @@ class TodoService
         $dueAt = $this->parseOptionalDateTime($data['due_at'] ?? null, 'due_at');
         $remindAt = $this->parseOptionalDateTime($data['remind_at'] ?? null, 'remind_at');
 
-        return DB::transaction(function () use ($actor, $data, $title, $assigneeId, $priority, $dueAt, $remindAt): Todo {
+        $todo = DB::transaction(function () use ($actor, $data, $title, $assigneeId, $priority, $dueAt, $remindAt): Todo {
             $todo = Todo::query()->create([
                 'created_by' => $actor->id,
                 'assigned_to' => $assigneeId,
@@ -94,6 +95,10 @@ class TodoService
 
             return $todo;
         });
+
+        $this->notifyAssigneeIfDelegated($actor, $todo);
+
+        return $todo;
     }
 
     /**
@@ -180,11 +185,12 @@ class TodoService
             ]);
         }
 
-        return DB::transaction(function () use ($actor, $todo, $assignee): Todo {
+        $previousAssigneeId = (int) $todo->assigned_to;
+
+        $todo = DB::transaction(function () use ($actor, $todo, $assignee, $previousAssigneeId): Todo {
             $locked = $this->lockTodo($todo);
             $this->assertNotCancelled($locked);
 
-            $previousAssigneeId = (int) $locked->assigned_to;
             $locked->assigned_to = $assignee->id;
             $locked->save();
 
@@ -202,6 +208,10 @@ class TodoService
 
             return $locked;
         });
+
+        $this->notifyAssigneeIfDelegated($actor, $todo, $previousAssigneeId);
+
+        return $todo;
     }
 
     public function complete(User $actor, Todo $todo): Todo
@@ -461,6 +471,25 @@ class TodoService
             ->first();
 
         return $pending?->remind_at;
+    }
+
+    private function notifyAssigneeIfDelegated(User $actor, Todo $todo, ?int $previousAssigneeId = null): void
+    {
+        $todo->loadMissing('assignee');
+
+        if ($todo->assignee === null) {
+            return;
+        }
+
+        if ((int) $todo->assigned_to === (int) $actor->id) {
+            return;
+        }
+
+        if ($previousAssigneeId !== null && $previousAssigneeId === (int) $todo->assigned_to) {
+            return;
+        }
+
+        $todo->assignee->notify(new TodoAssignedNotification($todo, $actor));
     }
 
     private function lockTodo(Todo $todo): Todo

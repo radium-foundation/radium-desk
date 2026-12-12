@@ -23288,8 +23288,17 @@ body.customer-360-drawer-open .app-sidebar {
     margin-bottom: 1rem;
 }
 
+.todo-panel__quick-add {
+    margin-bottom: 0.65rem;
+}
+
+.todo-panel__chip-row {
+    margin-bottom: 0.35rem;
+}
+
 .todo-panel__toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
@@ -23312,6 +23321,19 @@ body.customer-360-drawer-open .app-sidebar {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+}
+
+.todo-panel__row--split {
+    gap: 0.5rem;
+}
+
+.todo-panel__row-check {
+    flex-shrink: 0;
+    padding-top: 0.1rem;
+}
+
+.todo-panel__row-link {
+    min-width: 0;
 }
 
 .todo-panel__row {

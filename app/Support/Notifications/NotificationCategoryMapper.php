@@ -17,6 +17,7 @@ use App\Notifications\ServiceCaseCustomerRespondedNotification;
 use App\Notifications\ServiceCaseReassignedNotification;
 use App\Notifications\ShortAttendanceEveningReviewNotification;
 use App\Notifications\SmartAssignmentUnassignedNotification;
+use App\Notifications\TodoAssignedNotification;
 use App\Notifications\TodoReminderDueNotification;
 
 class NotificationCategoryMapper
@@ -39,7 +40,7 @@ class NotificationCategoryMapper
             LateLoginGateNotification::class,
             ShortAttendanceEveningReviewNotification::class,
             TodoReminderDueNotification::class,
-            'App\Notifications\TodoAssignedNotification',
+            TodoAssignedNotification::class,
         ],
         self::CATEGORY_CASES_INBOX => [
             HighPriorityServiceCaseNotification::class,
