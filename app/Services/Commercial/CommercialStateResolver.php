@@ -288,17 +288,21 @@ class CommercialStateResolver
 
     private function refundInitiatedSnapshot(Incident $incident, RefundRequest $refund): CommercialStateSnapshot
     {
+        $pendingExecution = $refund->status === RefundStatus::PendingExecution;
+
         $details = [
             ['label' => 'Refund Requested', 'value' => $refund->reference_no ?: '—'],
             ['label' => 'Requested By', 'value' => $refund->requester?->name ?? '—'],
             ['label' => 'Requested On', 'value' => AppDateFormatter::datetime($refund->created_at) ?? '—'],
-            ['label' => 'Approval Pending', 'value' => $refund->status?->label() ?? 'Pending'],
+            ['label' => $pendingExecution ? 'Execution Status' : 'Approval Pending', 'value' => $refund->status?->label() ?? 'Pending'],
         ];
 
         return new CommercialStateSnapshot(
             state: CommercialState::RefundInitiated,
-            headline: 'Refund Requested',
-            summary: 'Commercial decision pending. Assign Ref No, Paid Service, and Paid Appointment are disabled.',
+            headline: $pendingExecution ? 'Refund Approved — Pending Execution' : 'Refund Requested',
+            summary: $pendingExecution
+                ? 'Refund approved and awaiting payout execution. Assign Ref No, Paid Service, and Paid Appointment are disabled.'
+                : 'Commercial decision pending. Assign Ref No, Paid Service, and Paid Appointment are disabled.',
             details: $details,
             blockedActions: self::REFUND_INITIATED_BLOCKED_ACTIONS,
             showBanner: true,

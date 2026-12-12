@@ -25,6 +25,7 @@ use App\Services\Refunds\RefundWalletAutoApprovalEvaluator;
 use App\Services\Refunds\WalletRefundDestinationResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class RefundRequestService
@@ -176,6 +177,41 @@ class RefundRequestService
 
         if ($refund->incident_id === null) {
             $this->dashboardBroadcastService->kpisUpdated($user);
+        }
+
+        if (
+            $autoApproved
+            && (bool) config('refunds.wallet_auto_approval.auto_execute', false)
+            && $refund->status === RefundStatus::PendingExecution
+            && $refund->approved_refund_method === ApprovedRefundMethod::Wallet
+        ) {
+            try {
+                $refund = $this->complete($refund, $user, [
+                    'execution_remarks' => 'Auto-executed by wallet refund policy',
+                    'execution_source' => 'auto',
+                ], $request);
+            } catch (\Throwable $exception) {
+                Log::warning('[Refunds] Wallet auto-execution failed after auto-approval; refund remains pending execution.', [
+                    'refund_id' => $refund->id,
+                    'reference_no' => $refund->reference_no,
+                    'message' => $exception->getMessage(),
+                ]);
+
+                $this->auditLogService->log(
+                    userId: $user->id,
+                    event: 'refund.auto_execute_failed',
+                    auditable: $refund,
+                    newValues: [
+                        'reference_no' => $refund->reference_no,
+                        'status' => $refund->status->value,
+                        'approved_refund_method' => $refund->approved_refund_method?->value,
+                        'error' => $exception->getMessage(),
+                    ],
+                    request: $request,
+                );
+
+                $refund = $refund->fresh() ?? $refund;
+            }
         }
 
         return $refund;
@@ -385,6 +421,10 @@ class RefundRequestService
             ]);
         }
 
+        $executionSource = isset($data['execution_source']) && is_string($data['execution_source'])
+            ? $data['execution_source']
+            : null;
+
         $data = RefundExecutionInputGuard::sanitizeForCompletion($lockedForExecution, $data);
 
         try {
@@ -406,7 +446,7 @@ class RefundRequestService
 
         $this->deskFirstWalletRefundCompletionGate->assertMayComplete($lockedForExecution, $execution);
 
-        $completed = DB::transaction(function () use ($lockedForExecution, $user, $execution, $request): RefundRequest {
+        $completed = DB::transaction(function () use ($lockedForExecution, $user, $execution, $request, $executionSource): RefundRequest {
             $locked = RefundRequest::query()->lockForUpdate()->findOrFail($lockedForExecution->id);
 
             if ($locked->status !== RefundStatus::PendingExecution) {
@@ -437,7 +477,7 @@ class RefundRequestService
                 newValues: array_merge($this->executionSnapshot($fresh), [
                     'provider' => $execution['provider'],
                     'reference_no' => $fresh->reference_no,
-                ]),
+                ], $executionSource !== null ? ['execution_source' => $executionSource] : []),
                 request: $request,
             );
 

@@ -42,6 +42,10 @@ return [
         ),
         'spokes' => env('REFUNDS_WALLET_AUTO_APPROVAL_SPOKES', 'rdservice.in,radiumbox.com'),
         'max_amount' => env('REFUNDS_WALLET_AUTO_APPROVAL_MAX_AMOUNT', '2000'),
+        'auto_execute' => filter_var(
+            env('REFUNDS_WALLET_AUTO_EXECUTE_ENABLED', false),
+            FILTER_VALIDATE_BOOLEAN,
+        ),
     ],
 
     'profiles' => [

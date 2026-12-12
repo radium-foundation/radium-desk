@@ -183,6 +183,30 @@ class CommercialStateResolverTest extends TestCase
         $this->assertSame(CommercialState::RefundInitiated, $snapshot->state);
     }
 
+    public function test_pending_refund_banner_shows_approval_pending_copy(): void
+    {
+        [$incident, $order, $agent] = $this->createIncident();
+        $this->createRefund($order, $incident, $agent, RefundStatus::Pending);
+
+        $snapshot = app(CommercialStateResolver::class)->forIncident($incident->fresh());
+
+        $this->assertSame('Refund Requested', $snapshot->headline);
+        $this->assertStringContainsString('Commercial decision pending', $snapshot->summary);
+        $this->assertContains('Approval Pending', array_column($snapshot->details, 'label'));
+    }
+
+    public function test_pending_execution_refund_banner_shows_execution_copy(): void
+    {
+        [$incident, $order, $agent] = $this->createIncident();
+        $this->createRefund($order, $incident, $agent, RefundStatus::PendingExecution);
+
+        $snapshot = app(CommercialStateResolver::class)->forIncident($incident->fresh());
+
+        $this->assertSame('Refund Approved — Pending Execution', $snapshot->headline);
+        $this->assertStringContainsString('awaiting payout execution', $snapshot->summary);
+        $this->assertContains('Execution Status', array_column($snapshot->details, 'label'));
+    }
+
     /**
      * @return array{0: Incident, 1: Order, 2: User}
      */
