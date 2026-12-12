@@ -633,6 +633,153 @@ class EmailInboxTest extends TestCase
         $this->assertNull(collect($auto)->firstWhere('thread_id', 'thr-anusuya'));
     }
 
+    public function test_own_outbound_then_customer_reply_is_customers_with_needs_reply_not_auto(): void
+    {
+        $order = $this->seedOrder('sonu@example.com');
+        $threadId = 'thr-sonu-own-outbound';
+
+        $this->createIncoming([
+            'thread_id' => $threadId,
+            'from_email' => 'mail@radiumbox.com',
+            'from_name' => 'Radium Box',
+            'classification' => IncomingEmailClassification::OwnOutbound,
+            'status' => IncomingEmailMessageStatus::Ignored,
+            'ignore_reason' => 'own_outbound',
+            'received_at' => '2026-12-11 09:00:00',
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => $threadId,
+            'from_email' => 'sonu@example.com',
+            'order_id' => $order->id,
+            'received_at' => '2026-12-11 09:30:00',
+        ]);
+
+        $bucket = $this->allThreadBuckets()['thr-sonu-own-outbound'] ?? null;
+        $this->assertSame('customers', $bucket);
+
+        $thread = collect(app(EmailInboxService::class)->threads(tab: 'customers', needsReplyOnly: false)['threads'])
+            ->firstWhere('thread_id', $threadId);
+        $this->assertNotNull($thread);
+        $this->assertTrue($thread['needs_reply']);
+        $this->assertNull(collect(app(EmailInboxService::class)->threads(tab: 'auto', needsReplyOnly: false)['threads'])
+            ->firstWhere('thread_id', $threadId));
+    }
+
+    public function test_customer_reply_after_order_confirmation_is_customers_with_needs_reply(): void
+    {
+        $order = $this->seedOrder('buyer@example.com');
+        $threadId = 'thr-order-confirm-reply';
+
+        $this->createIncoming([
+            'thread_id' => $threadId,
+            'from_email' => 'admin@rdserviceonline.com',
+            'subject' => 'Order #3439407 confirmed',
+            'status' => IncomingEmailMessageStatus::Ignored,
+            'ignore_reason' => 'known_system_email',
+            'received_at' => '2026-12-11 08:00:00',
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => $threadId,
+            'from_email' => 'buyer@example.com',
+            'order_id' => $order->id,
+            'subject' => 'Re: Order #3439407 confirmed',
+            'received_at' => '2026-12-11 08:45:00',
+        ]);
+
+        $bucket = $this->allThreadBuckets()['thr-order-confirm-reply'] ?? null;
+        $this->assertSame('customers', $bucket);
+
+        $thread = collect(app(EmailInboxService::class)->threads(tab: 'customers', needsReplyOnly: false)['threads'])
+            ->firstWhere('thread_id', $threadId);
+        $this->assertNotNull($thread);
+        $this->assertTrue($thread['needs_reply']);
+    }
+
+    public function test_pure_automated_threads_still_classify_as_auto(): void
+    {
+        $this->createIncoming([
+            'thread_id' => 'thr-amazon-only',
+            'from_email' => 'donotreply@amazon.com',
+            'received_at' => '2026-12-11 10:10:00',
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => 'thr-rdservice-only',
+            'from_email' => 'admin@rdserviceonline.com',
+            'subject' => 'Order #3439407 confirmed',
+            'received_at' => '2026-12-11 10:12:00',
+        ]);
+
+        $buckets = $this->allThreadBuckets();
+        $this->assertSame('auto', $buckets['thr-amazon-only'] ?? null);
+        $this->assertSame('auto', $buckets['thr-rdservice-only'] ?? null);
+    }
+
+    public function test_thread_detail_deduplicates_gmail_own_outbound_echo_when_outgoing_row_exists(): void
+    {
+        $agent = User::factory()->create(['name' => 'Shubhanshi Rathore']);
+        $threadId = 'thr-dedupe-outbound';
+        $providerId = 'gmail-out-dedupe-1';
+        $sentAt = '2026-12-11 11:00:00';
+
+        OutgoingEmailMessage::query()->create([
+            'mailbox' => 'mail@radiumbox.com',
+            'thread_id' => $threadId,
+            'to_email' => 'buyer@example.com',
+            'subject' => 'Re: Help request',
+            'body_html' => '<p>Thanks for writing in.</p>',
+            'sent_at' => $sentAt,
+            'provider_message_id' => $providerId,
+            'sent_by_user_id' => $agent->id,
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => $threadId,
+            'from_email' => 'mail@radiumbox.com',
+            'classification' => IncomingEmailClassification::OwnOutbound,
+            'status' => IncomingEmailMessageStatus::Ignored,
+            'ignore_reason' => 'own_outbound',
+            'provider_message_id' => $providerId,
+            'received_at' => $sentAt,
+            'raw_payload' => ['body_text' => 'Thanks for writing in.'],
+        ]);
+
+        $this->createIncoming([
+            'thread_id' => $threadId,
+            'from_email' => 'buyer@example.com',
+            'received_at' => '2026-12-11 11:05:00',
+        ]);
+
+        $detail = app(EmailInboxService::class)->threadDetail($threadId);
+        $outbound = collect($detail['messages'])->where('direction', 'outbound')->values();
+
+        $this->assertCount(1, $outbound);
+        $this->assertSame('Shubhanshi Rathore', $outbound->first()['agent_name'] ?? null);
+    }
+
+    public function test_outbound_signature_html_preserves_line_breaks_in_plain_text(): void
+    {
+        $service = app(\App\Services\IncomingEmail\EmailInboxMessageHtmlService::class);
+        $html = <<<'HTML'
+<p>Hello customer,</p>
+<div style="color: #111827; font-weight: 600;">Shubhanshi Rathore</div>
+<div style="color: #6b7280;">(Customer Service)</div>
+<div style="color: #111827; font-weight: 600;">Phil Technologies (P) Limited</div>
+<div><span style="color: #e11d48;">m:</span> <span>+91 970 200 4343</span></div>
+<div><span style="color: #e11d48;">w:</span> <a href="https://www.radiumbox.com">www.radiumbox.com</a>&nbsp;<span style="color: #e11d48;">e:</span> <a href="mailto:mail@radiumbox.com">mail@radiumbox.com</a></div>
+HTML;
+
+        $text = $service->htmlToPlainText($html);
+        $this->assertNotNull($text);
+        $this->assertStringContainsString('Phil Technologies (P) Limited', $text);
+        $this->assertStringContainsString('m:', $text);
+        $this->assertStringNotContainsString('Limitedm:', $text);
+        $this->assertStringNotContainsString('4343w:', $text);
+        $this->assertStringNotContainsString('com:a:', $text);
+    }
+
     public function test_radiumbox_and_own_outbound_messages_marked_outbound_in_stream(): void
     {
         $this->createIncoming([

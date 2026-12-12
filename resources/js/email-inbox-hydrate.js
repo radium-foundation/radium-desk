@@ -80,6 +80,32 @@ const updateNeedsReplyBadge = (pageRoot, count) => {
     badge.setAttribute('aria-label', `${safeCount} need reply`);
 };
 
+const showListHydrationError = (pageRoot, retryHydrateList) => {
+    const host = pageRoot.querySelector('#emailInboxThreadListHost');
+    if (!host) {
+        return;
+    }
+
+    host.classList.remove('is-shimmer');
+    host.innerHTML = `
+        <div class="email-inbox-list-hydrate-error px-3 py-4 text-center" role="alert">
+            <p class="mb-2 text-secondary small">Could not load the thread list.</p>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-email-inbox-retry>
+                Retry
+            </button>
+        </div>
+    `;
+
+    const retryButton = host.querySelector('[data-email-inbox-retry]');
+    retryButton?.addEventListener('click', () => {
+        showListSkeleton(pageRoot);
+        void retryHydrateList().catch(() => {
+            pageRoot.dataset.deferHydration = '0';
+            showListHydrationError(pageRoot, retryHydrateList);
+        });
+    });
+};
+
 const applyListHtml = (pageRoot, listHtml) => {
     const host = pageRoot.querySelector('#emailInboxThreadListHost');
     if (!host || typeof listHtml !== 'string') {
@@ -109,16 +135,32 @@ export const initEmailInboxHydrate = (pageRoot, { onPaneHydrated } = {}) => {
         return { clearPanePrefetch: () => {} };
     }
 
+    let listRequestSeq = 0;
+
     const hydrateList = async (url = window.location.href) => {
-        const payload = await fetchEmailInboxListPartial(url);
-        if (typeof payload.list_html === 'string') {
-            applyListHtml(pageRoot, payload.list_html);
+        const requestSeq = ++listRequestSeq;
+
+        try {
+            const payload = await fetchEmailInboxListPartial(url);
+            if (requestSeq !== listRequestSeq) {
+                return null;
+            }
+
+            if (typeof payload.list_html === 'string') {
+                applyListHtml(pageRoot, payload.list_html);
+            }
+
+            updateNeedsReplyBadge(pageRoot, payload.needs_reply_count);
+            pageRoot.dataset.deferHydration = '0';
+
+            return payload;
+        } catch (error) {
+            if (requestSeq !== listRequestSeq) {
+                return null;
+            }
+
+            throw error;
         }
-
-        updateNeedsReplyBadge(pageRoot, payload.needs_reply_count);
-        pageRoot.dataset.deferHydration = '0';
-
-        return payload;
     };
 
     const hydratePaneFromUrl = async (url) => {
@@ -148,18 +190,35 @@ export const initEmailInboxHydrate = (pageRoot, { onPaneHydrated } = {}) => {
         }
     };
 
-    if (pageRoot.dataset.deferHydration === '1') {
-        void hydrateList()
-            .then(() => {
-                if (pageRoot.dataset.activeThread?.trim()) {
-                    return hydratePaneFromUrl(window.location.href);
-                }
-
-                return undefined;
-            })
-            .catch(() => {
-                window.location.reload();
+    const runDeferredListHydration = async () => {
+        try {
+            await hydrateList();
+        } catch {
+            await new Promise((resolve) => {
+                window.setTimeout(resolve, 1500);
             });
+
+            try {
+                await hydrateList();
+            } catch {
+                pageRoot.dataset.deferHydration = '0';
+                showListHydrationError(pageRoot, () => hydrateList());
+
+                return;
+            }
+        }
+
+        if (pageRoot.dataset.activeThread?.trim()) {
+            try {
+                await hydratePaneFromUrl(window.location.href);
+            } catch {
+                // pane hydration failure should not reload the full page
+            }
+        }
+    };
+
+    if (pageRoot.dataset.deferHydration === '1') {
+        void runDeferredListHydration();
     }
 
     const navigateWithListPartial = (href, { resetPane = false } = {}) => {
@@ -171,7 +230,8 @@ export const initEmailInboxHydrate = (pageRoot, { onPaneHydrated } = {}) => {
         window.history.pushState({ inboxListUrl: href }, '', href);
 
         void hydrateList(href).catch(() => {
-            window.location.assign(href);
+            pageRoot.dataset.deferHydration = '0';
+            showListHydrationError(pageRoot, () => hydrateList(href));
         });
     };
 
