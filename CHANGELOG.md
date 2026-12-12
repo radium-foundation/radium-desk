@@ -1,3 +1,14 @@
+## 4.2.132 — 2026-12-12 — Startek ACPL Phase 1 read-only OEM (P22 / PR #594)
+
+- **P22 (PR #594):** `App\Services\Oem\Startek\` — ASP.NET WebForms ACPL portal client (login, ViewState round-trip, read-only submit whitelist: no `btnActivate` / `btnConfirm`).
+- **P22:** FM **220** → `OemWarrantyCheckVendor::Startek`; desk-live device lookup handoff, `POST /oem/startek/lookup`; finance-gated wallet + renewal quote preview (`CashBookAccess::canViewCompanyTotals()`).
+- **P22:** Default **`STARTEK_ACPL_ENABLED=false`**; no portal activation or wallet commits in this release.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.131** / **`0d778e7d3`** (short **`0d778e7`**).
+- Merge commit (PR #594): **`d9b22e159`** (short **`d9b22e1`**).
+
 ## 4.2.131 — 2026-12-11 — Unified cash book, GL 1000 balance, role privacy & mobile receipts (P20 / PR #593)
 
 - **P20 (PR #593):** Company **Cash Drawer** balance unified on **GL 1000 · Cash on Hand** across `/finance/dashboard`, company `/cash-book`, and `/finance/cash`; today's expense includes posted cash-book + finance expenses.
