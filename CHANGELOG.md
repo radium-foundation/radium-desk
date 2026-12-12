@@ -1,3 +1,14 @@
+## 4.2.138 — 2026-12-12 — Email Inbox triage, scroll, hydration & outbound dedupe (P10 / PR #600)
+
+- **P10 (PR #600):** Customer replies no longer misroute to **Auto** when a thread contains `own_outbound` Gmail echoes — `isAutoLikeThread()` honors active human external inbound before ignore-reason auto classification.
+- **P10:** `threadDetail()` dedupes Gmail-synced `own_outbound` rows against desk `outgoing_email_messages` (provider/RFC id + time/subject fallback); outbound signature plain text preserves line breaks.
+- **P10:** Thread list host flex/scroll CSS after shimmer hydration; deferred list hydration retries inline (no full-page reload loop) and ignores stale partial responses on rapid tab clicks.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.137** / **`352d16aa7`** (short **`352d16a`**).
+- Merge commit (PR #600): **`cce300840`** (short **`cce3008`**).
+
 ## 4.2.137 — 2026-12-12 — Email Inbox agent speed, shimmer UX, ZeptoMail body, 360 icon (P5 / PR #599)
 
 - **P5 (PR #599):** Instant Email Inbox shell — shimmer skeleton on first paint, async `X-Inbox-List-Partial` / `X-Inbox-Partial` hydration, tab/filter partial navigation, and debounced hover pane prefetch (15s cache).
