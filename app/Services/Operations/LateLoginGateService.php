@@ -236,6 +236,13 @@ class LateLoginGateService
             'Open Late-Login Blocks: '.$url,
         ]);
 
+        $this->notifyUserInApp(
+            $user,
+            'Late login blocked',
+            'You are '.$minutesLate.' min late ('.$trigger->label().'). Late logins this month: '.$monthlyCount.'.',
+            $url,
+        );
+
         $this->notifyRecipients(
             recipients: $this->blockRecipients(),
             title: 'Late login blocked',
@@ -243,6 +250,18 @@ class LateLoginGateService
             url: $url,
             telegramText: $message,
         );
+    }
+
+    private function notifyUserInApp(User $user, string $title, string $message, string $url): void
+    {
+        try {
+            $user->notify(new LateLoginGateNotification($title, $message, $url));
+        } catch (\Throwable $exception) {
+            Log::warning('late_login.subject_in_app_failed', [
+                'user_id' => $user->id,
+                'error' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function notifyWarningOnce(
@@ -272,6 +291,10 @@ class LateLoginGateService
             $url = route('workforce-management.late-login-blocks.index');
             $name = $user->name ?: 'Staff member';
             $shiftStart = $this->shiftStartLabel($user, $at);
+            $staffTitle = 'Late login warning';
+            $staffMessage = 'You signed in '.$minutesLate.' min after '.$shiftStart.' IST. '.$banner;
+            $this->notifyUserInApp($user, $staffTitle, $staffMessage, $url);
+
             $this->notifyRecipients(
                 recipients: $this->shipraRecipients(),
                 title: '4th late login this month',

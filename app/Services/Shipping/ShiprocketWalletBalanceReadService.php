@@ -103,6 +103,34 @@ final class ShiprocketWalletBalanceReadService
         return $normalized ?? '1000.00';
     }
 
+    public function numericBalanceForOperationalAlerts(): ?float
+    {
+        if (! $this->providerConfigured()) {
+            return null;
+        }
+
+        $cached = $this->readCachedPayload();
+        if ($cached !== null && ! $this->isExpired($cached)) {
+            return (float) $cached['balance_amount'];
+        }
+
+        $result = $this->gateway->getWalletBalance();
+        if ($result->status === 'available' && $result->balanceAmount !== null) {
+            $payload = $this->payloadFromResult($result);
+            $this->storeCachedPayload($payload);
+            $this->storeLastKnownPayload($payload);
+
+            return (float) $payload['balance_amount'];
+        }
+
+        $lastKnown = $this->readLastKnownPayload();
+        if ($lastKnown !== null) {
+            return (float) $lastKnown['balance_amount'];
+        }
+
+        return null;
+    }
+
     private function providerConfigured(): bool
     {
         if (! (bool) config('shipping.enabled')) {
