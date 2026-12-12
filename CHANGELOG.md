@@ -1,3 +1,13 @@
+## 4.2.144 — 2026-12-12 — Wallet refund auto-execute + Pending Execution banner (P15 / PR #606)
+
+- **P15 (PR #606):** Eligible agent-requested wallet refunds with wallet auto-approval pilot now **auto-execute** immediately after create when `REFUNDS_WALLET_AUTO_EXECUTE_ENABLED=true` — credits Central Wallet via existing desk-first executor, records `execution_source: auto` on `refund.completed`, and falls back to `Pending Execution` with `refund.auto_execute_failed` audit if payout fails.
+- **P15:** Customer 360 commercial banner for approved-but-not-paid refunds (`Pending Execution`) shows **Refund Approved — Pending Execution** and execution-oriented copy instead of misleading “commercial decision pending”.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Production config (Owner-authorized):** `REFUNDS_WALLET_AUTO_EXECUTE_ENABLED=true` on KVM (wallet auto-approval already enabled).
+- Rollback target: **v4.2.143** / **`f0a4c6515`** (short **`f0a4c65`**).
+- Merge commit (PR #606): **`9d1f9a256`** (short **`9d1f9a2`**).
+
 ## 4.2.143 — 2026-12-12 — Inbox reply on-demand translate (P14 / PR #605)
 
 - **P14 (PR #605):** On-demand **Translate** in WhatsApp (24h composer) and Email reply toolbars — local Unicode script detection on latest customer inbound (no page-load API calls), `POST /inbox/translate-reply` with Gemini/OpenAI (`auto` provider), 24h cache, Undo before send.
