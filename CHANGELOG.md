@@ -1,3 +1,13 @@
+## 4.2.140 — 2026-12-12 — Email Inbox thread index N+1 fix (P11 / PR #602)
+
+- **P11 (PR #602):** Eliminate Email Inbox thread-index N+1 — batch preload orders, incidents, users, and latest-order-by-email once per cache rebuild; defer WhatsApp cross-channel and Customer 360 URLs to `threadDetail()` only.
+- **P11:** ZeptoMail Sent index capped at 250 rows per rebuild; thread-index cache TTL 120s (still invalidated immediately via `email_inbox:index_version`).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.139** / **`6f6d68c79`** (short **`6f6d68c`**).
+- Merge commit (PR #602): **`c363e61c7`** (short **`c363e61`**).
+
 ## 4.2.139 — 2026-12-12 — Customer 360 Ref. No. correction + morning brief AWOC (P9 / PR #601)
 
 - **P9 (PR #601):** Superadmin, Admin, and Operations Admin can correct a locked service reference (`transaction_id`) from Customer 360 (pencil + optional note) with audit event `service_reference.corrected` — no driver guides, completion notifications, or invoice re-issue.
