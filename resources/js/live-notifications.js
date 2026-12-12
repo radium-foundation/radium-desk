@@ -1,4 +1,5 @@
 import { handleHttpAuthStatus } from './core/session-lifecycle';
+import { csrfToken } from './workspace/http';
 import { getWorkspaceSession } from './workspace/session';
 import { maybeShowIncomingCallCardFromNotification } from './incoming-call-bridge';
 import { maybeHandleIncomingCallInteraction } from './incoming-call-interaction';
@@ -97,10 +98,69 @@ const flushPendingBellHtml = () => {
     replaceNotificationBell(html);
 };
 
+const clearBellUnreadStyling = (root) => {
+    root.querySelectorAll('.notification-dropdown-item--unread').forEach((item) => {
+        item.classList.remove('notification-dropdown-item--unread');
+    });
+    root.querySelector('[data-notification-mark-all-read]')?.remove();
+};
+
+const bindNotificationMarkAllRead = (root) => {
+    const button = root.querySelector('[data-notification-mark-all-read]');
+    const readAllUrl = root.dataset.readAllUrl;
+
+    if (!button || !readAllUrl || button.dataset.markAllBound === 'true') {
+        return;
+    }
+
+    button.dataset.markAllBound = 'true';
+
+    button.addEventListener('click', async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (button.disabled) {
+            return;
+        }
+
+        button.disabled = true;
+
+        try {
+            const response = await fetch(readAllUrl, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+            });
+
+            const authResult = await handleHttpAuthStatus(response);
+
+            if (authResult.action === 'redirect' || authResult.action === 'reload' || !response.ok) {
+                return;
+            }
+
+            const data = await response.json();
+            const unreadCount = Number(data.unread_count ?? 0);
+
+            updateUnreadBadge(root, unreadCount);
+            clearBellUnreadStyling(root);
+        } catch (error) {
+            // Ignore transient network errors; user can retry or use the inbox page.
+        } finally {
+            button.disabled = false;
+        }
+    });
+};
+
 const bindNotificationDropdownSession = (root) => {
     const dropdown = root.querySelector('.dropdown');
 
     if (!dropdown || dropdown.dataset.sessionBound === 'true') {
+        bindNotificationMarkAllRead(root);
+
         return;
     }
 
@@ -115,6 +175,8 @@ const bindNotificationDropdownSession = (root) => {
         session.release('notification-dropdown');
         flushPendingBellHtml();
     });
+
+    bindNotificationMarkAllRead(root);
 };
 
 const resolveNotificationPollIntervalMs = (root) => {

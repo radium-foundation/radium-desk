@@ -18,6 +18,7 @@ export default defineConfig({
                 'resources/js/pages/refunds.js',
                 'resources/js/pages/whatsapp-inbox.js',
                 'resources/js/pages/email-inbox.js',
+                'resources/js/pages/notifications-inbox.js',
                 'resources/js/pages/pos-customer-lookup-bootstrap.js',
                 'resources/js/ira-learning-center.js',
                 'resources/js/ira-memory-admin.js',

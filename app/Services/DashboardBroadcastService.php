@@ -475,7 +475,7 @@ class DashboardBroadcastService
                 default => (string) $unreadCount,
             };
 
-            $latestNotifications = $freshRecipient->notifications()->latest()->limit(10)->get();
+            $latestNotifications = \App\Support\Notifications\NotificationBellPreview::latestForUser($freshRecipient);
 
             $this->realtimeBroadcaster->dispatch(new NotificationCreated(
                 recipient: $freshRecipient,
@@ -488,6 +488,7 @@ class DashboardBroadcastService
                     'notificationUnreadCount' => $unreadCount,
                     'notificationUnreadBadge' => $badge,
                     'latestNotifications' => $latestNotifications,
+                    'categoryMapper' => new \App\Support\Notifications\NotificationCategoryMapper(),
                 ])->render(),
                 interaction: $notification->data['interaction'] ?? null,
                 suppressDesktopNotification: $suppressDesktopNotification,
