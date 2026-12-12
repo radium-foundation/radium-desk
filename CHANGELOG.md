@@ -1,3 +1,11 @@
+## 4.2.149 — 2026-12-12 — Light & modern notifications inbox UI polish (P20 / PR #611)
+
+- **P20 (PR #611):** Calmer `/notifications` — P19-style segmented category pills with per-category unread badges, date-grouped feed (`Today` / `Yesterday` / `Earlier`), whole-row navigation (no repeated Open buttons), and hover/touch mark-read; single grouped SQL query for `categoryUnreadCounts`; inbox AJAX syncs pills, badges, and navbar bell.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Rollback target: **v4.2.148** / **`227bbf508`** (short **`227bbf5`**); pre-deploy `resources/views/notifications/index.blade.php` SHA256 **`66b56678b25cc55a6c2a3d2fffa5ff5fe1472037be8bbebd7c754096a945d1f1`**; `resources/js/pages/notifications-inbox.js` SHA256 **`4e21517c4a341cd432b8b2a719f1b43dc5b6a4778e82f346113f26c8d7c3ec91`**; KVM `public/build/manifest.json` SHA256 **`66f642c8a8e74171d1e13f34690c7b62860485fbde0deddddae89284a4c108fb`**.
+- Merge commit (PR #611): **`f1c68746b`** (short **`f1c6874`**).
+
 ## 4.2.148 — 2026-12-12 — Light & modern To-Do drawer UI polish (P19 / PR #610)
 
 - **P19 (PR #610):** Calmer To-Do drawer — segmented status filters, flat list rows, and subtle overdue styling instead of heavy badges and bordered cards; existing panel hooks, AJAX flows, and quick actions unchanged.
