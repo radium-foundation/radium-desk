@@ -1875,8 +1875,12 @@ class WhatsAppCloudInboxService
             if ($at === null) {
                 continue;
             }
+            $when = $this->formatInboxCrossChannelWhen($at);
+            $plain = 'Email sent by '.$sender.' · '.$when;
             $markers[] = [
-                'label' => 'Email sent by '.$sender.' · '.AppDateFormatter::format($at, 'g:i A'),
+                'label' => $plain,
+                'label_html' => e('Email sent by '.$sender).' · '.e($when),
+                'aria_label' => $plain,
                 'occurred_at' => $at->toIso8601String(),
             ];
         }
@@ -1897,8 +1901,21 @@ class WhatsAppCloudInboxService
                 if ($at === null) {
                     continue;
                 }
+                $when = $this->formatInboxCrossChannelWhen($at);
+                $durationLabel = $this->formatBonvoiceCallDurationLabel($call);
+                $plain = 'Call handled by '.$agentName.' · '.$when
+                    .($durationLabel !== null ? ' · '.$durationLabel : '');
+                $segments = [
+                    '<i class="bi bi-telephone-fill" aria-hidden="true"></i> '.e($agentName),
+                    e($when),
+                ];
+                if ($durationLabel !== null) {
+                    $segments[] = e($durationLabel);
+                }
                 $markers[] = [
-                    'label' => 'Call handled by '.$agentName.' · '.AppDateFormatter::format($at, 'g:i A'),
+                    'label' => $plain,
+                    'label_html' => implode(' · ', $segments),
+                    'aria_label' => $plain,
                     'occurred_at' => $at->toIso8601String(),
                 ];
             }
@@ -1949,12 +1966,10 @@ class WhatsAppCloudInboxService
             $this->clearNeedsReplyDismissOnInbound((string) $message->wa_id);
         }
 
-        $incident = $this->resolveActiveOperationalIncidentForWa(
-            (string) $message->wa_id,
-            $message->customer_phone,
-        );
+        $waId = (string) $message->wa_id;
+        $customerPhone = $message->customer_phone;
 
-        if ($incident === null || $incident->assigned_to_user_id !== null) {
+        if (! $this->isWhatsAppInboxThreadUnassigned($waId, $customerPhone)) {
             return;
         }
 
@@ -1968,18 +1983,10 @@ class WhatsAppCloudInboxService
             return;
         }
 
-        try {
-            $this->serviceCaseAssignmentService->reassign(
-                $incident,
-                $agent,
-                $agent,
-            );
-        } catch (Throwable) {
-            // Non-fatal: inbox auto-assignment must not block ingestion.
-        }
+        $this->persistInboxOwnerForWa($waId, $customerPhone, $agent, $agent);
     }
 
-    public function assignOnReplyIfUnassigned(User $user, string $waId): void
+    public function assignOnReply(User $user, string $waId): void
     {
         if (! $this->isInboxSupportOwner($user)) {
             return;
@@ -1987,16 +1994,157 @@ class WhatsAppCloudInboxService
 
         $waId = $this->phoneNormalizer->normalizeWaId($waId);
         $customerPhone = $this->phoneNormalizer->customerPhoneFromWaId($waId);
-        $incident = $this->resolveActiveOperationalIncidentForWa($waId, $customerPhone);
 
-        if ($incident === null || $incident->assigned_to_user_id !== null) {
+        $this->persistInboxOwnerForWa($waId, $customerPhone, $user, $user);
+    }
+
+    public function assignOnReplyIfUnassigned(User $user, string $waId): void
+    {
+        $this->assignOnReply($user, $waId);
+    }
+
+    public function assignOnAnsweredBonvoiceCallIfUnassigned(BonvoiceCallEvent $call): void
+    {
+        $status = strtoupper((string) ($call->status ?? ''));
+        if (! BonvoiceCallStatuses::isAnsweredStatus($status)) {
+            return;
+        }
+
+        $agent = $this->bonvoiceAgentResolver->resolveUserForCall($call);
+        if ($agent === null || ! $this->isInboxSupportOwner($agent)) {
+            return;
+        }
+
+        $customerPhone = trim((string) ($call->customer_phone ?? ''));
+        if ($customerPhone === '') {
+            return;
+        }
+
+        $waId = $this->resolveWaIdForCustomerPhone($customerPhone)
+            ?? $this->phoneNormalizer->toE164Digits($customerPhone);
+
+        if (! $this->isWhatsAppInboxThreadUnassigned($waId, $customerPhone)) {
+            return;
+        }
+
+        $this->persistInboxOwnerForWa($waId, $customerPhone, $agent, $agent);
+    }
+
+    private function persistInboxOwnerForWa(
+        string $waId,
+        ?string $customerPhone,
+        User $assignee,
+        User $actor,
+    ): void {
+        $incident = $this->resolveActiveOperationalIncidentForWa($waId, $customerPhone);
+        if ($incident === null) {
+            return;
+        }
+
+        if ($incident->assigned_to_user_id !== null
+            && (int) $incident->assigned_to_user_id === (int) $assignee->id) {
             return;
         }
 
         try {
-            $this->serviceCaseAssignmentService->reassign($incident, $user, $user);
+            $this->serviceCaseAssignmentService->reassign($incident, $assignee, $actor);
         } catch (Throwable) {
-            // Non-fatal during reply send.
+            // Non-fatal: inbox auto-assignment must not block ingestion or replies.
         }
+    }
+
+    private function isWhatsAppInboxThreadUnassigned(string $waId, ?string $customerPhone): bool
+    {
+        $customerPhone = filled($customerPhone)
+            ? trim((string) $customerPhone)
+            : $this->phoneNormalizer->customerPhoneFromWaId($waId);
+
+        $incident = $this->resolveActiveOperationalIncidentForWa($waId, $customerPhone);
+        if ($incident !== null) {
+            return $incident->assigned_to_user_id === null;
+        }
+
+        $owner = $this->resolveCaseOwnerMetaForPhone($customerPhone);
+
+        return ($owner['case_owner_user_id'] ?? null) === null;
+    }
+
+    private function resolveWaIdForCustomerPhone(string $customerPhone): ?string
+    {
+        $local = $this->phoneNormalizer->customerPhoneFromWaId($customerPhone);
+        $e164 = $this->phoneNormalizer->toE164Digits($customerPhone);
+        $variants = array_values(array_unique(array_filter([
+            trim($customerPhone),
+            $local,
+            $e164,
+        ], static fn (string $value): bool => $value !== '')));
+
+        if ($variants === []) {
+            return null;
+        }
+
+        $waId = WhatsAppCloudMessage::query()
+            ->where(static function (Builder $query) use ($variants): void {
+                foreach ($variants as $variant) {
+                    $query->orWhere('customer_phone', $variant)
+                        ->orWhere('wa_id', $variant);
+                }
+            })
+            ->orderByDesc('id')
+            ->value('wa_id');
+
+        if ($waId === null) {
+            return null;
+        }
+
+        return $this->phoneNormalizer->normalizeWaId((string) $waId);
+    }
+
+    private function formatInboxCrossChannelWhen(Carbon $at): string
+    {
+        $ist = $at->copy()->timezone('Asia/Kolkata');
+        $today = now('Asia/Kolkata')->startOfDay();
+        $date = $ist->copy()->startOfDay();
+        $time = $ist->format('g:i A');
+
+        if ($date->equalTo($today)) {
+            return 'Today, '.$time;
+        }
+
+        if ($date->equalTo($today->copy()->subDay())) {
+            return 'Yesterday, '.$time;
+        }
+
+        return $ist->format('j M').', '.$time;
+    }
+
+    /**
+     * @return null|non-empty-string
+     */
+    private function formatBonvoiceCallDurationLabel(BonvoiceCallEvent $call): ?string
+    {
+        $payload = $call->payload ?? [];
+        $raw = is_array($payload)
+            ? ($payload['CallDuration'] ?? $payload['duration_seconds'] ?? null)
+            : null;
+        if (! is_scalar($raw) || trim((string) $raw) === '' || ! is_numeric($raw)) {
+            return null;
+        }
+
+        $total = (int) $raw;
+        if ($total <= 0) {
+            return null;
+        }
+
+        if ($total < 60) {
+            return $total.'s';
+        }
+
+        $minutes = intdiv($total, 60);
+        $remainingSeconds = $total % 60;
+
+        return $remainingSeconds > 0
+            ? "{$minutes}m {$remainingSeconds}s"
+            : "{$minutes}m";
     }
 }

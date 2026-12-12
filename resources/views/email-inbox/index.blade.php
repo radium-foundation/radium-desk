@@ -34,6 +34,8 @@
         $globalSearch = (bool) ($globalSearch ?? ($search !== ''));
     @endphp
 
+    <h1 class="visually-hidden">Email Inbox</h1>
+
     <div class="wa-inbox-page email-inbox-page" id="email-inbox-page"
          data-csrf="{{ csrf_token() }}"
          data-defer-hydration="{{ ($deferThreadHydration ?? false) ? '1' : '0' }}"

@@ -223,13 +223,111 @@ class InboxP13PolishTest extends TestCase
         $incident = Incident::query()->where('order_id', $order->id)->first();
         $this->assertNotNull($incident);
 
-        $service->assignOnReplyIfUnassigned($admin, self::WA_ID);
+        $service->assignOnReply($admin, self::WA_ID);
         $incident->refresh();
         $this->assertNull($incident->assigned_to_user_id);
 
-        $service->assignOnReplyIfUnassigned($agent, self::WA_ID);
+        $service->assignOnReply($agent, self::WA_ID);
         $incident->refresh();
         $this->assertSame($agent->id, (int) $incident->assigned_to_user_id);
+    }
+
+    public function test_whatsapp_reply_by_another_agent_transfers_ownership(): void
+    {
+        $agentA = $this->supportAgent('Agent A', '9100000001');
+        $agentB = $this->supportAgent('Agent B', '9100000002');
+        $order = $this->seedOrderForWa($agentA);
+        $service = app(WhatsAppCloudInboxService::class);
+
+        $incident = Incident::query()->where('order_id', $order->id)->firstOrFail();
+
+        $service->assignOnReply($agentA, self::WA_ID);
+        $incident->refresh();
+        $this->assertSame($agentA->id, (int) $incident->assigned_to_user_id);
+
+        $service->assignOnReply($agentB, self::WA_ID);
+        $incident->refresh();
+        $this->assertSame($agentB->id, (int) $incident->assigned_to_user_id);
+    }
+
+    public function test_answered_bonvoice_call_assigns_unassigned_whatsapp_owner(): void
+    {
+        $kanchan = $this->supportAgent('Kanchan', '9100000099');
+        $order = $this->seedOrderForWa($kanchan);
+
+        $incident = Incident::query()->where('order_id', $order->id)->firstOrFail();
+        $this->assertNull($incident->assigned_to_user_id);
+
+        $call = BonvoiceCallEvent::query()->create([
+            'call_id' => 'call-p13-assign',
+            'leg' => 'call',
+            'customer_phone' => '9876543210',
+            'source_number' => '9876543210',
+            'destination_number' => '9100000099',
+            'direction' => 'inbound',
+            'status' => 'ANSWERED',
+            'call_type' => '1',
+            'started_at' => now()->subMinutes(10),
+            'updated_at' => now()->subMinutes(10),
+            'payload' => ['CallDuration' => '45'],
+        ]);
+
+        app(WhatsAppCloudInboxService::class)->assignOnAnsweredBonvoiceCallIfUnassigned($call);
+
+        $incident->refresh();
+        $this->assertSame($kanchan->id, (int) $incident->assigned_to_user_id);
+    }
+
+    public function test_call_handled_marker_renders_icon_explicit_date_and_duration(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-12 15:00:00', 'Asia/Kolkata'));
+
+        $kanchan = $this->supportAgent('Kanchan', '9100000099');
+        $order = $this->seedOrderForWa($kanchan);
+
+        $incident = Incident::query()->where('order_id', $order->id)->firstOrFail();
+        $incident->update(['assigned_to_user_id' => $kanchan->id]);
+
+        BonvoiceCallEvent::query()->create([
+            'call_id' => 'call-p13-marker',
+            'leg' => 'call',
+            'customer_phone' => '9876543210',
+            'source_number' => '9876543210',
+            'destination_number' => '9100000099',
+            'direction' => 'inbound',
+            'status' => 'ANSWERED',
+            'call_type' => '1',
+            'started_at' => Carbon::parse('2026-12-12 13:40:00', 'Asia/Kolkata'),
+            'updated_at' => Carbon::parse('2026-12-12 13:40:00', 'Asia/Kolkata'),
+            'payload' => ['CallDuration' => '300'],
+        ]);
+
+        $markers = app(WhatsAppCloudInboxService::class)->threadMessages(self::WA_ID)['cross_channel_markers'];
+        $callMarker = collect($markers)->first(
+            static fn (array $marker): bool => str_contains((string) ($marker['label'] ?? ''), 'Call handled'),
+        );
+
+        $this->assertIsArray($callMarker);
+        $this->assertSame('Call handled by Kanchan · Today, 1:40 PM · 5m', $callMarker['label']);
+        $this->assertStringContainsString('bi-telephone-fill', (string) ($callMarker['label_html'] ?? ''));
+        $this->assertSame('Call handled by Kanchan · Today, 1:40 PM · 5m', $callMarker['aria_label']);
+
+        Carbon::setTestNow();
+    }
+
+    public function test_inbox_pages_hide_redundant_title_row(): void
+    {
+        $agent = $this->supportAgent();
+
+        $whatsapp = $this->actingAs($agent)->get(route('whatsapp-cloud.inbox'));
+        $whatsapp->assertOk();
+        $whatsapp->assertSee('<h1 class="visually-hidden">WhatsApp Inbox</h1>', false);
+        $whatsapp->assertDontSee('app-navigation-breadcrumb', false);
+
+        $email = $this->actingAs($agent)->get(route('email-inbox.index'));
+        $email->assertOk();
+        $email->assertSee('<h1 class="visually-hidden">Email Inbox</h1>', false);
+        $email->assertDontSee('app-navigation-breadcrumb', false);
     }
 
     public function test_email_archive_dismisses_from_needs_reply(): void
