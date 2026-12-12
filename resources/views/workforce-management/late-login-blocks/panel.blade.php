@@ -1,18 +1,26 @@
 @php
     $compact = $compact ?? false;
+    $embedded = $embedded ?? false;
 @endphp
 
-<section class="card border-0 shadow-sm mb-3" aria-label="Late-Login Blocks (Today)">
-    <div class="card-body py-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-            <h2 class="h6 mb-0">Late-Login Blocks (Today)</h2>
-            @if ($compact)
-                <a href="{{ route('workforce-management.late-login-blocks.index') }}" class="small">Open panel</a>
-            @endif
-        </div>
+<section @class([
+    'card border-0 shadow-sm mb-3' => ! $embedded,
+    'wm-late-login-blocks-embedded' => $embedded,
+]) aria-label="Late-Login Blocks (Today)">
+    <div @class(['card-body py-3' => ! $embedded])>
+        @if (! $embedded)
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h2 class="h6 mb-0">Late-Login Blocks (Today)</h2>
+                @if ($compact)
+                    <a href="{{ route('workforce-management.late-login-blocks.index') }}" class="small">Open panel</a>
+                @endif
+            </div>
+        @endif
 
         @if (($blocks ?? collect())->isEmpty())
-            <p class="text-muted small mb-0">No blocked logins today.</p>
+            @if (! $embedded)
+                <p class="text-muted small mb-0">No blocked logins today.</p>
+            @endif
         @else
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">

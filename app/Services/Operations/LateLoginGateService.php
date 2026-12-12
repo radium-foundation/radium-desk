@@ -14,6 +14,7 @@ use App\Models\WorkSession;
 use App\Notifications\LateLoginGateNotification;
 use App\Services\AuditLogService;
 use App\Services\Telegram\TelegramBotService;
+use App\Services\Workforce\AutoLeaveAutoResolver;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -32,6 +33,7 @@ class LateLoginGateService
         private readonly WorkCalendarService $calendar,
         private readonly TelegramBotService $telegram,
         private readonly AuditLogService $auditLog,
+        private readonly AutoLeaveAutoResolver $autoLeaveAutoResolver,
     ) {}
 
     public function canUnblock(?User $user): bool
@@ -155,6 +157,33 @@ class LateLoginGateService
                 'trigger_type' => $record->trigger_type?->value,
             ],
         );
+
+        $employee = $record->user;
+
+        if ($employee !== null && $record->work_date !== null) {
+            $dateKey = $record->work_date->toDateString();
+            $blockMinutesLate = (int) $record->minutes_late;
+
+            if ($blockMinutesLate > 0) {
+                $attendanceDay = WorkforceAttendanceDay::query()
+                    ->where('user_id', $employee->id)
+                    ->whereDate('work_date', $dateKey)
+                    ->first();
+
+                if ($attendanceDay !== null && (int) $attendanceDay->minutes_late <= 0) {
+                    $attendanceDay->forceFill(['minutes_late' => $blockMinutesLate])->save();
+                }
+            }
+
+            $workDay = $record->work_date->copy()->timezone(self::TIMEZONE)->startOfDay();
+            $this->autoLeaveAutoResolver->resolveIfActive(
+                $employee,
+                $workDay,
+                'auto_resolved_on_unblock',
+                $actor,
+                now()->timezone(self::TIMEZONE),
+            );
+        }
 
         return $record;
     }

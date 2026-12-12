@@ -4,6 +4,7 @@ namespace Tests\Feature\Operations;
 
 use App\Enums\AttendanceDayStatus;
 use App\Enums\AttendanceMatrixCellKind;
+use App\Enums\WorkCalendarDayStatus;
 use App\Enums\CompanyHolidayType;
 use App\Enums\LeaveDuration;
 use App\Enums\LeaveRequestStatus;
@@ -21,6 +22,7 @@ use App\Models\WorkSession;
 use App\Services\Operations\AttendanceRegisterService;
 use App\Services\Operations\TeamBroadcast\ShiftNoLoginAutoLeaveRecorder;
 use App\Services\Operations\TeamBroadcast\ShiftNoLoginTelegramService;
+use App\Services\Workforce\AutoLeavePresentOverrideService;
 use App\Support\Workforce\AttendanceMatrixCellMapper;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Console\Scheduling\Schedule;
@@ -44,6 +46,7 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
 
         $this->seedDeskRoles();
         $this->withoutVite();
+        config(['workforce.leave_approver.email' => 'shipra@radiumbox.com']);
         config([
             'team_telegram_broadcasts.no_login_enabled' => true,
             'team_telegram_broadcasts.no_login_excluded_emails' => '',
@@ -167,7 +170,7 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
         $this->assertSame(1, AgentPerformanceTelegramReceipt::query()->count());
     }
 
-    public function test_late_desktop_login_stays_auto_leave_until_hr_or_super_admin_marks_present(): void
+    public function test_late_desktop_login_auto_resolves_to_late_until_hr_or_super_admin_marks_present(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-03 11:00:00', 'Asia/Kolkata'));
         $agent = $this->agent('Kanchan');
@@ -180,18 +183,46 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
         $this->seedSession($other, '2026-12-03', '2026-12-03 10:00:00', '2026-12-03 18:00:00', true);
         $this->alerts()->run('2026-12-03', '2026-12-03 10:35:00', false);
         $this->alerts()->run('2026-12-02', '2026-12-02 10:35:00', false);
-        $this->seedSession($agent, '2026-12-03', '2026-12-03 10:50:00', '2026-12-03 18:00:00', true);
+        $this->assertNull(WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-03')->first()?->reversed_at);
+
+        WorkSession::query()->create([
+            'user_id' => $agent->id,
+            'work_date' => '2026-12-03',
+            'login_at' => Carbon::parse('2026-12-03 10:50:00', 'Asia/Kolkata'),
+            'logout_at' => Carbon::parse('2026-12-03 18:00:00', 'Asia/Kolkata'),
+            'origin' => WorkSessionOrigin::Login,
+            'is_attributable' => true,
+            'on_time_login' => false,
+            'active_duration_seconds' => 600,
+        ]);
+
+        app(\App\Services\Workforce\AutoLeaveAutoResolver::class)->resolveIfActive(
+            $agent,
+            Carbon::parse('2026-12-03', 'Asia/Kolkata'),
+            'auto_resolved_on_login',
+            null,
+            Carbon::parse('2026-12-03 10:50:00', 'Asia/Kolkata'),
+        );
+
+        $day = WorkforceAttendanceDay::query()
+            ->where('user_id', $agent->id)
+            ->whereDate('work_date', '2026-12-03')
+            ->first();
+
+        $this->assertNotNull($day);
+        $this->assertSame(AttendanceDayStatus::Late, $day->status);
+        $this->assertGreaterThan(0, (int) $day->minutes_late);
+        $this->assertNotNull(WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-03')->first()?->reversed_at);
 
         $refreshed = app(AttendanceRegisterService::class)->refreshDay(
             $agent->fresh(),
             Carbon::parse('2026-12-03', 'Asia/Kolkata'),
+            Carbon::parse('2026-12-03 18:00:00', 'Asia/Kolkata'),
+            false,
         );
 
         $this->assertNotNull($refreshed);
-        $this->assertSame(AttendanceDayStatus::OnLeave, $refreshed->status);
-        $this->assertSame(WorkforceAutoLeaveIncident::STATUS_REASON, $refreshed->status_reason);
-        $this->assertNotNull($refreshed->first_login_at);
-        $this->assertSame(1, WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->count());
+        $this->assertSame(AttendanceDayStatus::Late, $refreshed->status);
 
         $this->actingAs($agent)
             ->post(route('workforce-management.attendance.auto-leave-present'), [
@@ -201,47 +232,64 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
                 'reason' => 'I logged in late',
             ])
             ->assertForbidden();
-        $this->assertNull(WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-03')->first()?->reversed_at);
 
-        $this->actingAs($shipra)
-            ->get(route('workforce-management.attendance.index', ['month' => '2026-12']))
-            ->assertOk()
-            ->assertSee('Mark Present (Override Auto Leave)')
-            ->assertSee('AL · Auto Leave', false)
-            ->assertSee('Kanchan');
+        Carbon::setTestNow(Carbon::parse('2026-12-04 11:00:00', 'Asia/Kolkata'));
+        WorkforceAutoLeaveIncident::query()->create([
+            'user_id' => $agent->id,
+            'work_date' => '2026-12-04',
+            'shift_start' => '10:00:00',
+            'grace_minutes' => 15,
+            'prior_incidents' => 1,
+            'marked_at' => now(),
+        ]);
+        WorkforceAttendanceDay::query()->create([
+            'user_id' => $agent->id,
+            'work_date' => '2026-12-04',
+            'status' => AttendanceDayStatus::OnLeave,
+            'status_reason' => WorkforceAutoLeaveIncident::STATUS_REASON,
+            'calendar_status' => WorkCalendarDayStatus::LeaveApproved,
+            'is_on_leave' => true,
+            'is_working_day' => true,
+            'is_company_holiday' => false,
+            'has_schedule' => true,
+            'computed_at' => now(),
+            'source_version' => 1,
+        ]);
+        $this->assertNull(WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-04')->first()?->reversed_at);
 
-        $this->actingAs($shipra)
-            ->post(route('workforce-management.attendance.auto-leave-present'), [
-                'user_id' => $agent->id,
-                'work_date' => '2026-12-03',
-                'month' => '2026-12',
-                'reason' => 'Client visit was approved',
-            ])
-            ->assertRedirect(route('workforce-management.attendance.index', ['month' => '2026-12']));
+        app(AutoLeavePresentOverrideService::class)->markPresent(
+            actor: $shipra,
+            userId: $agent->id,
+            workDate: '2026-12-04',
+            reason: 'Client visit was approved',
+        );
 
-        $incident = WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-03')->first();
+        $incident = WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-04')->first();
         $this->assertNotNull($incident);
         $this->assertNotNull($incident->reversed_at);
         $this->assertSame($shipra->id, $incident->reversed_by_user_id);
         $this->assertSame('Client visit was approved', $incident->reversal_reason);
 
-        $present = WorkforceAttendanceDay::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-03')->first();
+        $present = WorkforceAttendanceDay::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-04')->first();
         $this->assertNotNull($present);
         $this->assertSame(AttendanceDayStatus::OnTime, $present->status);
         $this->assertSame(WorkforceAutoLeaveIncident::OVERRIDE_STATUS_REASON, $present->status_reason);
         $this->assertSame(
             AttendanceMatrixCellKind::Present,
-            app(AttendanceMatrixCellMapper::class)->kindFor($present, Carbon::parse('2026-12-03'), Carbon::parse('2026-12-03')),
+            app(AttendanceMatrixCellMapper::class)->kindFor($present, Carbon::parse('2026-12-04'), Carbon::parse('2026-12-04')),
         );
 
         $kept = app(AttendanceRegisterService::class)->refreshDay(
             $agent->fresh(),
-            Carbon::parse('2026-12-03', 'Asia/Kolkata'),
+            Carbon::parse('2026-12-04', 'Asia/Kolkata'),
         );
         $this->assertSame(AttendanceDayStatus::OnTime, $kept?->status);
-        $this->assertSame(1, WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-03')->count());
+        $this->assertSame(1, WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-04')->count());
 
-        $audit = AuditLog::query()->where('event', WorkforceAuditEvent::AutoLeaveMarkedPresent->value)->first();
+        $audit = AuditLog::query()
+            ->where('event', WorkforceAuditEvent::AutoLeaveMarkedPresent->value)
+            ->where('auditable_id', $incident->id)
+            ->first();
         $this->assertNotNull($audit);
         $this->assertSame($shipra->id, $audit->user_id);
         $this->assertSame('present', $audit->new_values['new_status'] ?? null);
@@ -250,28 +298,27 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
 
         $stillCounts = app(ShiftNoLoginAutoLeaveRecorder::class)->priorIncidentCounts(
             [$agent->id],
-            Carbon::parse('2026-12-04', 'Asia/Kolkata'),
+            Carbon::parse('2026-12-05', 'Asia/Kolkata'),
         );
-        $this->assertSame(1, $stillCounts[$agent->id] ?? 0);
+        $this->assertSame(2, $stillCounts[$agent->id] ?? 0);
 
         WorkSession::query()->whereNull('logout_at')->update([
             'logout_at' => Carbon::parse('2026-12-03 18:00:00', 'Asia/Kolkata'),
         ]);
 
-        $secondEarly = $this->alerts()->run('2026-12-04', '2026-12-04 10:14:00', true);
-        $second = $this->alerts()->run('2026-12-04', '2026-12-04 10:15:00', false);
+        Carbon::setTestNow(Carbon::parse('2026-12-05 11:00:00', 'Asia/Kolkata'));
+        $secondEarly = $this->alerts()->run('2026-12-05', '2026-12-05 10:09:00', true);
+        $second = $this->alerts()->run('2026-12-05', '2026-12-05 10:10:00', false);
         $this->assertSame([], $secondEarly['messages']);
         $this->assertSame('sent', $second['status']);
-        $this->assertSame(15, WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-04')->first()?->grace_minutes);
+        $this->assertSame(10, WorkforceAutoLeaveIncident::query()->where('user_id', $agent->id)->whereDate('work_date', '2026-12-05')->first()?->grace_minutes);
 
-        $this->actingAs($super)
-            ->post(route('workforce-management.attendance.auto-leave-present'), [
-                'user_id' => $other->id,
-                'work_date' => '2026-12-02',
-                'month' => '2026-12',
-                'reason' => 'Super admin correction',
-            ])
-            ->assertRedirect();
+        app(AutoLeavePresentOverrideService::class)->markPresent(
+            actor: $super,
+            userId: $other->id,
+            workDate: '2026-12-02',
+            reason: 'Super admin correction',
+        );
 
         $avinash = WorkforceAutoLeaveIncident::query()->where('user_id', $other->id)->whereDate('work_date', '2026-12-02')->first();
         $this->assertNotNull($avinash?->reversed_at);

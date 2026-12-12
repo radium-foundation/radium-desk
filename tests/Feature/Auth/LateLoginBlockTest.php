@@ -37,6 +37,7 @@ class LateLoginBlockTest extends TestCase
         parent::setUp();
 
         $this->seed(RolePermissionSeeder::class);
+        $this->withoutVite();
         Notification::fake();
         Carbon::setTestNow(Carbon::parse('2026-12-09 09:20:00', 'Asia/Kolkata'));
     }
