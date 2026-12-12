@@ -1,0 +1,109 @@
+<?php
+
+namespace Tests\Unit\Oem\Startek;
+
+final class AcplHtmlFixtures
+{
+    public static function loginPage(string $viewState = 'LOGIN_VS'): string
+    {
+        return self::formPage(
+            viewState: $viewState,
+            body: '<input name="txtUsername" id="txtUsername" /><input name="txtPassword" id="txtPassword" type="password" />',
+        );
+    }
+
+    public static function homePage(string $viewState = 'HOME_VS'): string
+    {
+        return self::formPage(viewState: $viewState, body: '<h1>Partner portal</h1>');
+    }
+
+    public static function deviceInfoPage(string $viewState = 'DEVICE_VS'): string
+    {
+        return self::formPage(
+            viewState: $viewState,
+            body: '<input name="txtSingleSrno" id="txtSingleSrno" /><input name="txtMultiSrno" id="txtMultiSrno" />',
+        );
+    }
+
+    public static function deviceSearchResult(string $serial = 'M240353772'): string
+    {
+        return self::formPage(
+            viewState: 'RESULT_VS',
+            body: <<<HTML
+<span id="lblDeviceSrNo">{$serial}</span>
+<span id="lblDeviceCode">uuid-device</span>
+<span id="lblDeviceFirmare">V2.07</span>
+<span id="lblValidity">27-01-2028</span>
+<span id="lblWarranty">04-01-2026</span>
+<span id="lblBlock">NO</span>
+<span id="lblLastReg">2026-12-11 13:00:48</span>
+HTML,
+        );
+    }
+
+    public static function subscriptionWalletPage(string $viewState = 'WALLET_VS'): string
+    {
+        return self::formPage(
+            viewState: $viewState,
+            body: <<<HTML
+<span id="lblDealerCredit">36830.80</span>
+<span id="lblOriginalPrice1Year">200</span>
+<span id="lblPrice1Year">160</span>
+<span id="lblOriginalPrice2Years">400</span>
+<span id="lblPrice2Years">320</span>
+<span id="lblOriginalWarrantyPrice">300</span>
+<span id="lblWarrantyPrice">240</span>
+<span id="lblSelfDiscountPercent">20%</span>
+<span id="lblOtherDiscountPercent">15%</span>
+<textarea name="txtSrnoList"></textarea>
+HTML,
+        );
+    }
+
+    public static function subscriptionFilterStep(string $viewState = 'FILTER_VS'): string
+    {
+        return self::formPage(
+            viewState: $viewState,
+            body: <<<HTML
+<input type="radio" name="subscription" value="1Y" checked="checked" />
+<input type="submit" name="btnNextSummary" value="Continue to summary" />
+HTML,
+        );
+    }
+
+    public static function subscriptionSummaryStep(): string
+    {
+        return self::formPage(
+            viewState: 'SUMMARY_VS',
+            body: <<<HTML
+<span id="lblSelfCount">0</span>
+<span id="lblOtherCount">1</span>
+<span id="lblSubscriptionType">1 Year</span>
+<span id="lblSelfPrice">0.00</span>
+<span id="lblOtherPrice">200.00</span>
+<span id="lblDiscountSelf">0.00</span>
+<span id="lblDiscountOther">30.00</span>
+<span id="lblGst">30.6</span>
+<span id="lblTotalAmount">200.60</span>
+HTML,
+        );
+    }
+
+    private static function formPage(string $viewState, string $body): string
+    {
+        return <<<HTML
+<html><body>
+<form method="post" action="./page.aspx">
+<input type="hidden" name="__VIEWSTATE" value="{$viewState}" />
+<input type="hidden" name="__VIEWSTATEGENERATOR" value="GEN123" />
+<input type="hidden" name="__EVENTVALIDATION" value="EV_{$viewState}" />
+<input type="hidden" name="__EVENTTARGET" value="" />
+<input type="hidden" name="__EVENTARGUMENT" value="" />
+<input type="hidden" name="__SCROLLPOSITIONX" value="0" />
+<input type="hidden" name="__SCROLLPOSITIONY" value="0" />
+{$body}
+</form>
+</body></html>
+HTML;
+    }
+}

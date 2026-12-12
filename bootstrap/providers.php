@@ -5,6 +5,7 @@ use App\Providers\CentralWalletServiceProvider;
 use App\Providers\ExecutiveMetricsServiceProvider;
 use App\Providers\InfrastructureServiceProvider;
 use App\Providers\MorphoOtbsAdapterServiceProvider;
+use App\Providers\StartekAcplAdapterServiceProvider;
 use App\Providers\PlatformDashboardServiceProvider;
 
 return [
@@ -14,4 +15,5 @@ return [
     PlatformDashboardServiceProvider::class,
     CentralWalletServiceProvider::class,
     MorphoOtbsAdapterServiceProvider::class,
+    StartekAcplAdapterServiceProvider::class,
 ];

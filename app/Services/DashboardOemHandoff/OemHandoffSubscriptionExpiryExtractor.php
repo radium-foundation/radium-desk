@@ -17,6 +17,7 @@ final class OemHandoffSubscriptionExpiryExtractor
         return match ($oem) {
             OemWarrantyCheckVendor::Mantra->value => $this->stringOrNull($confirmedPayload['rd_expiry_date'] ?? null),
             OemWarrantyCheckVendor::Morpho->value => $this->extractMorpho($confirmedPayload),
+            OemWarrantyCheckVendor::Startek->value => $this->stringOrNull($confirmedPayload['rd_expiry_date'] ?? null),
             default => null,
         };
     }

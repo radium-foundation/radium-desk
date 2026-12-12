@@ -22,6 +22,7 @@ use App\Http\Controllers\Customer360Controller;
 use App\Http\Controllers\Customer360ProductReviewController;
 use App\Http\Controllers\CustomerOrderHistoryController;
 use App\Http\Controllers\Dashboard\DashboardOemHandoffSessionController;
+use App\Http\Controllers\Oem\StartekAcplController;
 use App\Http\Controllers\DashboardActivityController;
 use App\Http\Controllers\DashboardBatchTransactionSerialExportController;
 use App\Http\Controllers\DashboardController;
@@ -303,6 +304,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('dashboard.service-cases.oem-handoff.sessions.confirm');
     Route::post('dashboard/service-cases/{incident}/oem-handoff/sessions/{sessionPublicId}/reject', [DashboardOemHandoffSessionController::class, 'reject'])
         ->name('dashboard.service-cases.oem-handoff.sessions.reject');
+    Route::prefix('oem/startek')->name('oem.startek.')->group(function (): void {
+        Route::post('lookup', [StartekAcplController::class, 'lookup'])->name('lookup');
+        Route::get('wallet', [StartekAcplController::class, 'wallet'])->name('wallet');
+        Route::post('quote-preview', [StartekAcplController::class, 'quotePreview'])->name('quote-preview');
+    });
     Route::get('dashboard/service-cases/{incident}/customer-360', [Customer360Controller::class, 'show'])
         ->name('dashboard.service-cases.customer-360');
     Route::patch('dashboard/service-cases/{incident}/conversation-workspace', [ConversationWorkspaceController::class, 'update'])

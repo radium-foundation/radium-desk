@@ -29,7 +29,8 @@ class OemWarrantyCheckVendorResolverTest extends TestCase
             'mfs 110' => ['MFS 110', OemWarrantyCheckVendor::Mantra],
             'mso e3' => ['MSO E3', OemWarrantyCheckVendor::Morpho],
             'marc 11' => ['MARC 11', OemWarrantyCheckVendor::Morpho],
-            'fm 220' => ['FM 220', null],
+            'fm 220' => ['FM 220', OemWarrantyCheckVendor::Startek],
+            'fm 220u' => ['FM 220U', OemWarrantyCheckVendor::Startek],
             'pb 1000' => ['PB 1000', null],
             'unknown' => ['Unknown Widget', null],
         ];

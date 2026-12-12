@@ -25,7 +25,7 @@ final class DashboardOemHandoffSessionService
     ) {}
 
     /**
-     * @return array{session: DashboardOemHandoffSession, handoff_token: string, result_capture_enabled: bool, mantra_capture_enabled: bool, morpho_capture_enabled: bool}
+     * @return array{session: DashboardOemHandoffSession, handoff_token: string, result_capture_enabled: bool, mantra_capture_enabled: bool, morpho_capture_enabled: bool, startek_capture_enabled: bool}
      */
     public function start(Incident $incident, User $user): array
     {
@@ -59,8 +59,11 @@ final class DashboardOemHandoffSessionService
             && (bool) config('dashboard_oem_handoff.mantra_result_capture_enabled');
         $morphoCapture = $vendor === OemWarrantyCheckVendor::Morpho
             && (bool) config('dashboard_oem_handoff.morpho_result_capture_enabled');
+        $startekCapture = $vendor === OemWarrantyCheckVendor::Startek
+            && (bool) config('dashboard_oem_handoff.startek_result_capture_enabled')
+            && (bool) config('startek.enabled');
 
-        return DB::transaction(function () use ($incident, $user, $vendor, $serial, $model, $mantraCapture, $morphoCapture) {
+        return DB::transaction(function () use ($incident, $user, $vendor, $serial, $model, $mantraCapture, $morphoCapture, $startekCapture) {
             $this->cancelActiveSessions($incident, $user);
 
             $handoffToken = Str::random(64);
@@ -80,9 +83,10 @@ final class DashboardOemHandoffSessionService
             return [
                 'session' => $session,
                 'handoff_token' => $handoffToken,
-                'result_capture_enabled' => $mantraCapture || $morphoCapture,
+                'result_capture_enabled' => $mantraCapture || $morphoCapture || $startekCapture,
                 'mantra_capture_enabled' => $mantraCapture,
                 'morpho_capture_enabled' => $morphoCapture,
+                'startek_capture_enabled' => $startekCapture,
             ];
         });
     }
@@ -262,6 +266,8 @@ final class DashboardOemHandoffSessionService
         return match ($session->oem) {
             OemWarrantyCheckVendor::Mantra->value => (bool) config('dashboard_oem_handoff.mantra_result_capture_enabled'),
             OemWarrantyCheckVendor::Morpho->value => (bool) config('dashboard_oem_handoff.morpho_result_capture_enabled'),
+            OemWarrantyCheckVendor::Startek->value => (bool) config('dashboard_oem_handoff.startek_result_capture_enabled')
+                && (bool) config('startek.enabled'),
             default => false,
         };
     }
