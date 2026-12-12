@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -64,7 +65,9 @@ class EmailInboxService
 
     private const THREAD_INDEX_VERSION_KEY = 'email_inbox:index_version';
 
-    private const THREAD_INDEX_CACHE_SECONDS = 30;
+    private const THREAD_INDEX_CACHE_SECONDS = 120;
+
+    private const ZEPTOMAIL_INBOX_ROWS_LIMIT = 250;
 
     public function __construct(
         private readonly IncomingEmailFilterService $filterService,
@@ -284,12 +287,15 @@ class EmailInboxService
 
         $replyTarget = $this->latestExternalInboundMessage($incoming);
 
+        $desk = $this->deskContext($incoming);
+
         return array_merge($index, [
             'messages' => $stream,
             'reply_incoming_message_id' => $replyTarget?->id,
             'bucket' => $index['bucket'],
-            'whatsapp' => $index['whatsapp'] ?? null,
-            'customer_360_url' => $index['customer_360_url'] ?? null,
+            'desk' => $desk,
+            'whatsapp' => $this->whatsappCrossChannel($desk),
+            'customer_360_url' => $this->customer360Url($desk),
         ]);
     }
 
@@ -602,6 +608,7 @@ class EmailInboxService
 
         $senderRules = EmailInboxSenderRule::query()->get();
         $customerEmails = $this->customerEmailLookup($incoming);
+        $preload = $this->buildThreadIndexPreload($groups, $incoming, $states, $customerEmails);
         foreach ($groups as $threadId => $messages) {
             /** @var Collection<int, IncomingEmailMessage> $messages */
             $externalInbound = $this->externalInboundMessages($messages);
@@ -620,7 +627,7 @@ class EmailInboxService
                 $outboundOnly,
             );
 
-            $owner = $this->resolveOwner($state, $messages);
+            $owner = $this->resolveOwnerFromPreload($state, $messages, $preload);
             $needsReply = $this->needsReply(
                 $bucket,
                 $lastInboundAt,
@@ -628,8 +635,7 @@ class EmailInboxService
                 $state?->needs_reply_dismissed_at,
             );
 
-            $desk = $this->deskContext($messages);
-            $whatsapp = $this->whatsappCrossChannel($desk);
+            $desk = $this->deskContextFromPreload($messages, $preload);
             $promoKind = $this->threadBulkPromoKind($messages);
             $preview = $this->threadListPreview($latestExternalInbound, $promoKind);
 
@@ -652,8 +658,8 @@ class EmailInboxService
                 'owner_name' => $owner['name'] ?? null,
                 'owner_initials' => $owner['initials'] ?? 'UA',
                 'desk' => $desk,
-                'whatsapp' => $whatsapp,
-                'customer_360_url' => $this->customer360Url($desk),
+                'whatsapp' => null,
+                'customer_360_url' => null,
                 'is_other_bucket' => $bucket === 'others',
                 'bulk_promo_kind' => $promoKind,
             ];
@@ -675,6 +681,7 @@ class EmailInboxService
             ->with('order:id,order_id,customer_name,customer_email,customer_phone')
             ->orderByDesc('sent_at')
             ->orderByDesc('id')
+            ->limit(self::ZEPTOMAIL_INBOX_ROWS_LIMIT)
             ->get()
             ->map(function (ZeptomailOutboundEmail $mail): array {
                 $order = $mail->order;
@@ -706,8 +713,8 @@ class EmailInboxService
                     'owner_name' => null,
                     'owner_initials' => 'UA',
                     'desk' => $desk,
-                    'whatsapp' => $this->whatsappCrossChannel($desk),
-                    'customer_360_url' => $this->customer360Url($desk),
+                    'whatsapp' => null,
+                    'customer_360_url' => null,
                     'is_zeptomail' => true,
                     'zeptomail_status_label' => $mail->statusLabel(),
                     'zeptomail_status' => $mail->event_status,
@@ -1016,6 +1023,338 @@ class EmailInboxService
         $outbound = $lastOutboundAt instanceof Carbon ? $lastOutboundAt : Carbon::parse($lastOutboundAt);
 
         return $inbound->greaterThan($outbound);
+    }
+
+    /**
+     * @param  Collection<string, Collection<int, IncomingEmailMessage>>  $groups
+     * @param  array<string, true>  $customerEmails
+     * @return array{
+     *     users_by_id: Collection<int, User>,
+     *     incidents_by_id: Collection<int, Incident>,
+     *     orders_by_id: Collection<int, Order>,
+     *     latest_order_by_email: Collection<string, Order>,
+     *     fallback_order_by_email: Collection<string, Order>,
+     *     latest_incident_by_order_id: Collection<int, Incident>,
+     * }
+     */
+    private function buildThreadIndexPreload(
+        Collection $groups,
+        Collection $incoming,
+        Collection $states,
+        array $customerEmails,
+    ): array {
+        $assignedUserIds = $states->pluck('assigned_to_user_id')->filter()->unique()->values()->all();
+        $usersById = $assignedUserIds === []
+            ? collect()
+            : User::query()->whereIn('id', $assignedUserIds)->get()->keyBy('id');
+
+        $incidentIds = $incoming->pluck('incident_id')->filter()->unique()->values()->all();
+        $incidentsById = $incidentIds === []
+            ? collect()
+            : Incident::query()
+                ->with(['assignee', 'order:id,order_id,customer_name,customer_phone,customer_email'])
+                ->whereIn('id', $incidentIds)
+                ->get()
+                ->keyBy('id');
+
+        $linkedOrderIds = $incoming->pluck('order_id')->filter()->unique()->values()->all();
+        $ordersById = $linkedOrderIds === []
+            ? collect()
+            : Order::query()
+                ->whereIn('id', $linkedOrderIds)
+                ->get(['id', 'order_id', 'customer_name', 'customer_phone', 'customer_email'])
+                ->keyBy('id');
+
+        $emailsForLatestOrder = $this->collectThreadIndexCustomerEmails($groups, $customerEmails);
+        $latestOrderByEmail = $this->latestOrdersByCustomerEmail($emailsForLatestOrder);
+        $fallbackOrderByEmail = $this->fallbackOrdersWithIncidentByCustomerEmail($emailsForLatestOrder);
+
+        $allOrderIds = array_values(array_unique(array_filter(array_merge(
+            $linkedOrderIds,
+            $latestOrderByEmail->pluck('id')->all(),
+            $fallbackOrderByEmail->pluck('id')->all(),
+            $incidentsById->pluck('order_id')->filter()->all(),
+        ))));
+
+        $latestIncidentByOrderId = $this->latestIncidentsByOrderId($allOrderIds);
+
+        foreach ($incidentsById as $incident) {
+            if ($incident->order_id !== null && ! $latestIncidentByOrderId->has($incident->order_id)) {
+                $latestIncidentByOrderId->put((int) $incident->order_id, $incident);
+            }
+        }
+
+        foreach ($incidentsById as $incident) {
+            if ($incident->relationLoaded('order') && $incident->order !== null) {
+                $ordersById->put((int) $incident->order->id, $incident->order);
+            }
+        }
+
+        foreach ($latestOrderByEmail as $order) {
+            $ordersById->put((int) $order->id, $order);
+        }
+
+        foreach ($fallbackOrderByEmail as $order) {
+            $ordersById->put((int) $order->id, $order);
+        }
+
+        return [
+            'users_by_id' => $usersById,
+            'incidents_by_id' => $incidentsById,
+            'orders_by_id' => $ordersById,
+            'latest_order_by_email' => $latestOrderByEmail,
+            'fallback_order_by_email' => $fallbackOrderByEmail,
+            'latest_incident_by_order_id' => $latestIncidentByOrderId,
+        ];
+    }
+
+    /**
+     * @param  Collection<string, Collection<int, IncomingEmailMessage>>  $groups
+     * @param  array<string, true>  $customerEmails
+     * @return list<string>
+     */
+    private function collectThreadIndexCustomerEmails(Collection $groups, array $customerEmails): array
+    {
+        $unique = [];
+        foreach ($groups as $messages) {
+            /** @var Collection<int, IncomingEmailMessage> $messages */
+            $latestExternal = $this->latestExternalInboundMessage($messages);
+            $fromEmail = strtolower(trim((string) ($latestExternal?->from_email ?? '')));
+            if ($fromEmail === '') {
+                continue;
+            }
+            if ($this->isAutomatedSenderLocalPart($fromEmail) && ! isset($customerEmails[$fromEmail])) {
+                continue;
+            }
+            $unique[$fromEmail] = true;
+        }
+
+        return array_keys($unique);
+    }
+
+    /**
+     * @param  list<string>  $normalizedEmails
+     * @return Collection<string, Order>
+     */
+    private function latestOrdersByCustomerEmail(array $normalizedEmails): Collection
+    {
+        if ($normalizedEmails === []) {
+            return collect();
+        }
+
+        $lookupValues = [];
+        foreach ($normalizedEmails as $email) {
+            $lookupValues[$email] = $email;
+        }
+
+        $map = collect();
+        foreach (array_chunk(array_values($lookupValues), 500) as $chunk) {
+            $query = Order::query()
+                ->orderByDesc('created_at')
+                ->orderByDesc('id');
+            $this->applyCustomerEmailWhereIn($query, $chunk);
+            foreach ($query->get(['id', 'order_id', 'customer_name', 'customer_phone', 'customer_email']) as $order) {
+                $key = strtolower(trim((string) $order->customer_email));
+                if ($key !== '' && ! $map->has($key)) {
+                    $map->put($key, $order);
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  list<string>  $normalizedEmails
+     * @return Collection<string, Order>
+     */
+    private function fallbackOrdersWithIncidentByCustomerEmail(array $normalizedEmails): Collection
+    {
+        if ($normalizedEmails === []) {
+            return collect();
+        }
+
+        $map = collect();
+        foreach (array_chunk($normalizedEmails, 500) as $chunk) {
+            $query = Order::query()
+                ->whereHas('incidents')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id');
+            $this->applyCustomerEmailWhereIn($query, $chunk);
+            foreach ($query->get(['id', 'order_id', 'customer_name', 'customer_phone', 'customer_email']) as $order) {
+                $key = strtolower(trim((string) $order->customer_email));
+                if ($key !== '' && ! $map->has($key)) {
+                    $map->put($key, $order);
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  list<int>  $orderIds
+     * @return Collection<int, Incident>
+     */
+    private function latestIncidentsByOrderId(array $orderIds): Collection
+    {
+        if ($orderIds === []) {
+            return collect();
+        }
+
+        $byOrderId = collect();
+        foreach (array_chunk($orderIds, 500) as $chunk) {
+            $incidents = Incident::query()
+                ->with('order:id,order_id,customer_name,customer_phone,customer_email')
+                ->whereIn('order_id', $chunk)
+                ->orderByDesc('id')
+                ->get();
+
+            foreach ($incidents as $incident) {
+                $orderId = (int) $incident->order_id;
+                if (! $byOrderId->has($orderId)) {
+                    $byOrderId->put($orderId, $incident);
+                }
+            }
+        }
+
+        return $byOrderId;
+    }
+
+    /**
+     * @param  Builder<Order>  $query
+     * @param  list<string>  $emails
+     */
+    private function applyCustomerEmailWhereIn(Builder $query, array $emails): void
+    {
+        if ($emails === []) {
+            $query->whereRaw('0 = 1');
+
+            return;
+        }
+
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $lower = array_values(array_unique(array_map(
+                static fn (string $email): string => strtolower(trim($email)),
+                $emails,
+            )));
+            $query->where(function (Builder $inner) use ($emails, $lower): void {
+                $inner->whereIn('customer_email', $emails)
+                    ->orWhereIn(DB::raw('LOWER(customer_email)'), $lower);
+            });
+
+            return;
+        }
+
+        $query->whereIn('customer_email', $emails);
+    }
+
+    /**
+     * @param  array{
+     *     orders_by_id: Collection<int, Order>,
+     *     latest_order_by_email: Collection<string, Order>,
+     *     fallback_order_by_email: Collection<string, Order>,
+     *     latest_incident_by_order_id: Collection<int, Incident>,
+     *     incidents_by_id: Collection<int, Incident>,
+     * }  $preload
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     * @return array{order_id: ?string, customer_name: ?string, incident_id: ?int, order_pk: ?int, customer_phone: ?string}
+     */
+    private function deskContextFromPreload(Collection $messages, array $preload): array
+    {
+        $latestMessage = $this->latestExternalInboundMessage($messages)
+            ?? $messages->sortByDesc('received_at')->first();
+        $fromEmail = strtolower(trim((string) ($latestMessage?->from_email ?? '')));
+
+        $order = $fromEmail !== ''
+            ? $preload['latest_order_by_email']->get($fromEmail)
+            : null;
+
+        if ($order === null) {
+            $message = $messages->first(fn (IncomingEmailMessage $m): bool => $m->incident_id !== null || $m->order_id !== null)
+                ?? $latestMessage;
+
+            if ($message?->order_id !== null) {
+                $order = $preload['orders_by_id']->get((int) $message->order_id);
+            } elseif ($message?->incident_id !== null) {
+                $order = $preload['incidents_by_id']->get((int) $message->incident_id)?->order;
+            }
+        }
+
+        $incident = $order !== null
+            ? $this->incidentForOrderFromPreload($order, $preload)
+            : null;
+
+        if ($order !== null && $incident !== null && $incident->order_id !== $order->id) {
+            $order = $incident->order ?? $preload['orders_by_id']->get((int) $incident->order_id);
+        }
+
+        return [
+            'order_id' => $order?->order_id,
+            'order_pk' => $order?->id,
+            'incident_id' => $incident?->id,
+            'customer_name' => $order?->customer_name,
+            'customer_phone' => $order?->customer_phone,
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     fallback_order_by_email: Collection<string, Order>,
+     *     latest_incident_by_order_id: Collection<int, Incident>,
+     * }  $preload
+     */
+    private function incidentForOrderFromPreload(Order $order, array $preload): ?Incident
+    {
+        $direct = $preload['latest_incident_by_order_id']->get((int) $order->id);
+        if ($direct !== null) {
+            return $direct;
+        }
+
+        $email = strtolower(trim((string) $order->customer_email));
+        if ($email === '') {
+            return null;
+        }
+
+        $fallbackOrder = $preload['fallback_order_by_email']->get($email);
+        if ($fallbackOrder === null) {
+            return null;
+        }
+
+        return $preload['latest_incident_by_order_id']->get((int) $fallbackOrder->id);
+    }
+
+    /**
+     * @param  array{users_by_id: Collection<int, User>, incidents_by_id: Collection<int, Incident>}  $preload
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     * @return array{name: ?string, initials: string, user_id: ?int}
+     */
+    private function resolveOwnerFromPreload(?EmailInboxThreadState $state, Collection $messages, array $preload): array
+    {
+        if ($state?->assigned_to_user_id !== null) {
+            $user = $preload['users_by_id']->get((int) $state->assigned_to_user_id);
+            if ($user !== null && $this->isInboxSupportOwner($user)) {
+                return [
+                    'name' => (string) $user->name,
+                    'initials' => $user->initials(),
+                    'user_id' => (int) $user->id,
+                ];
+            }
+        }
+
+        $incidentId = $messages->pluck('incident_id')->filter()->first();
+        if ($incidentId !== null) {
+            $incident = $preload['incidents_by_id']->get((int) $incidentId);
+            if ($incident?->assignee !== null && $this->isInboxSupportOwner($incident->assignee)) {
+                return [
+                    'name' => (string) $incident->assignee->name,
+                    'initials' => $incident->assignee->initials(),
+                    'user_id' => (int) $incident->assignee->id,
+                ];
+            }
+        }
+
+        return ['name' => null, 'initials' => 'UA', 'user_id' => null];
     }
 
     /**
