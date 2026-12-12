@@ -1,3 +1,11 @@
+## 4.2.148 — 2026-12-12 — Light & modern To-Do drawer UI polish (P19 / PR #610)
+
+- **P19 (PR #610):** Calmer To-Do drawer — segmented status filters, flat list rows, and subtle overdue styling instead of heavy badges and bordered cards; existing panel hooks, AJAX flows, and quick actions unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Rollback target: **v4.2.147** / **`6dd737607`** (short **`6dd7376`**); pre-deploy `resources/views/todos/partials/panel-list.blade.php` SHA256 **`f30942236e253b329d5ab765f47a98c5069b5e6287c62dfc77113fc14245908b`**; `resources/js/todo-modal.js` SHA256 **`e4d7e1ca6f085434be3dbb6f40ac4f6c59ba8dc5a66e508f4ca43cffeb31df2e`**; KVM `public/build/manifest.json` SHA256 **`f05280c7c86e954435c19f424a320e2c4dabd1e790f3d7a0a809e9b28cc4309a`**.
+- Merge commit (PR #610): **`f0b206ae0`** (short **`f0b206a`**).
+
 ## 4.2.147 — 2026-12-12 — Action-needed in-page toast (P18 / PR #609)
 
 - **P18 (PR #609):** `/notifications/poll` and Reverb `NotificationCreated` payloads include notification `category` (in-memory `NotificationCategoryMapper`, no extra SQL).
