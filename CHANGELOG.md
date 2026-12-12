@@ -1,3 +1,14 @@
+## 4.2.142 — 2026-12-12 — WhatsApp auto-assign, call pill, inbox header (P13 / PR #604)
+
+- **P13 (PR #604):** WhatsApp inbox ownership transfers to the replying support agent (`assignOnReply`); inbound unassigned threads use `CustomerLastInteractedAgentResolver`; answered Bonvoice webhooks auto-assign unassigned threads at write-time.
+- **P13:** Call-handled cross-channel pill uses telephone icon, IST-relative date (`Today` / `Yesterday` / `d M`) + time, and `CallDuration` when present; email markers share the same date format.
+- **P13:** Hide redundant WhatsApp/Email inbox breadcrumb title row; visually hidden `<h1>`; reclaim ~55px via `.wa-inbox-page` height adjustment.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.141** / **`1f844df45`** (short **`1f844df`**).
+- Merge commit (PR #604): **`377e7578b`** (short **`377e757`**).
+
 ## 4.2.141 — 2026-12-12 — Email Inbox warm-cache Carbon fix + SSR list (P12 / PR #603)
 
 - **P12 (PR #603):** Fix production list-partial 500 — thread-index cache now stores timestamps as ISO strings (no `__PHP_Incomplete_Class` / `Carbon::parse` TypeError on warm cache); safe carbon coercion in closing-ack / SLA paths.
