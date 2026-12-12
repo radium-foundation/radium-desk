@@ -1,4 +1,5 @@
 import { initCustomer360Drawer } from '../customer-360-drawer';
+import { createEmailInboxPanePrefetch, initEmailInboxHydrate } from '../email-inbox-hydrate';
 import { initEmailInboxLive } from '../email-inbox-live';
 import { initInboxThreadSwap } from '../inbox-thread-swap';
 import { initTooltips } from '../tooltips';
@@ -27,6 +28,57 @@ const bindEmailMessageInteractions = (page) => {
             const revealing = quoted.hidden;
             quoted.hidden = !revealing;
             quotedToggle.textContent = revealing ? 'Hide quoted text' : '··· Show quoted text';
+
+            return;
+        }
+
+        const zmBodyBtn = event.target.closest('[data-email-zeptomail-body]');
+        if (zmBodyBtn && page.contains(zmBodyBtn)) {
+            event.preventDefault();
+            const host = zmBodyBtn.closest('.email-inbox-zeptomail-detail')?.querySelector('[data-email-zeptomail-body-host]');
+            const url = zmBodyBtn.getAttribute('data-body-url');
+            if (!host || !url || host.dataset.loaded === '1') {
+                if (host && host.dataset.loaded === '1') {
+                    host.hidden = !host.hidden;
+                }
+
+                return;
+            }
+
+            zmBodyBtn.disabled = true;
+            void (async () => {
+                try {
+                    const response = await fetch(url, {
+                        credentials: 'same-origin',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    });
+                    if (!response.ok) {
+                        throw new Error('body load failed');
+                    }
+                    const payload = await response.json();
+                    host.innerHTML = '';
+                    if (payload.has_body && typeof payload.body_text === 'string') {
+                        const body = document.createElement('div');
+                        body.className = 'email-inbox-body email-inbox-body--text';
+                        body.textContent = payload.body_text;
+                        host.appendChild(body);
+                    } else {
+                        const note = document.createElement('p');
+                        note.className = 'text-muted mb-0';
+                        note.textContent = "Full body text wasn't stored for this older delivery log.";
+                        host.appendChild(note);
+                    }
+                    host.hidden = false;
+                    host.dataset.loaded = '1';
+                } catch {
+                    showAppToast('Could not load full body for this email.');
+                } finally {
+                    zmBodyBtn.disabled = false;
+                }
+            })();
 
             return;
         }
@@ -80,7 +132,7 @@ const bindEmailMessageInteractions = (page) => {
     page.dataset.emailMessageInteractionsBound = '1';
 };
 
-const bindEmailInboxRightPane = (page) => {
+const bindEmailInboxRightPane = (page, { onMailboxMutated } = {}) => {
     const pane = page.querySelector('section.wa-inbox-chat');
     if (!pane) {
         return;
@@ -219,6 +271,7 @@ const bindEmailInboxRightPane = (page) => {
                 return;
             }
             showAppToast('Archived from Needs Reply.');
+            onMailboxMutated?.();
         } catch {
             window.alert('Could not archive this thread.');
         }
@@ -333,6 +386,7 @@ const bindEmailInboxRightPane = (page) => {
                 attachInput.value = '';
             }
             showAppToast(mode === 'note' ? 'Note saved. Use ↻ Refresh to update.' : 'Sent. Use ↻ Refresh to update.');
+            onMailboxMutated?.();
         } catch {
             window.alert('Could not send. Check your connection and try again.');
         }
@@ -357,6 +411,7 @@ const bindEmailInboxRightPane = (page) => {
                     assigned_to_user_id: owner === '' ? null : Number(owner),
                 });
                 showAppToast('Owner updated. Use ↻ Refresh to update.');
+                onMailboxMutated?.();
             } catch {
                 window.alert('Could not update owner.');
             }
@@ -378,6 +433,7 @@ const bindEmailInboxRightPane = (page) => {
                     rule_match_type: persist ? 'email' : null,
                 });
                 showAppToast('Tab updated. Use ↻ Refresh to update.');
+                onMailboxMutated?.();
             } catch {
                 window.alert('Could not update tab.');
             }
@@ -397,7 +453,20 @@ document.addEventListener('DOMContentLoaded', () => {
         initTooltips,
     });
 
-    initEmailInboxLive(page);
+    const panePrefetch = createEmailInboxPanePrefetch();
+
+    const rebindPane = () => {
+        bindEmailInboxRightPane(page, { onMailboxMutated: () => panePrefetch.clear() });
+        bindEmailMessageInteractions(page);
+    };
+
+    const hydrateApi = initEmailInboxHydrate(page, {
+        onPaneHydrated: () => {
+            rebindPane();
+        },
+    });
+
+    initEmailInboxLive(page, { onAfterSync: () => panePrefetch.clear() });
 
     const refreshInboxPage = () => {
         window.location.reload();
@@ -515,12 +584,43 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     bindEmailMessageInteractions(page);
-    bindEmailInboxRightPane(page);
+    rebindPane();
+
+    let prefetchTimer = null;
+    const schedulePrefetch = (href) => {
+        if (prefetchTimer !== null) {
+            window.clearTimeout(prefetchTimer);
+        }
+        prefetchTimer = window.setTimeout(() => {
+            prefetchTimer = null;
+            void panePrefetch.prefetch(href);
+        }, 80);
+    };
+
+    page.addEventListener('mouseover', (event) => {
+        const link = event.target.closest('a.wa-inbox-thread');
+        if (!link || !page.contains(link) || !(link instanceof HTMLAnchorElement)) {
+            return;
+        }
+        schedulePrefetch(link.href);
+    });
+
+    page.addEventListener('focusin', (event) => {
+        const link = event.target.closest('a.wa-inbox-thread');
+        if (!link || !page.contains(link) || !(link instanceof HTMLAnchorElement)) {
+            return;
+        }
+        schedulePrefetch(link.href);
+    });
 
     initInboxThreadSwap({
         pageRoot: page,
-        onPaneSwapped: () => {
-            bindEmailInboxRightPane(page);
+        onThreadNavigate: () => hydrateApi.showPaneSkeleton(),
+        getCachedPaneHtml: (url) => panePrefetch.get(url),
+        storePaneHtml: (url, html) => panePrefetch.set(url, html),
+        onPaneSwapped: (pane) => {
+            page.dataset.activeThread = pane.dataset.emailActiveThread ?? '';
+            rebindPane();
         },
     });
 });

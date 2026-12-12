@@ -252,6 +252,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('email-inbox.messages.attachments.download');
     Route::get('/email-inbox/live-signature', [EmailInboxController::class, 'liveSignature'])
         ->name('email-inbox.live-signature');
+    Route::get('/email-inbox/zeptomail/{zeptomailOutboundEmail}/body', [EmailInboxController::class, 'zeptomailBody'])
+        ->name('email-inbox.zeptomail.body');
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/live', [DashboardLiveController::class, 'refresh'])->name('dashboard.live');

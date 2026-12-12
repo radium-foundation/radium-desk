@@ -54,6 +54,7 @@ const isImageLightboxOpen = () => document.body.classList.contains('wa-inbox-lig
  *   messagesContainerId: string,
  *   composerSelector: string,
  *   baseDocumentTitle: string,
+ *   onAfterSync?: () => void,
  * }} config
  */
 export const initInboxSilentSync = (config) => {
@@ -65,6 +66,7 @@ export const initInboxSilentSync = (config) => {
         messagesContainerId,
         composerSelector,
         baseDocumentTitle,
+        onAfterSync,
     } = config;
 
     let dirty = false;
@@ -222,6 +224,10 @@ export const initInboxSilentSync = (config) => {
             const activeKey = openThreadKey();
             if (activeKey !== '' && typeof payload.active_messages_html === 'string') {
                 swapMessagesHtml(payload.active_messages_html);
+            }
+
+            if (typeof onAfterSync === 'function') {
+                onAfterSync();
             }
         } catch {
             dirty = true;

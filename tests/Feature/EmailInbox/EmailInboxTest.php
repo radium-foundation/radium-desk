@@ -700,7 +700,7 @@ class EmailInboxTest extends TestCase
         $this->assertSame(['thr-cust-uni', 'thr-other-uni'], $ids);
         $this->assertSame(2, (int) $payload['needs_reply_total']);
 
-        $html = (string) $this->actingAs($agent)->get(route('email-inbox.index', ['needs_reply' => 1]))->assertOk()->getContent();
+        $html = (string) $this->actingAs($agent)->get(route('email-inbox.index', ['needs_reply' => 1, 'sync' => 1]))->assertOk()->getContent();
         $this->assertStringContainsString('Others · 1', $html);
         $this->assertMatchesRegularExpression('/email-inbox-needs-reply is-active[^<]*<sup[^>]*>2<\/sup>/', $html);
     }

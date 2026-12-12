@@ -3,8 +3,11 @@
 namespace App\Services\ZeptoMail;
 
 use App\Models\ZeptomailOutboundEmail;
+use App\Services\IncomingEmail\EmailInboxMessageHtmlService;
+use App\Services\IncomingEmail\EmailInboxService;
 use App\Support\Customer360\Customer360IncidentResolver;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 
@@ -12,6 +15,8 @@ final class ZeptomailDeskOutboundLogger
 {
     public function __construct(
         private readonly Customer360IncidentResolver $customer360IncidentResolver,
+        private readonly EmailInboxMessageHtmlService $messageHtmlService,
+        private readonly EmailInboxService $emailInboxService,
     ) {}
 
     public function logSentEmail(Email $email, ?Carbon $sentAt = null): void
@@ -57,7 +62,35 @@ final class ZeptomailDeskOutboundLogger
             }
         }
 
+        $bodySnapshot = $this->compactBodySnapshot($email);
+        if ($bodySnapshot !== null) {
+            $payload = is_array($row->raw_payload) ? $row->raw_payload : [];
+            $payload['body_text'] = $bodySnapshot;
+            $row->raw_payload = $payload;
+        }
+
         $row->save();
+        $this->emailInboxService->forgetNeedsReplyCache();
+    }
+
+    private function compactBodySnapshot(Email $email): ?string
+    {
+        $textBody = $email->getTextBody();
+        if (is_string($textBody) && trim($textBody) !== '') {
+            return Str::limit(trim($textBody), 4000, '');
+        }
+
+        $htmlBody = $email->getHtmlBody();
+        if (! is_string($htmlBody) || trim($htmlBody) === '') {
+            return null;
+        }
+
+        $plain = $this->messageHtmlService->htmlToPlainText($htmlBody);
+        if ($plain === null || $plain === '') {
+            return null;
+        }
+
+        return Str::limit($plain, 4000, '');
     }
 
     /**

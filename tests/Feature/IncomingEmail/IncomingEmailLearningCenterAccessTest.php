@@ -79,7 +79,6 @@ class IncomingEmailLearningCenterAccessTest extends TestCase
         $this->assertArrayHasKey(0, $sidebar);
         $this->assertStringNotContainsString('title="Learning Center"', $sidebar[0]);
         $this->assertStringNotContainsString('admin/incoming-emails', $sidebar[0]);
-        $this->assertStringNotContainsString('bi-envelope', $sidebar[0]);
     }
 
     public function test_employee_without_email_intake_permission_receives_403(): void

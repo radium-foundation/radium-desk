@@ -16,9 +16,20 @@
             $zmBadgeClass = $zeptomailStatusBadgeClass($zmStatus);
         @endphp
         <article class="email-inbox-stream-card email-inbox-stream-card--outbound email-inbox-zeptomail-detail w-100">
-            <p class="mb-2">
+            <p class="mb-2 d-flex flex-wrap align-items-center gap-2">
                 <span class="email-inbox-delivery-badge {{ $zmBadgeClass }}">{{ $activeThread['zeptomail']['status_label'] ?? 'Sent' }}</span>
+                @if(! empty($activeThread['zeptomail']['id']))
+                    <button type="button"
+                            class="btn btn-sm btn-link px-1 py-0 text-muted email-inbox-zeptomail-body-btn"
+                            data-email-zeptomail-body
+                            data-body-url="{{ route('email-inbox.zeptomail.body', ['zeptomailOutboundEmail' => $activeThread['zeptomail']['id']]) }}"
+                            title="Load full body"
+                            aria-label="Load full body">
+                        <i class="bi bi-file-text" aria-hidden="true"></i>
+                    </button>
+                @endif
             </p>
+            <div class="email-inbox-zeptomail-body-host small mb-3" data-email-zeptomail-body-host hidden></div>
             <dl class="row small mb-3 email-inbox-zeptomail-meta">
                 <dt class="col-sm-3">From</dt>
                 <dd class="col-sm-9">{{ $activeThread['from_name'] ?: $activeThread['from_email'] }} &lt;{{ $activeThread['from_email'] }}&gt;</dd>

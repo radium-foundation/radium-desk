@@ -34,6 +34,9 @@ export const initInboxThreadSwap = ({
     pageRoot,
     threadLinkSelector = 'a.wa-inbox-thread',
     onPaneSwapped,
+    onThreadNavigate,
+    getCachedPaneHtml,
+    storePaneHtml,
 }) => {
     const shell = pageRoot.querySelector('.wa-inbox-shell');
     if (!shell) {
@@ -71,24 +74,35 @@ export const initInboxThreadSwap = ({
 
         fetchController = new AbortController();
         setThreadRowActive(url);
-        setPaneLoading(true);
+        if (typeof onThreadNavigate === 'function') {
+            onThreadNavigate();
+        } else {
+            setPaneLoading(true);
+        }
 
         try {
-            const response = await fetch(url, {
-                credentials: 'same-origin',
-                headers: {
-                    Accept: 'text/html',
-                    'X-Inbox-Partial': '1',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                signal: fetchController.signal,
-            });
+            let html = typeof getCachedPaneHtml === 'function' ? getCachedPaneHtml(url) : null;
+            if (html === null) {
+                const response = await fetch(url, {
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'text/html',
+                        'X-Inbox-Partial': '1',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    signal: fetchController.signal,
+                });
 
-            if (!response.ok) {
-                throw new Error('partial fetch failed');
+                if (!response.ok) {
+                    throw new Error('partial fetch failed');
+                }
+
+                html = await response.text();
+                if (typeof storePaneHtml === 'function') {
+                    storePaneHtml(url, html);
+                }
             }
 
-            const html = await response.text();
             const nextPane = parsePaneFromHtml(html);
             const currentPane = shell.querySelector('section.wa-inbox-chat');
 
@@ -114,7 +128,10 @@ export const initInboxThreadSwap = ({
 
             window.location.assign(url);
         } finally {
-            setPaneLoading(false);
+            const pane = shell.querySelector('section.wa-inbox-chat');
+            if (pane) {
+                pane.classList.remove('wa-inbox-chat--loading');
+            }
         }
     };
 
