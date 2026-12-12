@@ -11,6 +11,7 @@ use App\Services\WhatsAppCloud\WhatsAppCloudPhoneNormalizer;
 use App\Services\Storage\CloudflareR2Client;
 use App\Services\WhatsAppCloud\WhatsAppCloudClient;
 use App\Http\Support\InboxListPartialRenderer;
+use App\Http\Support\InboxReplyTranslateComposer;
 use App\Services\Inbox\InboxLiveBroadcastService;
 use App\Services\Realtime\RealtimeRuntimeConfig;
 use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
@@ -38,6 +39,7 @@ class WhatsAppCloudInboxController extends Controller
         private readonly InboxLiveBroadcastService $inboxLiveBroadcast,
         private readonly InboxListPartialRenderer $listPartialRenderer,
         private readonly RealtimeRuntimeConfig $realtimeRuntime,
+        private readonly InboxReplyTranslateComposer $inboxReplyTranslateComposer,
     ) {}
 
     public function index(Request $request): View|HttpResponse
@@ -125,6 +127,7 @@ class WhatsAppCloudInboxController extends Controller
             'echoHost' => $realtime['echoHost'],
             'echoPort' => $realtime['echoPort'],
             'echoScheme' => $realtime['echoScheme'],
+            ...$this->inboxReplyTranslateComposer->viewDataForMessageList($activeMessages),
         ]);
     }
 
@@ -606,6 +609,7 @@ class WhatsAppCloudInboxController extends Controller
             'templateContext' => is_array($activeThread)
                 ? $this->inboxService->normalizeTemplateContext($activeThread['template_context'] ?? [])
                 : $this->inboxService->normalizeTemplateContext([]),
+            ...$this->inboxReplyTranslateComposer->viewDataForMessageList($activeMessages),
         ]);
     }
 

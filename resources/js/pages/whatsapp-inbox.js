@@ -1,6 +1,7 @@
 import { initCustomer360Drawer } from '../customer-360-drawer';
 import { initWhatsAppInboxLive } from '../whatsapp-inbox-live';
 import { initInboxThreadSwap } from '../inbox-thread-swap';
+import { initInboxReplyTranslate } from '../inbox-reply-translate';
 import { initTooltips } from '../tooltips';
 import { showAppToast } from '../core/toast';
 
@@ -433,6 +434,7 @@ const bindWhatsAppInboxRightPane = (pageRoot) => {
     initWaWindowCountdown(pageRoot);
     initWaCustomer360Button(pageRoot);
     initWaComposerTabs(pageRoot);
+    initInboxReplyTranslate(pageRoot);
 };
 
 document.addEventListener('DOMContentLoaded', () => {
