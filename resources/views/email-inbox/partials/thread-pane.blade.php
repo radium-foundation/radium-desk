@@ -114,6 +114,7 @@
                                                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv,.zip">
                                     </label>
                                     <div id="emailInboxAttachChips" class="d-flex flex-wrap gap-1"></div>
+                                    @include('inbox.partials.reply-translate-control')
                                     <div class="dropdown">
                                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">/ Templates</button>
                                         <ul class="dropdown-menu">

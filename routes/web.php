@@ -153,6 +153,7 @@ use App\Http\Controllers\TodoController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserTelegramSettingsController;
 use App\Http\Controllers\EmailInboxController;
+use App\Http\Controllers\InboxReplyTranslateController;
 use App\Http\Controllers\WhatsAppCloudInboxController;
 use App\Http\Controllers\Workforce\EmployeeSalaryController;
 use App\Http\Controllers\Workforce\LateLoginUnblockController;
@@ -204,6 +205,10 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('/complete-media', [RadiumBoxDriverManagementController::class, 'completeMediaQuarantine'])->name('complete-media');
             Route::post('/publish', [RadiumBoxDriverManagementController::class, 'publish'])->name('publish');
         });
+
+    Route::post('/inbox/translate-reply', InboxReplyTranslateController::class)
+        ->middleware('throttle:30,1')
+        ->name('inbox.translate-reply');
 
     Route::get('/whatsapp-inbox', [WhatsAppCloudInboxController::class, 'index'])->name('whatsapp-cloud.inbox');
     Route::get('/whatsapp-inbox/threads/{waId}/messages', [WhatsAppCloudInboxController::class, 'messages'])

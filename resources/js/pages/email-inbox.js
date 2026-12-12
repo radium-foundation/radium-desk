@@ -2,6 +2,7 @@ import { initCustomer360Drawer } from '../customer-360-drawer';
 import { createEmailInboxPanePrefetch, initEmailInboxHydrate } from '../email-inbox-hydrate';
 import { initEmailInboxLive } from '../email-inbox-live';
 import { initInboxThreadSwap } from '../inbox-thread-swap';
+import { initInboxReplyTranslate } from '../inbox-reply-translate';
 import { initTooltips } from '../tooltips';
 import { showAppToast } from '../core/toast';
 
@@ -439,6 +440,8 @@ const bindEmailInboxRightPane = (page, { onMailboxMutated } = {}) => {
             }
         });
     });
+
+    initInboxReplyTranslate(page);
 };
 
 document.addEventListener('DOMContentLoaded', () => {

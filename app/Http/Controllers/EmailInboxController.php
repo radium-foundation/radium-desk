@@ -11,6 +11,7 @@ use App\Services\OutgoingEmail\OutgoingEmailInboxSignatureService;
 use App\Services\OutgoingEmail\OutgoingEmailReplyService;
 use App\Services\OutgoingEmail\OutgoingEmailTemplatePreviewService;
 use App\Http\Support\InboxListPartialRenderer;
+use App\Http\Support\InboxReplyTranslateComposer;
 use App\Services\Inbox\InboxLiveBroadcastService;
 use App\Support\AppDateFormatter;
 use App\Services\Realtime\RealtimeRuntimeConfig;
@@ -33,6 +34,7 @@ class EmailInboxController extends Controller
         private readonly OutgoingEmailInboxSignatureService $inboxSignatureService,
         private readonly InboxLiveBroadcastService $inboxLiveBroadcast,
         private readonly InboxListPartialRenderer $listPartialRenderer,
+        private readonly InboxReplyTranslateComposer $inboxReplyTranslateComposer,
     ) {}
 
     public function index(Request $request): View|HttpResponse
@@ -147,6 +149,9 @@ class EmailInboxController extends Controller
             'echoPort' => $realtime['echoPort'],
             'echoScheme' => $realtime['echoScheme'],
             ...$this->signatureComposerViewData($request->user()),
+            ...$this->inboxReplyTranslateComposer->viewDataForMessageList(
+                is_array($activeThread) ? ($activeThread['messages'] ?? []) : [],
+            ),
         ]));
     }
 
@@ -495,6 +500,9 @@ class EmailInboxController extends Controller
             'replyMailbox' => config('inbound_email.reply.mailboxes.0', 'mail@radiumbox.com'),
             'formatInboxTime' => static fn ($at): string => AppDateFormatter::format($at, 'd M, h:i A'),
             ...$this->signatureComposerViewData($request->user()),
+            ...$this->inboxReplyTranslateComposer->viewDataForMessageList(
+                is_array($activeThread) ? ($activeThread['messages'] ?? []) : [],
+            ),
         ]);
     }
 

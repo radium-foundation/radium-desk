@@ -219,6 +219,9 @@
                                       required
                                       maxlength="4096"></textarea>
                             <div class="wa-inbox-composer-actions" id="waComposerReplyActions">
+                                @if($withinWindow)
+                                    @include('inbox.partials.reply-translate-control')
+                                @endif
                                 <label class="wa-inbox-attach btn btn-outline-secondary" title="Attach image or PDF (max 10 MB)">
                                     📎
                                     <input type="file" name="file" id="waMediaInput" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" hidden>
