@@ -1,3 +1,15 @@
+## 4.2.152 — 2026-12-13 — Customer 360° post-delivery cleanup, delivered hardware auto-close & compact timeline (P1 / PR #615)
+
+- **P1 (PR #615):** Delivered Customer 360 shipment cards hide pre-delivery tracking actions. Review stays on the primary row; Fulfilment, Label, Manifest, and Track package move into a `⋯` overflow menu. In-transit shipments are unchanged.
+- **P1:** A Delivered Shiprocket track silently closes eligible open linked hardware service cases (`incident.auto_closed_on_delivery` audit only; no customer email or WhatsApp). Open or pending refunds, active returns/RTO, and orders still waiting on RD Service activation are skipped.
+- **P1:** `desk:close-delivered-hardware-cases {--days=30} {--apply}` backfill is a dry run unless `--apply` is passed.
+- **P1:** Customer 360 timeline is a collapsible card of compact single-line rows.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Post-deploy (KVM):** Run `desk:close-delivered-hardware-cases --days=30` (dry-run), then `--apply`.
+- Rollback target: **v4.2.151** / **`39673cec3`** (short **`39673ce`**); pre-deploy KVM `public/build/manifest.json` SHA256 **`87015e18b210fa9e0a2e1849672deb6c50ecede85686dd4955041e49d6e91071`**.
+- Merge commit (PR #615): **`4bcb6b9bf`** (short **`4bcb6b9`**).
+
 ## 4.2.151 — 2026-12-13 — Dashboard 9-card KPI reuse & zero-flicker tab switching (P23 / PR #614)
 
 - **P23 (PR #614):** Per-user last-captured KPI snapshot now includes WhatsApp inbox and hardware stuck-order cards; hardware and main dashboard shells reuse a fresh (60s) snapshot so tab switches avoid redundant `kpis_only` refresh and disappearing KPI cards.
