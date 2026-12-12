@@ -1,3 +1,12 @@
+## 4.2.151 — 2026-12-13 — Dashboard 9-card KPI reuse & zero-flicker tab switching (P23 / PR #614)
+
+- **P23 (PR #614):** Per-user last-captured KPI snapshot now includes WhatsApp inbox and hardware stuck-order cards; hardware and main dashboard shells reuse a fresh (60s) snapshot so tab switches avoid redundant `kpis_only` refresh and disappearing KPI cards.
+- **P23:** `data-hardware-kpi-refresh="0"` when the strip is fresh; stale snapshots still trigger live KPI reconcile after the fresh window.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Rollback target: **v4.2.150** / **`acf36e35c`** (short **`acf36e3`**); pre-deploy KVM `public/build/manifest.json` SHA256 **`87015e18b210fa9e0a2e1849672deb6c50ecede85686dd4955041e49d6e91071`**.
+- Merge commit (PR #614): **`fe1f4d8a3`** (short **`fe1f4d8`**).
+
 ## 4.2.150 — 2026-12-12 — Auto-Leave policy auto-resolution + Attendance UI polish (P22 / PR #613)
 
 - **P22 (PR #613):** Active Auto Leave (non-login) auto-resolves to **Late** on desktop session start and late-login HR unblock (`AutoLeaveAutoResolver`); monthly grace ladder unchanged (`priorIncidentCounts` still includes reversed incidents). HR **Mark Present** override remains for genuine exceptions.
