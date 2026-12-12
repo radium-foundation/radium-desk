@@ -3,6 +3,7 @@
 namespace App\Services\ZeptoMail;
 
 use App\Models\ZeptomailOutboundEmail;
+use App\Services\IncomingEmail\EmailInboxService;
 use App\Support\Customer360\Customer360IncidentResolver;
 use Illuminate\Support\Carbon;
 
@@ -10,6 +11,7 @@ final class ZeptomailWebhookProcessorService
 {
     public function __construct(
         private readonly Customer360IncidentResolver $customer360IncidentResolver,
+        private readonly EmailInboxService $emailInboxService,
     ) {}
 
     /**
@@ -88,13 +90,20 @@ final class ZeptomailWebhookProcessorService
         }
 
         $this->applyStatusTransition($row, $status, $message, $processedAt);
+        $preservedBodyText = is_array($row->raw_payload) ? ($row->raw_payload['body_text'] ?? null) : null;
         $row->raw_payload = $rawPayload;
+        if (is_string($preservedBodyText) && trim($preservedBodyText) !== '' && is_array($row->raw_payload)) {
+            $merged = $row->raw_payload;
+            $merged['body_text'] = $preservedBodyText;
+            $row->raw_payload = $merged;
+        }
 
         if ($row->order_id === null || $row->incident_id === null) {
             $this->attachCustomerLinks($row);
         }
 
         $row->save();
+        $this->emailInboxService->forgetNeedsReplyCache();
     }
 
     private function applyStatusTransition(

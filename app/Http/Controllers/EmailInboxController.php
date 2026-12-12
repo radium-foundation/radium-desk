@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\IncomingEmailMessage;
+use App\Models\ZeptomailOutboundEmail;
 use App\Services\IncomingEmail\EmailInboxService;
+use App\Services\IncomingEmail\EmailInboxZeptomailBodyResolver;
 use App\Services\IncomingEmail\IncomingEmailLiveContentService;
 use App\Services\OutgoingEmail\OutgoingEmailInboxSignatureService;
 use App\Services\OutgoingEmail\OutgoingEmailReplyService;
@@ -71,6 +73,39 @@ class EmailInboxController extends Controller
             return $this->emailThreadPaneResponse($request, $activeThreadId);
         }
 
+        $deferThreadHydration = $this->wantsDeferredEmailInboxShell($request);
+
+        if ($deferThreadHydration) {
+            $realtime = $this->realtimeRuntime->forDashboardBlade();
+
+            return view('email-inbox.index', [
+                'search' => $search,
+                'globalSearch' => $globalSearch,
+                'searchExpanded' => $searchExpanded,
+                'tab' => $tab,
+                'tabCounts' => ['customers' => 0, 'others' => 0, 'auto' => 0, 'sent' => 0, 'spam' => 0],
+                'needsReply' => $needsReply,
+                'needsReplyTotal' => null,
+                'ownerFilter' => $ownerFilter,
+                'threads' => [],
+                'activeThreadId' => $activeThreadId !== '' ? $activeThreadId : null,
+                'activeThread' => null,
+                'deferThreadHydration' => true,
+                'showThreadPaneSkeleton' => $activeThreadId !== '',
+                'assignableOwners' => $this->inboxService->assignableInboxOwners(),
+                'templates' => $this->templatePreviewService->availableTemplates($request->user()),
+                'replyMailbox' => config('inbound_email.reply.mailboxes.0', 'mail@radiumbox.com'),
+                'formatInboxTime' => static fn ($at): string => AppDateFormatter::format($at, 'd M, h:i A'),
+                'liveSignature' => 'pending',
+                'echoBroadcaster' => $realtime['echoBroadcaster'],
+                'echoKey' => $realtime['echoKey'],
+                'echoHost' => $realtime['echoHost'],
+                'echoPort' => $realtime['echoPort'],
+                'echoScheme' => $realtime['echoScheme'],
+                ...$this->signatureComposerViewData($request->user()),
+            ]);
+        }
+
         $payload = $this->inboxService->threads(
             search: $search !== '' ? $search : null,
             tab: $tab,
@@ -99,6 +134,8 @@ class EmailInboxController extends Controller
             'threads' => $payload['threads'],
             'activeThreadId' => $activeThreadId !== '' ? $activeThreadId : null,
             'activeThread' => $activeThread,
+            'deferThreadHydration' => false,
+            'showThreadPaneSkeleton' => false,
             'assignableOwners' => $this->inboxService->assignableInboxOwners(),
             'templates' => $this->templatePreviewService->availableTemplates($request->user()),
             'replyMailbox' => config('inbound_email.reply.mailboxes.0', 'mail@radiumbox.com'),
@@ -120,6 +157,13 @@ class EmailInboxController extends Controller
         return response()->json([
             'signature' => $this->inboxService->inboxLiveSignature(),
         ]);
+    }
+
+    public function zeptomailBody(ZeptomailOutboundEmail $zeptomailOutboundEmail): JsonResponse
+    {
+        $this->assertAccess();
+
+        return response()->json(app(EmailInboxZeptomailBodyResolver::class)->resolve($zeptomailOutboundEmail));
     }
 
     public function replyPreview(Request $request, IncomingEmailMessage $incomingEmailMessage): JsonResponse
@@ -326,6 +370,15 @@ class EmailInboxController extends Controller
     private function wantsInboxListPartial(Request $request): bool
     {
         return $request->header('X-Inbox-List-Partial') === '1';
+    }
+
+    private function wantsDeferredEmailInboxShell(Request $request): bool
+    {
+        if ($request->boolean('sync')) {
+            return false;
+        }
+
+        return true;
     }
 
     private function emailInboxListPartialResponse(

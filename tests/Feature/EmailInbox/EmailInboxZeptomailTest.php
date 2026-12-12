@@ -144,7 +144,7 @@ class EmailInboxZeptomailTest extends TestCase
 
         $agent = User::factory()->create(['is_active' => true]);
         $agent->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
-        $html = (string) $this->actingAs($agent)->get(route('email-inbox.index', ['tab' => 'sent']))->assertOk()->getContent();
+        $html = (string) $this->actingAs($agent)->get(route('email-inbox.index', ['tab' => 'sent', 'sync' => 1]))->assertOk()->getContent();
         $this->assertStringContainsString('JOHN MATHEWS', $html);
         $this->assertStringContainsString('wa-inbox-delivery-status-pill', $html);
         $this->assertStringContainsString('>Opened<', $html);

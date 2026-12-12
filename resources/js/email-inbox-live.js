@@ -1,6 +1,6 @@
 import { initInboxSilentSync } from './inbox-silent-sync';
 
-export const initEmailInboxLive = (pageRoot) => {
+export const initEmailInboxLive = (pageRoot, { onAfterSync } = {}) => {
     if (!pageRoot) {
         return { destroy: () => {} };
     }
@@ -13,5 +13,6 @@ export const initEmailInboxLive = (pageRoot) => {
         messagesContainerId: 'emailInboxMessages',
         composerSelector: '#emailInboxComposerBody',
         baseDocumentTitle: 'Email Inbox',
+        onAfterSync,
     });
 };

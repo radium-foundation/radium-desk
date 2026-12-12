@@ -62,6 +62,10 @@ class EmailInboxService
 
     private const NEEDS_REPLY_CACHE_SECONDS = 45;
 
+    private const THREAD_INDEX_VERSION_KEY = 'email_inbox:index_version';
+
+    private const THREAD_INDEX_CACHE_SECONDS = 30;
+
     public function __construct(
         private readonly IncomingEmailFilterService $filterService,
         private readonly BusinessHoursSlaCalculator $businessHoursSlaCalculator,
@@ -292,11 +296,15 @@ class EmailInboxService
             throw ValidationException::withMessages(['body' => 'Note body is required.']);
         }
 
-        return EmailInboxNote::query()->create([
+        $note = EmailInboxNote::query()->create([
             'thread_id' => $threadId,
             'user_id' => $user->id,
             'body' => $body,
         ]);
+
+        $this->forgetNeedsReplyCache();
+
+        return $note;
     }
 
     public function setBucketOverride(
@@ -465,6 +473,16 @@ class EmailInboxService
     public function forgetNeedsReplyCache(): void
     {
         Cache::forget(self::NEEDS_REPLY_CACHE_KEY);
+        $this->bumpThreadIndexVersion();
+    }
+
+    public function bumpThreadIndexVersion(): void
+    {
+        if (! Cache::has(self::THREAD_INDEX_VERSION_KEY)) {
+            Cache::put(self::THREAD_INDEX_VERSION_KEY, 1);
+        }
+
+        Cache::increment(self::THREAD_INDEX_VERSION_KEY);
     }
 
     public function inboxCutoff(): ?Carbon
@@ -532,6 +550,20 @@ class EmailInboxService
      * @return list<array<string, mixed>>
      */
     private function buildThreadIndex(): array
+    {
+        $version = (int) Cache::get(self::THREAD_INDEX_VERSION_KEY, 1);
+
+        return Cache::remember(
+            'email_inbox:thread_index:v'.$version,
+            self::THREAD_INDEX_CACHE_SECONDS,
+            fn (): array => $this->buildThreadIndexUncached(),
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function buildThreadIndexUncached(): array
     {
         $incomingQuery = IncomingEmailMessage::query()->orderByDesc('received_at');
         $this->applyInboxNotBefore($incomingQuery);
@@ -725,6 +757,7 @@ class EmailInboxService
             'messages' => [],
             'reply_incoming_message_id' => null,
             'zeptomail' => [
+                'id' => (int) $mail->id,
                 'status' => $mail->event_status,
                 'status_label' => $mail->statusLabel(),
                 'bounce_reason' => $mail->bounce_reason,
@@ -1876,6 +1909,7 @@ class EmailInboxService
         $threadId = $this->effectiveThreadId($message);
         $this->clearNeedsReplyDismissOnInbound($threadId);
         $this->autoAssignOnInboundIfUnassigned($message, $threadId);
+        $this->forgetNeedsReplyCache();
     }
 
     public function autoAssignOnInboundIfUnassigned(IncomingEmailMessage $message, string $threadId): void
@@ -1900,6 +1934,5 @@ class EmailInboxService
         }
 
         $this->touchThreadState($threadId)->update(['assigned_to_user_id' => $agent->id]);
-        $this->forgetNeedsReplyCache();
     }
 }

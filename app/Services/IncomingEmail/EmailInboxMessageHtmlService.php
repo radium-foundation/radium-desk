@@ -43,6 +43,7 @@ class EmailInboxMessageHtmlService
 
         $normalized = preg_replace('/<br\s*\/?>/i', "\n", $html) ?? $html;
         $normalized = preg_replace('/<\/(p|div|tr|li|h[1-6])>/i', "\n", $normalized) ?? $normalized;
+        $normalized = preg_replace('/<\/(td|th)>/i', ' ', $normalized) ?? $normalized;
         $text = html_entity_decode(strip_tags($normalized), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $text = preg_replace("/\r\n|\r/", "\n", $text) ?? $text;
         $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;

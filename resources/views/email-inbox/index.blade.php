@@ -36,6 +36,7 @@
 
     <div class="wa-inbox-page email-inbox-page" id="email-inbox-page"
          data-csrf="{{ csrf_token() }}"
+         data-defer-hydration="{{ ($deferThreadHydration ?? false) ? '1' : '0' }}"
          data-active-thread="{{ $activeThreadId }}"
          data-user-id="{{ auth()->id() }}"
          data-live-signature="{{ $liveSignature }}"
@@ -116,7 +117,7 @@
                             : ['needs_reply' => $needsReply ? '0' : '1', 'tab' => 'customers', 'thread_id' => null, 'q' => null])) }}"
                        @class(['wa-inbox-needs-reply', 'email-inbox-needs-reply', 'is-active' => $needsReply && ! $globalSearch])>
                         Needs Reply
-                        @if($needsReply && $needsReplyTotal > 0)
+                        @if($needsReply && $needsReplyTotal !== null && $needsReplyTotal > 0)
                             <sup class="wa-inbox-needs-reply-count" aria-label="{{ (int) $needsReplyTotal }} need reply">{{ (int) $needsReplyTotal }}</sup>
                         @endif
                     </a>
@@ -185,16 +186,26 @@
                                 title="Clear search">×</button>
                     </div>
                 </form>
-                @include('email-inbox.partials.thread-list', [
-                    'threads' => $threads,
-                    'activeThreadId' => $activeThreadId,
-                    'inboxQuery' => $inboxQuery,
-                    'formatInboxTime' => $formatInboxTime,
-                    'globalSearch' => $globalSearch,
-                ])
+                <div id="emailInboxThreadListHost" class="email-inbox-thread-list-host {{ ($deferThreadHydration ?? false) ? 'is-shimmer' : '' }}">
+                    @if($deferThreadHydration ?? false)
+                        @include('email-inbox.partials.thread-list-skeleton')
+                    @else
+                        @include('email-inbox.partials.thread-list', [
+                            'threads' => $threads,
+                            'activeThreadId' => $activeThreadId,
+                            'inboxQuery' => $inboxQuery,
+                            'formatInboxTime' => $formatInboxTime,
+                            'globalSearch' => $globalSearch,
+                        ])
+                    @endif
+                </div>
             </aside>
 
-            @include('email-inbox.partials.thread-pane')
+            @if($showThreadPaneSkeleton ?? false)
+                @include('email-inbox.partials.thread-pane-skeleton')
+            @else
+                @include('email-inbox.partials.thread-pane')
+            @endif
         </div>
     </div>
 
