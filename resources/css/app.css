@@ -25540,6 +25540,9 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-bubble--in { align-self: flex-start; background: #ffffff; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); }
 .wa-inbox-bubble--out { align-self: flex-end; background: #edf5ee; border: 1px solid #d4e6d7; }
 .wa-inbox-bubble-meta { margin-top: .35rem; font-size: .72rem; color: var(--bs-secondary-color); display: flex; align-items: center; gap: .35rem; justify-content: flex-end; }
+.wa-inbox-system-pill { margin: .4rem auto; max-width: 92%; padding: .35rem .65rem; border-radius: 999px; background: rgba(0, 0, 0, .04); color: var(--bs-secondary-color); font-size: .74rem; line-height: 1.35; text-align: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem; }
+.wa-inbox-system-pill__time { font-size: .68rem; opacity: .85; }
+.wa-inbox-thread-preview--muted { color: var(--bs-secondary-color); font-style: italic; }
 .wa-inbox-ticks { letter-spacing: -1px; }
 .wa-inbox-ticks--read { color: #0d6efd; }
 .wa-inbox-ticks--failed { color: #dc3545; font-weight: 600; }

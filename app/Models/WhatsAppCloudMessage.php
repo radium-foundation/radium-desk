@@ -2,11 +2,20 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class WhatsAppCloudMessage extends Model
 {
+    /** @var list<string> */
+    public const NON_ACTIONABLE_INBOUND_TYPES = [
+        'unsupported',
+        'reaction',
+        'system',
+        'request_welcome',
+    ];
+
     protected $table = 'whatsapp_cloud_messages';
 
     /** @var list<string> */
@@ -56,5 +65,48 @@ class WhatsAppCloudMessage extends Model
     public function sender(): BelongsTo
     {
         return $this->belongsTo(User::class, 'sent_by_user_id');
+    }
+
+    public function isNonActionableInbound(): bool
+    {
+        if ($this->direction !== 'inbound') {
+            return false;
+        }
+
+        return in_array((string) ($this->message_type ?? ''), self::NON_ACTIONABLE_INBOUND_TYPES, true);
+    }
+
+    /**
+     * @param  Builder<WhatsAppCloudMessage>  $query
+     * @return Builder<WhatsAppCloudMessage>
+     */
+    public function scopeActionableInbound(Builder $query): Builder
+    {
+        return $query
+            ->where('direction', 'inbound')
+            ->where(function (Builder $inner): void {
+                $inner->whereNull('message_type')
+                    ->orWhereNotIn('message_type', self::NON_ACTIONABLE_INBOUND_TYPES);
+            });
+    }
+
+    public function unsupportedInboundNotice(): ?string
+    {
+        if ((string) ($this->message_type ?? '') !== 'unsupported') {
+            return null;
+        }
+
+        $payload = $this->raw_payload;
+        if (is_array($payload)) {
+            $errors = $payload['errors'] ?? $payload['message']['errors'] ?? null;
+            if (is_array($errors) && isset($errors[0]) && is_array($errors[0])) {
+                $title = trim((string) ($errors[0]['title'] ?? ''));
+                if ($title !== '') {
+                    return $title;
+                }
+            }
+        }
+
+        return 'Unsupported WhatsApp message';
     }
 }

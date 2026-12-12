@@ -21,9 +21,17 @@
             $sizeLabel = $bytes.' B';
         }
     }
+    $systemNotice = $msg['system_notice'] ?? $msg['unsupported_notice'] ?? null;
 @endphp
 
-@if($msg['has_visible_content'] ?? true)
+@if(filled($systemNotice))
+    <div class="wa-inbox-system-pill" data-msg-id="{{ $msg['id'] }}">
+        <span>{{ $systemNotice }}</span>
+        @if($createdAt)
+            <span class="wa-inbox-system-pill__time">{{ $formatInboxTime($createdAt) }}</span>
+        @endif
+    </div>
+@elseif($msg['has_visible_content'] ?? true)
 <div @class(['wa-inbox-bubble', 'wa-inbox-bubble--in' => ! $outbound, 'wa-inbox-bubble--out' => $outbound]) data-msg-id="{{ $msg['id'] }}">
     @if($outbound)
         <div class="wa-inbox-bubble-sender">

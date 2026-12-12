@@ -145,18 +145,32 @@ class WhatsAppCloudInboxService
             ->groupBy('wa_id')
             ->pluck('last_inbound_at', 'wa_id');
 
+        $lastActionableInboundByWaId = $this->lastActionableInboundAtByWaId($waIds);
+        $lastHumanOutboundByWaId = $this->lastHumanOutboundAtByWaId($waIds);
+
         $dismissedAtByWaId = WhatsAppCloudContact::query()
             ->whereIn('wa_id', $waIds)
             ->whereNotNull('needs_reply_dismissed_at')
             ->pluck('needs_reply_dismissed_at', 'wa_id');
 
-        $needsReplyFor = function (WhatsAppCloudMessage $message) use ($lastInboundByWaId, $dismissedAtByWaId): bool {
-            $lastInboundRaw = $lastInboundByWaId->get($message->wa_id);
-            $lastInboundAt = $lastInboundRaw !== null ? Carbon::parse($lastInboundRaw) : null;
+        $needsReplyFor = function (WhatsAppCloudMessage $message) use (
+            $lastActionableInboundByWaId,
+            $lastHumanOutboundByWaId,
+            $dismissedAtByWaId,
+        ): bool {
+            $lastActionableRaw = $lastActionableInboundByWaId->get($message->wa_id);
+            $lastActionableInboundAt = $lastActionableRaw !== null ? Carbon::parse($lastActionableRaw) : null;
+            $lastHumanOutboundRaw = $lastHumanOutboundByWaId->get($message->wa_id);
+            $lastHumanOutboundAt = $lastHumanOutboundRaw !== null ? Carbon::parse($lastHumanOutboundRaw) : null;
             $dismissedRaw = $dismissedAtByWaId->get($message->wa_id);
             $dismissedAt = $dismissedRaw !== null ? Carbon::parse($dismissedRaw) : null;
 
-            return $this->threadNeedsReply($message, $lastInboundAt, $dismissedAt);
+            return $this->threadNeedsReply(
+                $message,
+                $lastActionableInboundAt,
+                $lastHumanOutboundAt,
+                $dismissedAt,
+            );
         };
 
         $windowStart = now()->subHours(24);
@@ -260,15 +274,18 @@ class WhatsAppCloudInboxService
             }
         }
 
-        $previewInboundByWaId = $this->latestInboundMessagesByWaId($waIds);
+        $previewInboundByWaId = $this->latestActionableInboundMessagesByWaId($waIds);
+        $displayMessageByWaId = $this->latestThreadDisplayMessagesByWaId($waIds);
 
         $threads = $filtered
             ->values()
             ->map(function (WhatsAppCloudMessage $message, int $index) use (
                 $lastInboundByWaId,
+                $lastActionableInboundByWaId,
                 $windowStart,
                 $classification,
                 $previewInboundByWaId,
+                $displayMessageByWaId,
                 $insertDividerAt,
                 $othersDividerCount,
                 $needsReplyFor,
@@ -280,15 +297,19 @@ class WhatsAppCloudInboxService
                 $lastInboundAt = $lastInboundRaw !== null
                     ? Carbon::parse($lastInboundRaw)
                     : null;
+                $lastActionableRaw = $lastActionableInboundByWaId->get($message->wa_id);
+                $lastActionableInboundAt = $lastActionableRaw !== null
+                    ? Carbon::parse($lastActionableRaw)
+                    : null;
 
                 $desk = $classification['desk_by_wa_id'][$message->wa_id] ?? null;
                 $caseOwner = $classification['case_owner_by_wa_id'][$message->wa_id] ?? null;
                 $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
                 $needsReply = $needsReplyFor($message);
-                $isClosingAck = $needsReply && $this->inboxAcknowledgmentDetector->isWhatsAppClosingAck($message, $lastInboundAt);
+                $isClosingAck = $needsReply && $this->inboxAcknowledgmentDetector->isWhatsAppClosingAck($message, $lastActionableInboundAt);
                 $slaPresentation = $needsReply
                     ? $this->slaDotPresentationForNeedsReply(
-                        $lastInboundAt,
+                        $lastActionableInboundAt,
                         is_array($caseOwner) ? ($caseOwner['case_owner_user_id'] ?? null) : null,
                         $isClosingAck,
                     )
@@ -301,6 +322,12 @@ class WhatsAppCloudInboxService
                     is_array($desk) ? $desk : null,
                 );
                 $previewInbound = $previewInboundByWaId->get($message->wa_id);
+                $displayMessage = $displayMessageByWaId->get($message->wa_id) ?? $message;
+                $previewMuted = $message->isNonActionableInbound()
+                    && ! $displayMessageByWaId->has($message->wa_id);
+                $previewText = $previewMuted
+                    ? 'Unsupported message'
+                    : $this->threadListPreview($displayMessage, $previewInbound);
 
                 $row = [
                     'wa_id' => $message->wa_id,
@@ -308,8 +335,9 @@ class WhatsAppCloudInboxService
                     'contact_name' => $message->contact_name,
                     'display_title' => $displayLines['title'],
                     'display_subtitle' => $displayLines['subtitle'],
-                    'preview' => $this->threadListPreview($message, $previewInbound),
-                    'created_at' => $message->created_at,
+                    'preview' => $previewText,
+                    'preview_muted' => $previewMuted,
+                    'created_at' => $displayMessage->created_at ?? $message->created_at,
                     'latest_direction' => $message->direction,
                     'latest_is_auto_reply' => (bool) $message->is_auto_reply,
                     'needs_reply' => $needsReply,
@@ -1027,25 +1055,27 @@ class WhatsAppCloudInboxService
                     ? $message->sender->initials()
                     : null),
             'is_auto_reply' => (bool) $message->is_auto_reply,
+            'is_non_actionable_inbound' => $message->isNonActionableInbound(),
+            'unsupported_notice' => $message->unsupportedInboundNotice(),
+            'system_notice' => $this->nonActionableInboundNotice($message),
         ];
     }
 
     private function threadNeedsReply(
         WhatsAppCloudMessage $latestMessage,
-        ?Carbon $lastInboundAt = null,
+        ?Carbon $lastActionableInboundAt = null,
+        ?Carbon $lastHumanOutboundAt = null,
         ?Carbon $dismissedAt = null,
     ): bool {
-        if ($dismissedAt !== null) {
-            $inboundAt = $lastInboundAt;
-            if ($inboundAt === null && $latestMessage->direction === 'inbound') {
-                $inboundAt = $latestMessage->created_at;
-            }
-            if ($inboundAt !== null && ! $inboundAt->greaterThan($dismissedAt)) {
-                return false;
-            }
+        if ($lastActionableInboundAt === null) {
+            return $latestMessage->direction === 'outbound' && (bool) $latestMessage->is_auto_reply;
         }
 
-        if ($latestMessage->direction === 'inbound') {
+        if ($dismissedAt !== null && ! $lastActionableInboundAt->greaterThan($dismissedAt)) {
+            return false;
+        }
+
+        if ($lastHumanOutboundAt === null || $lastActionableInboundAt->greaterThan($lastHumanOutboundAt)) {
             return true;
         }
 
@@ -1093,25 +1123,109 @@ class WhatsAppCloudInboxService
      * @param  list<string>  $waIds
      * @return Collection<string, WhatsAppCloudMessage>
      */
-    private function latestInboundMessagesByWaId(array $waIds): Collection
+    private function latestActionableInboundMessagesByWaId(array $waIds): Collection
     {
         if ($waIds === []) {
             return collect();
         }
 
-        return WhatsAppCloudMessage::query()
-            ->where('direction', 'inbound')
-            ->whereIn('wa_id', $waIds)
+        $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
+        $this->applyInboxNotBefore($query);
+
+        return $query
+            ->actionableInbound()
             ->orderByDesc('id')
             ->get()
             ->unique('wa_id')
             ->keyBy('wa_id');
     }
 
+    /**
+     * Latest inbound or outbound message that should drive thread-list preview and time.
+     *
+     * @param  list<string>  $waIds
+     * @return Collection<string, WhatsAppCloudMessage>
+     */
+    private function latestThreadDisplayMessagesByWaId(array $waIds): Collection
+    {
+        if ($waIds === []) {
+            return collect();
+        }
+
+        $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
+        $this->applyInboxNotBefore($query);
+
+        return $query
+            ->where(function (Builder $inner): void {
+                $inner->where('direction', '!=', 'inbound')
+                    ->orWhereNull('message_type')
+                    ->orWhereNotIn('message_type', WhatsAppCloudMessage::NON_ACTIONABLE_INBOUND_TYPES);
+            })
+            ->orderByDesc('id')
+            ->get()
+            ->unique('wa_id')
+            ->keyBy('wa_id');
+    }
+
+    /**
+     * @param  list<string>  $waIds
+     * @return Collection<string, string>
+     */
+    private function lastActionableInboundAtByWaId(array $waIds): Collection
+    {
+        if ($waIds === []) {
+            return collect();
+        }
+
+        $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
+        $this->applyInboxNotBefore($query);
+
+        return $query
+            ->actionableInbound()
+            ->selectRaw('wa_id, MAX(created_at) as last_actionable_inbound_at')
+            ->groupBy('wa_id')
+            ->pluck('last_actionable_inbound_at', 'wa_id');
+    }
+
+    /**
+     * @param  list<string>  $waIds
+     * @return Collection<string, string>
+     */
+    private function lastHumanOutboundAtByWaId(array $waIds): Collection
+    {
+        if ($waIds === []) {
+            return collect();
+        }
+
+        $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
+        $this->applyInboxNotBefore($query);
+
+        return $query
+            ->where('direction', 'outbound')
+            ->where('is_auto_reply', false)
+            ->selectRaw('wa_id, MAX(created_at) as last_human_outbound_at')
+            ->groupBy('wa_id')
+            ->pluck('last_human_outbound_at', 'wa_id');
+    }
+
+    private function nonActionableInboundNotice(WhatsAppCloudMessage $message): ?string
+    {
+        if (! $message->isNonActionableInbound()) {
+            return null;
+        }
+
+        return match ((string) $message->message_type) {
+            'unsupported' => $message->unsupportedInboundNotice() ?? 'Unsupported WhatsApp message',
+            'reaction' => 'Reaction',
+            'system' => 'System message',
+            'request_welcome' => 'Welcome request',
+            default => null,
+        };
+    }
+
     private function threadListPreview(WhatsAppCloudMessage $latestMessage, ?WhatsAppCloudMessage $latestInbound): string
     {
-        if ($this->threadNeedsReply($latestMessage)
-            && $latestMessage->direction === 'outbound'
+        if ($latestMessage->direction === 'outbound'
             && (bool) $latestMessage->is_auto_reply
             && $latestInbound !== null) {
             return $this->messagePreview($latestInbound);
@@ -1122,6 +1236,10 @@ class WhatsAppCloudInboxService
 
     public function messageHasVisibleContent(WhatsAppCloudMessage $message): bool
     {
+        if ($message->isNonActionableInbound()) {
+            return true;
+        }
+
         if ($message->direction !== 'inbound') {
             return true;
         }
@@ -1181,6 +1299,10 @@ class WhatsAppCloudInboxService
             'video' => '[Video]',
             'audio' => '[Audio]',
             'document' => '[Document]',
+            'unsupported' => 'Unsupported message',
+            'reaction' => 'Reaction',
+            'system' => 'System message',
+            'request_welcome' => 'Welcome request',
             default => filled($previewBody)
                 ? $previewBody
                 : (filled($message->body) ? (string) $message->body : '[Message]'),
@@ -1393,6 +1515,7 @@ class WhatsAppCloudInboxService
                 'whatsapp_cloud_messages.wa_id',
                 'whatsapp_cloud_messages.direction',
                 'whatsapp_cloud_messages.is_auto_reply',
+                'whatsapp_cloud_messages.message_type',
             ]);
 
         if ($latestMessages->isEmpty()) {
@@ -1400,12 +1523,8 @@ class WhatsAppCloudInboxService
         }
 
         $waIds = $latestMessages->pluck('wa_id')->unique()->values()->all();
-        $lastInboundByWaId = WhatsAppCloudMessage::query()
-            ->selectRaw('wa_id, MAX(created_at) as last_inbound_at')
-            ->where('direction', 'inbound')
-            ->whereIn('wa_id', $waIds)
-            ->groupBy('wa_id')
-            ->pluck('last_inbound_at', 'wa_id');
+        $lastActionableInboundByWaId = $this->lastActionableInboundAtByWaId($waIds);
+        $lastHumanOutboundByWaId = $this->lastHumanOutboundAtByWaId($waIds);
         $dismissedAtByWaId = WhatsAppCloudContact::query()
             ->whereIn('wa_id', $waIds)
             ->whereNotNull('needs_reply_dismissed_at')
@@ -1416,12 +1535,14 @@ class WhatsAppCloudInboxService
         $unknown = 0;
 
         foreach ($latestMessages as $message) {
-            $lastInboundRaw = $lastInboundByWaId->get($message->wa_id);
-            $lastInboundAt = $lastInboundRaw !== null ? Carbon::parse($lastInboundRaw) : null;
+            $lastActionableRaw = $lastActionableInboundByWaId->get($message->wa_id);
+            $lastActionableInboundAt = $lastActionableRaw !== null ? Carbon::parse($lastActionableRaw) : null;
+            $lastHumanOutboundRaw = $lastHumanOutboundByWaId->get($message->wa_id);
+            $lastHumanOutboundAt = $lastHumanOutboundRaw !== null ? Carbon::parse($lastHumanOutboundRaw) : null;
             $dismissedRaw = $dismissedAtByWaId->get($message->wa_id);
             $dismissedAt = $dismissedRaw !== null ? Carbon::parse($dismissedRaw) : null;
 
-            if (! $this->threadNeedsReply($message, $lastInboundAt, $dismissedAt)) {
+            if (! $this->threadNeedsReply($message, $lastActionableInboundAt, $lastHumanOutboundAt, $dismissedAt)) {
                 continue;
             }
 
@@ -1824,7 +1945,9 @@ class WhatsAppCloudInboxService
             return;
         }
 
-        $this->clearNeedsReplyDismissOnInbound((string) $message->wa_id);
+        if (! $message->isNonActionableInbound()) {
+            $this->clearNeedsReplyDismissOnInbound((string) $message->wa_id);
+        }
 
         $incident = $this->resolveActiveOperationalIncidentForWa(
             (string) $message->wa_id,
