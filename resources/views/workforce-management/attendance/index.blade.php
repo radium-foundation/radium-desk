@@ -6,6 +6,11 @@
     @php
         /** @var \App\Data\Workforce\AttendanceMatrixReport $report */
         /** @var \App\Data\Workforce\PayrollMonthLockStatus $payrollLock */
+        $lateLoginBlocks = $lateLoginBlocks ?? collect();
+        $autoLeaveRows = $autoLeaveRows ?? collect();
+        $showActionStrip = ($showShortAttendanceMorningReminder ?? false)
+            || (($canOverrideAutoLeave ?? false) && $autoLeaveRows->isNotEmpty())
+            || (($canUnblockLateLogin ?? false) && $lateLoginBlocks->isNotEmpty());
     @endphp
 
     <div class="workforce-management-page workforce-management-page--compact" data-workforce-management-attendance>
@@ -19,24 +24,6 @@
 
         @include('workforce-management.partials.workspace-nav', ['active' => 'attendance'])
 
-        @if ($canUnblockLateLogin ?? false)
-            @include('workforce-management.late-login-blocks.panel', [
-                'blocks' => $lateLoginBlocks ?? collect(),
-                'compact' => true,
-            ])
-        @endif
-
-        @if ($showShortAttendanceMorningReminder ?? false)
-            <div class="alert alert-warning" role="status">
-                <strong>Morning reminder:</strong>
-                Yesterday still has pending Short Attendance reviews.
-                <a
-                    href="{{ route('workforce-management.short-attendance.index', ['period' => 'yesterday', 'status' => 'pending']) }}"
-                    class="alert-link"
-                >Open yesterday’s queue</a>
-            </div>
-        @endif
-
         @error('month')
             <div class="alert alert-danger" role="alert">{{ $message }}</div>
         @enderror
@@ -49,86 +36,84 @@
             <div class="alert alert-success" role="status">Marked Present. The Auto Leave override was recorded.</div>
         @endif
 
-        @if (($canOverrideAutoLeave ?? false) && ($autoLeaveRows ?? collect())->isNotEmpty())
-            <section class="alert alert-warning" aria-label="Auto Leave overrides">
-                <div class="fw-semibold mb-2">Auto Leave due to non-login</div>
-                @foreach ($autoLeaveRows as $autoLeave)
-                    <form
-                        method="POST"
-                        action="{{ route('workforce-management.attendance.auto-leave-present') }}"
-                        class="d-flex flex-wrap gap-2 align-items-center mb-2"
-                        data-auto-leave-override
-                    >
-                        @csrf
-                        <input type="hidden" name="user_id" value="{{ $autoLeave->user_id }}">
-                        <input type="hidden" name="work_date" value="{{ $autoLeave->work_date->toDateString() }}">
-                        <input type="hidden" name="month" value="{{ $monthValue }}">
-                        <span>{{ $autoLeave->user?->name }} · {{ $autoLeave->work_date->format('j M Y') }}</span>
-                        <input
-                            type="text"
-                            name="reason"
-                            class="form-control"
-                            style="max-width: 16rem"
-                            placeholder="Reason (optional)"
-                            maxlength="500"
-                            aria-label="Override reason for {{ $autoLeave->user?->name }}"
-                        >
-                        <button type="submit" class="btn btn-sm btn-primary">Mark Present (Override Auto Leave)</button>
-                    </form>
-                @endforeach
+        @if ($showActionStrip)
+            <section class="wm-action-strip" aria-label="Attendance actions needing attention">
+                @if ($showShortAttendanceMorningReminder ?? false)
+                    <a
+                        href="{{ route('workforce-management.short-attendance.index', ['period' => 'yesterday', 'status' => 'pending']) }}"
+                        class="wm-action-strip__pill"
+                    >Short Attendance: Yesterday pending →</a>
+                @endif
+
+                @if (($canOverrideAutoLeave ?? false) && $autoLeaveRows->isNotEmpty())
+                    <details class="wm-action-strip__details">
+                        <summary class="wm-action-strip__pill wm-action-strip__pill--toggle">
+                            Auto Leave: {{ $autoLeaveRows->count() }} unresolved ▾
+                        </summary>
+                        <div class="wm-action-strip__panel">
+                            <table class="table table-sm wm-auto-leave-table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Employee</th>
+                                        <th scope="col">Date</th>
+                                        <th scope="col">Reason (optional)</th>
+                                        <th scope="col" class="text-end">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($autoLeaveRows as $autoLeave)
+                                        <tr>
+                                            <td>{{ $autoLeave->user?->name }}</td>
+                                            <td>{{ $autoLeave->work_date->format('j M Y') }}</td>
+                                            <td colspan="2">
+                                                <form
+                                                    method="POST"
+                                                    action="{{ route('workforce-management.attendance.auto-leave-present') }}"
+                                                    class="d-flex flex-wrap gap-2 align-items-center justify-content-end"
+                                                    data-auto-leave-override
+                                                >
+                                                    @csrf
+                                                    <input type="hidden" name="user_id" value="{{ $autoLeave->user_id }}">
+                                                    <input type="hidden" name="work_date" value="{{ $autoLeave->work_date->toDateString() }}">
+                                                    <input type="hidden" name="month" value="{{ $monthValue }}">
+                                                    <input
+                                                        type="text"
+                                                        name="reason"
+                                                        class="form-control form-control-sm"
+                                                        style="max-width: 14rem"
+                                                        placeholder="Reason (optional)"
+                                                        maxlength="500"
+                                                        aria-label="Override reason for {{ $autoLeave->user?->name }}"
+                                                    >
+                                                    <button type="submit" class="btn btn-sm btn-primary">
+                                                        Mark Present (Override Auto Leave)
+                                                    </button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                @endif
+
+                @if (($canUnblockLateLogin ?? false) && $lateLoginBlocks->isNotEmpty())
+                    <details class="wm-action-strip__details">
+                        <summary class="wm-action-strip__pill wm-action-strip__pill--toggle">
+                            Late-Login Blocks (Today): {{ $lateLoginBlocks->count() }} blocked ▾
+                        </summary>
+                        <div class="wm-action-strip__panel">
+                            @include('workforce-management.late-login-blocks.panel', [
+                                'blocks' => $lateLoginBlocks,
+                                'compact' => true,
+                                'embedded' => true,
+                            ])
+                        </div>
+                    </details>
+                @endif
             </section>
         @endif
-
-        <section class="wm-payroll-lock" aria-label="Payroll lock status">
-            <div class="wm-payroll-lock__status">
-                <span class="wm-toolbar__label">Payroll Lock</span>
-                @if ($payrollLock->isLocked())
-                    <span class="wm-payroll-lock__badge wm-payroll-lock__badge--locked">Locked</span>
-                    <div class="wm-payroll-lock__meta">
-                        @if ($payrollLock->lockedBy)
-                            <span>Locked By {{ $payrollLock->lockedBy }}</span>
-                        @endif
-                        @if ($payrollLock->lockedOn)
-                            <span>Locked On {{ $payrollLock->lockedOn->timezone(config('app.timezone'))->format('M j, Y H:i') }}</span>
-                        @endif
-                    </div>
-                @else
-                    <span class="wm-payroll-lock__badge wm-payroll-lock__badge--open">Open</span>
-                @endif
-            </div>
-
-            @if ($canManagePayrollLock)
-                <div class="wm-payroll-lock__actions">
-                    @if ($payrollLock->isLocked())
-                        <form method="POST" action="{{ route('workforce-management.attendance.payroll-unlock') }}" class="wm-payroll-lock__form">
-                            @csrf
-                            <input type="hidden" name="month" value="{{ $monthValue }}">
-                            <input
-                                type="text"
-                                name="reason"
-                                class="form-control wm-toolbar__control"
-                                placeholder="Unlock reason (optional)"
-                                maxlength="1000"
-                            >
-                            <button type="submit" class="btn btn-outline-secondary wm-toolbar__submit">Unlock</button>
-                        </form>
-                    @else
-                        <form method="POST" action="{{ route('workforce-management.attendance.payroll-lock') }}" class="wm-payroll-lock__form">
-                            @csrf
-                            <input type="hidden" name="month" value="{{ $monthValue }}">
-                            <input
-                                type="text"
-                                name="reason"
-                                class="form-control wm-toolbar__control"
-                                placeholder="Lock reason (optional)"
-                                maxlength="1000"
-                            >
-                            <button type="submit" class="btn btn-primary wm-toolbar__submit">Lock month</button>
-                        </form>
-                    @endif
-                </div>
-            @endif
-        </section>
 
         <section
             @class([
@@ -179,7 +164,7 @@
             </article>
         </section>
 
-        <div class="wm-toolbar" role="search">
+        <div class="wm-toolbar wm-toolbar--with-payroll" role="search">
             <form method="GET" action="{{ route('workforce-management.attendance.index') }}" class="wm-toolbar__form">
                 <div class="wm-toolbar__field">
                     <label for="attendance-month" class="wm-toolbar__label">Month</label>
@@ -208,6 +193,49 @@
                     <button type="submit" class="btn btn-primary wm-toolbar__submit">Apply</button>
                 </div>
             </form>
+
+            <div class="wm-toolbar__payroll wm-payroll-lock wm-payroll-lock--inline" aria-label="Payroll lock status">
+                <div class="wm-payroll-lock__status">
+                    <span class="wm-toolbar__label">Payroll</span>
+                    @if ($payrollLock->isLocked())
+                        <span class="wm-payroll-lock__badge wm-payroll-lock__badge--locked">Locked</span>
+                    @else
+                        <span class="wm-payroll-lock__badge wm-payroll-lock__badge--open">Open</span>
+                    @endif
+                </div>
+
+                @if ($canManagePayrollLock)
+                    <div class="wm-payroll-lock__actions">
+                        @if ($payrollLock->isLocked())
+                            <form method="POST" action="{{ route('workforce-management.attendance.payroll-unlock') }}" class="wm-payroll-lock__form">
+                                @csrf
+                                <input type="hidden" name="month" value="{{ $monthValue }}">
+                                <input
+                                    type="text"
+                                    name="reason"
+                                    class="form-control wm-toolbar__control"
+                                    placeholder="Unlock reason (optional)"
+                                    maxlength="1000"
+                                >
+                                <button type="submit" class="btn btn-outline-secondary btn-sm wm-toolbar__submit">Unlock</button>
+                            </form>
+                        @else
+                            <form method="POST" action="{{ route('workforce-management.attendance.payroll-lock') }}" class="wm-payroll-lock__form">
+                                @csrf
+                                <input type="hidden" name="month" value="{{ $monthValue }}">
+                                <input
+                                    type="text"
+                                    name="reason"
+                                    class="form-control wm-toolbar__control"
+                                    placeholder="Lock reason (optional)"
+                                    maxlength="1000"
+                                >
+                                <button type="submit" class="btn btn-primary btn-sm wm-toolbar__submit">Lock month</button>
+                            </form>
+                        @endif
+                    </div>
+                @endif
+            </div>
         </div>
 
         <div class="wm-matrix-panel">

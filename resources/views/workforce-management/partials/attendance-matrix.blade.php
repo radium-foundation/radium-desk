@@ -1,7 +1,8 @@
-@props(['report'])
-
 @php
     /** @var \App\Data\Workforce\AttendanceMatrixReport $report */
+    use App\Enums\AttendanceMatrixCellKind;
+
+    $todayKey = now('Asia/Kolkata')->toDateString();
 @endphp
 
 <div class="attendance-matrix-scroll" data-attendance-matrix>
@@ -10,11 +11,15 @@
             <tr>
                 <th scope="col" class="attendance-matrix-sticky-col attendance-matrix-employee-col">Employee</th>
                 @foreach($report->days as $day)
+                    @php
+                        $isToday = $day->date->toDateString() === $todayKey;
+                    @endphp
                     <th
                         scope="col"
                         @class([
                             'attendance-matrix-day-col',
                             'text-center',
+                            'wm-matrix-col--today' => $isToday,
                             'attendance-matrix-day-col--weekend' => $day->isWeekend && ! $day->isHoliday,
                             'attendance-matrix-day-col--holiday' => $day->isHoliday,
                             'attendance-matrix-day-col--future' => $day->isFuture,
@@ -33,6 +38,7 @@
                 <th scope="col" class="attendance-matrix-summary-col text-center">Late</th>
                 <th scope="col" class="attendance-matrix-summary-col text-center">Hours</th>
                 <th scope="col" class="attendance-matrix-summary-col text-center">OT</th>
+                <th scope="col" class="attendance-matrix-scan-col text-center">Totals</th>
             </tr>
         </thead>
         <tbody>
@@ -43,6 +49,12 @@
                         ->take(2)
                         ->map(fn (string $part): string => \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($part, 0, 1)))
                         ->implode('');
+                    $autoLeaveDays = 0;
+                    foreach ($member->cells as $cell) {
+                        if ($cell->kind === AttendanceMatrixCellKind::AutoLeave) {
+                            $autoLeaveDays++;
+                        }
+                    }
                 @endphp
                 <tr
                     data-attendance-row
@@ -69,10 +81,12 @@
                         @php
                             $dateKey = $day->date->toDateString();
                             $cell = $member->cells[$dateKey] ?? null;
+                            $isToday = $dateKey === $todayKey;
                         @endphp
                         <td
                             @class([
                                 'attendance-matrix-day-cell text-center',
+                                'wm-matrix-col--today' => $isToday,
                                 'attendance-matrix-day-col--weekend' => $day->isWeekend && ! $day->isHoliday,
                                 'attendance-matrix-day-col--holiday' => $day->isHoliday,
                             ])
@@ -93,10 +107,17 @@
                     <td class="text-center attendance-matrix-summary-col">{{ $member->summary->lateDays }}</td>
                     <td class="text-center attendance-matrix-summary-col text-nowrap">{{ $member->summary->hoursLabel }}</td>
                     <td class="text-center attendance-matrix-summary-col text-nowrap">{{ $member->summary->overtimeLabel }}</td>
+                    <td class="text-center attendance-matrix-scan-col">
+                        <span class="attendance-matrix-scan-pills" title="Present · Late · Auto Leave this month">
+                            <span class="attendance-matrix-scan-pill">{{ $member->summary->presentDays }}P</span>
+                            <span class="attendance-matrix-scan-pill">{{ $member->summary->lateDays }}L</span>
+                            <span class="attendance-matrix-scan-pill">{{ $autoLeaveDays }}AL</span>
+                        </span>
+                    </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="{{ count($report->days) + 9 }}" class="text-muted text-center py-5">
+                    <td colspan="{{ count($report->days) + 10 }}" class="text-muted text-center py-5">
                         No attendance-tracked team members found.
                     </td>
                 </tr>

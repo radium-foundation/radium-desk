@@ -263,9 +263,9 @@ class AttendanceRegisterService
     }
 
     /**
-     * A missed desktop login stays Auto Leave until HR marks the day Present.
-     * A later desktop login may fill session metrics, and an override stays Present.
-     * The incident row is kept either way so the monthly count does not shrink.
+     * Active missed-login days stay Auto Leave until resolved.
+     * Reversed incidents remain on the ladder; auto-resolve keeps the day Late,
+     * while HR "Mark Present" still upgrades the day to On Time.
      */
     private function applyAutoLeavePolicy(WorkforceAttendanceDay $day): WorkforceAttendanceDay
     {
@@ -279,6 +279,20 @@ class AttendanceRegisterService
         }
 
         if ($incident->isReversed()) {
+            if ($this->isAutoResolvedIncident($incident)) {
+                $minutesLate = max(1, (int) $day->minutes_late);
+
+                $day->forceFill([
+                    'status' => AttendanceDayStatus::Late,
+                    'status_reason' => (string) ($incident->reversal_reason ?? 'auto_resolved'),
+                    'is_on_leave' => false,
+                    'on_time_login' => false,
+                    'minutes_late' => $minutesLate,
+                ])->save();
+
+                return $day->fresh() ?? $day;
+            }
+
             $day->forceFill([
                 'status' => AttendanceDayStatus::OnTime,
                 'status_reason' => WorkforceAutoLeaveIncident::OVERRIDE_STATUS_REASON,
@@ -297,6 +311,11 @@ class AttendanceRegisterService
         ])->save();
 
         return $day->fresh() ?? $day;
+    }
+
+    private function isAutoResolvedIncident(WorkforceAutoLeaveIncident $incident): bool
+    {
+        return str_starts_with((string) $incident->reversal_reason, 'auto_resolved');
     }
 
     private function publishAttendanceRecorded(WorkforceAttendanceDay $day): void

@@ -21538,6 +21538,97 @@ body:has(.settings-center) .toast-container {
     padding: 0.45rem 0.65rem;
 }
 
+.wm-action-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.65rem;
+    margin-bottom: var(--wm-section-gap);
+    padding: 0.45rem 0.65rem;
+    background: var(--wm-surface-soft);
+    border: 1px solid var(--wm-line);
+    border-radius: var(--wm-radius);
+}
+
+.wm-action-strip__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.65rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--wm-ink-soft);
+    background: var(--wm-surface);
+    border: 1px solid var(--wm-line);
+    border-radius: 999px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.wm-action-strip__pill:hover {
+    color: var(--wm-ink);
+    border-color: var(--wm-line-strong);
+}
+
+.wm-action-strip__details {
+    position: relative;
+}
+
+.wm-action-strip__details > summary {
+    list-style: none;
+}
+
+.wm-action-strip__details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.wm-action-strip__panel {
+    position: absolute;
+    top: calc(100% + 0.35rem);
+    left: 0;
+    z-index: 20;
+    min-width: min(100vw - 2rem, 42rem);
+    padding: 0.65rem;
+    background: var(--wm-surface);
+    border: 1px solid var(--wm-line);
+    border-radius: var(--wm-radius);
+    box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.25);
+}
+
+.wm-auto-leave-table th {
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--wm-muted);
+    white-space: nowrap;
+}
+
+.wm-toolbar--with-payroll {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.65rem 1rem;
+}
+
+.wm-toolbar--with-payroll .wm-toolbar__form {
+    flex: 1 1 18rem;
+    min-width: 0;
+}
+
+.wm-toolbar__payroll.wm-payroll-lock--inline {
+    flex: 0 1 auto;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    gap: 0.5rem;
+}
+
+.wm-payroll-lock--inline .wm-payroll-lock__form {
+    flex-wrap: nowrap;
+}
+
 .wm-summary-strip__heading {
     grid-column: 1 / -1;
     display: flex;
@@ -21962,6 +22053,51 @@ body:has(.settings-center) .toast-container {
 
 .attendance-matrix-day-col--future {
     opacity: 0.48;
+}
+
+.wm-matrix-col--today,
+.attendance-matrix-table thead th.wm-matrix-col--today {
+    background: #f8fafc !important;
+    box-shadow: inset 0 2px 0 #93c5fd;
+}
+
+.attendance-matrix-scan-col {
+    position: sticky;
+    right: 0;
+    z-index: 4;
+    min-width: 5.5rem;
+    background: #f8fafc !important;
+    border-left: 1px solid var(--wm-line-strong);
+    box-shadow: -8px 0 16px -12px rgba(15, 23, 42, 0.22);
+    padding: 0.65rem 0.55rem !important;
+    vertical-align: middle;
+}
+
+.attendance-matrix-table thead .attendance-matrix-scan-col {
+    z-index: 6;
+    background: #f1f5f9 !important;
+    font-size: 0.625rem;
+}
+
+.attendance-matrix-scan-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.2rem;
+}
+
+.attendance-matrix-scan-pill {
+    display: inline-block;
+    padding: 0.1rem 0.35rem;
+    font-size: 0.625rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--wm-muted);
+    background: #fff;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .attendance-matrix-day-num {

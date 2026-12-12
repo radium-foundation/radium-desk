@@ -11,7 +11,9 @@ use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WorkSession;
 use App\Services\Assignment\ReadyQueueAdminAssignmentService;
+use App\Services\Workforce\AutoLeaveAutoResolver;
 use App\Support\Device\DeviceClassResolver;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -90,6 +92,23 @@ class PresenceEngineService
         $this->availabilityService->syncFromSessionStart($user, $at);
 
         $this->refreshAttendanceRegister($user, $at, $session);
+
+        try {
+            $loginAt = $at->copy()->timezone(AutoLeaveAutoResolver::TIMEZONE);
+            app(AutoLeaveAutoResolver::class)->resolveIfActive(
+                $user,
+                $loginAt->copy()->startOfDay(),
+                'auto_resolved_on_login',
+                null,
+                $loginAt,
+            );
+        } catch (\Throwable $exception) {
+            Log::warning('auto_leave.auto_resolve_on_session_start_failed', [
+                'user_id' => $user->id,
+                'work_date' => $at->toDateString(),
+                'error' => $exception->getMessage(),
+            ]);
+        }
 
         app(DeferredSmartAssignmentService::class)->processPendingBatch();
         app(ReadyQueueAdminAssignmentService::class)
