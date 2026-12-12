@@ -296,6 +296,133 @@ describe('initDashboardOemWarrantyHandoff', () => {
         );
     });
 
+    it('handles Startek icon clicks in capture phase without extension handoff selector', async () => {
+        mountDashboardPage(true);
+        document.body.insertAdjacentHTML('beforeend', `
+            <table>
+                <tr id="service-case-row-77">
+                    <td class="case-serial-cell">
+                        <span class="dashboard-u-serial-value">M240327686</span>
+                        <button data-startek-oem-check data-incident-id="77" data-oem-vendor="startek" data-serial="M240327686"></button>
+                    </td>
+                </tr>
+            </table>
+        `);
+
+        const extensionSpy = vi.fn((event) => {
+            const target = event.target;
+            if (!(target instanceof Element)) {
+                return;
+            }
+            if (target.closest('[data-oem-warranty-check]')) {
+                extensionSpy.seenExtensionSelector = true;
+            }
+        });
+        extensionSpy.seenExtensionSelector = false;
+        document.addEventListener('click', extensionSpy, true);
+
+        global.fetch = vi.fn(async (url, init) => {
+            if (init?.method === 'POST' && String(url).includes('/oem-handoff/sessions') && !String(url).includes('/draft')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        handoff_token: 'tok-77',
+                        session_public_id: 'sess-77',
+                        startek_capture_enabled: true,
+                    }),
+                };
+            }
+
+            if (init?.method === 'POST' && String(url) === '/oem/startek/lookup') {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        enabled: true,
+                        device: {
+                            serial: 'M240327686',
+                            validity_date: '2028-01-27',
+                            warranty_date: '2028-01-27',
+                            firmware: '1.0.0',
+                            is_blocked: false,
+                        },
+                    }),
+                };
+            }
+
+            if (init?.method === 'POST' && String(url).includes('/draft')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        session: {
+                            public_id: 'sess-77',
+                            status: 'draft_ready',
+                            draft: {
+                                oem: 'startek',
+                                outcome: 'found',
+                                serial_number: 'M240327686',
+                                rd_expiry_date: '2028-01-27',
+                            },
+                        },
+                    }),
+                };
+            }
+
+            return { ok: true, json: async () => ({}) };
+        });
+
+        const showToast = vi.fn();
+        initDashboardOemWarrantyHandoff(showToast);
+
+        const trigger = document.querySelector('[data-startek-oem-check]');
+        trigger.click();
+
+        await vi.waitFor(() => {
+            expect(global.fetch).toHaveBeenCalledWith(
+                '/oem/startek/lookup',
+                expect.objectContaining({ method: 'POST' }),
+            );
+        });
+
+        expect(extensionSpy.seenExtensionSelector).toBe(false);
+        expect(showToast).toHaveBeenCalledWith(
+            expect.stringContaining('Validity: 2028-01-27'),
+            { variant: 'success' },
+        );
+
+        document.removeEventListener('click', extensionSpy, true);
+    });
+
+    it('recovers Startek draft rows via data-startek-oem-check on init', async () => {
+        mountDashboardPage(true);
+        document.body.insertAdjacentHTML('beforeend', `
+            <table>
+                <tr id="service-case-row-88">
+                    <td class="case-serial-cell">
+                        <button data-startek-oem-check data-incident-id="88" data-oem-vendor="startek" data-serial="M240327686"></button>
+                    </td>
+                </tr>
+            </table>
+        `);
+
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ session: null }),
+        });
+        global.fetch = fetchMock;
+
+        const showToast = vi.fn();
+        initDashboardOemWarrantyHandoff(showToast);
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+        });
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            '/dashboard/service-cases/88/oem-handoff/recover',
+            expect.objectContaining({ credentials: 'same-origin' }),
+        );
+    });
+
     it('rejects OEM draft postMessage when handoff token does not match active session', () => {
         mountDashboardPage(true);
         document.body.insertAdjacentHTML('beforeend', `

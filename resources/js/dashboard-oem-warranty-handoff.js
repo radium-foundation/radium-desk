@@ -43,6 +43,9 @@ const HANDOFF_ERROR_MESSAGES = {
 /** @type {Map<number, { handoff_token?: string, session_public_id: string, incident_id: number, oem?: string }>} */
 const ACTIVE_DRAFTS = new Map();
 
+/** @type {((event: MouseEvent) => void) | null} */
+let startekOemCaptureClickHandler = null;
+
 const PENDING_REVIEW_STORAGE_KEY = 'radium-oem-handoff-pending-review';
 
 export const OEM_DRAFT_NOT_RECOVERABLE_MESSAGE =
@@ -157,15 +160,68 @@ const registerOemDraftForInlineRefCompletion = (incidentId, session, baseUrl, sh
     scheduleOemServiceReferencePrefill(incidentId);
 };
 
+const STARTEK_OEM_CHECK_SELECTOR = '[data-startek-oem-check][data-incident-id][data-oem-vendor="startek"]';
+
+const readSerialForOemTrigger = (trigger) => {
+    if (!(trigger instanceof Element)) {
+        return '';
+    }
+
+    const fromCell = trigger.closest('.case-serial-cell')?.querySelector('.dashboard-u-serial-value')?.textContent?.trim();
+    if (fromCell) {
+        return fromCell;
+    }
+
+    return trigger.getAttribute('data-serial')?.trim() ?? '';
+};
+
+const setOemHandoffBusy = (trigger, busy) => {
+    if (!(trigger instanceof HTMLButtonElement)) {
+        return;
+    }
+
+    if (busy) {
+        trigger.setAttribute('data-oem-handoff-busy', 'true');
+        trigger.setAttribute('aria-busy', 'true');
+        trigger.setAttribute('disabled', '');
+        return;
+    }
+
+    trigger.removeAttribute('data-oem-handoff-busy');
+    trigger.removeAttribute('aria-busy');
+    trigger.removeAttribute('disabled');
+};
+
+const formatStartekLookupSummary = (device, serial) => {
+    const validity = device?.validity_date ?? '—';
+    const warranty = device?.warranty_date ?? '—';
+    const firmware = device?.firmware ?? '—';
+    const blocked = Boolean(device?.is_blocked);
+    const blockLabel = blocked ? 'Blocked' : 'Not blocked';
+
+    return [
+        'Startek device lookup',
+        `Serial: ${device?.serial ?? serial}`,
+        `Validity: ${validity}`,
+        `Warranty: ${warranty}`,
+        `Firmware: ${firmware}`,
+        `Block status: ${blockLabel}`,
+    ].join(' · ');
+};
+
 const visibleOemIncidentIds = () => {
     const ids = new Set();
-    document.querySelectorAll('[data-oem-warranty-check][data-incident-id][data-oem-vendor]').forEach((el) => {
+
+    const consider = (el) => {
         const incidentId = el.getAttribute('data-incident-id');
         const vendor = el.getAttribute('data-oem-vendor');
         if (incidentId && (vendor === 'mantra' || vendor === 'morpho' || vendor === 'startek')) {
             ids.add(Number(incidentId));
         }
-    });
+    };
+
+    document.querySelectorAll('[data-oem-warranty-check][data-incident-id][data-oem-vendor]').forEach(consider);
+    document.querySelectorAll(STARTEK_OEM_CHECK_SELECTOR).forEach(consider);
 
     return [...ids];
 };
@@ -301,6 +357,7 @@ export const initDashboardOemWarrantyHandoff = (showToast) => {
                 },
             });
 
+            showToast?.(formatStartekLookupSummary(device, serial), { variant: 'success' });
             registerOemDraftForInlineRefCompletion(Number(incidentId), result.session, baseUrl, showToast);
             publishStatus({ status: 'ok', code: 'startek-desk-live' }, incidentId);
         } catch (error) {
@@ -308,6 +365,48 @@ export const initDashboardOemWarrantyHandoff = (showToast) => {
             showToast?.(error.message, { variant: 'danger' });
         }
     };
+
+    if (startekOemCaptureClickHandler) {
+        document.removeEventListener('click', startekOemCaptureClickHandler, true);
+    }
+
+    startekOemCaptureClickHandler = (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) {
+            return;
+        }
+
+        const trigger = target.closest(STARTEK_OEM_CHECK_SELECTOR);
+        if (!trigger || !(trigger instanceof HTMLButtonElement)) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+
+        if (trigger.hasAttribute('data-oem-handoff-busy')) {
+            return;
+        }
+
+        const incidentId = trigger.getAttribute('data-incident-id');
+        const oem = trigger.getAttribute('data-oem-vendor') ?? 'startek';
+        const serial = readSerialForOemTrigger(trigger);
+
+        setOemHandoffBusy(trigger, true);
+        void startStartekDeskLiveHandoff({
+            incidentId,
+            oem,
+            serial,
+            baseUrl,
+            showToast,
+            publishStatus,
+        }).finally(() => {
+            setOemHandoffBusy(trigger, false);
+        });
+    };
+
+    document.addEventListener('click', startekOemCaptureClickHandler, true);
 
     const startSessionBackedHandoff = async ({ incidentId, oem, serial }) => {
         if (!incidentId || !oem || !serial) {
@@ -376,7 +475,7 @@ export const initDashboardOemWarrantyHandoff = (showToast) => {
 
         const incidentId = trigger.getAttribute('data-incident-id');
         const oem = trigger.getAttribute('data-oem-vendor');
-        const serial = trigger.closest('.case-serial-cell')?.querySelector('.dashboard-u-serial-value')?.textContent?.trim();
+        const serial = readSerialForOemTrigger(trigger);
 
         await startSessionBackedHandoff({ incidentId, oem, serial });
     });

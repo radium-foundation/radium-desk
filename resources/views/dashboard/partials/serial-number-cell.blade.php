@@ -4,6 +4,7 @@
     use App\Enums\SerialValidationSeverity;
     use App\Services\SerialValidation\SerialPlaceholderService;
     use App\Services\SerialValidation\SerialValidationService;
+    use App\Support\Oem\OemWarrantyCheckVendor;
     use App\Support\Oem\OemWarrantyCheckVendorResolver;
 
     $order = $serviceCase->order;
@@ -45,6 +46,9 @@
             @include('dashboard.partials.oem-warranty-check-trigger', [
                 'vendor' => $oemWarrantyVendor,
                 'incidentId' => $serviceCase->id,
+                'serial' => $oemWarrantyVendor === OemWarrantyCheckVendor::Startek
+                    ? (string) $order->serial_number
+                    : null,
             ])
         </div>
     @elseif($canAssign)
