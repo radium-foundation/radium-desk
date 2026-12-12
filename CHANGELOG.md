@@ -1,3 +1,13 @@
+## 4.2.145 — 2026-12-12 — Notification zero-fatigue upgrade (P16 / PR #607)
+
+- **P16 (PR #607):** Bell dropdown **Mark all read** (AJAX) + category icons; unread-first bell preview; single-SQL bulk mark-read and JSON responses for mark-one / mark-all endpoints.
+- **P16:** `/notifications` unread toggle and category tabs (Action Needed / Cases & Inbox / System) via `NotificationCategoryMapper`; inbox AJAX mark-read without full page reload.
+- **P16:** Nightly pruner retires read notifications after 30 days and unread after 90 days (`DESK_PRUNE_NOTIFICATIONS_READ_DAYS` / `DESK_PRUNE_NOTIFICATIONS_UNREAD_DAYS`).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Rollback target: **v4.2.144** / **`7bae4d022`** (short **`7bae4d0`**); pre-deploy `NotificationController.php` SHA256 **`2817527324070b7a2cfa0bd41ddf1be1c80e31942623430e25ee8c5d80ba94fc`**; `public/build/manifest.json` SHA256 **`306e98199440ab1e661734a7fb1741bf1b50aa73fd8a4af4ac80bb5871f146c4`**.
+- Merge commit (PR #607): **`e10498614`** (short **`e104986`**).
+
 ## 4.2.144 — 2026-12-12 — Wallet refund auto-execute + Pending Execution banner (P15 / PR #606)
 
 - **P15 (PR #606):** Eligible agent-requested wallet refunds with wallet auto-approval pilot now **auto-execute** immediately after create when `REFUNDS_WALLET_AUTO_EXECUTE_ENABLED=true` — credits Central Wallet via existing desk-first executor, records `execution_source: auto` on `refund.completed`, and falls back to `Pending Execution` with `refund.auto_execute_failed` audit if payout fails.
