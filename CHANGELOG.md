@@ -1,3 +1,13 @@
+## 4.2.139 — 2026-12-12 — Customer 360 Ref. No. correction + morning brief AWOC (P9 / PR #601)
+
+- **P9 (PR #601):** Superadmin, Admin, and Operations Admin can correct a locked service reference (`transaction_id`) from Customer 360 (pencil + optional note) with audit event `service_reference.corrected` — no driver guides, completion notifications, or invoice re-issue.
+- **P9:** `PATCH orders/{order}/transaction/correct`; morning Telegram Ira briefing adds **`AWOC: {count} ({date})`** directly below **`AWO`** (previous-day correction count from `audit_logs`).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.138** / **`5953fb9e0`** (short **`5953fb9`**).
+- Merge commit (PR #601): **`ec9fd1a92`** (short **`ec9fd1a`**).
+
 ## 4.2.138 — 2026-12-12 — Email Inbox triage, scroll, hydration & outbound dedupe (P10 / PR #600)
 
 - **P10 (PR #600):** Customer replies no longer misroute to **Auto** when a thread contains `own_outbound` Gmail echoes — `isAutoLikeThread()` honors active human external inbound before ignore-reason auto classification.
