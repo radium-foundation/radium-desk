@@ -1,3 +1,13 @@
+## 4.2.135 — 2026-12-12 — WhatsApp non-actionable inbound types (P3 / PR #597)
+
+- **P3 (PR #597):** Shared `NON_ACTIONABLE_INBOUND_TYPES` (`unsupported`, `reaction`, `system`, `request_welcome`) — excluded from Needs Reply, SLA dots, inbox performance archive-reopen/episode math, and archive dismiss clearing on inbound.
+- **P3:** Thread list prefers latest actionable preview/time; unsupported-only threads show muted **Unsupported message**; chat pane renders muted system pills (Meta error title when present).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.134** / **`5107f88f0`** (short **`5107f88`**).
+- Merge commit (PR #597): **`2c5759522`** (short **`2c57595`**).
+
 ## 4.2.134 — 2026-12-12 — Startek FM 220 OEM icon click handler (P2 / PR #596)
 
 - **P2 (PR #596):** Dashboard Startek FM **220** OEM icon uses a dedicated Desk trigger so the Mantra/Morpho Chrome extension cannot intercept the click.
