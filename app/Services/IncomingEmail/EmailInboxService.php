@@ -563,11 +563,88 @@ class EmailInboxService
     {
         $version = (int) Cache::get(self::THREAD_INDEX_VERSION_KEY, 1);
 
-        return Cache::remember(
+        $cached = Cache::remember(
             'email_inbox:thread_index:v'.$version,
             self::THREAD_INDEX_CACHE_SECONDS,
-            fn (): array => $this->buildThreadIndexUncached(),
+            fn (): array => $this->freezeThreadIndexTimestampsForCache($this->buildThreadIndexUncached()),
         );
+
+        return $this->hydrateThreadIndexTimestamps($cached);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $threads
+     * @return list<array<string, mixed>>
+     */
+    private function freezeThreadIndexTimestampsForCache(array $threads): array
+    {
+        return array_map(function (array $thread): array {
+            foreach (['sort_at', 'last_inbound_at', 'last_outbound_at'] as $key) {
+                if (! array_key_exists($key, $thread)) {
+                    continue;
+                }
+                $thread[$key] = $this->freezeInboxTimestampForCache($thread[$key]);
+            }
+
+            return $thread;
+        }, $threads);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $threads
+     * @return list<array<string, mixed>>
+     */
+    private function hydrateThreadIndexTimestamps(array $threads): array
+    {
+        return array_map(function (array $thread): array {
+            foreach (['sort_at', 'last_inbound_at', 'last_outbound_at'] as $key) {
+                if (! array_key_exists($key, $thread)) {
+                    continue;
+                }
+                $thread[$key] = $this->hydrateInboxTimestamp($thread[$key]);
+            }
+
+            return $thread;
+        }, $threads);
+    }
+
+    private function freezeInboxTimestampForCache(mixed $value): ?string
+    {
+        $hydrated = $this->hydrateInboxTimestamp($value);
+        if ($hydrated === null) {
+            return null;
+        }
+
+        return $hydrated->toIso8601String();
+    }
+
+    private function hydrateInboxTimestamp(mixed $value): ?Carbon
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof Carbon) {
+            return $value;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return Carbon::instance($value);
+        }
+
+        if (is_object($value)) {
+            return null;
+        }
+
+        if (! is_string($value) && ! is_int($value) && ! is_float($value)) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -2266,10 +2343,7 @@ class EmailInboxService
             );
         }
 
-        $lastInboundRaw = $thread['last_inbound_at'] ?? null;
-        $lastInboundAt = $lastInboundRaw instanceof Carbon
-            ? $lastInboundRaw
-            : ($lastInboundRaw !== null ? Carbon::parse($lastInboundRaw) : null);
+        $lastInboundAt = $this->hydrateInboxTimestamp($thread['last_inbound_at'] ?? null);
 
         $sla = $thread['needs_reply']
             ? $this->slaDotPresentationForNeedsReply(

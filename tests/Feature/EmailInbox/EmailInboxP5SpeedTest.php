@@ -45,20 +45,20 @@ class EmailInboxP5SpeedTest extends TestCase
         $agent = $this->supportAgent();
         $this->seedThread('thr-shell', 'Help', 'Unique Shell Subject XYZ');
 
-        $shell = (string) $this->actingAs($agent)->get(route('email-inbox.index'))->assertOk()->getContent();
+        $direct = (string) $this->actingAs($agent)->get(route('email-inbox.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('Unique Shell Subject XYZ', $direct);
+        $this->assertStringNotContainsString('data-defer-hydration="1"', $direct);
+
+        $shell = (string) $this->actingAs($agent)
+            ->get(route('email-inbox.index', ['defer' => 1]))
+            ->assertOk()
+            ->getContent();
         $this->assertStringContainsString('email-inbox-thread-list-skeleton', $shell);
         $this->assertStringContainsString('data-defer-hydration="1"', $shell);
         $this->assertStringNotContainsString('Unique Shell Subject XYZ', $shell);
 
-        $sync = (string) $this->actingAs($agent)
-            ->get(route('email-inbox.index', ['sync' => 1]))
-            ->assertOk()
-            ->getContent();
-        $this->assertStringContainsString('Unique Shell Subject XYZ', $sync);
-
         $partial = $this->actingAs($agent)
-            ->withHeaders(['X-Inbox-List-Partial' => '1'])
-            ->get(route('email-inbox.index'))
+            ->get(route('email-inbox.index', ['list_partial' => 1]))
             ->assertOk()
             ->json();
         $this->assertStringContainsString('Unique Shell Subject XYZ', (string) $partial['list_html']);

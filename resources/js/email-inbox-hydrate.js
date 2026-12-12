@@ -117,13 +117,22 @@ const applyListHtml = (pageRoot, listHtml) => {
 };
 
 export const fetchEmailInboxListPartial = async (url) => {
-    const response = await fetch(url, {
+    const fetchUrl = new URL(url, window.location.origin);
+    fetchUrl.searchParams.set('list_partial', '1');
+
+    const response = await fetch(fetchUrl.toString(), {
         credentials: 'same-origin',
+        cache: 'no-store',
         headers: LIST_PARTIAL_HEADERS,
     });
 
     if (!response.ok) {
         throw new Error('list partial failed');
+    }
+
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+        throw new Error('list partial expected JSON');
     }
 
     return response.json();

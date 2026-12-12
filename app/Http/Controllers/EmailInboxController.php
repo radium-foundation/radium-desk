@@ -78,7 +78,7 @@ class EmailInboxController extends Controller
         if ($deferThreadHydration) {
             $realtime = $this->realtimeRuntime->forDashboardBlade();
 
-            return view('email-inbox.index', [
+            return $this->withEmailInboxCacheHeaders(response()->view('email-inbox.index', [
                 'search' => $search,
                 'globalSearch' => $globalSearch,
                 'searchExpanded' => $searchExpanded,
@@ -103,7 +103,7 @@ class EmailInboxController extends Controller
                 'echoPort' => $realtime['echoPort'],
                 'echoScheme' => $realtime['echoScheme'],
                 ...$this->signatureComposerViewData($request->user()),
-            ]);
+            ]));
         }
 
         $payload = $this->inboxService->threads(
@@ -122,7 +122,7 @@ class EmailInboxController extends Controller
 
         $realtime = $this->realtimeRuntime->forDashboardBlade();
 
-        return view('email-inbox.index', [
+        return $this->withEmailInboxCacheHeaders(response()->view('email-inbox.index', [
             'search' => $search,
             'globalSearch' => $globalSearch,
             'searchExpanded' => $searchExpanded,
@@ -147,7 +147,7 @@ class EmailInboxController extends Controller
             'echoPort' => $realtime['echoPort'],
             'echoScheme' => $realtime['echoScheme'],
             ...$this->signatureComposerViewData($request->user()),
-        ]);
+        ]));
     }
 
     public function liveSignature(): JsonResponse
@@ -369,7 +369,8 @@ class EmailInboxController extends Controller
 
     private function wantsInboxListPartial(Request $request): bool
     {
-        return $request->header('X-Inbox-List-Partial') === '1';
+        return $request->header('X-Inbox-List-Partial') === '1'
+            || $request->boolean('list_partial');
     }
 
     private function wantsDeferredEmailInboxShell(Request $request): bool
@@ -378,7 +379,7 @@ class EmailInboxController extends Controller
             return false;
         }
 
-        return true;
+        return $request->boolean('defer');
     }
 
     private function emailInboxListPartialResponse(
@@ -414,7 +415,7 @@ class EmailInboxController extends Controller
             }
         }
 
-        return $this->listPartialRenderer->jsonPartial($request, static fn (): array => [
+        return $this->withEmailInboxCacheHeaders($this->listPartialRenderer->jsonPartial($request, static fn (): array => [
             'needs_reply_count' => (int) ($payload['needs_reply_total'] ?? 0),
             'list_html' => view('email-inbox.partials.thread-list', [
                 'threads' => $payload['threads'],
@@ -424,7 +425,24 @@ class EmailInboxController extends Controller
                 'globalSearch' => $globalSearch,
             ])->render(),
             'active_messages_html' => $activeMessagesHtml,
-        ]);
+        ]));
+    }
+
+    /**
+     * @template T of HttpResponse|JsonResponse
+     *
+     * @param  T  $response
+     * @return T
+     */
+    private function withEmailInboxCacheHeaders(HttpResponse|JsonResponse $response): HttpResponse|JsonResponse
+    {
+        $response->headers->set(
+            'Vary',
+            'X-Inbox-List-Partial, X-Inbox-Partial, X-Requested-With, Accept',
+        );
+        $response->headers->set('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+
+        return $response;
     }
 
     /**
@@ -455,6 +473,8 @@ class EmailInboxController extends Controller
                     $params['needs_reply'] = '0';
                 }
             }
+
+            unset($params['list_partial'], $params['partial'], $params['defer'], $params['sync']);
 
             return array_filter($params, static fn (mixed $value): bool => $value !== null && $value !== '');
         };

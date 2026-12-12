@@ -170,13 +170,22 @@ export const initInboxSilentSync = (config) => {
             headers['X-Inbox-Event-Thread'] = eventThreadKey;
         }
 
-        const response = await fetch(window.location.href, {
+        const fetchUrl = new URL(window.location.href, window.location.origin);
+        fetchUrl.searchParams.set('list_partial', '1');
+
+        const response = await fetch(fetchUrl.toString(), {
             credentials: 'same-origin',
+            cache: 'no-store',
             headers,
         });
 
         if (!response.ok) {
             throw new Error('partial fetch failed');
+        }
+
+        const contentType = response.headers.get('content-type') ?? '';
+        if (!contentType.includes('application/json')) {
+            throw new Error('partial fetch expected JSON');
         }
 
         return response.json();
