@@ -10,6 +10,76 @@ const htmlToPlainText = (html) => {
     return (template.content.textContent ?? '').replace(/\s+\n/g, '\n').trim();
 };
 
+const bindEmailMessageInteractions = (page) => {
+    if (page.dataset.emailMessageInteractionsBound) {
+        return;
+    }
+
+    page.addEventListener('click', async (event) => {
+        const quotedToggle = event.target.closest('[data-email-quoted-toggle]');
+        if (quotedToggle && page.contains(quotedToggle)) {
+            event.preventDefault();
+            const card = quotedToggle.closest('.email-inbox-stream-card');
+            const quoted = card?.querySelector('[data-email-quoted]');
+            if (!quoted) {
+                return;
+            }
+            const revealing = quoted.hidden;
+            quoted.hidden = !revealing;
+            quotedToggle.textContent = revealing ? 'Hide quoted text' : '··· Show quoted text';
+
+            return;
+        }
+
+        const htmlBtn = event.target.closest('[data-email-view-html]');
+        if (!htmlBtn || !page.contains(htmlBtn)) {
+            return;
+        }
+
+        event.preventDefault();
+        const card = htmlBtn.closest('.email-inbox-stream-card');
+        const sandbox = card?.querySelector('[data-email-html-sandbox]');
+        const url = htmlBtn.getAttribute('data-html-url');
+        if (!card || !sandbox || !url || sandbox.dataset.loaded === '1') {
+            if (sandbox && sandbox.dataset.loaded === '1') {
+                sandbox.hidden = !sandbox.hidden;
+            }
+
+            return;
+        }
+
+        htmlBtn.disabled = true;
+        try {
+            const response = await fetch(url, {
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+            if (!response.ok) {
+                throw new Error('load failed');
+            }
+            const payload = await response.json();
+            const html = typeof payload.html === 'string' ? payload.html : '';
+            sandbox.innerHTML = '';
+            const frame = document.createElement('iframe');
+            frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+            frame.srcdoc = html;
+            sandbox.appendChild(frame);
+            sandbox.hidden = false;
+            sandbox.dataset.loaded = '1';
+            htmlBtn.title = 'Toggle full HTML email';
+        } catch {
+            showAppToast('Could not load full HTML for this message.');
+        } finally {
+            htmlBtn.disabled = false;
+        }
+    });
+
+    page.dataset.emailMessageInteractionsBound = '1';
+};
+
 const bindEmailInboxRightPane = (page) => {
     const pane = page.querySelector('section.wa-inbox-chat');
     if (!pane) {
@@ -444,6 +514,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    bindEmailMessageInteractions(page);
     bindEmailInboxRightPane(page);
 
     initInboxThreadSwap({

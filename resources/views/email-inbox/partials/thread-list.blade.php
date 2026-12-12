@@ -19,7 +19,14 @@
                 'is-active' => $isActive,
             ])>
                 <div class="wa-inbox-thread-top">
-                    <span class="wa-inbox-thread-title">{{ $thread['display_title'] }}</span>
+                    <span class="wa-inbox-thread-title">
+                        @if(! empty($thread['bulk_promo_kind']))
+                            <span class="email-inbox-bulk-badge email-inbox-bulk-badge--{{ $thread['bulk_promo_kind'] }}">
+                                {{ $thread['bulk_promo_kind'] === 'update' ? 'Update' : 'Promo' }}
+                            </span>
+                        @endif
+                        {{ $thread['display_title'] }}
+                    </span>
                     <span class="wa-inbox-thread-time">{{ $formatInboxTime($thread['sort_at']) }}</span>
                 </div>
                 @if(filled($thread['display_subtitle'] ?? null))

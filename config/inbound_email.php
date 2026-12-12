@@ -214,8 +214,6 @@ return [
     'ignored_labels' => [
         'SPAM',
         'TRASH',
-        'CATEGORY_PROMOTIONS',
-        'CATEGORY_SOCIAL',
     ],
 
     /*

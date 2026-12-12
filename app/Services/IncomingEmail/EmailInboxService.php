@@ -31,7 +31,30 @@ use Illuminate\Validation\ValidationException;
 
 class EmailInboxService
 {
-    private const TABS = ['customers', 'others', 'auto', 'spam'];
+    private const TABS = ['customers', 'others', 'auto', 'sent', 'spam'];
+
+    /** @var list<string> */
+    private const INDEX_MESSAGE_COLUMNS = [
+        'id',
+        'thread_id',
+        'from_email',
+        'from_name',
+        'subject',
+        'preview',
+        'received_at',
+        'attachment_count',
+        'headers',
+        'labels',
+        'status',
+        'ignore_reason',
+        'classification',
+        'order_id',
+        'incident_id',
+        'provider',
+        'provider_message_id',
+        'mailbox',
+        'raw_payload',
+    ];
 
     private const INBOX_SLA_DELAYED_MINUTES = 10;
 
@@ -48,6 +71,7 @@ class EmailInboxService
         private readonly IncomingEmailLiveContentService $liveContentService,
         private readonly CustomerLastInteractedAgentResolver $customerLastInteractedAgentResolver,
         private readonly InboxAcknowledgmentDetector $inboxAcknowledgmentDetector,
+        private readonly EmailInboxMessageHtmlService $messageHtmlService,
     ) {}
 
     public function inboxActive(): bool
@@ -71,7 +95,7 @@ class EmailInboxService
     /**
      * @return array{
      *     threads: list<array<string, mixed>>,
-     *     tab_counts: array{customers: int, others: int, auto: int, spam: int},
+     *     tab_counts: array{customers: int, others: int, auto: int, sent: int, spam: int},
      *     needs_reply_total: int,
      *     active_tab: string,
      * }
@@ -94,13 +118,13 @@ class EmailInboxService
         if ($threads === []) {
             return [
                 'threads' => [],
-                'tab_counts' => ['customers' => 0, 'others' => 0, 'auto' => 0, 'spam' => 0],
+                'tab_counts' => ['customers' => 0, 'others' => 0, 'auto' => 0, 'sent' => 0, 'spam' => 0],
                 'needs_reply_total' => 0,
                 'active_tab' => $tab,
             ];
         }
 
-        $tabCounts = ['customers' => 0, 'others' => 0, 'auto' => 0, 'spam' => 0];
+        $tabCounts = ['customers' => 0, 'others' => 0, 'auto' => 0, 'sent' => 0, 'spam' => 0];
         $needsReplyTotal = 0;
         foreach ($threads as $thread) {
             $bucket = $thread['bucket'];
@@ -117,7 +141,7 @@ class EmailInboxService
             $tab = $preferredBucket;
         }
 
-        $ignoreNeedsReplyFilter = in_array($tab, ['auto', 'spam'], true);
+        $ignoreNeedsReplyFilter = in_array($tab, ['auto', 'sent', 'spam'], true);
         $globalSearch = $search !== '';
         $unifiedNeedsReply = $needsReplyOnly && ! $ignoreNeedsReplyFilter && ! $globalSearch;
 
@@ -489,6 +513,17 @@ class EmailInboxService
     public function effectiveThreadId(IncomingEmailMessage $message): string
     {
         $threadId = trim((string) $message->thread_id);
+        if ($threadId !== '' && ! str_starts_with($threadId, 'msg:')) {
+            return $threadId;
+        }
+
+        $raw = $message->raw_payload;
+        if (is_array($raw)) {
+            $gmailThread = $raw['gmail_thread_id'] ?? null;
+            if (is_string($gmailThread) && trim($gmailThread) !== '') {
+                return trim($gmailThread);
+            }
+        }
 
         return $threadId !== '' ? $threadId : 'msg:'.$message->id;
     }
@@ -500,23 +535,34 @@ class EmailInboxService
     {
         $incomingQuery = IncomingEmailMessage::query()->orderByDesc('received_at');
         $this->applyInboxNotBefore($incomingQuery);
-        $incoming = $incomingQuery->get();
+        $incoming = $incomingQuery->get(self::INDEX_MESSAGE_COLUMNS);
+        $this->stripHeavyBodiesFromIncomingCollection($incoming);
 
-        $threads = [];
-        if ($incoming->isEmpty()) {
-            return array_merge($threads, $this->zeptomailInboxRows());
-        }
-
-        $groups = $incoming->groupBy(fn (IncomingEmailMessage $m): string => $this->effectiveThreadId($m));
+        $groups = $incoming->isEmpty()
+            ? collect()
+            : $this->mergeMessageGroupsByThreadKey(
+                $incoming->groupBy(fn (IncomingEmailMessage $m): string => $this->effectiveThreadId($m)),
+            );
 
         foreach ($this->outboundOnlyThreadIdsForIndex($groups->keys()->all()) as $orphanThreadId) {
-            $groups->put($orphanThreadId, collect());
+            if (! $groups->has($orphanThreadId)) {
+                $groups->put($orphanThreadId, collect());
+            }
         }
 
+        $threads = [];
+        if ($groups->isEmpty()) {
+            return $this->dedupeThreadIndexRows(array_merge($threads, $this->zeptomailInboxRows()));
+        }
+
+        $threadIds = $groups->keys()->all();
         $states = EmailInboxThreadState::query()
-            ->whereIn('thread_id', $groups->keys()->all())
+            ->whereIn('thread_id', $threadIds)
             ->get()
             ->keyBy('thread_id');
+
+        $latestOutboundByThread = $this->latestOutboundSentAtByThread($threadIds);
+        $latestOutboundSubjectByThread = $this->latestOutboundSubjectsByThread($threadIds);
 
         $senderRules = EmailInboxSenderRule::query()->get();
         $customerEmails = $this->customerEmailLookup($incoming);
@@ -524,12 +570,9 @@ class EmailInboxService
             /** @var Collection<int, IncomingEmailMessage> $messages */
             $externalInbound = $this->externalInboundMessages($messages);
             $latestExternalInbound = $this->latestExternalInboundMessage($messages);
-            $lastInboundAt = $externalInbound->isNotEmpty() ? $externalInbound->max('received_at') : null;
+            $lastInboundAt = $this->latestTimestamp($externalInbound->pluck('received_at'));
             $outboundOnly = $externalInbound->isEmpty();
-            $lastOutboundAt = OutgoingEmailMessage::query()
-                ->where('thread_id', $threadId)
-                ->whereNotNull('sent_at')
-                ->max('sent_at');
+            $lastOutboundAt = $latestOutboundByThread[$threadId] ?? null;
 
             $state = $states->get($threadId);
             $bucket = $this->classifyThread(
@@ -551,25 +594,23 @@ class EmailInboxService
 
             $desk = $this->deskContext($messages);
             $whatsapp = $this->whatsappCrossChannel($desk);
-
-            $latestOutbound = $messages->isEmpty()
-                ? OutgoingEmailMessage::query()->where('thread_id', $threadId)->orderByDesc('sent_at')->first()
-                : null;
+            $promoKind = $this->threadBulkPromoKind($messages);
+            $preview = $this->threadListPreview($latestExternalInbound, $promoKind);
 
             $threads[] = [
                 'thread_id' => $threadId,
                 'bucket' => $bucket,
-                'subject' => (string) ($latestExternalInbound?->subject ?? $latestOutbound?->subject ?? ''),
+                'subject' => (string) ($latestExternalInbound?->subject ?? $latestOutboundSubjectByThread[$threadId] ?? ''),
                 'from_name' => (string) ($latestExternalInbound?->from_name ?? ''),
-                'from_email' => strtolower((string) ($latestExternalInbound?->from_email ?? $latestOutbound?->to_email ?? '')),
+                'from_email' => strtolower((string) ($latestExternalInbound?->from_email ?? '')),
                 'display_title' => $this->displayTitle($messages, $desk),
                 'display_subtitle' => $this->displaySubtitle($messages, $desk),
-                'preview' => (string) ($latestExternalInbound?->displayPreview() ?? ''),
-                'latest_inbound_preview' => (string) ($latestExternalInbound?->displayPreview() ?? ''),
-                'last_outbound_at' => $lastOutboundAt instanceof Carbon ? $lastOutboundAt : ($lastOutboundAt ? Carbon::parse($lastOutboundAt) : null),
+                'preview' => $preview,
+                'latest_inbound_preview' => $preview,
+                'last_outbound_at' => $lastOutboundAt,
                 'has_attachments' => $messages->contains(fn (IncomingEmailMessage $m): bool => (int) $m->attachment_count > 0),
-                'sort_at' => $lastInboundAt ?? now(),
-                'last_inbound_at' => $lastInboundAt instanceof Carbon ? $lastInboundAt : ($lastInboundAt ? Carbon::parse($lastInboundAt) : null),
+                'sort_at' => $this->threadSortTimestamp($lastInboundAt, $lastOutboundAt, $messages),
+                'last_inbound_at' => $lastInboundAt,
                 'needs_reply' => $needsReply,
                 'owner' => $owner,
                 'owner_name' => $owner['name'] ?? null,
@@ -578,10 +619,11 @@ class EmailInboxService
                 'whatsapp' => $whatsapp,
                 'customer_360_url' => $this->customer360Url($desk),
                 'is_other_bucket' => $bucket === 'others',
+                'bulk_promo_kind' => $promoKind,
             ];
         }
 
-        return array_merge($threads, $this->zeptomailInboxRows());
+        return $this->dedupeThreadIndexRows(array_merge($threads, $this->zeptomailInboxRows()));
     }
 
     /**
@@ -612,7 +654,7 @@ class EmailInboxService
 
                 return [
                     'thread_id' => ZeptomailOutboundEmail::inboxThreadId((int) $mail->id),
-                    'bucket' => 'auto',
+                    'bucket' => 'sent',
                     'subject' => (string) ($mail->subject ?? ''),
                     'from_name' => (string) ($mail->from_name ?? ''),
                     'from_email' => strtolower((string) $mail->from_email),
@@ -663,7 +705,7 @@ class EmailInboxService
 
         return [
             'thread_id' => ZeptomailOutboundEmail::inboxThreadId((int) $mail->id),
-            'bucket' => 'auto',
+            'bucket' => 'sent',
             'is_zeptomail' => true,
             'subject' => (string) ($mail->subject ?? ''),
             'from_name' => (string) ($mail->from_name ?? ''),
@@ -772,6 +814,10 @@ class EmailInboxService
         }
 
         if ($outboundOnly) {
+            return 'sent';
+        }
+
+        if ($this->threadBulkPromoKind($messages) !== null) {
             return 'auto';
         }
 
@@ -792,13 +838,13 @@ class EmailInboxService
     private function isSpamLikeMessage(IncomingEmailMessage $message): bool
     {
         $labelReason = $this->filterService->ignoredLabelReason($message->labels ?? []);
-        if (in_array($labelReason, ['spam', 'trash', 'promotions', 'social'], true)) {
+        if (in_array($labelReason, ['spam', 'trash'], true)) {
             return true;
         }
 
         if ($message->status === IncomingEmailMessageStatus::Ignored) {
             $reason = strtolower((string) $message->ignore_reason);
-            if (in_array($reason, ['spam', 'trash', 'promotions', 'social'], true)) {
+            if (in_array($reason, ['spam', 'trash'], true)) {
                 return true;
             }
         }
@@ -1073,7 +1119,10 @@ class EmailInboxService
             'occurred_at' => $message->received_at,
             'body_html' => $body['html'],
             'body_text' => $body['text'],
+            'body_quoted_text' => $body['quoted_text'] ?? null,
             'body_collapsed' => $body['collapsed'],
+            'has_full_html' => (bool) ($body['has_full_html'] ?? false),
+            'html_url' => $body['html_url'] ?? null,
             'attachments' => $message->attachmentMetadata(),
             'attachment_download_base' => route('email-inbox.messages.attachments.download', [
                 'incomingEmailMessage' => $message->id,
@@ -1117,42 +1166,72 @@ class EmailInboxService
      */
     private function streamBodyPresentation(IncomingEmailMessage $message): array
     {
-        $html = $message->legacyBodyHtml();
-        if (is_string($html) && trim($html) !== '') {
-            return ['html' => $html, 'text' => null, 'collapsed' => false];
-        }
+        $hasFullHtml = $this->messageHtmlService->messageHasStoredOrResolvableHtml($message);
 
         $text = $message->legacyBodyText();
-        if (is_string($text) && trim($text) !== '') {
-            return $this->textBodyPresentation($text);
+        if (! is_string($text) || trim($text) === '') {
+            $legacyHtml = $message->legacyBodyHtml();
+            $text = $this->messageHtmlService->htmlToPlainText($legacyHtml);
         }
 
-        try {
-            $resolved = Cache::remember(
-                'email_inbox:body:'.$message->id,
-                now()->addMinutes(30),
-                fn (): array => $this->liveContentService->resolve($message),
-            );
+        if (! is_string($text) || trim($text) === '') {
+            try {
+                $resolved = Cache::remember(
+                    'email_inbox:body_text:'.$message->id,
+                    now()->addMinutes(30),
+                    function () use ($message): ?string {
+                        $resolved = $this->liveContentService->resolve($message);
+                        $resolvedText = $resolved['body_text'] ?? null;
+                        if (is_string($resolvedText) && trim($resolvedText) !== '') {
+                            return $resolvedText;
+                        }
 
-            $resolvedHtml = $resolved['body_html'] ?? null;
-            if (is_string($resolvedHtml) && trim($resolvedHtml) !== '') {
-                return ['html' => $resolvedHtml, 'text' => null, 'collapsed' => false];
+                        return $this->messageHtmlService->htmlToPlainText($resolved['body_html'] ?? null);
+                    },
+                );
+                if (is_string($resolved) && trim($resolved) !== '') {
+                    $text = $resolved;
+                }
+            } catch (\Throwable) {
+                /* fall back to preview below */
             }
+        }
 
-            $resolvedText = $resolved['body_text'] ?? null;
-            if (is_string($resolvedText) && trim($resolvedText) !== '') {
-                return $this->textBodyPresentation($resolvedText);
-            }
-        } catch (\Throwable) {
-            /* fall back to preview below */
+        if (is_string($text) && trim($text) !== '') {
+            $presentation = $this->textBodyPresentation($text);
+
+            return array_merge($presentation, [
+                'html' => null,
+                'has_full_html' => $hasFullHtml,
+                'html_url' => $hasFullHtml
+                    ? route('email-inbox.messages.html', ['incomingEmailMessage' => $message->id])
+                    : null,
+            ]);
         }
 
         $preview = $message->displayPreview();
         if (! is_string($preview) || trim($preview) === '') {
-            return ['html' => null, 'text' => null, 'collapsed' => false];
+            return [
+                'html' => null,
+                'text' => null,
+                'collapsed' => false,
+                'quoted_text' => null,
+                'has_full_html' => $hasFullHtml,
+                'html_url' => $hasFullHtml
+                    ? route('email-inbox.messages.html', ['incomingEmailMessage' => $message->id])
+                    : null,
+            ];
         }
 
-        return $this->textBodyPresentation($preview);
+        $presentation = $this->textBodyPresentation($preview);
+
+        return array_merge($presentation, [
+            'html' => null,
+            'has_full_html' => $hasFullHtml,
+            'html_url' => $hasFullHtml
+                ? route('email-inbox.messages.html', ['incomingEmailMessage' => $message->id])
+                : null,
+        ]);
     }
 
     /**
@@ -1167,6 +1246,7 @@ class EmailInboxService
         return [
             'html' => null,
             'text' => $quotedTailRemoved ? $stripped : $text,
+            'quoted_text' => $collapsed ? trim(substr($text, strlen($stripped))) : null,
             'collapsed' => $collapsed,
         ];
     }
@@ -1294,6 +1374,215 @@ class EmailInboxService
      * @param  list<string>  $inboundThreadIds
      * @return list<string>
      */
+    /**
+     * @param  Collection<string, Collection<int, IncomingEmailMessage>>  $groups
+     * @return Collection<string, Collection<int, IncomingEmailMessage>>
+     */
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $incoming
+     */
+    private function stripHeavyBodiesFromIncomingCollection(Collection $incoming): void
+    {
+        $incoming->each(function (IncomingEmailMessage $message): void {
+            $payload = $message->raw_payload;
+            if (! is_array($payload)) {
+                return;
+            }
+
+            unset($payload['body_html'], $payload['body_text']);
+            $message->raw_payload = $payload;
+        });
+    }
+
+    /**
+     * @param  Collection<string, Collection<int, IncomingEmailMessage>>  $groups
+     * @return Collection<string, Collection<int, IncomingEmailMessage>>
+     */
+    private function mergeMessageGroupsByThreadKey(Collection $groups): Collection
+    {
+        $merged = collect();
+
+        foreach ($groups as $key => $messages) {
+            $canonical = $this->canonicalThreadKeyFromMessages($messages, (string) $key);
+            if ($merged->has($canonical)) {
+                $merged->put($canonical, $merged->get($canonical)->merge($messages));
+            } else {
+                $merged->put($canonical, $messages);
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     */
+    private function canonicalThreadKeyFromMessages(Collection $messages, string $fallbackKey): string
+    {
+        foreach ($messages as $message) {
+            $threadId = trim((string) $message->thread_id);
+            if ($threadId !== '' && ! str_starts_with($threadId, 'msg:')) {
+                return $threadId;
+            }
+        }
+
+        return $fallbackKey;
+    }
+
+    /**
+     * @param  list<string>  $threadIds
+     * @return array<string, Carbon>
+     */
+    private function latestOutboundSentAtByThread(array $threadIds): array
+    {
+        if ($threadIds === []) {
+            return [];
+        }
+
+        return OutgoingEmailMessage::query()
+            ->whereIn('thread_id', $threadIds)
+            ->whereNotNull('sent_at')
+            ->orderByDesc('sent_at')
+            ->get(['thread_id', 'sent_at'])
+            ->unique('thread_id')
+            ->mapWithKeys(fn (OutgoingEmailMessage $message): array => [
+                (string) $message->thread_id => $message->sent_at instanceof Carbon
+                    ? $message->sent_at
+                    : Carbon::parse((string) $message->sent_at),
+            ])
+            ->all();
+    }
+
+    /**
+     * @param  list<string>  $threadIds
+     * @return array<string, string>
+     */
+    private function latestOutboundSubjectsByThread(array $threadIds): array
+    {
+        if ($threadIds === []) {
+            return [];
+        }
+
+        return OutgoingEmailMessage::query()
+            ->whereIn('thread_id', $threadIds)
+            ->whereNotNull('sent_at')
+            ->orderByDesc('sent_at')
+            ->get(['thread_id', 'subject'])
+            ->unique('thread_id')
+            ->mapWithKeys(fn (OutgoingEmailMessage $message): array => [
+                (string) $message->thread_id => (string) ($message->subject ?? ''),
+            ])
+            ->all();
+    }
+
+    /**
+     * @param  Collection<int, mixed>  $timestamps
+     */
+    private function latestTimestamp(Collection $timestamps): ?Carbon
+    {
+        $latest = $timestamps
+            ->filter()
+            ->map(fn (mixed $at): Carbon => $at instanceof Carbon ? $at : Carbon::parse((string) $at))
+            ->sortDesc()
+            ->first();
+
+        return $latest instanceof Carbon ? $latest : null;
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     */
+    private function threadSortTimestamp(?Carbon $lastInboundAt, ?Carbon $lastOutboundAt, Collection $messages): Carbon
+    {
+        if ($lastInboundAt instanceof Carbon) {
+            return $lastInboundAt;
+        }
+
+        if ($lastOutboundAt instanceof Carbon) {
+            return $lastOutboundAt;
+        }
+
+        $ownOutboundAt = $this->latestTimestamp(
+            $messages->filter(fn (IncomingEmailMessage $m): bool => $this->incomingMessageIsOutbound($m))
+                ->pluck('received_at'),
+        );
+        if ($ownOutboundAt instanceof Carbon) {
+            return $ownOutboundAt;
+        }
+
+        $anyReceived = $this->latestTimestamp($messages->pluck('received_at'));
+        if ($anyReceived instanceof Carbon) {
+            return $anyReceived;
+        }
+
+        return Carbon::createFromTimestamp(0, config('app.timezone'));
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     */
+    private function threadBulkPromoKind(Collection $messages): ?string
+    {
+        $representative = $this->latestExternalInboundMessage($messages)
+            ?? $messages->sortByDesc('received_at')->first();
+
+        if ($representative === null) {
+            return null;
+        }
+
+        foreach ($messages as $message) {
+            if ($message->order_id !== null || $message->incident_id !== null) {
+                return null;
+            }
+        }
+
+        return $this->filterService->inboxBulkPromoKind($representative);
+    }
+
+    private function threadListPreview(?IncomingEmailMessage $latestExternalInbound, ?string $promoKind): string
+    {
+        $subject = trim((string) ($latestExternalInbound?->subject ?? ''));
+        $preview = trim((string) ($latestExternalInbound?->displayPreview() ?? ''));
+
+        if ($promoKind === null) {
+            return $preview;
+        }
+
+        $synopsis = Str::limit($preview !== '' ? $preview : $subject, 120, '…');
+
+        if ($subject !== '' && $synopsis !== '' && ! str_starts_with($synopsis, $subject)) {
+            return Str::limit($subject.' — '.$synopsis, 160, '…');
+        }
+
+        return Str::limit($subject !== '' ? $subject : $synopsis, 160, '…');
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $threads
+     * @return list<array<string, mixed>>
+     */
+    private function dedupeThreadIndexRows(array $threads): array
+    {
+        $byId = [];
+
+        foreach ($threads as $thread) {
+            $id = (string) $thread['thread_id'];
+            if (! isset($byId[$id])) {
+                $byId[$id] = $thread;
+
+                continue;
+            }
+
+            $existingSort = $byId[$id]['sort_at'] ?? null;
+            $candidateSort = $thread['sort_at'] ?? null;
+            if ($candidateSort instanceof Carbon && (! $existingSort instanceof Carbon || $candidateSort->greaterThan($existingSort))) {
+                $byId[$id] = $thread;
+            }
+        }
+
+        return array_values($byId);
+    }
+
     private function outboundOnlyThreadIdsForIndex(array $inboundThreadIds): array
     {
         $outboundQuery = OutgoingEmailMessage::query()

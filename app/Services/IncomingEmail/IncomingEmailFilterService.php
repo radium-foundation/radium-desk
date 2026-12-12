@@ -19,6 +19,65 @@ class IncomingEmailFilterService
         return $this->resolveIgnoredLabelReason($labels);
     }
 
+    /**
+     * Desk Email Inbox triage badge for bulk / promo mail (not spam, not Needs Reply).
+     *
+     * @return 'promo'|'update'|null
+     */
+    public function inboxBulkPromoKind(IncomingEmailMessage $message): ?string
+    {
+        $labels = array_map(
+            static fn (mixed $label): string => strtoupper(trim((string) $label)),
+            $message->labels ?? [],
+        );
+
+        if (in_array('CATEGORY_UPDATES', $labels, true)) {
+            return 'update';
+        }
+
+        if (in_array('CATEGORY_PROMOTIONS', $labels, true) || in_array('CATEGORY_SOCIAL', $labels, true)) {
+            return 'promo';
+        }
+
+        $headers = $this->normalizedHeaders($message->headers ?? []);
+        $fromEmail = strtolower(trim((string) $message->from_email));
+
+        if ($this->isBulkPromoHeadersOrSender($headers, $fromEmail)) {
+            return 'promo';
+        }
+
+        if ($message->status === \App\Enums\IncomingEmailMessageStatus::Ignored) {
+            $reason = strtolower((string) $message->ignore_reason);
+            if ($reason === 'newsletter_or_marketing') {
+                return 'promo';
+            }
+        }
+
+        return null;
+    }
+
+  /**
+     * @param  array<string, string>  $headers
+     */
+    private function isBulkPromoHeadersOrSender(array $headers, string $fromEmail): bool
+    {
+        if (isset($headers['list-unsubscribe']) || isset($headers['list-id'])) {
+            return true;
+        }
+
+        if (isset($headers['precedence']) && in_array($headers['precedence'], ['bulk', 'list'], true)) {
+            return true;
+        }
+
+        if (isset($headers['auto-submitted']) && $headers['auto-submitted'] !== '' && $headers['auto-submitted'] !== 'no') {
+            return true;
+        }
+
+        $local = str_contains($fromEmail, '@') ? strtolower(explode('@', $fromEmail)[0]) : $fromEmail;
+
+        return (bool) preg_match('/^(no[-_]?reply|noreply|newsletter|marketing|updates?|notifications?)$/', $local);
+    }
+
     public function evaluate(IncomingEmailMessage $message): array
     {
         $labelReason = $this->resolveIgnoredLabelReason($message->labels ?? []);

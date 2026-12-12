@@ -39,14 +39,14 @@ class EmailInboxController extends Controller
 
         $search = trim($request->string('q')->toString());
         $tab = $request->string('tab')->toString();
-        if (! in_array($tab, ['customers', 'others', 'auto', 'spam'], true)) {
+        if (! in_array($tab, ['customers', 'others', 'auto', 'sent', 'spam'], true)) {
             $tab = 'customers';
         }
 
         $globalSearch = $search !== '';
         $needsReply = $request->has('needs_reply')
             ? $request->boolean('needs_reply')
-            : ! in_array($tab, ['auto', 'spam'], true);
+            : ! in_array($tab, ['auto', 'sent', 'spam'], true);
 
         $ownerFilter = $request->string('owner')->toString();
         if ($ownerFilter === '') {
@@ -269,6 +269,16 @@ class EmailInboxController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    public function messageHtml(IncomingEmailMessage $incomingEmailMessage): JsonResponse
+    {
+        $this->assertAccess();
+
+        return response()->json([
+            'html' => app(\App\Services\IncomingEmail\EmailInboxMessageHtmlService::class)
+                ->sanitizedHtml($incomingEmailMessage),
+        ]);
+    }
+
     public function downloadAttachment(
         IncomingEmailMessage $incomingEmailMessage,
         string $attachment,
@@ -386,7 +396,7 @@ class EmailInboxController extends Controller
             ], $extra);
 
             if (! array_key_exists('needs_reply', $params)) {
-                if ($needsReply && ! in_array($effectiveTab, ['auto', 'spam'], true)) {
+                if ($needsReply && ! in_array($effectiveTab, ['auto', 'sent', 'spam'], true)) {
                     $params['needs_reply'] = '1';
                 } elseif (! $needsReply && in_array($effectiveTab, ['customers', 'others'], true)) {
                     $params['needs_reply'] = '0';

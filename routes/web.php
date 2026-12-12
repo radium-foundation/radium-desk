@@ -246,6 +246,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/email-inbox/messages/{incomingEmailMessage}/reply', [EmailInboxController::class, 'reply'])
         ->middleware('throttle:30,1')
         ->name('email-inbox.messages.reply');
+    Route::get('/email-inbox/messages/{incomingEmailMessage}/html', [EmailInboxController::class, 'messageHtml'])
+        ->name('email-inbox.messages.html');
     Route::get('/email-inbox/messages/{incomingEmailMessage}/attachments/{attachment}', [EmailInboxController::class, 'downloadAttachment'])
         ->name('email-inbox.messages.attachments.download');
     Route::get('/email-inbox/live-signature', [EmailInboxController::class, 'liveSignature'])
