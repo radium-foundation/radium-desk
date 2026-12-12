@@ -1,3 +1,14 @@
+## 4.2.150 — 2026-12-12 — Auto-Leave policy auto-resolution + Attendance UI polish (P22 / PR #613)
+
+- **P22 (PR #613):** Active Auto Leave (non-login) auto-resolves to **Late** on desktop session start and late-login HR unblock (`AutoLeaveAutoResolver`); monthly grace ladder unchanged (`priorIncidentCounts` still includes reversed incidents). HR **Mark Present** override remains for genuine exceptions.
+- **P22:** `desk:resolve-worked-auto-leaves {--month=} {--apply}` one-time cleanup for worked days with an actual `WorkSession` (dry-run by default).
+- **P22:** Attendance page compact action strip, collapsible Auto Leave table, inline payroll lock toolbar, today column highlight, sticky P/L/AL totals column.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Post-deploy (KVM):** Run `desk:resolve-worked-auto-leaves --month=2026-12` (dry-run), then `--apply` for December worked Auto Leaves.
+- Rollback target: **v4.2.149** / **`f04857c0c`** (short **`f04857c`**); pre-deploy KVM `public/build/manifest.json` SHA256 **`f2a0b8c511313a9d1114f6c09aa36f47344caa7eae1adb223075adfe8564209c`**.
+- Merge commit (PR #613): **`70f3c4247`** (short **`70f3c42`**).
+
 ## 4.2.149 — 2026-12-12 — Light & modern notifications inbox UI polish (P20 / PR #611)
 
 - **P20 (PR #611):** Calmer `/notifications` — P19-style segmented category pills with per-category unread badges, date-grouped feed (`Today` / `Yesterday` / `Earlier`), whole-row navigation (no repeated Open buttons), and hover/touch mark-read; single grouped SQL query for `categoryUnreadCounts`; inbox AJAX syncs pills, badges, and navbar bell.
