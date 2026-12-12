@@ -27,6 +27,7 @@ class NotificationCreated implements ShouldBroadcast
         public string $bellHtml,
         public ?array $interaction = null,
         public bool $suppressDesktopNotification = false,
+        public string $category = 'other',
     ) {}
 
     /**
@@ -56,6 +57,7 @@ class NotificationCreated implements ShouldBroadcast
             'url' => $this->url,
             'unread_count' => $this->unreadCount,
             'bell_html' => $this->bellHtml,
+            'category' => $this->category,
         ];
 
         if ($this->suppressDesktopNotification) {
