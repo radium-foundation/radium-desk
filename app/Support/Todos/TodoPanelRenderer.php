@@ -10,6 +10,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 
 class TodoPanelRenderer
 {
@@ -29,14 +30,35 @@ class TodoPanelRenderer
     }
 
     /**
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    public function managerFilterUsers(?User $actor)
+    {
+        if ($actor === null || ! $actor->can('todos.manage')) {
+            return collect();
+        }
+
+        return User::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
+    }
+
+    /**
      * @param  array{
      *     todos: LengthAwarePaginator,
-     *     filters: array{status: string, scope: string}
+     *     filters: array{status: string, scope: string, due: string, assignee_id: string}
      * }  $data
      */
-    public function list(array $data, ?string $flashStatus = null, int $status = 200): Response
+    public function list(array $data, ?string $flashStatus = null, int $status = 200, ?User $badgeUser = null): Response
     {
-        return $this->respond('todos.partials.panel-list', $data, $flashStatus, $status);
+        $response = $this->respond('todos.partials.panel-list', $data, $flashStatus, $status);
+
+        if ($badgeUser !== null) {
+            $this->attachNavbarCountHeaders($response, $badgeUser);
+        }
+
+        return $response;
     }
 
     public function createForm(Request $request, ?string $flashStatus = null, int $status = 200): Response
@@ -132,13 +154,15 @@ class TodoPanelRenderer
     }
 
     /**
-     * @return array{status: string, scope: string}
+     * @return array{status: string, scope: string, due: string, assignee_id: string}
      */
     public static function filtersFromRequest(Request $request): array
     {
         return [
             'status' => (string) $request->string('status')->trim(),
             'scope' => (string) $request->string('scope')->trim(),
+            'due' => (string) $request->string('due')->trim(),
+            'assignee_id' => (string) $request->string('assignee_id')->trim(),
         ];
     }
 
@@ -147,6 +171,9 @@ class TodoPanelRenderer
         $filters = self::filtersFromRequest($request);
         $statusFilter = $filters['status'];
         $scopeFilter = $filters['scope'];
+        $dueFilter = $filters['due'];
+        $assigneeFilter = $filters['assignee_id'];
+        $timezone = (string) config('app.timezone');
 
         return $query
             ->when(! $user->can('todos.manage'), function ($scoped) use ($user): void {
@@ -171,6 +198,37 @@ class TodoPanelRenderer
             )
             ->when($statusFilter === '', function ($scoped): void {
                 $scoped->where('status', TodoStatus::Open->value);
-            });
+            })
+            ->when($dueFilter === 'overdue', function ($scoped): void {
+                $scoped
+                    ->where('status', TodoStatus::Open->value)
+                    ->whereNotNull('due_at')
+                    ->where('due_at', '<', now());
+            })
+            ->when($dueFilter === 'today', function ($scoped) use ($timezone): void {
+                $start = Carbon::now($timezone)->startOfDay();
+                $end = Carbon::now($timezone)->endOfDay();
+
+                $scoped
+                    ->where('status', TodoStatus::Open->value)
+                    ->whereNotNull('due_at')
+                    ->whereBetween('due_at', [$start, $end]);
+            })
+            ->when(
+                $assigneeFilter !== ''
+                    && $user->can('todos.manage')
+                    && ctype_digit($assigneeFilter),
+                function ($scoped) use ($assigneeFilter): void {
+                    $scoped->where('assigned_to', (int) $assigneeFilter);
+                },
+            );
+    }
+
+    public function attachNavbarCountHeaders(Response $response, User $user): void
+    {
+        $counts = TodoNavbarBadgeCounts::forUser($user);
+
+        $response->headers->set('X-Todo-Open-Count', (string) $counts['open_count']);
+        $response->headers->set('X-Todo-Overdue-Count', (string) $counts['overdue_count']);
     }
 }

@@ -210,6 +210,7 @@ const createTodoModal = (root = document) => {
 
             const html = await response.text();
             applyPanelHtml(html, target);
+            syncTodoNavbarBadgeFromResponse(response);
         } catch (err) {
             if (err?.name === 'AbortError') {
                 return;
@@ -218,6 +219,20 @@ const createTodoModal = (root = document) => {
             setLoading(false);
             setError(err?.message || 'Unable to load to-dos.');
         }
+    };
+
+    const syncTodoNavbarBadgeFromResponse = (response) => {
+        const openCount = Number(response.headers.get('X-Todo-Open-Count'));
+        const overdueCount = Number(response.headers.get('X-Todo-Overdue-Count'));
+
+        if (!Number.isFinite(openCount) && !Number.isFinite(overdueCount)) {
+            return;
+        }
+
+        updateTodoNavbarBadge(
+            Number.isFinite(openCount) ? openCount : 0,
+            Number.isFinite(overdueCount) ? overdueCount : 0,
+        );
     };
 
     const submitMutation = async (form) => {
@@ -265,6 +280,7 @@ const createTodoModal = (root = document) => {
             const responseUrl = response.url || action;
             applyPanelHtml(html, responseUrl);
             showFlash(flashStatus);
+            syncTodoNavbarBadgeFromResponse(response);
         } catch (err) {
             if (err?.name === 'AbortError') {
                 return;
@@ -340,6 +356,10 @@ const createTodoModal = (root = document) => {
     };
 
     const onContentClick = (event) => {
+        if (event.target.closest('[data-todo-quick-toggle]')) {
+            event.stopPropagation();
+        }
+
         const link = event.target.closest('a[href]');
 
         if (!link || !contentHost?.contains(link)) {
@@ -460,6 +480,43 @@ const createTodoModal = (root = document) => {
     return api;
 };
 
+const updateTodoNavbarBadge = (openCount, overdueCount) => {
+    const trigger = document.querySelector('[data-todo-navbar-badge]');
+
+    if (!trigger) {
+        return;
+    }
+
+    let badge = trigger.querySelector('.todo-navbar-count-badge');
+
+    if (overdueCount > 0) {
+        if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger todo-navbar-count-badge';
+            trigger.appendChild(badge);
+        }
+
+        badge.className = 'position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger todo-navbar-count-badge';
+        badge.textContent = overdueCount > 99 ? '99+' : String(overdueCount);
+
+        return;
+    }
+
+    if (openCount > 0) {
+        if (!badge) {
+            badge = document.createElement('span');
+            trigger.appendChild(badge);
+        }
+
+        badge.className = 'position-absolute top-0 start-100 translate-middle badge rounded-pill bg-secondary todo-navbar-count-badge';
+        badge.textContent = openCount > 99 ? '99+' : String(openCount);
+
+        return;
+    }
+
+    badge?.remove();
+};
+
 const initTodoModal = () => createTodoModal(document);
 
 export {
@@ -468,4 +525,5 @@ export {
     isCustomer360Open,
     isTodoUrl,
     setTodoModalStacked,
+    updateTodoNavbarBadge,
 };

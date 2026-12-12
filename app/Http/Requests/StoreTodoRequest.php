@@ -12,6 +12,26 @@ use Illuminate\Validation\Rule;
 
 class StoreTodoRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if ($this->filled('due_at') || ! $this->filled('due_preset')) {
+            return;
+        }
+
+        $timezone = (string) config('app.timezone');
+        $dueAt = match ((string) $this->input('due_preset')) {
+            'today' => now($timezone)->endOfDay(),
+            'tomorrow' => now($timezone)->addDay()->endOfDay(),
+            default => null,
+        };
+
+        if ($dueAt !== null) {
+            $this->merge([
+                'due_at' => $dueAt->format('Y-m-d\TH:i'),
+            ]);
+        }
+    }
+
     public function authorize(): bool
     {
         return $this->user()?->can('create', Todo::class) ?? false;
@@ -33,6 +53,9 @@ class StoreTodoRequest extends FormRequest
             ],
             'due_at' => ['nullable', 'date'],
             'remind_at' => ['nullable', 'date'],
+            'due_preset' => ['nullable', 'string', Rule::in(['', 'none', 'today', 'tomorrow'])],
+            'quick' => ['nullable', 'boolean'],
+            'panel' => ['nullable', 'boolean'],
         ];
     }
 
