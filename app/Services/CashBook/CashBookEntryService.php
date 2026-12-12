@@ -16,7 +16,9 @@ use App\Services\Finance\FinanceReceiptStorageService;
 use App\Services\Finance\FinanceSettingsService;
 use App\Services\Finance\JournalPostingService;
 use Illuminate\Http\UploadedFile;
+use App\Notifications\CashBookEntryCreatedNotification;
 use App\Support\CashBook\CashBookAccess;
+use App\Support\Notifications\OperationalNotificationRecipients;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -121,6 +123,18 @@ class CashBookEntryService
                     ],
                 );
             }
+
+            DB::afterCommit(function () use ($actor, $entry): void {
+                $recipients = app(OperationalNotificationRecipients::class)->activeSuperAdmins();
+
+                foreach ($recipients as $superAdmin) {
+                    if ((int) $superAdmin->id === (int) $actor->id) {
+                        continue;
+                    }
+
+                    $superAdmin->notify(new CashBookEntryCreatedNotification($entry, $actor));
+                }
+            });
 
             return $entry;
         });
