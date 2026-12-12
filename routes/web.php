@@ -46,6 +46,7 @@ use App\Http\Controllers\Finance\CustomerLedgerController;
 use App\Http\Controllers\Finance\CustomerPaymentController;
 use App\Http\Controllers\Finance\DailyClosingController;
 use App\Http\Controllers\Finance\DashboardController as FinanceDashboardController;
+use App\Http\Controllers\Finance\DashboardDrilldownController as FinanceDashboardDrilldownController;
 use App\Http\Controllers\Finance\ExpenseCategoryController;
 use App\Http\Controllers\Finance\ExpenseController as FinanceExpenseController;
 use App\Http\Controllers\Finance\HistoricalInvoiceController;
@@ -662,6 +663,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::prefix('finance')->name('finance.')->group(function () {
         Route::redirect('/', '/finance/dashboard');
         Route::get('dashboard', FinanceDashboardController::class)->name('dashboard');
+        Route::get('dashboard/drilldown/cash-drawer', [FinanceDashboardDrilldownController::class, 'cashDrawer'])
+            ->name('dashboard.drilldown.cash-drawer');
+        Route::get('dashboard/drilldown/today-collection', [FinanceDashboardDrilldownController::class, 'todayCollection'])
+            ->name('dashboard.drilldown.today-collection');
+        Route::get('dashboard/drilldown/today-expense', [FinanceDashboardDrilldownController::class, 'todayExpense'])
+            ->name('dashboard.drilldown.today-expense');
         Route::get('payments', [CustomerPaymentController::class, 'index'])->name('payments.index');
         Route::post('payments', [CustomerPaymentController::class, 'store'])->name('payments.store');
         Route::post('payments/lump-sum', [CustomerPaymentController::class, 'storeLumpSum'])->name('payments.lump-sum');
