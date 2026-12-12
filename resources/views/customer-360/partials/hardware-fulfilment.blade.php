@@ -71,6 +71,17 @@
             }
         }
         $timelinePosition = $timelineCurrent > 0 ? $timelineCurrent : $timelineCompleted;
+        $isDelivered = $packageNormalized === \App\Enums\ShiprocketTrackNormalized::Delivered->value
+            || strcasecmp($packageStatus, \App\Enums\ShiprocketTrackNormalized::Delivered->dashboardStatusLabel()) === 0;
+        $deliveredHasDocuments = ($hardwareFulfilment['canDownloadDocuments'] ?? false)
+            && $ready
+            && $row->fulfilmentId
+            && (($ready->labelUrl ?? null) || ($ready->manifestUrl ?? null));
+        $showDeliveredOverflow = $isDelivered && (
+            filled($hardwareFulfilment['showUrl'] ?? null)
+            || $deliveredHasDocuments
+            || filled($package['tracking_url'] ?? null)
+        );
     @endphp
     <section id="hardware-fulfilment"
              class="c360-section-card mb-3"
@@ -242,6 +253,7 @@
                     </div>
                 @endif
             </div>
+            @unless($isDelivered)
             <div class="c360-shipment-tools c360-live-package-actions d-flex align-items-center justify-content-start gap-2" role="group" aria-label="Live package status actions">
                     @if($trackingRefreshUrl)
                         <button type="button"
@@ -306,6 +318,7 @@
                         </a>
                     @endif
                 </div>
+            @endunless
         @endif
 
         @if($isRin)
@@ -331,19 +344,51 @@
             @elseif($isRin)
                 <span class="btn btn-sm btn-outline-primary">View</span>
             @endif
-            @if($hardwareFulfilment['showUrl'] ?? null)
-                <a class="btn btn-sm btn-outline-secondary c360-compact-action c360-shipment-action" href="{{ $hardwareFulfilment['showUrl'] }}" title="Open Fulfilment" aria-label="Open Fulfilment">Fulfilment</a>
-            @endif
-            @if(($hardwareFulfilment['canDownloadDocuments'] ?? false) && $ready && $row->fulfilmentId)
-                @include('inventory.hardware-fulfilments.fragments.document-downloads', [
-                    'fulfilment' => $row->fulfilmentId,
-                    'ready' => $ready,
-                    'wrapperClass' => 'mb-0',
-                    'compactLabels' => true,
-                    'linkClass' => 'c360-shipment-action',
-                    'labelId' => 'c360-hardware-label-download',
-                    'manifestId' => 'c360-hardware-manifest-download',
-                ])
+            @unless($isDelivered)
+                @if($hardwareFulfilment['showUrl'] ?? null)
+                    <a class="btn btn-sm btn-outline-secondary c360-compact-action c360-shipment-action" href="{{ $hardwareFulfilment['showUrl'] }}" title="Open Fulfilment" aria-label="Open Fulfilment">Fulfilment</a>
+                @endif
+                @if(($hardwareFulfilment['canDownloadDocuments'] ?? false) && $ready && $row->fulfilmentId)
+                    @include('inventory.hardware-fulfilments.fragments.document-downloads', [
+                        'fulfilment' => $row->fulfilmentId,
+                        'ready' => $ready,
+                        'wrapperClass' => 'mb-0',
+                        'compactLabels' => true,
+                        'linkClass' => 'c360-shipment-action',
+                        'labelId' => 'c360-hardware-label-download',
+                        'manifestId' => 'c360-hardware-manifest-download',
+                    ])
+                @endif
+            @endunless
+            @if($showDeliveredOverflow)
+                <div class="dropdown c360-shipment-overflow" data-c360-shipment-overflow>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false"
+                            aria-label="More shipment actions">⋯</button>
+                    <div class="dropdown-menu dropdown-menu-end">
+                        @if($hardwareFulfilment['showUrl'] ?? null)
+                            <a class="dropdown-item" href="{{ $hardwareFulfilment['showUrl'] }}">Fulfilment</a>
+                        @endif
+                        @if($deliveredHasDocuments && ($ready->labelUrl ?? null))
+                            <a class="dropdown-item"
+                               href="{{ route('inventory.hardware-fulfilments.label.download', $row->fulfilmentId) }}"
+                               id="c360-hardware-label-download">Label</a>
+                        @endif
+                        @if($deliveredHasDocuments && ($ready->manifestUrl ?? null))
+                            <a class="dropdown-item"
+                               href="{{ route('inventory.hardware-fulfilments.manifest.download', $row->fulfilmentId) }}"
+                               id="c360-hardware-manifest-download">Manifest</a>
+                        @endif
+                        @if(filled($package['tracking_url'] ?? null))
+                            <a class="dropdown-item"
+                               href="{{ $package['tracking_url'] }}"
+                               target="_blank"
+                               rel="noopener noreferrer">Track package</a>
+                        @endif
+                    </div>
+                </div>
             @endif
             @if($showSendReview)
                 <div class="dropdown c360-send-review">

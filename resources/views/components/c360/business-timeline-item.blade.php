@@ -1,5 +1,7 @@
 @props([
     'item',
+    'compactLine' => false,
+    'overflowLine' => false,
 ])
 
 @php
@@ -9,8 +11,101 @@
     $iconClass = $item->iconClass ?? $item->type->icon();
     $isCommunication = $item->isCommunication();
     $communicationStatus = $isCommunication ? $item->communicationStatusLabel() : null;
+    $compact = (bool) $compactLine;
+    $inlineDetail = trim((string) $item->summary);
+    if ($inlineDetail === '' && $item->displayFields !== []) {
+        $inlineParts = [];
+        foreach (array_slice($item->displayFields, 0, 2) as $field) {
+            $value = trim((string) ($field['value'] ?? ''));
+            if ($value !== '') {
+                $inlineParts[] = $value;
+            }
+        }
+        $inlineDetail = implode(' · ', $inlineParts);
+    }
+    $lineLabel = trim($item->title);
+    if ($isCommunication) {
+        $summaryLine = trim($item->communicationSummaryLine());
+        if ($summaryLine !== '') {
+            $lineLabel = $summaryLine;
+        }
+    }
+    if ($inlineDetail !== '' && ($inlineDetail === $lineLabel || str_contains($lineLabel, $inlineDetail))) {
+        $inlineDetail = '';
+    }
+    $showRaw = (! $item->unifiedPresentation && $item->rawEvents !== [])
+        || $item->displayFields !== []
+        || $item->technicalFields !== []
+        || $item->actionBadges !== [];
 @endphp
 
+@if($compact)
+<article @class([
+        'c360-business-timeline-item c360-timeline-line',
+        'c360-timeline-line--overflow' => (bool) $overflowLine,
+    ])
+         role="listitem"
+         data-timeline-event
+         data-timeline-milestone
+         data-timeline-milestone-id="{{ $item->id }}"
+         @if($item->unifiedPresentation) data-timeline-unified-email-reopen @endif
+         data-timeline-filter="{{ implode(',', $item->filterTags) }}">
+    <div class="c360-timeline-line__row">
+        <div class="c360-timeline-line__main">
+            <time class="c360-timeline-line__date"
+                  datetime="{{ $item->occurredAt->toIso8601String() }}"
+                  title="{{ AppDateFormatter::timelineDatetime($item->occurredAt) }}">{{ $item->occurredAt->timezone(\App\Support\AppDateFormatter::timezone())->format('d M') }}</time>
+            <span class="c360-timeline-line__label fw-medium text-dark">{{ $lineLabel }}</span>
+            @if(trim($item->title) !== '' && ! str_contains($lineLabel, trim($item->title)))
+                <span class="visually-hidden">{{ $item->title }}</span>
+            @endif
+            @if($inlineDetail !== '')
+                <span class="c360-timeline-line__detail">— {{ $inlineDetail }}</span>
+            @endif
+        </div>
+        @if($showRaw)
+            <details class="c360-timeline-line__raw c360-business-timeline-item-raw" data-timeline-raw-details>
+                <summary class="c360-raw-control">Raw{{ $item->rawCount > 1 ? ' ('.$item->rawCount.')' : '' }}</summary>
+                <div class="c360-timeline-line__payload c360-business-timeline-item-raw-list" role="list">
+                    @if(filled($item->summary))
+                        <p class="c360-business-timeline-item-summary">{{ $item->summary }}</p>
+                    @endif
+                    @if($item->actionBadges !== [])
+                        <ul class="c360-business-timeline-item-badges" aria-label="Actions taken">
+                            @foreach($item->actionBadges as $badge)
+                                <li class="c360-business-timeline-item-badge">✓ {{ $badge }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
+                    @if($item->displayFields !== [])
+                        <dl class="c360-business-timeline-item-fields unified-timeline-summary-fields">
+                            @foreach($item->displayFields as $field)
+                                <div class="c360-business-timeline-item-field">
+                                    <dt>{{ $field['label'] }}</dt>
+                                    <dd>{{ $field['value'] }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                    @endif
+                    @if($item->technicalFields !== [])
+                        <dl class="c360-business-timeline-item-fields c360-business-timeline-item-fields--technical">
+                            @foreach($item->technicalFields as $field)
+                                <div class="c360-business-timeline-item-field">
+                                    <dt>{{ $field['label'] }}</dt>
+                                    <dd>{{ $field['value'] }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                    @endif
+                    @foreach($item->rawEvents as $event)
+                        <x-c360.activity-item :event="$event" :nestedRaw="true" />
+                    @endforeach
+                </div>
+            </details>
+        @endif
+    </div>
+</article>
+@else
 <article class="c360-business-timeline-item"
          role="listitem"
          data-timeline-event
@@ -120,3 +215,4 @@
         </details>
     @endif
 </article>
+@endif
