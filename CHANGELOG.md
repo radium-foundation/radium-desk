@@ -1,3 +1,12 @@
+## 4.2.147 — 2026-12-12 — Action-needed in-page toast (P18 / PR #609)
+
+- **P18 (PR #609):** `/notifications/poll` and Reverb `NotificationCreated` payloads include notification `category` (in-memory `NotificationCategoryMapper`, no extra SQL).
+- **P18:** Deduplicated bottom-right Bootstrap toast for visible-tab **Action Needed** items (refunds, leave, To-Do assign, etc.) with **Open** link; routine inbox notifications unchanged; desktop notifications still when permitted.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Rollback target: **v4.2.146** / **`9fa994f2f`** (short **`9fa994f`**); pre-deploy `NotificationPollController.php` SHA256 **`a88d748f15373fadd5d180d7bc0303556d6c9b1ac278f1ba04e3c4f3689f9d1f`**; `public/build/manifest.json` SHA256 **`ce0c6c057e6b855121e14c3bd3eb5494297f7247f7e88e765ac20bdc4d2962a7`**.
+- Merge commit (PR #609): **`a24b50174`** (short **`a24b501`**).
+
 ## 4.2.146 — 2026-12-12 — To-Do speed & delegation upgrade (P17 / PR #608)
 
 - **P17 (PR #608):** Fix null-first `due_at` ordering; **Overdue** / **Today** and manager **assignee** filters on drawer and `/todos`.
