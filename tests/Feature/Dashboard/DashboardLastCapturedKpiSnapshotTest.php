@@ -31,6 +31,8 @@ class DashboardLastCapturedKpiSnapshotTest extends TestCase
         $admin = User::factory()->create(['is_active' => true]);
         $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
 
+        Carbon::setTestNow(Carbon::parse('2026-12-12 10:00:00'));
+
         app(DashboardLastCapturedKpiStore::class)->capture($admin, [
             'open_cases' => 42,
             'overdue_cases' => 3,
@@ -47,7 +49,8 @@ class DashboardLastCapturedKpiSnapshotTest extends TestCase
 
         $this->assertMatchesRegularExpression('/data-kpi-snapshot-key="open_cases"[\s\S]{0,120}42/', $html);
         $this->assertStringNotContainsString('dashboard-kpi-value--pending', $html);
-        $this->assertStringContainsString('data-kpi-stale="1"', $html);
+        $this->assertStringNotContainsString('data-kpi-stale="1"', $html);
+        $this->assertStringContainsString('data-hardware-kpi-refresh="0"', $html);
     }
 
     public function test_hardware_shell_keeps_dashes_when_no_snapshot_exists(): void

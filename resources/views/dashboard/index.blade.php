@@ -26,7 +26,7 @@
          data-live-workspace="{{ $operationsWorkspace ?? $operationQueue }}"
          @if($isHardwareDashboard)
          data-kpi-live-workspace="action_required"
-         data-hardware-kpi-refresh="1"
+         data-hardware-kpi-refresh="{{ (($stats['kpi_strip_pending'] ?? false) || ($stats['kpi_strip_stale'] ?? false)) ? '1' : '0' }}"
          @endif
          data-live-scope="{{ $dashboardLiveScope ?? 'operations_scope' }}"
          data-live-filter="{{ $serviceCaseFilter ?? $operationQueue }}"
