@@ -1,3 +1,13 @@
+## 4.2.134 — 2026-12-12 — Startek FM 220 OEM icon click handler (P2 / PR #596)
+
+- **P2 (PR #596):** Dashboard Startek FM **220** OEM icon uses a dedicated Desk trigger so the Mantra/Morpho Chrome extension cannot intercept the click.
+- **P2:** Capture-phase Desk handler runs desk-live ACPL lookup with busy-state protection, serial fallbacks, and a success toast showing ACPL device details.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Protected configuration:** do not edit production `.env` unless Owner authorizes. **Reuse verified DB backup** **`20261211T180503Z`** (`cloud_uploaded`, `artifacts_verified=true`, `<24h`; zero-migration Low-Risk). `META_WHATSAPP_ENABLED=false` unless separately authorized.
+- Rollback target: **v4.2.133** / **`c44911f7d`** (short **`c44911f7`**).
+- Merge commit (PR #596): **`44ae56702`** (short **`44ae567`**).
+
 ## 4.2.133 — 2026-12-12 — Finance dashboard KPI drill-downs (P1 / PR #595)
 
 - **P1 (PR #595):** Finance dashboard KPI cards — owner-facing **Company cash on hand · View breakdown** copy (GL 1000 jargon removed from dashboard); clickable **Cash Drawer Balance**, **Today's Collection**, and **Today's Expense** with lazy-loaded person-wise breakdown panels on `/finance/dashboard`.
