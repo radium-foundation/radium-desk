@@ -74,6 +74,8 @@
         $globalSearch = (bool) ($globalSearch ?? ($search !== ''));
     @endphp
 
+    <h1 class="visually-hidden">WhatsApp Inbox</h1>
+
     <div class="wa-inbox-page"
          id="whatsapp-inbox-page"
          data-csrf="{{ csrf_token() }}"

@@ -4,6 +4,7 @@ namespace App\Services\Bonvoice;
 
 use App\Models\BonvoiceCallEvent;
 use App\Models\BonvoiceWebhookLog;
+use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use Illuminate\Support\Facades\DB;
 
 class BonvoiceWebhookProcessorService
@@ -18,6 +19,7 @@ class BonvoiceWebhookProcessorService
         private readonly BonvoiceLiveCallAssistService $liveCallAssistService,
         private readonly BonvoiceMissedCallRecoveryService $missedCallRecoveryService,
         private readonly BonvoiceIncomingCallLatency $incomingCallLatency,
+        private readonly WhatsAppCloudInboxService $whatsAppCloudInboxService,
     ) {}
 
     public function process(
@@ -78,6 +80,8 @@ class BonvoiceWebhookProcessorService
             if (! $options->suppressRecovery) {
                 $this->missedCallRecoveryService->process($callEvent, $previousStatus, $previousCallType);
             }
+
+            $this->whatsAppCloudInboxService->assignOnAnsweredBonvoiceCallIfUnassigned($callEvent);
 
             return $webhookLog->fresh();
         } catch (\Throwable $exception) {

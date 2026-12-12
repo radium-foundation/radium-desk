@@ -166,7 +166,7 @@ class WhatsAppCloudInboxController extends Controller
                 $validated['body'],
                 sentByUserId: $request->user()?->id,
             );
-            $this->inboxService->assignOnReplyIfUnassigned($request->user(), $waId);
+            $this->inboxService->assignOnReply($request->user(), $waId);
             $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('outbound', $waId);
         } catch (Throwable $exception) {
             return $this->respondToWhatsAppCloudSendFailure(

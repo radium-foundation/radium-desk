@@ -456,6 +456,10 @@ class NavigationContextResolver
             return false;
         }
 
+        if ($request->routeIs('whatsapp-cloud.inbox', 'email-inbox.index')) {
+            return false;
+        }
+
         return true;
     }
 
