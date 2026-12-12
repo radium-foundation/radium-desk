@@ -270,8 +270,12 @@ class EmailInboxService
             ->orderBy('created_at')
             ->get();
 
+        $incomingForStream = $incoming->filter(
+            fn (IncomingEmailMessage $m): bool => ! $this->incomingIsDuplicateOfOutgoing($m, $outgoing),
+        );
+
         $stream = collect()
-            ->merge($incoming->map(fn (IncomingEmailMessage $m): array => $this->streamItemFromIncoming($m)))
+            ->merge($incomingForStream->map(fn (IncomingEmailMessage $m): array => $this->streamItemFromIncoming($m)))
             ->merge($outgoing->map(fn (OutgoingEmailMessage $m): array => $this->streamItemFromOutgoing($m)))
             ->merge($notes->map(fn (EmailInboxNote $n): array => $this->streamItemFromNote($n)))
             ->sortBy('sort_at')
@@ -890,6 +894,10 @@ class EmailInboxService
      */
     private function isAutoLikeThread(Collection $messages, string $fromEmail, ?string $domain): bool
     {
+        if ($this->hasHumanExternalInbound($messages)) {
+            return false;
+        }
+
         $autoDomains = array_map('strtolower', config('inbound_email.inbox.default_auto_domains', []));
         if ($domain !== null && in_array($domain, $autoDomains, true)) {
             return true;
@@ -899,20 +907,49 @@ class EmailInboxService
             return true;
         }
 
-        foreach ($messages as $message) {
+        $autoIgnoreReasons = [
+            'known_system_email',
+            'auto_responder',
+            'bounce_or_delivery_subsystem',
+            'newsletter_or_marketing',
+        ];
+
+        foreach ($this->externalInboundMessages($messages) as $message) {
             if ($message->status !== IncomingEmailMessageStatus::Ignored) {
                 continue;
             }
             $reason = strtolower((string) $message->ignore_reason);
-            if (in_array($reason, [
-                'known_system_email',
-                'auto_responder',
-                'own_outbound',
-                'bounce_or_delivery_subsystem',
-                'newsletter_or_marketing',
-            ], true)) {
+            if (in_array($reason, $autoIgnoreReasons, true)) {
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  Collection<int, IncomingEmailMessage>  $messages
+     */
+    private function hasHumanExternalInbound(Collection $messages): bool
+    {
+        $autoDomains = array_map('strtolower', config('inbound_email.inbox.default_auto_domains', []));
+
+        foreach ($this->externalInboundMessages($messages) as $message) {
+            if ($message->status === IncomingEmailMessageStatus::Ignored) {
+                continue;
+            }
+
+            $fromEmail = strtolower(trim((string) $message->from_email));
+            $messageDomain = $this->emailDomain($fromEmail);
+            if ($messageDomain !== null && in_array($messageDomain, $autoDomains, true)) {
+                continue;
+            }
+
+            if ($this->isAutomatedSenderLocalPart($fromEmail)) {
+                continue;
+            }
+
+            return true;
         }
 
         return false;
@@ -1312,6 +1349,14 @@ class EmailInboxService
 
     private function streamItemFromOutgoing(OutgoingEmailMessage $message): array
     {
+        $bodyText = $message->body_text;
+        if ((! is_string($bodyText) || trim($bodyText) === '') && filled($message->body_html)) {
+            $bodyText = $this->messageHtmlService->htmlToPlainText((string) $message->body_html);
+        }
+        if (! is_string($bodyText) || trim($bodyText) === '') {
+            $bodyText = $message->displayPreview();
+        }
+
         return [
             'type' => 'outbound',
             'direction' => 'outbound',
@@ -1321,9 +1366,118 @@ class EmailInboxService
             'mailbox' => (string) $message->mailbox,
             'occurred_at' => $message->sent_at,
             'body_html' => $message->body_html,
-            'body_text' => $message->body_text ?? $message->displayPreview(),
+            'body_text' => $bodyText,
             'attachments' => is_array($message->attachments) ? $message->attachments : [],
         ];
+    }
+
+    /**
+     * @param  Collection<int, OutgoingEmailMessage>  $outgoing
+     */
+    private function incomingIsDuplicateOfOutgoing(IncomingEmailMessage $incoming, Collection $outgoing): bool
+    {
+        if ($outgoing->isEmpty()) {
+            return false;
+        }
+
+        foreach ($outgoing as $outboundMessage) {
+            if (
+                filled($incoming->provider_message_id)
+                && filled($outboundMessage->provider_message_id)
+                && (string) $incoming->provider_message_id === (string) $outboundMessage->provider_message_id
+            ) {
+                return true;
+            }
+
+            if (
+                filled($incoming->rfc_message_id)
+                && filled($outboundMessage->rfc_message_id)
+                && strtolower(trim((string) $incoming->rfc_message_id)) === strtolower(trim((string) $outboundMessage->rfc_message_id))
+            ) {
+                return true;
+            }
+        }
+
+        if (! $this->incomingShouldUseFallbackOutgoingDedupe($incoming)) {
+            return false;
+        }
+
+        $incomingSubject = $this->normalizedEmailSubject($incoming->subject);
+        $incomingBodyPrefix = $this->normalizedBodyPrefixForDedupe($incoming);
+        $incomingAt = $incoming->received_at;
+
+        foreach ($outgoing as $outboundMessage) {
+            if ($incomingAt === null || $outboundMessage->sent_at === null) {
+                continue;
+            }
+
+            if (abs($incomingAt->diffInSeconds($outboundMessage->sent_at, false)) > 180) {
+                continue;
+            }
+
+            if ($incomingSubject !== '' && $this->normalizedEmailSubject($outboundMessage->subject) !== $incomingSubject) {
+                continue;
+            }
+
+            $outboundPrefix = $this->normalizedBodyPrefixForDedupe($outboundMessage);
+            if ($incomingBodyPrefix === '' || $outboundPrefix === '') {
+                continue;
+            }
+
+            if (
+                str_starts_with($incomingBodyPrefix, $outboundPrefix)
+                || str_starts_with($outboundPrefix, $incomingBodyPrefix)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function incomingShouldUseFallbackOutgoingDedupe(IncomingEmailMessage $incoming): bool
+    {
+        if (strtolower((string) $incoming->ignore_reason) === 'own_outbound') {
+            return true;
+        }
+
+        return $this->incomingMessageIsOutbound($incoming);
+    }
+
+    private function normalizedEmailSubject(?string $subject): string
+    {
+        $normalized = strtolower(trim((string) $subject));
+        while ($normalized !== '' && preg_match('/^(re|fwd):\s*/', $normalized) === 1) {
+            $normalized = preg_replace('/^(re|fwd):\s*/', '', $normalized) ?? $normalized;
+            $normalized = trim($normalized);
+        }
+
+        return $normalized;
+    }
+
+    private function normalizedBodyPrefixForDedupe(IncomingEmailMessage|OutgoingEmailMessage $message): string
+    {
+        if ($message instanceof IncomingEmailMessage) {
+            $text = $message->legacyBodyText();
+            if (! is_string($text) || trim($text) === '') {
+                $text = $this->messageHtmlService->htmlToPlainText($message->legacyBodyHtml());
+            }
+            if (! is_string($text) || trim($text) === '') {
+                $text = $message->displayPreview();
+            }
+        } else {
+            $text = $message->body_text;
+            if (! is_string($text) || trim($text) === '') {
+                $text = $this->messageHtmlService->htmlToPlainText($message->body_html);
+            }
+            if (! is_string($text) || trim($text) === '') {
+                $text = $message->displayPreview();
+            }
+        }
+
+        $collapsed = preg_replace('/\s+/u', ' ', trim((string) $text)) ?? '';
+
+        return mb_strtolower(mb_substr($collapsed, 0, 80));
     }
 
     private function streamItemFromNote(EmailInboxNote $note): array

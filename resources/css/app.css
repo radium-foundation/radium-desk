@@ -25518,6 +25518,18 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-unread-dot.wa-inbox-dot--closing-ack { background: #6b7280; }
 .email-inbox-live-banner-wrap { flex-shrink: 0; }
 .email-inbox-live-banner { display: flex; justify-content: center; padding-bottom: 0.15rem; }
+.email-inbox-thread-list-host {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+.email-inbox-thread-list-host > .wa-inbox-thread-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
 .email-inbox-thread-list-host.is-shimmer { flex: 1; min-height: 0; overflow: hidden; }
 .email-inbox-skeleton-row { display: flex; flex-direction: column; gap: .35rem; padding: .65rem .75rem; border-bottom: 1px solid rgba(0, 0, 0, .04); }
 .email-inbox-skeleton-line { display: block; height: .65rem; border-radius: 6px; background: linear-gradient(90deg, #e9edf2 25%, #f5f7fa 50%, #e9edf2 75%); background-size: 200% 100%; animation: email-inbox-shimmer 1.2s ease-in-out infinite; }
