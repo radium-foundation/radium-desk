@@ -1,5 +1,7 @@
 @props([
     'event',
+    'compactLine' => false,
+    'overflowLine' => false,
 ])
 
 @php
@@ -36,8 +38,56 @@
             default => null,
         };
     }
+    $useCompactLine = (bool) $compactLine;
+    $lineLabel = $isCommunicationRow && $communicationLine !== '' ? $communicationLine : trim($event->title);
+    $inlineDetail = trim((string) ($event->summary ?: $event->detail ?: ''));
+    if ($inlineDetail === $lineLabel || ($inlineDetail !== '' && str_contains($lineLabel, $inlineDetail))) {
+        $inlineDetail = '';
+    }
 @endphp
 
+@if($useCompactLine)
+<article @class([
+        'unified-timeline-item c360-timeline-line',
+        'c360-timeline-line--overflow' => (bool) $overflowLine,
+    ])
+         role="listitem"
+         data-timeline-event
+         data-timeline-filter="{{ implode(',', $event->clientFilterTags()) }}">
+    <div class="c360-timeline-line__row">
+        <div class="c360-timeline-line__main">
+            <time class="c360-timeline-line__date"
+                  datetime="{{ $event->occurredAt->toIso8601String() }}"
+                  title="{{ $event->exactTimestamp() }}">{{ $event->occurredAt->timezone(\App\Support\AppDateFormatter::timezone())->format('d M') }}</time>
+            <span class="c360-timeline-line__label fw-medium text-dark">{{ $lineLabel }}</span>
+            @if($inlineDetail !== '')
+                <span class="c360-timeline-line__detail">— {{ $inlineDetail }}</span>
+            @endif
+        </div>
+        <details class="c360-timeline-line__raw">
+            <summary class="c360-raw-control">Raw</summary>
+            <div class="c360-timeline-line__payload">
+                @if($event->statusLabel)
+                    <span class="timeline-status-chip">{{ $event->statusLabel }}</span>
+                @endif
+                @if(filled($event->detail))
+                    <div class="unified-timeline-detail">{{ $event->detail }}</div>
+                @endif
+                @if($event->summaryFields !== [])
+                    <dl class="unified-timeline-summary-fields">
+                        @foreach($event->summaryFields as $field)
+                            <div class="unified-timeline-summary-field">
+                                <dt>{{ $field['label'] }}</dt>
+                                <dd>{{ $field['value'] }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                @endif
+            </div>
+        </details>
+    </div>
+</article>
+@else
 <article @class([
         'unified-timeline-item unified-timeline-item--card',
         'unified-timeline-item--whatsapp-summary' => $isWhatsAppSummary,
@@ -167,3 +217,4 @@
         </details>
     @endif
 </article>
+@endif

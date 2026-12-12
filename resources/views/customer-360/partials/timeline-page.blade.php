@@ -12,11 +12,11 @@
         <div class="c360-activity-panel-group-items unified-timeline-group-items" role="list">
             @if($businessTimeline)
                 @foreach($group->items as $item)
-                    <x-c360.business-timeline-item :item="$item" />
+                    <x-c360.business-timeline-item :item="$item" :compactLine="true" />
                 @endforeach
             @else
                 @foreach($group->events as $event)
-                    <x-c360.activity-item :event="$event" />
+                    <x-c360.activity-item :event="$event" :compactLine="true" />
                 @endforeach
             @endif
         </div>

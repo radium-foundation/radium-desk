@@ -257,14 +257,19 @@
             </div>
         </section>
 
-        <section class="c360-stitch-card" data-c360-stitch-card="activity" data-customer-360-section="activity">
-            <h3 class="c360-stitch-card-title">
-                Timeline
-                <span class="c360-stitch-count" data-c360-stitch-event-count>0 events</span>
-            </h3>
-            @include('customer-360.partials.timeline-tab-placeholder', [
-                'timelineTabUrl' => $timelineTabUrl ?? null,
-            ])
+        <section class="c360-stitch-card c360-timeline-compact" data-c360-stitch-card="activity" data-customer-360-section="activity">
+            <details class="c360-timeline-collapse" open data-c360-timeline-collapse>
+                <summary class="c360-stitch-card-title c360-timeline-collapse__summary">
+                    <span>Timeline</span>
+                    <span class="c360-stitch-count" data-c360-stitch-event-count>0 events</span>
+                    <span class="c360-timeline-chevron" aria-hidden="true">▾</span>
+                </summary>
+                <div class="c360-timeline-collapse__body">
+                    @include('customer-360.partials.timeline-tab-placeholder', [
+                        'timelineTabUrl' => $timelineTabUrl ?? null,
+                    ])
+                </div>
+            </details>
         </section>
     </div>
 </div>

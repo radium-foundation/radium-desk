@@ -4,7 +4,9 @@ namespace App\Services\Shipping;
 
 use App\Enums\ShiprocketTrackNormalized;
 use App\Models\Shipment;
+use App\Services\HardwareFulfilment\DeliveredHardwareIncidentAutoCloseService;
 use App\Services\Shipping\Data\ShiprocketTrackResult;
+use Illuminate\Support\Facades\Log;
 
 final class ShipmentProviderTrackPersister
 {
@@ -47,6 +49,19 @@ final class ShipmentProviderTrackPersister
 
         $shipment->forceFill($updates)->save();
 
-        return $shipment->fresh() ?? $shipment;
+        $saved = $shipment->fresh() ?? $shipment;
+
+        if ($normalized['normalized'] === ShiprocketTrackNormalized::Delivered) {
+            try {
+                app(DeliveredHardwareIncidentAutoCloseService::class)->closeEligibleForShipment($saved);
+            } catch (\Throwable $exception) {
+                Log::warning('delivered hardware incident auto-close failed', [
+                    'shipment_id' => $saved->id,
+                    'message' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        return $saved;
     }
 }

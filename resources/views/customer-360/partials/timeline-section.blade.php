@@ -15,6 +15,7 @@
         :loadMoreUrl="$loadMoreUrl ?? null"
         :businessTimeline="$businessTimeline"
         :timelineQuery="$timelineQuery"
+        :compactLines="true"
         emptyMessage="No customer activity recorded yet."
     />
 </div>

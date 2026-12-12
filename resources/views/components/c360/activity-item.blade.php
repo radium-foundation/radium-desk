@@ -1,6 +1,8 @@
 @props([
     'event',
     'nestedRaw' => false,
+    'compactLine' => false,
+    'overflowLine' => false,
 ])
 
 @php
@@ -36,6 +38,7 @@
     );
     $communicationLine = '';
     $communicationPill = null;
+    $useCompactLine = (bool) $compactLine && ! $isNestedRaw;
     if ($isCommunicationRow) {
         $channelLabel = $event->type->label();
         $title = trim($event->title);
@@ -52,6 +55,11 @@
             default => null,
         };
     }
+    $lineLabel = $isCommunicationRow && $communicationLine !== '' ? $communicationLine : trim($event->title);
+    $inlineDetail = trim((string) ($event->contextLine ?: $event->summary ?: ''));
+    if ($inlineDetail === '' || $inlineDetail === $lineLabel || str_contains($lineLabel, $inlineDetail)) {
+        $inlineDetail = '';
+    }
 @endphp
 
 <article @class([
@@ -59,6 +67,8 @@
         'c360-activity-item--' . $event->type->value,
         'c360-activity-item--indicator-' . $indicatorVariant,
         'c360-business-timeline-raw-event' => $isNestedRaw,
+        'c360-timeline-line' => $useCompactLine,
+        'c360-timeline-line--overflow' => $useCompactLine && (bool) $overflowLine,
     ])
          role="listitem"
          @if($isNestedRaw)
@@ -68,6 +78,21 @@
              @if($event->storyKey) data-timeline-story-key="{{ $event->storyKey }}" @endif
              data-timeline-filter="{{ implode(',', $event->clientFilterTags()) }}"
          @endif>
+    @if($useCompactLine)
+        <div class="c360-timeline-line__row">
+            <div class="c360-timeline-line__main">
+                <time class="c360-timeline-line__date"
+                      datetime="{{ $event->occurredAt->toIso8601String() }}"
+                      title="{{ $event->exactTimestamp() }}">{{ $event->occurredAt->timezone(\App\Support\AppDateFormatter::timezone())->format('d M') }}</time>
+                <span class="c360-timeline-line__label fw-medium text-dark">{{ $lineLabel }}</span>
+                @if($inlineDetail !== '')
+                    <span class="c360-timeline-line__detail">— {{ $inlineDetail }}</span>
+                @endif
+            </div>
+            <details class="c360-timeline-line__raw">
+                <summary class="c360-raw-control">Raw</summary>
+                <div class="c360-timeline-line__payload">
+    @endif
     @if($isCommunicationRow)
         <details class="c360-comm-collapse" data-c360-comm-collapse>
             <summary class="c360-comm-collapse-summary">
@@ -229,5 +254,10 @@
     @if($isCommunicationRow)
             </div>
         </details>
+    @endif
+    @if($useCompactLine)
+                </div>
+            </details>
+        </div>
     @endif
 </article>

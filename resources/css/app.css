@@ -26382,3 +26382,191 @@ body.wa-inbox-lightbox-open { overflow: hidden; }
 .wa-inbox-media-video { display: block; max-width: 280px; border-radius: 8px; }
 .wa-inbox-media-audio { display: block; width: min(280px, 100%); }
 .wa-inbox-doc-chip { display: inline-flex; align-items: center; gap: .5rem; padding: .35rem .5rem; border-radius: 8px; background: rgba(0,0,0,.04); font-size: .85rem; }
+
+.c360-timeline-collapse__summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.c360-timeline-collapse__summary::-webkit-details-marker,
+.c360-timeline-collapse__summary::marker {
+    display: none;
+    content: '';
+}
+
+.c360-timeline-chevron {
+    margin-left: 2px;
+    color: #737686;
+    font-size: 12px;
+    line-height: 1;
+}
+
+.c360-timeline-collapse:not([open]) .c360-timeline-chevron {
+    display: inline-block;
+    transform: rotate(-90deg);
+}
+
+.c360-timeline-compact .unified-timeline-filter-chip {
+    padding: 2px 9px;
+    font-size: 11.5px;
+}
+
+.c360-timeline-compact .c360-activity-panel-group-label,
+.c360-timeline-compact .unified-timeline-group-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.c360-timeline-compact .c360-activity-panel-feed,
+.c360-timeline-compact .unified-timeline,
+.c360-timeline-compact .c360-activity-panel-group-items,
+.c360-timeline-compact .unified-timeline-group-items {
+    gap: 0;
+}
+
+.c360-timeline-compact .unified-timeline-group-items {
+    padding-left: 0;
+}
+
+.c360-timeline-compact .unified-timeline-group-items::before {
+    display: none;
+}
+
+.c360-timeline-compact .c360-timeline-line,
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-timeline-line.c360-business-timeline-item {
+    display: block;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+    margin: 0;
+    padding: 6px 0;
+    border: 0;
+    border-top: 0;
+    border-bottom: 1px solid #f1f5f9;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 0.78rem;
+    line-height: 1.35;
+}
+
+.c360-timeline-compact .c360-timeline-line__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.c360-timeline-compact .c360-timeline-line__main {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    min-width: 0;
+    flex: 1 1 auto;
+    padding-right: 2.75rem;
+}
+
+.c360-timeline-compact .c360-timeline-line__date {
+    flex: 0 0 auto;
+    min-width: 46px;
+    color: #64748b;
+    font-size: 11.5px;
+}
+
+.c360-timeline-compact .c360-timeline-line__label {
+    min-width: 0;
+    overflow: hidden;
+    color: #191b23;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.c360-timeline-compact .c360-timeline-line__detail {
+    min-width: 0;
+    overflow: hidden;
+    color: #64748b;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.c360-timeline-compact .c360-timeline-line {
+    position: relative;
+}
+
+.c360-timeline-compact .c360-timeline-line__raw {
+    display: block;
+    flex: 0 0 auto;
+}
+
+.c360-timeline-compact .c360-timeline-line .c360-timeline-line__raw,
+.c360-timeline-compact .c360-timeline-line .c360-business-timeline-item-raw {
+    display: block;
+}
+
+.c360-timeline-compact .c360-timeline-line__raw > summary,
+.c360-timeline-compact .c360-raw-control {
+    position: absolute;
+    top: 6px;
+    right: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.35;
+    list-style: none;
+    cursor: pointer;
+}
+
+.c360-timeline-compact .c360-timeline-line__raw > summary::-webkit-details-marker,
+.c360-timeline-compact .c360-raw-control::-webkit-details-marker {
+    display: none;
+}
+
+.c360-timeline-compact .c360-timeline-line__payload {
+    margin-top: 4px;
+    padding-top: 4px;
+}
+
+.c360-timeline-compact:not(:has(.c360-timeline-expand:checked)) .c360-timeline-line--overflow {
+    display: none;
+}
+
+.c360-timeline-show-all {
+    position: relative;
+    margin-top: 4px;
+}
+
+.c360-timeline-expand {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+}
+
+.c360-timeline-show-all label {
+    color: #64748b;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.c360-timeline-expand:checked + label .c360-timeline-show-all__more,
+.c360-timeline-expand:not(:checked) + label .c360-timeline-show-all__less {
+    display: none;
+}

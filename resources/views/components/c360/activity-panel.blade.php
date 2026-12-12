@@ -8,6 +8,8 @@
     'showFilters' => true,
     'businessTimeline' => false,
     'timelineQuery' => null,
+    'compactLines' => false,
+    'collapsible' => false,
 ])
 
 @php
@@ -25,15 +27,32 @@
         'payments' => 'No payment events',
         'system' => 'No system events',
     ];
+    $useCompactLines = (bool) $compactLines;
+    $useCollapsible = (bool) $collapsible;
+    $compactEventTotal = 0;
+    if ($useCompactLines) {
+        foreach ($viewModel->groups as $group) {
+            $compactEventTotal += $isBusiness ? $group->items->count() : $group->events->count();
+        }
+    }
+    $timelineExpandId = 'c360-timeline-expand-'.substr(md5($heading.'|'.$compactEventTotal.'|'.$viewModel->totalCount), 0, 8);
 @endphp
 
-<div {{ $attributes->merge(['class' => 'c360-activity-panel'.($isBusiness ? ' c360-activity-panel--business' : '')]) }}
+<div {{ $attributes->merge(['class' => 'c360-activity-panel'.($isBusiness ? ' c360-activity-panel--business' : '').($useCompactLines ? ' c360-timeline-compact' : '')]) }}
      data-c360-activity-panel
      data-unified-timeline
      @if($isBusiness) data-business-timeline @endif
      @if($loadMoreUrl) data-timeline-base-url="{{ $loadMoreUrl }}" @endif>
 
-    @if($showHeading)
+    @if($useCollapsible)
+        <details class="c360-timeline-collapse" open data-c360-timeline-collapse>
+            <summary class="c360-timeline-collapse__summary c360-activity-panel-header">
+                <span class="c360-activity-panel-heading">{{ $heading }}</span>
+                <span class="c360-stitch-count" data-c360-timeline-event-count>{{ $viewModel->totalCount }} {{ $viewModel->totalCount === 1 ? 'event' : 'events' }}</span>
+                <span class="c360-timeline-chevron" aria-hidden="true">▾</span>
+            </summary>
+            <div class="c360-timeline-collapse__body">
+    @elseif($showHeading)
         <div class="c360-activity-panel-header">
             <h3 class="c360-activity-panel-heading">{{ $heading }}</h3>
             <p class="c360-activity-panel-subtitle mb-0">
@@ -119,6 +138,7 @@
             />
         @endif
     @else
+        @php $compactLineIndex = 0; @endphp
         <div class="c360-activity-panel-feed unified-timeline" role="list" data-timeline-list>
             @foreach($viewModel->groups as $group)
                 <section class="c360-activity-panel-group unified-timeline-group"
@@ -129,17 +149,34 @@
                     <div class="c360-activity-panel-group-items unified-timeline-group-items" role="list">
                         @if($isBusiness)
                             @foreach($group->items as $item)
-                                <x-c360.business-timeline-item :item="$item" />
+                                @php
+                                    $compactLineIndex++;
+                                    $overflowLine = $useCompactLines && $compactLineIndex > 5;
+                                @endphp
+                                <x-c360.business-timeline-item :item="$item" :compactLine="$useCompactLines" :overflowLine="$overflowLine" />
                             @endforeach
                         @else
                             @foreach($group->events as $event)
-                                <x-c360.activity-item :event="$event" />
+                                @php
+                                    $compactLineIndex++;
+                                    $overflowLine = $useCompactLines && $compactLineIndex > 5;
+                                @endphp
+                                <x-c360.activity-item :event="$event" :compactLine="$useCompactLines" :overflowLine="$overflowLine" />
                             @endforeach
                         @endif
                     </div>
                 </section>
             @endforeach
         </div>
+        @if($useCompactLines && $compactEventTotal > 5)
+            <div class="c360-timeline-show-all">
+                <input type="checkbox" id="{{ $timelineExpandId }}" class="c360-timeline-expand">
+                <label for="{{ $timelineExpandId }}">
+                    <span class="c360-timeline-show-all__more">Show all</span>
+                    <span class="c360-timeline-show-all__less">Show less</span>
+                </label>
+            </div>
+        @endif
 
         @if($showLoadMore && $viewModel->hasMore && $loadMoreUrl)
             <div class="c360-activity-panel-load-more unified-timeline-load-more-wrap"
@@ -155,5 +192,9 @@
                 </button>
             </div>
         @endif
+    @endif
+    @if($useCollapsible)
+            </div>
+        </details>
     @endif
 </div>
