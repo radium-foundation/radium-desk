@@ -35,8 +35,8 @@ class FinanceDashboardKpiService
     {
         $today = Carbon::now(self::TIMEZONE)->toDateString();
         $balance = $this->glCash->balance();
-        $collection = $this->todaysCollection($today);
-        $expense = $this->todaysExpense($today);
+        $collection = $this->todaysCollectionTotal($today);
+        $expense = $this->todaysExpenseTotal($today);
         $refunds = $this->pendingRefunds();
         $drafts = $this->draftExpenseCount();
 
@@ -45,7 +45,7 @@ class FinanceDashboardKpiService
                 'key' => 'cash_book_balance',
                 'label' => 'Cash Drawer Balance',
                 'value' => $this->inr($balance),
-                'hint' => 'GL 1000 · Cash on Hand',
+                'hint' => 'Company cash on hand · View breakdown',
             ],
             [
                 'key' => 'todays_collection',
@@ -72,6 +72,20 @@ class FinanceDashboardKpiService
                 'hint' => 'Pending approval',
             ],
         ];
+    }
+
+    public function todaysCollectionTotal(?string $today = null): float
+    {
+        $today ??= Carbon::now(self::TIMEZONE)->toDateString();
+
+        return $this->todaysCollection($today);
+    }
+
+    public function todaysExpenseTotal(?string $today = null): float
+    {
+        $today ??= Carbon::now(self::TIMEZONE)->toDateString();
+
+        return $this->todaysExpense($today);
     }
 
     private function todaysCollection(string $today): float

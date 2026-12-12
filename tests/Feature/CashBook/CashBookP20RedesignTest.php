@@ -180,7 +180,7 @@ class CashBookP20RedesignTest extends TestCase
             ->post(route('cash-book.store'), [
                 'type' => CashBookEntryType::Expense->value,
                 'amount' => '2500.00',
-                'category' => CashBookExpenseCategory::Travel->value,
+                'category' => CashBookExpenseCategory::Miscellaneous->value,
                 'remark' => 'Auto fare',
                 'entry_date' => now()->toDateString(),
                 'receipt' => UploadedFile::fake()->image('fare.jpg'),
