@@ -69,6 +69,39 @@ class DashboardService
      */
     public function statsForInitialDashboardRender(User $user): array
     {
+        $store = app(Dashboard\DashboardLastCapturedKpiStore::class);
+        $captured = $store->get($user->id);
+
+        if ($store->isFresh($captured)
+            && array_key_exists('open_cases', $captured)
+            && array_key_exists('overdue_cases', $captured)
+            && array_key_exists('waiting_cases', $captured)) {
+            $onlineUsers = $this->onlineUsers();
+            $stats = [
+                ...$this->slowChangingStatsFor($user),
+                'online_count' => $onlineUsers->count(),
+                'online_users' => $onlineUsers,
+                'kpi_strip_pending' => false,
+                'kpi_strip_stale' => false,
+                'open_cases' => (int) $captured['open_cases'],
+                'open_incidents' => (int) ($captured['open_cases'] ?? 0),
+                'overdue_cases' => (int) $captured['overdue_cases'],
+                'waiting_cases' => (int) $captured['waiting_cases'],
+                'total_active_cases' => $captured['total_active_cases'] ?? null,
+                'pending_refunds' => $captured['pending_refunds'] ?? null,
+                'email_intake_widget' => $captured['email_intake_widget'] ?? null,
+                'whatsapp_inbox_widget' => $captured['whatsapp_inbox_widget'] ?? null,
+                'todo_widget' => $captured['todo_widget'] ?? null,
+                'hardware_stuck_orders' => $captured['hardware_stuck_orders'] ?? null,
+                'hardware_stuck_orders_meta' => $captured['hardware_stuck_orders_meta'] ?? null,
+            ];
+
+            $stats = $this->applyCachedHardwareStuckOrdersStats($stats, $user);
+            $this->queueHardwareStuckSnapshotRefreshIfNeeded($user);
+
+            return $stats;
+        }
+
         $stats = [
             ...$this->buildFastChangingStats(
                 $user,
@@ -80,7 +113,7 @@ class DashboardService
 
         $stats = $this->applyCachedHardwareStuckOrdersStats($stats, $user);
         $this->queueHardwareStuckSnapshotRefreshIfNeeded($user);
-        app(Dashboard\DashboardLastCapturedKpiStore::class)->capture($user, $stats);
+        $store->capture($user, $stats);
 
         return $stats;
     }
@@ -104,7 +137,8 @@ class DashboardService
             'online_users' => $onlineUsers,
             ...$this->slowChangingStatsFor($user),
         ];
-        $captured = app(Dashboard\DashboardLastCapturedKpiStore::class)->get($user->id);
+        $store = app(Dashboard\DashboardLastCapturedKpiStore::class);
+        $captured = $store->get($user->id);
 
         if ($captured === null) {
             return [
@@ -116,7 +150,7 @@ class DashboardService
         return [
             ...$base,
             'kpi_strip_pending' => false,
-            'kpi_strip_stale' => true,
+            'kpi_strip_stale' => ! $store->isFresh($captured),
             'open_cases' => (int) ($captured['open_cases'] ?? 0),
             'open_incidents' => (int) ($captured['open_cases'] ?? 0),
             'overdue_cases' => (int) ($captured['overdue_cases'] ?? 0),
@@ -126,6 +160,8 @@ class DashboardService
             'email_intake_widget' => $captured['email_intake_widget'] ?? null,
             'whatsapp_inbox_widget' => $captured['whatsapp_inbox_widget'] ?? null,
             'todo_widget' => $captured['todo_widget'] ?? null,
+            'hardware_stuck_orders' => $captured['hardware_stuck_orders'] ?? null,
+            'hardware_stuck_orders_meta' => $captured['hardware_stuck_orders_meta'] ?? null,
         ];
     }
 

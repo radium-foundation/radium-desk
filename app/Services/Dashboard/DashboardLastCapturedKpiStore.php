@@ -45,10 +45,46 @@ final class DashboardLastCapturedKpiStore
                 : null,
             'email_intake_widget' => $this->jsonArray($stats['email_intake_widget'] ?? null),
             'todo_widget' => $this->jsonArray($stats['todo_widget'] ?? null),
+            'whatsapp_inbox_widget' => $this->jsonArray($stats['whatsapp_inbox_widget'] ?? null),
+            'hardware_stuck_orders' => $this->jsonArray($stats['hardware_stuck_orders'] ?? null),
+            'hardware_stuck_orders_meta' => $this->jsonArray($stats['hardware_stuck_orders_meta'] ?? null),
             'captured_at' => now()->toIso8601String(),
         ];
 
         Cache::put($this->key($user->id), $snapshot, now()->addSeconds($this->ttlSeconds()));
+    }
+
+    public function forget(int $userId): void
+    {
+        Cache::forget($this->key($userId));
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $captured
+     */
+    public function isFresh(?array $captured): bool
+    {
+        if ($captured === null) {
+            return false;
+        }
+
+        $capturedAt = $captured['captured_at'] ?? null;
+        if (! is_string($capturedAt) || $capturedAt === '') {
+            return false;
+        }
+
+        try {
+            $instant = \Illuminate\Support\Carbon::parse($capturedAt);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $instant->greaterThanOrEqualTo(now()->subSeconds($this->freshWindowSeconds()));
+    }
+
+    public function freshWindowSeconds(): int
+    {
+        return max(15, min(300, (int) config('dashboard.kpi_fresh_window_seconds', 60)));
     }
 
     public function ttlSeconds(): int

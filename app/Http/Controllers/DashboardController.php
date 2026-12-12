@@ -112,12 +112,13 @@ class DashboardController extends Controller
             }
         }
 
-        $deferHardwareStuckSummary = ! $isHardwareWorkspace
-            && $this->dashboardService->shouldDeferHardwareStuckSummary($user);
-
         $stats = $isHardwareWorkspace
             ? $this->dashboardService->statsForHardwareShell($user)
             : $this->dashboardService->statsForInitialDashboardRender($user);
+
+        $deferHardwareStuckSummary = ! $isHardwareWorkspace
+            && $this->dashboardService->shouldDeferHardwareStuckSummary($user)
+            && ! is_array($stats['hardware_stuck_orders'] ?? null);
 
         return view('dashboard.index', [
             'stats' => $stats,

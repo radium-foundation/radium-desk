@@ -194,6 +194,12 @@ return [
     'kpi_last_captured_ttl_seconds' => max(900, min(1800, (int) env('DASHBOARD_KPI_LAST_CAPTURED_TTL_SECONDS', 1200))),
 
     /*
+    | Seconds after capture during which dashboard tab switches reuse the KPI
+    | snapshot instead of recomputing MySQL aggregates (clamped 15–300).
+    */
+    'kpi_fresh_window_seconds' => max(15, min(300, (int) env('DASHBOARD_KPI_FRESH_WINDOW_SECONDS', 60))),
+
+    /*
     |--------------------------------------------------------------------------
     | Hardware workspace Ably / Reverb hint
     |--------------------------------------------------------------------------
