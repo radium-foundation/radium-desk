@@ -252,10 +252,17 @@ const createTodoModal = (root = document) => {
             return;
         }
 
-        updateTodoNavbarBadge(
-            Number.isFinite(openCount) ? openCount : 0,
-            Number.isFinite(overdueCount) ? overdueCount : 0,
-        );
+        const resolvedOpen = Number.isFinite(openCount) ? openCount : 0;
+        const resolvedOverdue = Number.isFinite(overdueCount) ? overdueCount : 0;
+
+        updateTodoNavbarBadge(resolvedOpen, resolvedOverdue);
+
+        const countEl = modalEl.querySelector('[data-todo-modal-count]');
+
+        if (countEl && Number.isFinite(openCount)) {
+            countEl.textContent = String(resolvedOpen);
+            countEl.hidden = resolvedOpen <= 0;
+        }
     };
 
     const submitMutation = async (form) => {
@@ -515,11 +522,11 @@ const updateTodoNavbarBadge = (openCount, overdueCount) => {
     if (overdueCount > 0) {
         if (!badge) {
             badge = document.createElement('span');
-            badge.className = 'position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger todo-navbar-count-badge';
+            badge.className = 'badge rounded-pill bg-danger todo-navbar-count-badge topbar-icon-count-badge';
             trigger.appendChild(badge);
         }
 
-        badge.className = 'position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger todo-navbar-count-badge';
+        badge.className = 'badge rounded-pill bg-danger todo-navbar-count-badge topbar-icon-count-badge';
         badge.textContent = overdueCount > 99 ? '99+' : String(overdueCount);
 
         return;
@@ -531,7 +538,7 @@ const updateTodoNavbarBadge = (openCount, overdueCount) => {
             trigger.appendChild(badge);
         }
 
-        badge.className = 'position-absolute top-0 start-100 translate-middle badge rounded-pill bg-secondary todo-navbar-count-badge';
+        badge.className = 'badge rounded-pill bg-secondary todo-navbar-count-badge topbar-icon-count-badge';
         badge.textContent = openCount > 99 ? '99+' : String(openCount);
 
         return;

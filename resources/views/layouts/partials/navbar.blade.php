@@ -54,11 +54,11 @@
             >
                 <i class="bi bi-check2-square" aria-hidden="true"></i>
                 @if(($todoNavbarOverdueCount ?? 0) > 0)
-                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger todo-navbar-count-badge">
+                    <span class="badge rounded-pill bg-danger todo-navbar-count-badge topbar-icon-count-badge">
                         {{ ($todoNavbarOverdueCount ?? 0) > 99 ? '99+' : $todoNavbarOverdueCount }}
                     </span>
                 @elseif(($todoNavbarOpenCount ?? 0) > 0)
-                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-secondary todo-navbar-count-badge">
+                    <span class="badge rounded-pill bg-secondary todo-navbar-count-badge topbar-icon-count-badge">
                         {{ ($todoNavbarOpenCount ?? 0) > 99 ? '99+' : $todoNavbarOpenCount }}
                     </span>
                 @endif

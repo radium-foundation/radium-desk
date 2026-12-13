@@ -5688,15 +5688,41 @@ a.dashboard-hardware-pagination__btn:focus {
     padding: 0;
 }
 
+.topbar-icon-count-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    font-size: 10px;
+    line-height: 1;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
 .notification-count-badge {
-    font-size: 0.625rem;
-    min-width: 1.1rem;
+    /* extends .topbar-icon-count-badge */
+}
+
+.todo-navbar-count-badge {
+    /* extends .topbar-icon-count-badge */
 }
 
 .notification-dropdown {
-    width: min(22rem, 92vw);
+    width: 360px;
+    max-width: calc(100vw - 24px);
+    right: 0;
     max-height: 24rem;
+    overflow-x: hidden;
     overflow-y: auto;
+}
+
+.notification-dropdown-item__title,
+.notification-dropdown-item__message {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .notification-dropdown-item--unread {

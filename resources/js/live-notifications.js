@@ -212,7 +212,7 @@ const updateUnreadBadge = (root, unreadCount) => {
 
     if (!badge) {
         badge = document.createElement('span');
-        badge.className = 'position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger notification-count-badge';
+        badge.className = 'badge rounded-pill bg-danger notification-count-badge topbar-icon-count-badge';
         bellButton.appendChild(badge);
     }
 
@@ -232,11 +232,37 @@ const flushPendingBellHtml = () => {
     replaceNotificationBell(html);
 };
 
-const clearBellUnreadStyling = (root) => {
-    root.querySelectorAll('.notification-dropdown-item--unread').forEach((item) => {
-        item.classList.remove('notification-dropdown-item--unread');
+const ensureBellCaughtUpEmptyState = (root) => {
+    const dropdown = root.querySelector('.notification-dropdown');
+
+    if (!dropdown) {
+        return;
+    }
+
+    dropdown.querySelectorAll('a.notification-dropdown-item').forEach((item) => {
+        item.remove();
     });
+
     root.querySelector('[data-notification-mark-all-read]')?.remove();
+
+    let empty = dropdown.querySelector('[data-notification-bell-empty]');
+
+    if (!empty) {
+        empty = document.createElement('div');
+        empty.className = 'dropdown-item-text text-muted small py-3 text-center';
+        empty.setAttribute('data-notification-bell-empty', '');
+
+        const divider = dropdown.querySelector('.dropdown-divider');
+
+        if (divider) {
+            dropdown.insertBefore(empty, divider);
+        } else {
+            dropdown.appendChild(empty);
+        }
+    }
+
+    empty.textContent = 'All caught up';
+    empty.hidden = false;
 };
 
 const bindNotificationMarkAllRead = (root) => {
@@ -280,7 +306,10 @@ const bindNotificationMarkAllRead = (root) => {
             const unreadCount = Number(data.unread_count ?? 0);
 
             updateUnreadBadge(root, unreadCount);
-            clearBellUnreadStyling(root);
+            ensureBellCaughtUpEmptyState(root);
+            document.dispatchEvent(new CustomEvent('notifications:unread-count', {
+                detail: { unreadCount },
+            }));
         } catch (error) {
             // Ignore transient network errors; user can retry or use the inbox page.
         } finally {

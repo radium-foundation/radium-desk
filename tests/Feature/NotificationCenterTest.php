@@ -207,7 +207,7 @@ class NotificationCenterTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('notification-count-badge', false)
-            ->assertSee('View All Notifications');
+            ->assertSee('View all notifications');
 
         $this->assertSame(1, $user->fresh()->unreadNotifications()->count());
     }

@@ -166,6 +166,25 @@ class NotificationInboxUpgradeTest extends TestCase
             ->assertDontSee('>Open<', false);
     }
 
+    public function test_notification_bell_preview_lists_unread_only(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $this->seedNotificationOfType($user, ServiceCaseAssignedNotification::class, 'Unread preview item');
+        $this->seedNotificationOfType($user, TransactionCompletedNotification::class, 'Read preview item');
+        $readId = $user->notifications()
+            ->where('type', TransactionCompletedNotification::class)
+            ->value('id');
+        $user->notifications()->where('id', $readId)->update(['read_at' => now()]);
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Unread preview item', false)
+            ->assertDontSee('Read preview item', false);
+    }
+
     public function test_notification_bell_shows_mark_all_read_only_when_unread_exists(): void
     {
         $user = User::factory()->create();
