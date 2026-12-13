@@ -1,3 +1,13 @@
+## 4.2.159 — 2026-12-13 — Role-based operational in-app alerts (P31 / PR #623)
+
+- **P31 (PR #623):** Minimalist role-scoped in-app notifications for low stock, Shiprocket exceptions, ACPL/Startek wallet or sync failures, and cash-book approval; deduped database bell delivery with safe hook isolation; inbox-translate Gemini default `gemini-3.5-flash-lite`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261212T203002Z`** (`cloud_uploaded`, `artifacts_verified: true`, `<24h`); **no new dump**.
+- Rollback target: **v4.2.158** / **`fe0a2a947`** (short **`fe0a2a9`**).
+- Merge commit (PR #623): **`4bad8dce0`** (short **`4bad8dce`**).
+- Pre-RIP: **`RIP-131226-1953-radium-desk-topbar-badge-micro-pill-fe0a2a9`** (live **`v4.2.158`** / **`fe0a2a94`**).
+
 ## 4.2.158 — 2026-12-13 — Soft-red micro-pill topbar count badges (P25 / PR #622)
 
 - **P25 (PR #622):** `.topbar-icon-count-badge` on notifications bell and to-do topbar buttons — soft-red pill (`#fee2e2`), deep red text (`#b91c1c`), white ring; Vite CSS rebuild at deploy.
