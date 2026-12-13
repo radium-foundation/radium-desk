@@ -1,3 +1,13 @@
+## 4.2.158 — 2026-12-13 — Soft-red micro-pill topbar count badges (P25 / PR #622)
+
+- **P25 (PR #622):** `.topbar-icon-count-badge` on notifications bell and to-do topbar buttons — soft-red pill (`#fee2e2`), deep red text (`#b91c1c`), white ring; Vite CSS rebuild at deploy.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261212T203002Z`** (`cloud_uploaded`, `artifacts_verified: true`, `<26h`); **no new dump**.
+- Rollback target: **v4.2.157** / **`dbe636749`** (short **`dbe6367`**).
+- Merge commit (PR #622): **`c34921cda`** (short **`c34921c`**).
+- Pre-RIP: **`RIP-131226-1945-radium-desk-wa-needs-reply-sidebar-dbe6367`** (live **`v4.2.157`** / **`dbe636749`**).
+
 ## 4.2.157 — 2026-12-13 — WhatsApp Needs Reply sidebar drops replied threads (P24 / PR #621)
 
 - **P24 (PR #621):** With **Needs Reply** on, WhatsApp inbox no longer prepends the open `wa_id` into the sidebar after a human reply, template send, or dismiss; the chat pane still loads via `threadMessages()`.
