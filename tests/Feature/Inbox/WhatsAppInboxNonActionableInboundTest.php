@@ -65,6 +65,44 @@ class WhatsAppInboxNonActionableInboundTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_needs_reply_sidebar_excludes_replied_thread_even_when_preferred_wa_id(): void
+    {
+        $agent = $this->supportAgent();
+        $tz = config('app.timezone');
+        Carbon::setTestNow(Carbon::parse('2026-12-12 12:00:00', $tz));
+
+        $this->waInbound('wamid.NEEDS', 'Please help', Carbon::parse('2026-12-12 10:00:00', $tz));
+        $this->waOutbound('wamid.REPLY', 'On it', Carbon::parse('2026-12-12 10:05:00', $tz), $agent->id);
+
+        $service = app(WhatsAppCloudInboxService::class);
+        $needsReplyPayload = $service->threads(
+            tab: 'customers',
+            needsReplyOnly: true,
+            preferredWaId: self::WA_ID,
+        );
+
+        $this->assertSame(
+            [],
+            collect($needsReplyPayload['threads'])->pluck('wa_id')->all(),
+        );
+        $this->assertSame(0, (int) $needsReplyPayload['needs_reply_count']);
+
+        $messages = $service->threadMessages(self::WA_ID);
+        $this->assertCount(2, $messages['messages'] ?? []);
+        $this->assertStringContainsString('On it', collect($messages['messages'])->pluck('body')->implode("\n"));
+
+        $html = (string) $this->actingAs($agent)->get(route('whatsapp-cloud.inbox', [
+            'needs_reply' => 1,
+            'wa_id' => self::WA_ID,
+        ]))->assertOk()->getContent();
+
+        $this->assertStringContainsString('No conversations in this tab', $html);
+        $this->assertStringContainsString('On it', $html);
+        $this->assertSame(0, substr_count($html, 'wa-inbox-thread-item'));
+
+        Carbon::setTestNow();
+    }
+
     public function test_actionable_inbound_after_human_reply_still_needs_reply_and_sla(): void
     {
         $agent = $this->supportAgent();
