@@ -1,3 +1,13 @@
+## 4.2.156 — 2026-12-13 — Minimalist red-number topbar count badges (P17 / PR #620)
+
+- **P17 (PR #620):** `.topbar-icon-count-badge` on notifications bell and to-do topbar buttons — bold red numerals (`#dc2626`) at the icon shoulder; no solid red pill / white ring (`resources/css/app.css` only).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261212T203002Z`** (`cloud_uploaded`, `artifacts_verified: true`, `<26h`); **no new dump**.
+- Rollback target: **v4.2.155** / **`aa481b37d`** (short **`aa481b37`**).
+- Merge commit (PR #620): **`a69802cb6`** (short **`a69802c`**).
+- Pre-RIP: **`RIP-131226-1134-radium-desk-frameless-icons-stop-tx-notif-aa481b3`** (live **`aa481b37`** / `v4.2.155`).
+
 ## 4.2.155 — 2026-12-13 — Frameless topbar icons & stop Transaction ID Added notif (P14 / PR #619)
 
 - **P14 (PR #619):** Frameless topbar icon buttons for notifications and to-do (Blade + `resources/css/app.css`); stops noisy in-app **Transaction ID Added** notifications while keeping transaction saves and timeline behavior.
