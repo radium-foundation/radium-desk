@@ -15,6 +15,10 @@ final class ShipmentProviderTrackPersister
      */
     public function persist(Shipment $shipment, ShiprocketTrackResult $track, array $normalized): Shipment
     {
+        $previousNormalized = filled($shipment->provider_track_normalized)
+            ? (string) $shipment->provider_track_normalized
+            : null;
+
         $fields = $track->parsedFields;
         $updates = [
             'provider_track_status' => $normalized['provider_track_status'],
@@ -62,6 +66,41 @@ final class ShipmentProviderTrackPersister
             }
         }
 
+        $this->maybeDispatchShiprocketTrackingException($saved, $normalized['normalized'], $previousNormalized);
+
         return $saved;
+    }
+
+    private function maybeDispatchShiprocketTrackingException(
+        Shipment $shipment,
+        ShiprocketTrackNormalized $normalized,
+        ?string $previousNormalized,
+    ): void {
+        if (! in_array($normalized, [ShiprocketTrackNormalized::Ndr, ShiprocketTrackNormalized::Rto], true)) {
+            return;
+        }
+
+        if ($previousNormalized === $normalized->value) {
+            return;
+        }
+
+        $state = $normalized === ShiprocketTrackNormalized::Ndr ? 'ndr' : 'rto';
+        $detail = trim((string) ($shipment->last_scan_activity ?? $shipment->provider_track_status ?? $normalized->workspaceStatusLabel()));
+        if ($detail === '') {
+            $detail = $normalized->workspaceStatusLabel();
+        }
+
+        try {
+            app(\App\Services\Notifications\OperationalAlertHooks::class)->shiprocketException(
+                $shipment,
+                $state,
+                $detail,
+            );
+        } catch (\Throwable $exception) {
+            Log::warning('shiprocket_tracking_exception_alert_failed', [
+                'shipment_id' => $shipment->id,
+                'message' => $exception->getMessage(),
+            ]);
+        }
     }
 }

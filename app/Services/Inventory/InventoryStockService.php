@@ -1187,6 +1187,10 @@ class InventoryStockService
 
         $this->maybeDispatchStorefrontAvailabilitySync($product, $availableDelta);
 
+        if ($availableDelta < 0) {
+            $this->maybeDispatchOperationalLowStockAlert($product, $branch, (int) $available);
+        }
+
         return $balance;
     }
 
@@ -1206,6 +1210,19 @@ class InventoryStockService
 
             app(InventoryAvailabilitySyncService::class)->dispatchIfEligible($fresh);
         });
+    }
+
+    private function maybeDispatchOperationalLowStockAlert(
+        InventoryProduct $product,
+        InventoryBranch $branch,
+        int $availableQty,
+    ): void {
+        try {
+            app(\App\Services\Notifications\OperationalAlertHooks::class)
+                ->lowStockAfterDeduction($product, $branch, $availableQty);
+        } catch (\Throwable) {
+            // Alert dispatch must never block stock updates.
+        }
     }
 
     private function assertProductSerialized(InventoryProduct $product): void

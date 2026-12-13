@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Oem;
 
 use App\Http\Controllers\Controller;
+use App\Services\Notifications\OperationalAlertHooks;
 use App\Services\Oem\Startek\Exceptions\StartekAcplDisabledException;
 use App\Services\Oem\Startek\StartekAcplAdapterService;
 use App\Support\CashBook\CashBookAccess;
@@ -32,6 +33,8 @@ final class StartekAcplController extends Controller
                 'message' => $exception->getMessage(),
             ], 503);
         } catch (\Throwable $exception) {
+            app(OperationalAlertHooks::class)->acplApiFailure('lookup', 'Startek ACPL lookup failed.');
+
             return response()->json([
                 'enabled' => true,
                 'message' => 'Startek ACPL lookup failed.',
@@ -65,10 +68,17 @@ final class StartekAcplController extends Controller
                 'message' => $exception->getMessage(),
             ], 503);
         } catch (\Throwable) {
+            app(OperationalAlertHooks::class)->acplApiFailure('wallet', 'Startek ACPL wallet summary failed.');
+
             return response()->json([
                 'enabled' => true,
                 'message' => 'Startek ACPL wallet summary failed.',
             ], 502);
+        }
+
+        $walletThreshold = (float) config('operational_role_alerts.acpl_wallet_low_threshold', 5000);
+        if ($summary->availableCredit < $walletThreshold) {
+            app(OperationalAlertHooks::class)->acplLowBalance($summary->availableCredit, $walletThreshold);
         }
 
         return response()->json([
@@ -100,6 +110,8 @@ final class StartekAcplController extends Controller
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (\Throwable) {
+            app(OperationalAlertHooks::class)->acplApiFailure('quote_preview', 'Startek ACPL renewal quote preview failed.');
+
             return response()->json([
                 'enabled' => true,
                 'message' => 'Startek ACPL renewal quote preview failed.',

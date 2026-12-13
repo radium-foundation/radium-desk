@@ -126,6 +126,12 @@ class HardwareShipmentDocumentsService
                     }
                 }
 
+                $this->notifyShiprocketPickupFailure(
+                    $shipment,
+                    $result->error ?? 'Shiprocket rejected pickup generation.',
+                    $actor,
+                );
+
                 throw ValidationException::withMessages([
                     'shipping' => $result->error ?? 'Shiprocket rejected pickup generation.',
                 ]);
@@ -378,12 +384,47 @@ class HardwareShipmentDocumentsService
                 ]);
             }
 
+            if ($action === 'label') {
+                $this->notifyShiprocketDocumentFailure(
+                    $shipment,
+                    'label_failed',
+                    $result->error ?? 'Shiprocket rejected '.$action.' generation.',
+                );
+            }
+
             throw ValidationException::withMessages([
                 'shipping' => $result->error ?? 'Shiprocket rejected '.$action.' generation.',
             ]);
         }
 
         return $result;
+    }
+
+    private function notifyShiprocketPickupFailure(Shipment $shipment, string $detail, ?User $actor): void
+    {
+        try {
+            app(\App\Services\Notifications\OperationalAlertHooks::class)->shiprocketException(
+                $shipment,
+                'pickup_failed',
+                $detail,
+                $actor,
+            );
+        } catch (Throwable) {
+            // Best-effort alert only.
+        }
+    }
+
+    private function notifyShiprocketDocumentFailure(Shipment $shipment, string $state, string $detail): void
+    {
+        try {
+            app(\App\Services\Notifications\OperationalAlertHooks::class)->shiprocketException(
+                $shipment,
+                $state,
+                $detail,
+            );
+        } catch (Throwable) {
+            // Best-effort alert only.
+        }
     }
 
     private function assertAwbReady(HardwareFulfilment $fulfilment, Shipment $shipment): void
