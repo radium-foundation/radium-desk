@@ -3,19 +3,22 @@
 namespace Tests\Feature;
 
 use App\Enums\IncidentSource;
+use App\Enums\NewContactIntent;
 use App\Enums\TeamAvailabilityStatus;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
-use App\Services\Operations\PresenceEngineService;
 use App\Notifications\HighPriorityServiceCaseNotification;
 use App\Notifications\ServiceCaseAssignedNotification;
 use App\Notifications\ServiceCaseReassignedNotification;
 use App\Notifications\TransactionCompletedNotification;
 use App\Services\IncidentReferenceService;
+use App\Services\Operations\PresenceEngineService;
+use App\Services\SettingService;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -33,7 +36,7 @@ class NotificationCenterTest extends TestCase
 
     private function configureAssignee(User $admin): void
     {
-        app(\App\Services\SettingService::class)->setMany([
+        app(SettingService::class)->setMany([
             'assignment.timezone' => config('app.timezone'),
             'assignment.day_shift_start' => '09:00',
             'assignment.day_shift_end' => '18:30',
@@ -73,7 +76,7 @@ class NotificationCenterTest extends TestCase
 
         $response = $this->actingAs($agent)->post(route('service-requests.quick.store'), [
             'action' => 'new_contact',
-            'intent' => \App\Enums\NewContactIntent::ExistingDeviceService->value,
+            'intent' => NewContactIntent::ExistingDeviceService->value,
             'customer_name' => 'High Priority Customer',
             'serial_number' => '7881961',
             'product' => 'MFS 110',
@@ -133,10 +136,8 @@ class NotificationCenterTest extends TestCase
         Notification::assertNotSentTo($assignee, ServiceCaseReassignedNotification::class);
     }
 
-    public function test_transaction_assignment_notifies_creator_and_assignee(): void
+    public function test_transaction_assignment_does_not_create_transaction_id_added_notifications(): void
     {
-        Notification::fake();
-
         $assignee = $this->createAssigneeAdmin();
 
         $agent = User::factory()->create(['name' => 'Creator Agent']);
@@ -173,8 +174,21 @@ class NotificationCenterTest extends TestCase
             ])
             ->assertRedirect(route('orders.show', $order));
 
-        Notification::assertSentTo($agent, TransactionCompletedNotification::class);
-        Notification::assertSentTo($assignee, TransactionCompletedNotification::class);
+        $this->assertSame('TX-NOTIFY-001', $order->fresh()->transaction_id);
+
+        $this->assertSame(
+            0,
+            DB::table('notifications')
+                ->where('type', TransactionCompletedNotification::class)
+                ->count(),
+        );
+
+        $this->assertSame(
+            0,
+            DB::table('notifications')
+                ->where('data', 'like', '%Transaction ID Added%')
+                ->count(),
+        );
     }
 
     public function test_navbar_shows_unread_notification_count(): void

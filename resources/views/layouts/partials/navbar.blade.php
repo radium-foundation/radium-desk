@@ -45,7 +45,7 @@
         @can('viewAny', \App\Models\Todo::class)
             <button
                 type="button"
-                class="btn btn-light border position-relative"
+                class="btn topbar-icon-btn position-relative"
                 data-todo-modal-open
                 data-todo-url="{{ route('todos.index') }}"
                 aria-label="Open To-Dos"
@@ -54,11 +54,11 @@
             >
                 <i class="bi bi-check2-square" aria-hidden="true"></i>
                 @if(($todoNavbarOverdueCount ?? 0) > 0)
-                    <span class="badge rounded-pill bg-danger todo-navbar-count-badge topbar-icon-count-badge">
+                    <span class="todo-navbar-count-badge topbar-icon-count-badge">
                         {{ ($todoNavbarOverdueCount ?? 0) > 99 ? '99+' : $todoNavbarOverdueCount }}
                     </span>
                 @elseif(($todoNavbarOpenCount ?? 0) > 0)
-                    <span class="badge rounded-pill bg-secondary todo-navbar-count-badge topbar-icon-count-badge">
+                    <span class="todo-navbar-count-badge topbar-icon-count-badge">
                         {{ ($todoNavbarOpenCount ?? 0) > 99 ? '99+' : $todoNavbarOpenCount }}
                     </span>
                 @endif

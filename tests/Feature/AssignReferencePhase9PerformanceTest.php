@@ -153,11 +153,11 @@ class AssignReferencePhase9PerformanceTest extends TestCase
         );
 
         $this->assertSame(
-            16,
+            0,
             DB::table('notifications')
                 ->where('type', TransactionCompletedNotification::class)
                 ->count(),
-            'Expected 8 orders × (admin creator + assignee) database notifications',
+            'Transaction ID Added in-app notifications are disabled (P14)',
         );
 
         $this->assertLessThan(

@@ -427,9 +427,11 @@ body.bg-light .dashboard-realtime-connection-indicator {
     color: #ef4444;
 }
 
-.notification-bell-btn .bi-bell {
-    font-size: 1rem;
+.topbar-icon-btn .bi-bell,
+.topbar-icon-btn .bi-check2-square {
+    font-size: 1.25rem;
     line-height: 1;
+    color: #1e293b;
 }
 
 html.sidebar-expanded .app-sidebar {
@@ -5679,24 +5681,45 @@ a.dashboard-hardware-pagination__btn:focus {
     background-color: var(--bs-body-bg, #fff);
 }
 
+.topbar-icon-btn,
 .notification-bell-btn {
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 38px;
+    height: 38px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 9999px;
+    color: #1e293b;
+}
+
+.topbar-icon-btn:hover,
+.topbar-icon-btn:focus-visible,
+.notification-bell-btn:hover,
+.notification-bell-btn:focus-visible {
+    background: rgba(15, 23, 42, 0.06);
+    border: none;
+    box-shadow: none;
+    color: #1e293b;
 }
 
 .topbar-icon-count-badge {
     position: absolute;
-    top: -4px;
-    right: -4px;
-    font-size: 10px;
-    line-height: 1;
+    top: 2px;
+    right: 2px;
     min-width: 18px;
     height: 18px;
-    padding: 0 5px;
+    padding: 0 4px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    border-radius: 9999px;
+    border: 2px solid #ffffff;
+    background: #ef4444;
+    color: #ffffff;
     display: inline-flex;
     align-items: center;
     justify-content: center;
