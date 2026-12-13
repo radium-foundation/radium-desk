@@ -1,3 +1,11 @@
+## 4.2.155 — 2026-12-13 — Frameless topbar icons & stop Transaction ID Added notif (P14 / PR #619)
+
+- **P14 (PR #619):** Frameless topbar icon buttons for notifications and to-do (Blade + `resources/css/app.css`); stops noisy in-app **Transaction ID Added** notifications while keeping transaction saves and timeline behavior.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Rollback target: **v4.2.154** / **`f1a1ac934`** (short **`f1a1ac9`**).
+- Merge commit (PR #619): **`3255a7255`** (short **`3255a72`**).
+
 ## 4.2.154 — 2026-12-13 — Navbar bell popover, unread clear & compact badges (P9 / PR #617)
 
 - **P9 (PR #617):** Notification bell dropdown fixes horizontal overflow and text clipping; preview shows unread only (up to 15). Mark all read clears the popover to “All caught up” and syncs the notifications inbox UI.
