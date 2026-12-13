@@ -5,6 +5,7 @@ namespace App\Services\Operations;
 use App\Data\Operations\LateLoginGateDecision;
 use App\Enums\LateLoginBlockStatus;
 use App\Enums\LateLoginBlockTrigger;
+use App\Enums\LateLoginGateInAppKind;
 use App\Models\LateLoginUnblock;
 use App\Models\LeaveRequest;
 use App\Models\TeamMemberWorkSchedule;
@@ -265,13 +266,39 @@ class LateLoginGateService
             'Open Late-Login Blocks: '.$url,
         ]);
 
+        $this->notifyUserInApp(
+            $user,
+            'Late login blocked',
+            'You are '.$minutesLate.' min late ('.$trigger->label().'). Late logins this month: '.$monthlyCount.'.',
+            $url,
+            LateLoginGateInAppKind::LoginLockSubject,
+        );
+
         $this->notifyRecipients(
             recipients: $this->blockRecipients(),
             title: 'Late login blocked',
             message: $name.' is '.$minutesLate.' min late ('.$trigger->label().'). Late logins this month: '.$monthlyCount.'.',
             url: $url,
             telegramText: $message,
+            inAppKind: LateLoginGateInAppKind::LoginLockEscalation,
         );
+    }
+
+    private function notifyUserInApp(
+        User $user,
+        string $title,
+        string $message,
+        string $url,
+        LateLoginGateInAppKind $kind,
+    ): void {
+        try {
+            $user->notify(new LateLoginGateNotification($title, $message, $url, $kind));
+        } catch (\Throwable $exception) {
+            Log::warning('late_login.subject_in_app_failed', [
+                'user_id' => $user->id,
+                'error' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function notifyWarningOnce(
@@ -301,11 +328,18 @@ class LateLoginGateService
             $url = route('workforce-management.late-login-blocks.index');
             $name = $user->name ?: 'Staff member';
             $shiftStart = $this->shiftStartLabel($user, $at);
-            $this->notifyRecipients(
+            $staffTitle = 'Late login warning';
+            $staffMessage = 'You signed in '.$minutesLate.' min after '.$shiftStart.' IST. '.$banner;
+            $this->notifyUserInApp(
+                $user,
+                $staffTitle,
+                $staffMessage,
+                $url,
+                LateLoginGateInAppKind::LateLoginWarning,
+            );
+
+            $this->notifyTelegramOnly(
                 recipients: $this->shipraRecipients(),
-                title: '4th late login this month',
-                message: $name.' signed in '.$minutesLate.' min after '.$shiftStart.' IST. '.$banner,
-                url: $url,
                 telegramText: implode("\n", [
                     'Late login notice',
                     '',
@@ -331,10 +365,11 @@ class LateLoginGateService
         string $message,
         string $url,
         string $telegramText,
+        LateLoginGateInAppKind $inAppKind = LateLoginGateInAppKind::LoginLockEscalation,
     ): void {
         foreach ($recipients as $recipient) {
             try {
-                $recipient->notify(new LateLoginGateNotification($title, $message, $url));
+                $recipient->notify(new LateLoginGateNotification($title, $message, $url, $inAppKind));
             } catch (\Throwable $exception) {
                 Log::warning('late_login.in_app_failed', [
                     'recipient_id' => $recipient->id,
@@ -342,19 +377,34 @@ class LateLoginGateService
                 ]);
             }
 
-            $chatId = trim((string) $recipient->telegram_chat_id);
-            if ($chatId === '' || ! $recipient->telegram_notifications_enabled) {
-                continue;
-            }
+            $this->sendTelegramTo($recipient, $telegramText);
+        }
+    }
 
-            try {
-                $this->telegram->sendMessage($chatId, $telegramText);
-            } catch (\Throwable $exception) {
-                Log::warning('late_login.telegram_failed', [
-                    'recipient_id' => $recipient->id,
-                    'error' => $exception->getMessage(),
-                ]);
-            }
+    /**
+     * @param  Collection<int, User>  $recipients
+     */
+    private function notifyTelegramOnly(Collection $recipients, string $telegramText): void
+    {
+        foreach ($recipients as $recipient) {
+            $this->sendTelegramTo($recipient, $telegramText);
+        }
+    }
+
+    private function sendTelegramTo(User $recipient, string $telegramText): void
+    {
+        $chatId = trim((string) $recipient->telegram_chat_id);
+        if ($chatId === '' || ! $recipient->telegram_notifications_enabled) {
+            return;
+        }
+
+        try {
+            $this->telegram->sendMessage($chatId, $telegramText);
+        } catch (\Throwable $exception) {
+            Log::warning('late_login.telegram_failed', [
+                'recipient_id' => $recipient->id,
+                'error' => $exception->getMessage(),
+            ]);
         }
     }
 

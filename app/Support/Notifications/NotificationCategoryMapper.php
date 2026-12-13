@@ -4,7 +4,11 @@ namespace App\Support\Notifications;
 
 use App\Notifications\HighPriorityServiceCaseNotification;
 use App\Notifications\IncomingCallAssistNotification;
+use App\Notifications\AcplLowBalanceNotification;
+use App\Notifications\CashBookEntryCreatedNotification;
 use App\Notifications\LateLoginGateNotification;
+use App\Notifications\LowStockAlertNotification;
+use App\Notifications\ShiprocketLowBalanceNotification;
 use App\Notifications\LeaveAmendmentDecisionNotification;
 use App\Notifications\LeaveAmendmentSubmittedNotification;
 use App\Notifications\LeaveRequestDecisionNotification;
@@ -41,6 +45,10 @@ class NotificationCategoryMapper
             ShortAttendanceEveningReviewNotification::class,
             TodoReminderDueNotification::class,
             TodoAssignedNotification::class,
+            CashBookEntryCreatedNotification::class,
+            ShiprocketLowBalanceNotification::class,
+            AcplLowBalanceNotification::class,
+            LowStockAlertNotification::class,
         ],
         self::CATEGORY_CASES_INBOX => [
             HighPriorityServiceCaseNotification::class,

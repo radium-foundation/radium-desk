@@ -21,6 +21,7 @@ use App\Events\Finance\RefundCompleted;
 use App\Events\Inventory\InventorySaleCompleted;
 use App\Events\Operations\SupportAppointmentSmartAssigned;
 use App\Listeners\BroadcastNotificationCreated;
+use App\Listeners\Notifications\GateInAppDatabaseNotification;
 use App\Listeners\Finance\EnqueueRefundStatutoryAdjustment;
 use App\Listeners\Finance\PostOrderPaidJournal;
 use App\Listeners\Finance\PostPosSaleJournal;
@@ -166,6 +167,7 @@ use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskSkipped;
 use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Pagination\Paginator;
 use App\Listeners\LogDeskOutgoingZeptomailMailListener;
@@ -394,6 +396,7 @@ class AppServiceProvider extends ServiceProvider
         $this->validateInteraktTemplateConfiguration();
         HardwareDashboardCountsCache::registerModelInvalidation();
 
+        Event::listen(NotificationSending::class, GateInAppDatabaseNotification::class);
         Event::listen(NotificationSent::class, BroadcastNotificationCreated::class);
         Event::listen(MessageSent::class, LogDeskOutgoingZeptomailMailListener::class);
         // Ira operational Telegram (assignments, risks, briefings) is owned by
