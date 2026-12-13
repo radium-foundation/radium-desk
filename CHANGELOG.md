@@ -6,7 +6,7 @@
 - Reuse verified DB backup **`20261212T203002Z`** (`cloud_uploaded`, `artifacts_verified: true`, `<26h`); **no new dump**.
 - Rollback target: **v4.2.156** / **`a4529519c`** (short **`a452951`**).
 - Merge commit (PR #621): **`cc9f5d03a`** (short **`cc9f5d0`**).
-- Pre-RIP: **`RIP-131226-1134-radium-desk-frameless-icons-stop-tx-notif-aa481b3`** (live **`v4.2.156`** / post-P17 checkpoint chain).
+- Pre-RIP: **`RIP-131226-1229-radium-desk-minimal-red-count-badges-a452951`** (live **`v4.2.156`** / **`a4529519`**).
 
 ## 4.2.156 — 2026-12-13 — Minimalist red-number topbar count badges (P17 / PR #620)
 
