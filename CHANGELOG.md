@@ -1,3 +1,13 @@
+## 4.2.157 — 2026-12-13 — WhatsApp Needs Reply sidebar drops replied threads (P24 / PR #621)
+
+- **P24 (PR #621):** With **Needs Reply** on, WhatsApp inbox no longer prepends the open `wa_id` into the sidebar after a human reply, template send, or dismiss; the chat pane still loads via `threadMessages()`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261212T203002Z`** (`cloud_uploaded`, `artifacts_verified: true`, `<26h`); **no new dump**.
+- Rollback target: **v4.2.156** / **`a4529519c`** (short **`a452951`**).
+- Merge commit (PR #621): **`cc9f5d03a`** (short **`cc9f5d0`**).
+- Pre-RIP: **`RIP-131226-1134-radium-desk-frameless-icons-stop-tx-notif-aa481b3`** (live **`v4.2.156`** / post-P17 checkpoint chain).
+
 ## 4.2.156 — 2026-12-13 — Minimalist red-number topbar count badges (P17 / PR #620)
 
 - **P17 (PR #620):** `.topbar-icon-count-badge` on notifications bell and to-do topbar buttons — bold red numerals (`#dc2626`) at the icon shoulder; no solid red pill / white ring (`resources/css/app.css` only).
