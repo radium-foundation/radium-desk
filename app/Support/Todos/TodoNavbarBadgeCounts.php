@@ -2,31 +2,37 @@
 
 namespace App\Support\Todos;
 
-use App\Enums\TodoStatus;
+use App\Models\Todo;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class TodoNavbarBadgeCounts
 {
     /**
+     * Counts open / overdue tasks using the same default modal filters (Open + Mine).
+     *
      * @return array{open_count: int, overdue_count: int}
      */
     public static function forUser(User $user): array
     {
-        $now = now()->toDateTimeString();
+        $request = Request::create('/todos', 'GET');
 
-        $row = DB::table('todos')
-            ->selectRaw(
-                'COUNT(*) AS open_count, SUM(CASE WHEN due_at IS NOT NULL AND due_at < ? THEN 1 ELSE 0 END) AS overdue_count',
-                [$now],
-            )
-            ->where('assigned_to', $user->id)
-            ->where('status', TodoStatus::Open->value)
-            ->first();
+        $scopedQuery = TodoPanelRenderer::applyIndexScopes(
+            Todo::query(),
+            $request,
+            $user,
+        );
+
+        $openCount = (clone $scopedQuery)->count();
+
+        $overdueCount = (clone $scopedQuery)
+            ->whereNotNull('due_at')
+            ->where('due_at', '<', now())
+            ->count();
 
         return [
-            'open_count' => (int) ($row->open_count ?? 0),
-            'overdue_count' => (int) ($row->overdue_count ?? 0),
+            'open_count' => $openCount,
+            'overdue_count' => $overdueCount,
         ];
     }
 }

@@ -11,10 +11,9 @@ class NotificationBellPreview
     /**
      * @return Collection<int, DatabaseNotification>
      */
-    public static function latestForUser(User $user, int $limit = 10): Collection
+    public static function latestForUser(User $user, int $limit = 15): Collection
     {
-        return $user->notifications()
-            ->orderByRaw('read_at IS NULL DESC')
+        return $user->unreadNotifications()
             ->latest()
             ->limit($limit)
             ->get();

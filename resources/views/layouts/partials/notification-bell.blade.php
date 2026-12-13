@@ -11,7 +11,7 @@
     >
         <i class="bi bi-bell" aria-hidden="true"></i>
         @if($notificationUnreadBadge)
-            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger notification-count-badge">
+            <span class="badge rounded-pill bg-danger notification-count-badge topbar-icon-count-badge">
                 {{ $notificationUnreadBadge }}
             </span>
         @endif
@@ -42,22 +42,25 @@
                ])>
                 <div class="d-flex align-items-start gap-2">
                     <i class="bi {{ $categoryIcon }} flex-shrink-0 mt-1" aria-hidden="true"></i>
-                    <div class="min-w-0">
-                        <div class="fw-semibold small text-truncate">{{ $notification->data['title'] ?? 'Notification' }}</div>
-                        <div class="text-muted small">{{ $notification->data['message'] ?? '' }}</div>
+                    <div class="min-w-0 flex-grow-1 notification-dropdown-item__text">
+                        <div class="fw-semibold small notification-dropdown-item__title">{{ $notification->data['title'] ?? 'Notification' }}</div>
+                        <div class="text-muted small notification-dropdown-item__message">{{ $notification->data['message'] ?? '' }}</div>
                         <div class="text-muted small">{{ $notification->created_at?->diffForHumans() }}</div>
                     </div>
                 </div>
             </a>
         @empty
-            <div class="dropdown-item-text text-muted small py-3 text-center">
-                No notifications yet.
+            <div
+                class="dropdown-item-text text-muted small py-3 text-center"
+                data-notification-bell-empty
+            >
+                All caught up
             </div>
         @endforelse
 
         <div class="dropdown-divider mb-0"></div>
         <a href="{{ route('notifications.index') }}" class="dropdown-item text-center small fw-semibold py-2">
-            View All Notifications
+            View all notifications
         </a>
     </div>
 </div>

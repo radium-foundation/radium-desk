@@ -194,6 +194,28 @@ class TodoUpgradeP17Test extends TestCase
             ->assertSee('data-todo-navbar-badge', false);
     }
 
+    public function test_navbar_todo_badge_matches_default_modal_open_mine_count(): void
+    {
+        $user = $this->agent();
+        $this->makeTodo($user, 'Assigned to me', null, $user);
+        $other = User::factory()->create(['is_active' => true]);
+        $other->assignRole(RolePermissionSeeder::ROLE_AGENT);
+        $this->makeTodo($user, 'Created but assigned elsewhere', null, $other);
+
+        $panel = $this->actingAs($user)
+            ->get(route('todos.index'), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertHeader('X-Todo-Open-Count', '2');
+
+        $this->assertSame(2, $panel->viewData('todos')->total());
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('topbar-icon-count-badge', false)
+            ->assertSee('>2<', false);
+    }
+
     private function agent(): User
     {
         $user = User::factory()->create(['is_active' => true]);

@@ -121,12 +121,45 @@ const isUnreadOnlyView = () => {
     return params.get('unread') === '1';
 };
 
+export const syncNotificationsInboxFromUnreadCount = (unreadCount) => {
+    const pageRoot = document.querySelector('[data-notifications-inbox]');
+
+    if (!pageRoot) {
+        return;
+    }
+
+    updateUnreadPill(pageRoot, unreadCount);
+
+    if (unreadCount === 0) {
+        document.querySelectorAll('.notification-list-item--unread').forEach((item) => {
+            if (!(item instanceof HTMLElement)) {
+                return;
+            }
+
+            if (isUnreadOnlyView()) {
+                fadeOutAndRemoveRow(item);
+            } else {
+                markNotificationReadInDom(item);
+            }
+        });
+        syncCategoryBadges(0);
+    } else {
+        syncCategoryBadges(unreadCount);
+    }
+};
+
 const initNotificationsInbox = () => {
     const pageRoot = document.querySelector('[data-notifications-inbox]');
 
     if (!pageRoot) {
         return;
     }
+
+    document.addEventListener('notifications:unread-count', (event) => {
+        const unreadCount = Number(event.detail?.unreadCount ?? 0);
+        syncNotificationsInboxFromUnreadCount(unreadCount);
+        syncNavbarUnreadBadge(unreadCount);
+    });
 
     document.addEventListener('submit', async (event) => {
         const form = event.target;
