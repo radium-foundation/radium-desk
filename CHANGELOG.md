@@ -1,3 +1,12 @@
+## 4.2.154 — 2026-12-13 — Navbar bell popover, unread clear & compact badges (P9 / PR #617)
+
+- **P9 (PR #617):** Notification bell dropdown fixes horizontal overflow and text clipping; preview shows unread only (up to 15). Mark all read clears the popover to “All caught up” and syncs the notifications inbox UI.
+- **P9:** Compact topbar count badges; navbar To-Do badge matches default modal Open + Mine scope.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Rollback target: **v4.2.153** / **`d9fcf2867`** (short **`d9fcf28`**).
+- Merge commit (PR #617): **`7c83ab658`**.
+
 ## 4.2.152 — 2026-12-13 — Customer 360° post-delivery cleanup, delivered hardware auto-close & compact timeline (P1 / PR #615)
 
 - **P1 (PR #615):** Delivered Customer 360 shipment cards hide pre-delivery tracking actions. Review stays on the primary row; Fulfilment, Label, Manifest, and Track package move into a `⋯` overflow menu. In-transit shipments are unchanged.
