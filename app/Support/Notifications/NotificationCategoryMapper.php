@@ -10,6 +10,10 @@ use App\Notifications\LeaveAmendmentSubmittedNotification;
 use App\Notifications\LeaveRequestDecisionNotification;
 use App\Notifications\LeaveRequestSubmittedNotification;
 use App\Notifications\NewEmailReceivedNotification;
+use App\Notifications\OperationalAcplNotification;
+use App\Notifications\OperationalCashEntryNotification;
+use App\Notifications\OperationalLowStockNotification;
+use App\Notifications\OperationalShiprocketExceptionNotification;
 use App\Notifications\RefundRequestDecisionNotification;
 use App\Notifications\RefundRequestSubmittedNotification;
 use App\Notifications\ServiceCaseAssignedNotification;
@@ -41,6 +45,10 @@ class NotificationCategoryMapper
             ShortAttendanceEveningReviewNotification::class,
             TodoReminderDueNotification::class,
             TodoAssignedNotification::class,
+            OperationalLowStockNotification::class,
+            OperationalShiprocketExceptionNotification::class,
+            OperationalAcplNotification::class,
+            OperationalCashEntryNotification::class,
         ],
         self::CATEGORY_CASES_INBOX => [
             HighPriorityServiceCaseNotification::class,

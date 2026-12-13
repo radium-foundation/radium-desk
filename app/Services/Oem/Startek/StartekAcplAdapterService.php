@@ -90,6 +90,8 @@ final class StartekAcplAdapterService
             now()->addMinutes($this->configuration->walletCacheMinutes()),
         );
 
+        $this->maybeDispatchWalletLowBalanceAlert($summary->availableCredit);
+
         return $summary;
     }
 
@@ -139,6 +141,20 @@ final class StartekAcplAdapterService
         $summaryHtml = $this->transport->postForm(self::SUBSCRIPTION_PATH, $summaryFields);
 
         return $this->subscriptionParser->parseQuoteSummary($summaryHtml, $normalized, $plan);
+    }
+
+    private function maybeDispatchWalletLowBalanceAlert(float $balance): void
+    {
+        $threshold = (float) config('operational_role_alerts.acpl_wallet_low_threshold', 5000);
+        if ($balance >= $threshold) {
+            return;
+        }
+
+        try {
+            app(\App\Services\Notifications\OperationalAlertHooks::class)->acplLowBalance($balance, $threshold);
+        } catch (\Throwable) {
+            // Best-effort alert only.
+        }
     }
 
     private function assertLiveAllowed(): void

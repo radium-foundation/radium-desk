@@ -675,6 +675,17 @@ class HardwareShipmentService
                     'last_error' => $message,
                 ])->save();
 
+                try {
+                    app(\App\Services\Notifications\OperationalAlertHooks::class)->shiprocketException(
+                        $shipment->fresh() ?? $shipment,
+                        'awb_failed',
+                        $message,
+                        $actor,
+                    );
+                } catch (\Throwable) {
+                    // Best-effort alert only.
+                }
+
                 return ['rejected' => $message, 'result' => $result];
             }
 
@@ -1436,6 +1447,16 @@ class HardwareShipmentService
             'failure_class' => 'provider_rejected',
             'last_error' => $message,
         ])->save();
+
+        try {
+            app(\App\Services\Notifications\OperationalAlertHooks::class)->shiprocketException(
+                $shipment->fresh() ?? $shipment,
+                'awb_failed',
+                $message,
+            );
+        } catch (\Throwable) {
+            // Best-effort alert only.
+        }
     }
 
     /**

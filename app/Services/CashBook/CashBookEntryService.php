@@ -15,6 +15,7 @@ use App\Services\Finance\Data\JournalLineDraft;
 use App\Services\Finance\FinanceReceiptStorageService;
 use App\Services\Finance\FinanceSettingsService;
 use App\Services\Finance\JournalPostingService;
+use App\Services\Notifications\OperationalAlertHooks;
 use Illuminate\Http\UploadedFile;
 use App\Support\CashBook\CashBookAccess;
 use Illuminate\Support\Carbon;
@@ -120,6 +121,14 @@ class CashBookEntryService
                         'backdate_reason' => $entry->backdate_reason,
                     ],
                 );
+            }
+
+            if ($status === CashBookEntryStatus::PendingApproval) {
+                try {
+                    app(OperationalAlertHooks::class)->cashEntryPendingApproval($entry, $actor);
+                } catch (\Throwable) {
+                    // Alert dispatch must never block cash book saves.
+                }
             }
 
             return $entry;
