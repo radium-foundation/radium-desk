@@ -2,19 +2,27 @@
 
 namespace Tests\Feature\Notifications;
 
+use App\Contracts\Shipping\ShiprocketGateway;
+use App\Enums\CashBookEntryStatus;
 use App\Enums\CashBookEntryType;
 use App\Enums\CashBookIncomeSource;
 use App\Enums\IncidentSource;
+use App\Enums\LateLoginGateInAppKind;
+use App\Enums\TodoPriority;
+use App\Enums\TodoStatus;
+use App\Models\CashBookEntry;
 use App\Models\Incident;
 use App\Models\InventoryBranch;
 use App\Models\InventoryProduct;
 use App\Models\InventoryStockBalance;
+use App\Models\LeaveRequestAmendment;
 use App\Models\Order;
 use App\Models\Todo;
 use App\Models\User;
 use App\Notifications\AcplLowBalanceNotification;
 use App\Notifications\CashBookEntryCreatedNotification;
 use App\Notifications\LateLoginGateNotification;
+use App\Notifications\LeaveAmendmentSubmittedNotification;
 use App\Notifications\LowStockAlertNotification;
 use App\Notifications\ServiceCaseAssignedNotification;
 use App\Notifications\ShiprocketLowBalanceNotification;
@@ -22,7 +30,6 @@ use App\Notifications\TodoAssignedNotification;
 use App\Notifications\TransactionCompletedNotification;
 use App\Services\CashBook\CashBookEntryService;
 use App\Services\IncidentReferenceService;
-use App\Contracts\Shipping\ShiprocketGateway;
 use Database\Seeders\FinanceMasterDataSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,8 +62,8 @@ class MinimalNotificationPolicyTest extends TestCase
             'created_by' => $assigner->id,
             'assigned_to' => $agent->id,
             'title' => 'Follow up customer',
-            'status' => \App\Enums\TodoStatus::Open,
-            'priority' => \App\Enums\TodoPriority::Normal,
+            'status' => TodoStatus::Open,
+            'priority' => TodoPriority::Normal,
         ]);
 
         $agent->notify(new TodoAssignedNotification($todo, $assigner));
@@ -93,7 +100,7 @@ class MinimalNotificationPolicyTest extends TestCase
 
         $superAdmin = $this->userWithRole(RolePermissionSeeder::ROLE_SUPERADMIN);
         $actor = User::factory()->create();
-        $entry = \App\Models\CashBookEntry::query()->create([
+        $entry = CashBookEntry::query()->create([
             'entry_no' => 'CB-TEST-1',
             'type' => CashBookEntryType::Income->value,
             'amount' => 100,
@@ -101,7 +108,7 @@ class MinimalNotificationPolicyTest extends TestCase
             'remark' => 'Test',
             'entry_date' => now()->toDateString(),
             'created_by' => $actor->id,
-            'status' => \App\Enums\CashBookEntryStatus::Posted->value,
+            'status' => CashBookEntryStatus::Posted->value,
             'locked_at' => now(),
         ]);
         $superAdmin->notify(new CashBookEntryCreatedNotification($entry, $actor));
@@ -214,11 +221,27 @@ class MinimalNotificationPolicyTest extends TestCase
         $this->assertSame(1, $admin->notifications()->where('type', LowStockAlertNotification::class)->count());
     }
 
+    public function test_shipra_blocks_leave_amendment_in_app(): void
+    {
+        $shipra = $this->userWithRole(RolePermissionSeeder::ROLE_ADMIN, 'shipra@radiumbox.com');
+        $amendment = new LeaveRequestAmendment;
+        $amendment->id = 1;
+
+        $shipra->notify(new LeaveAmendmentSubmittedNotification($amendment));
+
+        $this->assertSame(0, $shipra->fresh()->notifications()->count());
+    }
+
     public function test_notification_sending_listener_blocks_database_channel(): void
     {
         $agent = $this->userWithRole(RolePermissionSeeder::ROLE_AGENT);
 
-        $agent->notify(new LateLoginGateNotification('Allowed', 'Allowed body', route('dashboard')));
+        $agent->notify(new LateLoginGateNotification(
+            'Allowed',
+            'Allowed body',
+            route('dashboard'),
+            LateLoginGateInAppKind::LateLoginWarning,
+        ));
         $this->assertSame(1, $agent->fresh()->notifications()->count());
 
         $incident = $this->incidentFor($agent);

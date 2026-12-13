@@ -8,22 +8,22 @@ use Illuminate\Notifications\Events\NotificationSending;
 
 class GateInAppDatabaseNotification
 {
-  public function __construct(
-    private readonly InAppNotificationPolicy $policy,
-  ) {}
+    public function __construct(
+        private readonly InAppNotificationPolicy $policy,
+    ) {}
 
-  public function handle(NotificationSending $event): bool
-  {
-    if ($event->channel !== 'database') {
-      return true;
+    public function handle(NotificationSending $event): bool
+    {
+        if ($event->channel !== 'database') {
+            return true;
+        }
+
+        $notifiable = $event->notifiable;
+
+        if (! $notifiable instanceof User) {
+            return true;
+        }
+
+        return $this->policy->shouldSendInApp($notifiable, $event->notification);
     }
-
-    $notifiable = $event->notifiable;
-
-    if (! $notifiable instanceof User) {
-      return true;
-    }
-
-    return $this->policy->shouldSendInApp($notifiable, $event->notification::class);
-  }
 }

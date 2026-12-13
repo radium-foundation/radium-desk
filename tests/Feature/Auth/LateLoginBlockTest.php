@@ -84,11 +84,13 @@ class LateLoginBlockTest extends TestCase
         $this->assertAuthenticatedAs($agent);
         $this->assertDatabaseCount('late_login_unblocks', 0);
         $this->assertDatabaseHas('work_sessions', ['user_id' => $agent->id]);
-        Notification::assertSentToTimes($shipra, LateLoginGateNotification::class, 1);
+        Notification::assertSentToTimes($agent, LateLoginGateNotification::class, 1);
+        Notification::assertNotSentTo($shipra, LateLoginGateNotification::class);
 
         $this->post(route('logout'));
         $this->login($agent)->assertRedirect(route('dashboard', absolute: false));
-        Notification::assertSentToTimes($shipra, LateLoginGateNotification::class, 1);
+        Notification::assertSentToTimes($agent, LateLoginGateNotification::class, 1);
+        Notification::assertNotSentTo($shipra, LateLoginGateNotification::class);
     }
 
     public function test_fifth_late_login_at_exactly_15_minutes_is_allowed(): void

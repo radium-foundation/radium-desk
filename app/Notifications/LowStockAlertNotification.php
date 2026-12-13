@@ -15,7 +15,19 @@ class LowStockAlertNotification extends Notification
     public function __construct(
         private readonly array $items,
         private readonly int $threshold,
+        private readonly string $dedupeKey = '',
     ) {}
+
+    public function dedupeKey(): string
+    {
+        if ($this->dedupeKey !== '') {
+            return $this->dedupeKey;
+        }
+
+        $sku = (string) ($this->items[0]['sku'] ?? 'aggregate');
+
+        return 'low-stock:'.$sku;
+    }
 
     /**
      * @return array<int, string>
@@ -42,10 +54,13 @@ class LowStockAlertNotification extends Notification
         }
 
         return [
-            'title' => 'Low Stock Alert ('.$count.' items)',
+            'title' => $count === 1
+                ? 'Low Stock: '.(string) ($this->items[0]['sku'] ?? 'SKU')
+                : 'Low Stock Alert ('.$count.' items)',
             'message' => $preview,
             'url' => route('inventory.stock.index'),
             'low_stock_threshold' => $this->threshold,
+            'dedupe_key' => $this->dedupeKey(),
         ];
     }
 }

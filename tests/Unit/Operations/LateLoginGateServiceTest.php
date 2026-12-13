@@ -98,7 +98,8 @@ class LateLoginGateServiceTest extends TestCase
             $decision->warningMessage,
         );
         $this->assertSame(0, LateLoginUnblock::query()->count());
-        Notification::assertSentToTimes($shipra, LateLoginGateNotification::class, 1);
+        Notification::assertSentToTimes($agent, LateLoginGateNotification::class, 1);
+        Notification::assertNotSentTo($shipra, LateLoginGateNotification::class);
     }
 
     public function test_operations_admin_can_unblock_and_an_agent_cannot(): void

@@ -12,7 +12,17 @@ class ShiprocketLowBalanceNotification extends Notification
     public function __construct(
         private readonly float $balance,
         private readonly float $threshold,
+        private readonly string $dedupeKey = '',
     ) {}
+
+    public function dedupeKey(): string
+    {
+        if ($this->dedupeKey !== '') {
+            return $this->dedupeKey;
+        }
+
+        return 'shiprocket:threshold:'.(int) $this->threshold;
+    }
 
     /**
      * @return array<int, string>
@@ -34,6 +44,7 @@ class ShiprocketLowBalanceNotification extends Notification
             'title' => 'Shiprocket Balance Low (₹'.$balanceLabel.')',
             'message' => 'Current Shiprocket wallet balance is ₹'.$balanceLabel.' (below ₹'.$thresholdLabel.' threshold).',
             'url' => route('dashboard'),
+            'dedupe_key' => $this->dedupeKey(),
         ];
     }
 }
