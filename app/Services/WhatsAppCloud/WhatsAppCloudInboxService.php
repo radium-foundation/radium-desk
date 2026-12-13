@@ -268,7 +268,11 @@ class WhatsAppCloudInboxService
                     : ($unifiedNeedsReply
                         ? in_array($preferredBucket, ['customers', 'unknown'], true)
                         : $preferredBucket === $tab);
-                if ($preferredMessage !== null && $preferredAllowed) {
+                $mayPrependPreferred = $globalSearch
+                    || $ignoreNeedsReplyFilter
+                    || ! $needsReplyOnly
+                    || $needsReplyFor($preferredMessage);
+                if ($preferredMessage !== null && $preferredAllowed && $mayPrependPreferred) {
                     $filtered = $filtered->prepend($preferredMessage);
                 }
             }
