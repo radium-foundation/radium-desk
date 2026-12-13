@@ -131,7 +131,7 @@ class AssignReferenceBatchFollowUpTest extends TestCase
         Queue::assertPushed(SendServiceReferenceDriverGuideBatchJob::class, 1);
 
         $this->assertSame(
-            5,
+            0,
             DB::table('notifications')
                 ->where('type', TransactionCompletedNotification::class)
                 ->count(),

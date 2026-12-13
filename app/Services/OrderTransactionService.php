@@ -11,7 +11,6 @@ use App\Models\Incident;
 use App\Models\Order;
 use App\Models\OutboxEvent;
 use App\Models\User;
-use App\Notifications\TransactionCompletedNotification;
 use App\Services\AssignReference\AssignReferenceBatchFollowUpOutboxWriter;
 use App\Services\Automation\AutomationOperationsSnapshotInvalidator;
 use App\Services\Commercial\CommercialStateResolver;
@@ -300,21 +299,7 @@ class OrderTransactionService
 
     private function notifyTransactionCompleted(Order $order, string $transactionId, User $actor): void
     {
-        if (! app(SettingService::class)->getBool('notifications.transaction_enabled', true)) {
-            return;
-        }
-
-        $recipients = Incident::query()
-            ->with(['creator', 'assignee'])
-            ->where('order_id', $order->id)
-            ->get()
-            ->flatMap(fn (Incident $incident) => collect([$incident->creator, $incident->assignee]))
-            ->filter(fn (?User $user): bool => $user !== null && $user->is_active && ! $user->trashed())
-            ->unique('id');
-
-        foreach ($recipients as $recipient) {
-            $recipient->notify(new TransactionCompletedNotification($order, $transactionId, $actor));
-        }
+        // In-app "Transaction ID Added" notifications are intentionally not dispatched (P14).
     }
 
     /**

@@ -4,14 +4,14 @@
 <div class="dropdown me-2">
     <button
         type="button"
-        class="btn btn-light border position-relative notification-bell-btn"
+        class="btn topbar-icon-btn position-relative notification-bell-btn"
         data-bs-toggle="dropdown"
         aria-expanded="false"
         aria-label="Notifications"
     >
         <i class="bi bi-bell" aria-hidden="true"></i>
         @if($notificationUnreadBadge)
-            <span class="badge rounded-pill bg-danger notification-count-badge topbar-icon-count-badge">
+            <span class="notification-count-badge topbar-icon-count-badge">
                 {{ $notificationUnreadBadge }}
             </span>
         @endif

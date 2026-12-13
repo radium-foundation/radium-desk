@@ -3,10 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\SendServiceReferenceDriverGuideBatchJob;
-use App\Models\Incident;
 use App\Models\Order;
-use App\Models\User;
-use App\Notifications\TransactionCompletedNotification;
 use App\Services\Automation\AutomationOperationsSnapshotInvalidator;
 use App\Services\Dashboard\DashboardSnapshotStore;
 use Illuminate\Support\Facades\Log;
@@ -250,39 +247,7 @@ class AssignReferenceBatchCoalescer
             return;
         }
 
-        if (! $settingService->getBool('notifications.transaction_enabled', true)) {
-            $this->pendingNotifications = [];
-
-            return;
-        }
-
-        foreach ($this->pendingNotifications as $pending) {
-            $order = Order::query()
-                ->with(['transactionAssigner'])
-                ->find($pending['order_id']);
-            $actor = User::query()->find($pending['actor_id']);
-
-            if ($order === null || $actor === null) {
-                continue;
-            }
-
-            $recipients = Incident::query()
-                ->with(['creator', 'assignee'])
-                ->where('order_id', $order->id)
-                ->get()
-                ->flatMap(fn (Incident $incident) => collect([$incident->creator, $incident->assignee]))
-                ->filter(fn (?User $user): bool => $user !== null && $user->is_active && ! $user->trashed())
-                ->unique('id');
-
-            foreach ($recipients as $recipient) {
-                $recipient->notify(new TransactionCompletedNotification(
-                    $order,
-                    $pending['transaction_id'],
-                    $actor,
-                ));
-            }
-        }
-
+        // In-app "Transaction ID Added" notifications are intentionally not dispatched (P14).
         $this->pendingNotifications = [];
     }
 
