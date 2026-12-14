@@ -1,3 +1,12 @@
+## 4.2.166 — 2026-12-14 — Customer 360 icon-only Open/Closed pill toggle (P10 / PR #633)
+
+- **P10 (PR #633):** Restore a proper horizontal pill toggle for icon-only Customer 360 case Open/Closed status (36×20 track, 14px knob; green open / slate closed) without text labels.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T033222Z`** (`cloud_uploaded`, `<24h`); **no new dump**.
+- Rollback target: **v4.2.165** / **`6307ae80a`** (short **`6307ae8`**).
+- Merge commit (PR #633): **`a6ebb6b5d`** (short **`a6ebb6b`**).
+
 ## 4.2.165 — 2026-12-14 — Email inbox Needs Reply sync + unarchive; C360 header shortcuts (P8–P9 / PRs #631–#632)
 
 - **P8 (PR #631):** Email Inbox partial navigation keeps Needs Reply / tab / owner filters in sync with the URL and empty state; one-click unarchive (restore to Needs Reply) for Email and WhatsApp threads.
