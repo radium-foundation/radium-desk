@@ -597,10 +597,8 @@ class WhatsAppCloudInboxService
         $windowExpiresAt = $lastInboundAt !== null
             ? $lastInboundAt->copy()->addHours(24)->toIso8601String()
             : null;
-        $isSpam = WhatsAppCloudContact::query()
-            ->where('wa_id', $waId)
-            ->where('is_spam', true)
-            ->exists();
+        $contact = WhatsAppCloudContact::query()->where('wa_id', $waId)->first();
+        $isSpam = (bool) ($contact?->is_spam ?? false);
 
         $findOrderUrl = null;
         if ($customer360Url === null && filled($customerPhone)) {
@@ -629,6 +627,7 @@ class WhatsAppCloudInboxService
             'template_context' => $deskContext['template_context'],
             'case_owner_name' => $caseOwner['case_owner_name'] ?? null,
             'case_owner_user_id' => $caseOwner['case_owner_user_id'] ?? null,
+            'is_archived_from_needs_reply' => $contact?->needs_reply_dismissed_at !== null,
         ];
     }
 
@@ -1950,6 +1949,20 @@ class WhatsAppCloudInboxService
                 'needs_reply_dismissed_by_user_id' => $dismissedByUserId,
             ],
         );
+
+        $this->forgetNeedsReplyCountsCache();
+    }
+
+    public function restoreNeedsReplyForWa(string $waId): void
+    {
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+
+        WhatsAppCloudContact::query()
+            ->where('wa_id', $waId)
+            ->update([
+                'needs_reply_dismissed_at' => null,
+                'needs_reply_dismissed_by_user_id' => null,
+            ]);
 
         $this->forgetNeedsReplyCountsCache();
     }

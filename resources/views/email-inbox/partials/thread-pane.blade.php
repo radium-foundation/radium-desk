@@ -92,13 +92,23 @@
                                             aria-label="Internal Note">
                                         <i class="bi bi-sticky" aria-hidden="true"></i>
                                     </button>
-                                    <button type="button"
-                                            class="wa-inbox-composer-tab wa-inbox-composer-tab--icon"
-                                            id="emailInboxArchiveBtn"
-                                            title="Archive — dismiss from Needs Reply"
-                                            aria-label="Archive — dismiss from Needs Reply">
-                                        <i class="bi bi-archive" aria-hidden="true"></i>
-                                    </button>
+                                    @if(! empty($activeThread['is_archived_from_needs_reply']))
+                                        <button type="button"
+                                                class="wa-inbox-composer-tab wa-inbox-composer-tab--icon text-primary"
+                                                id="emailInboxUnarchiveBtn"
+                                                title="Unarchive — restore to Needs Reply"
+                                                aria-label="Unarchive — restore to Needs Reply">
+                                            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                        </button>
+                                    @else
+                                        <button type="button"
+                                                class="wa-inbox-composer-tab wa-inbox-composer-tab--icon"
+                                                id="emailInboxArchiveBtn"
+                                                title="Archive — dismiss from Needs Reply"
+                                                aria-label="Archive — dismiss from Needs Reply">
+                                            <i class="bi bi-archive" aria-hidden="true"></i>
+                                        </button>
+                                    @endif
                                 </div>
                                 <span class="small text-muted">From: {{ $replyMailbox }}</span>
                             </div>
@@ -130,6 +140,7 @@
                             <input type="hidden" id="emailInboxOwnerUrl" value="{{ route('email-inbox.threads.owner', ['threadId' => $activeThreadId]) }}">
                             <input type="hidden" id="emailInboxBucketUrl" value="{{ route('email-inbox.threads.bucket', ['threadId' => $activeThreadId]) }}">
                             <input type="hidden" id="emailInboxArchiveUrl" value="{{ route('email-inbox.threads.archive', ['threadId' => $activeThreadId]) }}">
+                            <input type="hidden" id="emailInboxUnarchiveUrl" value="{{ route('email-inbox.threads.unarchive', ['threadId' => $activeThreadId]) }}">
                         </footer>
                     @endif
                 @else

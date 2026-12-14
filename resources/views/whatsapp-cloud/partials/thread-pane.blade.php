@@ -177,21 +177,39 @@
                                     aria-label="Internal Note">
                                 <i class="bi bi-sticky" aria-hidden="true"></i>
                             </button>
-                            <form method="post"
-                                  action="{{ route('whatsapp-cloud.threads.archive', $activeWaId) }}"
-                                  class="d-inline mb-0">
-                                @csrf
-                                <input type="hidden" name="tab" value="{{ $tab }}">
-                                <input type="hidden" name="owner" value="{{ $ownerFilter !== 'all' ? $ownerFilter : '' }}">
-                                <input type="hidden" name="needs_reply" value="1">
-                                <input type="hidden" name="q" value="{{ $search }}">
-                                <button type="submit"
-                                        class="wa-inbox-composer-tab wa-inbox-composer-tab--icon"
-                                        title="Archive — dismiss from Needs Reply"
-                                        aria-label="Archive — dismiss from Needs Reply">
-                                    <i class="bi bi-archive" aria-hidden="true"></i>
-                                </button>
-                            </form>
+                            @if(! empty($activeThread['is_archived_from_needs_reply']))
+                                <form method="post"
+                                      action="{{ route('whatsapp-cloud.threads.unarchive', $activeWaId) }}"
+                                      class="d-inline mb-0">
+                                    @csrf
+                                    <input type="hidden" name="tab" value="{{ $tab }}">
+                                    <input type="hidden" name="owner" value="{{ $ownerFilter !== 'all' ? $ownerFilter : '' }}">
+                                    <input type="hidden" name="needs_reply" value="1">
+                                    <input type="hidden" name="q" value="{{ $search }}">
+                                    <button type="submit"
+                                            class="wa-inbox-composer-tab wa-inbox-composer-tab--icon text-primary"
+                                            title="Unarchive — restore to Needs Reply"
+                                            aria-label="Unarchive — restore to Needs Reply">
+                                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                    </button>
+                                </form>
+                            @else
+                                <form method="post"
+                                      action="{{ route('whatsapp-cloud.threads.archive', $activeWaId) }}"
+                                      class="d-inline mb-0">
+                                    @csrf
+                                    <input type="hidden" name="tab" value="{{ $tab }}">
+                                    <input type="hidden" name="owner" value="{{ $ownerFilter !== 'all' ? $ownerFilter : '' }}">
+                                    <input type="hidden" name="needs_reply" value="1">
+                                    <input type="hidden" name="q" value="{{ $search }}">
+                                    <button type="submit"
+                                            class="wa-inbox-composer-tab wa-inbox-composer-tab--icon"
+                                            title="Archive — dismiss from Needs Reply"
+                                            aria-label="Archive — dismiss from Needs Reply">
+                                        <i class="bi bi-archive" aria-hidden="true"></i>
+                                    </button>
+                                </form>
+                            @endif
                         </div>
                         @unless($withinWindow)
                             <div class="wa-inbox-composer-expired" id="waComposerExpiredBanner">

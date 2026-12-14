@@ -295,6 +295,20 @@ class EmailInboxController extends Controller
         ]);
     }
 
+    public function unarchive(Request $request, string $threadId): JsonResponse
+    {
+        $this->assertAccess();
+
+        $this->inboxService->unarchiveNeedsReply($threadId);
+
+        $this->inboxLiveBroadcast->notifyEmailInboxChange('state', $threadId);
+
+        return response()->json([
+            'ok' => true,
+            'thread' => $this->inboxService->threadDetail($threadId, $request->user()),
+        ]);
+    }
+
     public function bucket(Request $request, string $threadId): JsonResponse
     {
         $this->assertAccess();

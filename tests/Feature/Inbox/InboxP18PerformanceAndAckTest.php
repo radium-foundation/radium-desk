@@ -121,6 +121,87 @@ class InboxP18PerformanceAndAckTest extends TestCase
         $this->assertSame($agent->id, (int) $state->needs_reply_dismissed_by_user_id);
     }
 
+    public function test_email_unarchive_clears_dismissed_state_and_restores_needs_reply_filter(): void
+    {
+        $agent = $this->supportAgent();
+        $threadId = 'thr-p8-email-unarchive';
+        $this->createIncomingEmail($threadId);
+        $emailInbox = app(EmailInboxService::class);
+
+        $this->assertTrue(
+            collect($emailInbox->threads(needsReplyOnly: true)['threads'])->contains(
+                fn (array $row): bool => $row['thread_id'] === $threadId && $row['needs_reply'],
+            ),
+        );
+
+        $this->actingAs($agent)->postJson(route('email-inbox.threads.archive', ['threadId' => $threadId]))
+            ->assertOk();
+
+        $state = EmailInboxThreadState::query()->where('thread_id', $threadId)->first();
+        $this->assertNotNull($state?->needs_reply_dismissed_at);
+
+        $this->assertFalse(
+            collect($emailInbox->threads(needsReplyOnly: true)['threads'])->contains(
+                fn (array $row): bool => $row['thread_id'] === $threadId,
+            ),
+        );
+
+        $this->actingAs($agent)->postJson(route('email-inbox.threads.unarchive', ['threadId' => $threadId]))
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $state->refresh();
+        $this->assertNull($state->needs_reply_dismissed_at);
+        $this->assertNull($state->needs_reply_dismissed_by_user_id);
+
+        $this->assertTrue(
+            collect($emailInbox->threads(needsReplyOnly: true)['threads'])->contains(
+                fn (array $row): bool => $row['thread_id'] === $threadId && $row['needs_reply'],
+            ),
+        );
+    }
+
+    public function test_whatsapp_unarchive_clears_dismissed_state_and_restores_needs_reply_filter(): void
+    {
+        $agent = $this->supportAgent();
+        $this->waMessage('inbound', 'wamid.P8-UNARCH', 'Need help', now()->subMinutes(5));
+        $waInbox = app(WhatsAppCloudInboxService::class);
+
+        $this->assertTrue(
+            collect($waInbox->threads(tab: 'customers', needsReplyOnly: true)['threads'])->contains(
+                fn (array $row): bool => $row['wa_id'] === self::WA_ID && $row['needs_reply'],
+            ),
+        );
+
+        $this->actingAs($agent)->post(route('whatsapp-cloud.threads.archive', self::WA_ID), [
+            'needs_reply' => '1',
+        ])->assertRedirect();
+
+        $contact = WhatsAppCloudContact::query()->where('wa_id', self::WA_ID)->first();
+        $this->assertNotNull($contact?->needs_reply_dismissed_at);
+
+        $this->assertFalse(
+            collect($waInbox->threads(tab: 'customers', needsReplyOnly: true)['threads'])->contains(
+                fn (array $row): bool => $row['wa_id'] === self::WA_ID,
+            ),
+        );
+
+        $this->actingAs($agent)->post(route('whatsapp-cloud.threads.unarchive', self::WA_ID), [
+            'needs_reply' => '1',
+        ])->assertRedirect()
+            ->assertSessionHas('status', 'Restored to Needs Reply.');
+
+        $contact->refresh();
+        $this->assertNull($contact->needs_reply_dismissed_at);
+        $this->assertNull($contact->needs_reply_dismissed_by_user_id);
+
+        $this->assertTrue(
+            collect($waInbox->threads(tab: 'customers', needsReplyOnly: true)['threads'])->contains(
+                fn (array $row): bool => $row['wa_id'] === self::WA_ID && $row['needs_reply'],
+            ),
+        );
+    }
+
     public function test_inbox_performance_route_is_admin_only_and_reports_metrics(): void
     {
         $agent = $this->supportAgent();

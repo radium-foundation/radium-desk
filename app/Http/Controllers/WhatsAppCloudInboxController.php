@@ -330,6 +330,23 @@ class WhatsAppCloudInboxController extends Controller
             ->with('status', 'Archived from Needs Reply.');
     }
 
+    public function unarchive(Request $request, string $waId): JsonResponse|RedirectResponse
+    {
+        $this->assertEnabled();
+
+        $waId = $this->phoneNormalizer->normalizeWaId($waId);
+        $this->inboxService->restoreNeedsReplyForWa($waId);
+        $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('state', $waId);
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true]);
+        }
+
+        return redirect()
+            ->route('whatsapp-cloud.inbox', $this->whatsAppInboxRedirectParams($request, ['wa_id' => $waId]))
+            ->with('status', 'Restored to Needs Reply.');
+    }
+
     public function assignOwner(Request $request, string $waId): JsonResponse|RedirectResponse
     {
         $this->assertEnabled();

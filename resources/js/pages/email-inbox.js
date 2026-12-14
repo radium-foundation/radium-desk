@@ -133,7 +133,7 @@ const bindEmailMessageInteractions = (page) => {
     page.dataset.emailMessageInteractionsBound = '1';
 };
 
-const bindEmailInboxRightPane = (page, { onMailboxMutated } = {}) => {
+const bindEmailInboxRightPane = (page, { onMailboxMutated, onPaneReloaded } = {}) => {
     const pane = page.querySelector('section.wa-inbox-chat');
     if (!pane) {
         return;
@@ -245,6 +245,40 @@ const bindEmailInboxRightPane = (page, { onMailboxMutated } = {}) => {
 
     syncSignaturePreviewVisibility();
 
+    const reloadEmailPane = async () => {
+        const shell = page.querySelector('.wa-inbox-shell');
+        const currentPane = pane.closest('section.wa-inbox-chat') ?? pane;
+        if (!shell || !currentPane) {
+            return;
+        }
+
+        try {
+            const response = await fetch(window.location.href, {
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'text/html',
+                    'X-Inbox-Partial': '1',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+            if (!response.ok) {
+                throw new Error('pane reload failed');
+            }
+
+            const html = await response.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const nextPane = doc.querySelector('section.wa-inbox-chat');
+            if (!nextPane) {
+                throw new Error('pane missing');
+            }
+
+            currentPane.replaceWith(nextPane);
+            onPaneReloaded?.(nextPane);
+        } catch {
+            window.location.reload();
+        }
+    };
+
     const archiveBtn = pane.querySelector('#emailInboxArchiveBtn');
     archiveBtn?.addEventListener('click', async () => {
         const archiveUrl = pane.querySelector('#emailInboxArchiveUrl')?.value;
@@ -275,6 +309,37 @@ const bindEmailInboxRightPane = (page, { onMailboxMutated } = {}) => {
             onMailboxMutated?.();
         } catch {
             window.alert('Could not archive this thread.');
+        }
+    });
+
+    const unarchiveBtn = pane.querySelector('#emailInboxUnarchiveBtn');
+    unarchiveBtn?.addEventListener('click', async () => {
+        const unarchiveUrl = pane.querySelector('#emailInboxUnarchiveUrl')?.value;
+        if (!unarchiveUrl) {
+            return;
+        }
+
+        try {
+            const response = await fetch(unarchiveUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'X-CSRF-TOKEN': csrf,
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({}),
+            });
+            if (!response.ok) {
+                throw new Error('unarchive failed');
+            }
+
+            await response.json();
+            showAppToast('Restored to Needs Reply.');
+            onMailboxMutated?.();
+            await reloadEmailPane();
+        } catch {
+            window.alert('Could not restore this thread to Needs Reply.');
         }
     });
 
@@ -459,7 +524,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const panePrefetch = createEmailInboxPanePrefetch();
 
     const rebindPane = () => {
-        bindEmailInboxRightPane(page, { onMailboxMutated: () => panePrefetch.clear() });
+        bindEmailInboxRightPane(page, {
+            onMailboxMutated: () => panePrefetch.clear(),
+            onPaneReloaded: () => rebindPane(),
+        });
         bindEmailMessageInteractions(page);
     };
 

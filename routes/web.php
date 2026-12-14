@@ -231,6 +231,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('whatsapp-cloud.threads.note');
     Route::post('/whatsapp-inbox/threads/{waId}/archive', [WhatsAppCloudInboxController::class, 'archive'])
         ->name('whatsapp-cloud.threads.archive');
+    Route::post('/whatsapp-inbox/threads/{waId}/unarchive', [WhatsAppCloudInboxController::class, 'unarchive'])
+        ->name('whatsapp-cloud.threads.unarchive');
     Route::get('/whatsapp-inbox/media/{message}', [WhatsAppCloudInboxController::class, 'media'])
         ->whereNumber('message')
         ->name('whatsapp-cloud.media');
@@ -245,6 +247,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('email-inbox.threads.bucket');
     Route::post('/email-inbox/threads/{threadId}/archive', [EmailInboxController::class, 'archive'])
         ->name('email-inbox.threads.archive');
+    Route::post('/email-inbox/threads/{threadId}/unarchive', [EmailInboxController::class, 'unarchive'])
+        ->name('email-inbox.threads.unarchive');
     Route::post('/email-inbox/messages/{incomingEmailMessage}/reply-preview', [EmailInboxController::class, 'replyPreview'])
         ->middleware('throttle:60,1')
         ->name('email-inbox.messages.reply-preview');
