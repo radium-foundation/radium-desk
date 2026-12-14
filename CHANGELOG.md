@@ -1,3 +1,12 @@
+## 4.2.168 — 2026-12-14 — WhatsApp inbound translation persistence + 2-language UX (P13 / PR #636)
+
+- **P13 (PR #636):** WhatsApp inbound message translation — persistent event delegation on the inbox page (survives live sync / thread pane swaps), in-session rehydration of open translation boxes, per-bubble `Hindi | English` toggle with client cache; 30-day server translation cache TTL (`inbox_reply_translate:v2:`); reply composer pins detected customer language + English at top of translate dropdown when regional language detected.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T033222Z`** (`cloud_uploaded`, `<24h`); **no new dump**.
+- Rollback target: **v4.2.167** / **`84f96a4ca`** (short **`84f96a4`**).
+- Merge commit (PR #636): **`f2043a862`** (short **`f2043a8`**).
+
 ## 4.2.167 — 2026-12-14 — Customer 360 header noise cleanup; POS CSS + workspace UI (P11–P12 / PRs #634–#635)
 
 - **P11 (PR #634):** Customer 360 operations header — reduce visual noise for orders and closed-priority flags (icon-only treatment; behavior unchanged).
