@@ -11,6 +11,7 @@ use App\Http\Middleware\AuthenticateSpokeIntegration;
 use App\Http\Middleware\EnforceHumanInactivityTimeout;
 use App\Http\Middleware\EnsurePreShipmentCancellationEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\EnsureUserIsSuperadmin;
 use App\Http\Middleware\MarkSessionStatusProbe;
 use App\Http\Middleware\SetAuthenticatedHtmlCacheControl;
 use App\Http\Middleware\ThrottleHardwareDashboardRows;
@@ -39,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
+            'superadmin' => EnsureUserIsSuperadmin::class,
             'session.probe' => MarkSessionStatusProbe::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,

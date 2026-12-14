@@ -154,6 +154,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserTelegramSettingsController;
 use App\Http\Controllers\EmailInboxController;
 use App\Http\Controllers\InboxReplyTranslateController;
+use App\Http\Controllers\WhatsAppAutoReplyRuleController;
 use App\Http\Controllers\WhatsAppCloudInboxController;
 use App\Http\Controllers\Workforce\EmployeeSalaryController;
 use App\Http\Controllers\Workforce\LateLoginUnblockController;
@@ -236,6 +237,17 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/whatsapp-inbox/media/{message}', [WhatsAppCloudInboxController::class, 'media'])
         ->whereNumber('message')
         ->name('whatsapp-cloud.media');
+
+    Route::middleware('superadmin')->prefix('whatsapp-inbox/auto-replies')->name('whatsapp-cloud.auto-replies.')->group(function () {
+        Route::get('/', [WhatsAppAutoReplyRuleController::class, 'index'])->name('index');
+        Route::post('/', [WhatsAppAutoReplyRuleController::class, 'store'])->name('store');
+        Route::post('/test', [WhatsAppAutoReplyRuleController::class, 'test'])
+            ->middleware('throttle:30,1')
+            ->name('test');
+        Route::put('/{rule}', [WhatsAppAutoReplyRuleController::class, 'update'])->name('update');
+        Route::delete('/{rule}', [WhatsAppAutoReplyRuleController::class, 'destroy'])->name('destroy');
+        Route::post('/{rule}/toggle-approval', [WhatsAppAutoReplyRuleController::class, 'toggleApproval'])->name('toggle-approval');
+    });
 
     Route::get('/email-inbox', [EmailInboxController::class, 'index'])->name('email-inbox.index');
     Route::post('/email-inbox/threads/{threadId}/notes', [EmailInboxController::class, 'note'])
