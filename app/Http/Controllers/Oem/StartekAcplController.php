@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Services\AuditLogService;
 use App\Services\Notifications\OperationalAlertHooks;
 use App\Services\Oem\Startek\Data\StartekActivationResultData;
+use App\Services\Oem\Startek\Data\StartekRenewalResultData;
 use App\Services\Oem\Startek\Exceptions\StartekAcplActivationInProgressException;
 use App\Services\Oem\Startek\Exceptions\StartekAcplDisabledException;
+use App\Services\Oem\Startek\Exceptions\StartekAcplRenewalInProgressException;
 use App\Services\Oem\Startek\StartekAcplAdapterService;
 use App\Services\Oem\Startek\StartekLogRedactor;
 use App\Support\CashBook\CashBookAccess;
@@ -249,6 +251,154 @@ final class StartekAcplController extends Controller
         ], $httpStatus);
     }
 
+    public function renewPreview(Request $request): JsonResponse
+    {
+        CashBookAccess::assertCompanyTotals($request->user());
+
+        $validated = $request->validate([
+            'serial_number' => ['required', 'string', 'max:64'],
+            'plan' => ['required', 'string', 'in:1Y,2Y,1W'],
+            'order_reference' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        try {
+            $result = $this->adapter->renewSubscription(
+                $validated['serial_number'],
+                $validated['plan'],
+                [
+                    'order_reference' => $validated['order_reference'] ?? null,
+                    'user_id' => $request->user()?->id,
+                ],
+                dryRun: true,
+            );
+        } catch (StartekAcplDisabledException $exception) {
+            return response()->json([
+                'enabled' => false,
+                'renewal_enabled' => false,
+                'message' => $exception->getMessage(),
+            ], 503);
+        } catch (ValidationException|InvalidArgumentException $exception) {
+            throw $exception;
+        } catch (\Throwable) {
+            try {
+                app(OperationalAlertHooks::class)->acplApiFailure('renew_preview', 'Startek ACPL renewal preview failed.');
+            } catch (\Throwable) {
+                // Best-effort alert only.
+            }
+
+            return response()->json([
+                'enabled' => true,
+                'message' => 'Startek ACPL renewal preview failed.',
+            ], 502);
+        }
+
+        $this->writeRenewalAuditLog($request, 'startek_acpl.renewal.preview', $this->renewalAuditContext(
+            $validated['serial_number'],
+            $validated['plan'],
+            $validated['order_reference'] ?? null,
+            $result->toArray(),
+        ));
+
+        return response()->json([
+            'enabled' => true,
+            'renewal_enabled' => config('startek.renewal_enabled') === true,
+            'result' => $result->toArray(),
+        ]);
+    }
+
+    public function renew(Request $request): JsonResponse
+    {
+        CashBookAccess::assertCompanyTotals($request->user());
+
+        if (config('startek.renewal_enabled') !== true) {
+            return response()->json([
+                'enabled' => true,
+                'renewal_enabled' => false,
+                'message' => 'Startek ACPL RD service renewal is disabled.',
+            ], 503);
+        }
+
+        $validated = $request->validate([
+            'serial_number' => ['required', 'string', 'max:64'],
+            'plan' => ['required', 'string', 'in:1Y,2Y,1W'],
+            'preview_token' => ['required', 'string', 'max:200'],
+            'confirm' => ['accepted'],
+            'order_reference' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        try {
+            $result = $this->adapter->renewSubscription(
+                $validated['serial_number'],
+                $validated['plan'],
+                [
+                    'order_reference' => $validated['order_reference'] ?? null,
+                    'preview_token' => $validated['preview_token'],
+                    'user_id' => $request->user()?->id,
+                ],
+                dryRun: false,
+            );
+        } catch (StartekAcplDisabledException $exception) {
+            return response()->json([
+                'enabled' => false,
+                'renewal_enabled' => false,
+                'message' => $exception->getMessage(),
+            ], 503);
+        } catch (StartekAcplRenewalInProgressException $exception) {
+            return response()->json([
+                'enabled' => true,
+                'message' => $exception->getMessage(),
+            ], 409);
+        } catch (InvalidArgumentException $exception) {
+            return response()->json([
+                'enabled' => true,
+                'message' => $exception->getMessage(),
+            ], 422);
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (\Throwable) {
+            try {
+                app(OperationalAlertHooks::class)->acplApiFailure('renew', 'Startek ACPL RD service renewal failed.');
+            } catch (\Throwable) {
+                // Best-effort alert only.
+            }
+
+            $this->writeRenewalAuditLog($request, 'startek_acpl.renewal.failed', $this->renewalAuditContext(
+                $validated['serial_number'],
+                $validated['plan'],
+                $validated['order_reference'] ?? null,
+                [
+                    'status' => StartekRenewalResultData::STATUS_FAILED,
+                    'message' => 'Startek ACPL RD service renewal failed.',
+                ],
+            ));
+
+            return response()->json([
+                'enabled' => true,
+                'message' => 'Startek ACPL RD service renewal failed.',
+            ], 502);
+        }
+
+        $event = match ($result->status) {
+            StartekRenewalResultData::STATUS_RENEWED => 'startek_acpl.renewal.succeeded',
+            StartekRenewalResultData::STATUS_INELIGIBLE => 'startek_acpl.renewal.blocked',
+            default => 'startek_acpl.renewal.failed',
+        };
+        $this->writeRenewalAuditLog($request, $event, $this->renewalAuditContext(
+            $result->serial,
+            $result->plan,
+            $validated['order_reference'] ?? null,
+            $result->toArray(),
+        ));
+
+        $httpStatus = $result->status === StartekRenewalResultData::STATUS_RENEWED ? 200 : 422;
+
+        return response()->json([
+            'enabled' => true,
+            'renewal_enabled' => true,
+            'result' => $result->toArray(),
+        ], $httpStatus);
+    }
+
     private function authorizeActivation(Request $request): void
     {
         $user = $request->user();
@@ -291,6 +441,49 @@ final class StartekAcplController extends Controller
             ]),
             $request,
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    private function writeRenewalAuditLog(Request $request, string $event, array $context): void
+    {
+        $user = $request->user();
+        if ($user === null) {
+            return;
+        }
+
+        $this->auditLogService->log(
+            $user->id,
+            $event,
+            $user,
+            null,
+            StartekLogRedactor::redactContext($context + [
+                'actor_id' => $user->id,
+            ]),
+            $request,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $outcome
+     * @return array<string, mixed>
+     */
+    private function renewalAuditContext(string $serial, string $plan, ?string $orderReference, array $outcome): array
+    {
+        return [
+            'serial' => Str::upper(trim($serial)),
+            'plan' => Str::upper(trim($plan)),
+            'order_reference' => $orderReference,
+            'total_payable' => $outcome['total_payable'] ?? null,
+            'previous_validity_date' => $outcome['previous_validity_date'] ?? null,
+            'new_validity_date' => $outcome['new_validity_date'] ?? null,
+            'oem_reference' => $outcome['oem_reference'] ?? null,
+            'status' => $outcome['status'] ?? null,
+            'message' => $outcome['message'] ?? null,
+            'dry_run' => $outcome['dry_run'] ?? null,
+            'renewal_allowed' => $outcome['renewal_allowed'] ?? null,
+        ];
     }
 
     private function canLookup(Request $request): bool

@@ -10,6 +10,8 @@ final class StartekActivationResultData
 
     public const STATUS_ALREADY_ACTIVE = 'already_active';
 
+    public const STATUS_RENEWAL_REQUIRED = 'renewal_required';
+
     public const STATUS_BLOCKED = 'blocked';
 
     public const STATUS_INELIGIBLE = 'ineligible';

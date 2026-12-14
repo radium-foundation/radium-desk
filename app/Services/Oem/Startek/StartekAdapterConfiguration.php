@@ -20,6 +20,12 @@ final class StartekAdapterConfiguration
             && filter_var(config('startek.activation_enabled', false), FILTER_VALIDATE_BOOL);
     }
 
+    public function isRenewalEnabled(): bool
+    {
+        return $this->isEnabled()
+            && config('startek.renewal_enabled') === true;
+    }
+
     public function isConfigured(): bool
     {
         return $this->baseUrl() !== ''

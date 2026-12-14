@@ -9,6 +9,8 @@ use App\Services\Oem\Startek\StartekAcplWebFormsTransport;
 use App\Services\Oem\Startek\StartekDeviceActivationParser;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
@@ -74,7 +76,7 @@ class StartekAcplPhase2Test extends TestCase
         $user = $this->financeAuthorizedUser();
         $activationPosts = 0;
 
-        Http::fake(function (\Illuminate\Http\Client\Request $request) use (&$activationPosts) {
+        Http::fake(function (Request $request) use (&$activationPosts) {
             $url = $request->url();
             if (str_contains($url, 'OemDeviceActivation.aspx') && $request->method() === 'POST') {
                 $activationPosts++;
@@ -105,12 +107,67 @@ class StartekAcplPhase2Test extends TestCase
         $this->assertSame(0, $activationPosts);
     }
 
+    public function test_already_activated_expired_device_is_directed_to_phase3_renewal(): void
+    {
+        Carbon::setTestNow('2026-12-14 12:00:00');
+        try {
+            $this->enableStartek(activationEnabled: true);
+            $user = $this->financeAuthorizedUser();
+            $activationPosts = 0;
+
+            Http::fake(function (Request $request) use (&$activationPosts) {
+                $url = $request->url();
+                if (str_contains($url, 'OemDeviceActivation.aspx') && $request->method() === 'POST') {
+                    $activationPosts++;
+                }
+                if (str_contains($url, 'OemHome.aspx') && $request->method() === 'GET') {
+                    return Http::response(AcplHtmlFixtures::loginPage(), 200);
+                }
+                if (str_contains($url, 'OemLogin.aspx') && $request->method() === 'POST') {
+                    return Http::response(AcplHtmlFixtures::homePage(), 200);
+                }
+                if (str_contains($url, 'OemDeviceInformation.aspx') && $request->method() === 'GET') {
+                    return Http::response(AcplHtmlFixtures::deviceInfoPage(), 200);
+                }
+                if (str_contains($url, 'OemDeviceInformation.aspx') && $request->method() === 'POST') {
+                    return Http::response(AcplHtmlFixtures::deviceSearchResultPreviouslyActivatedExpired('M240402077'), 200);
+                }
+
+                return Http::response('not found', 404);
+            });
+
+            $preview = $this->actingAs($user)->postJson(route('oem.startek.activate-preview'), [
+                'serial_number' => 'M240402077',
+            ]);
+
+            $preview->assertOk()
+                ->assertJsonPath('result.status', 'renewal_required')
+                ->assertJsonPath('result.activation_allowed', false)
+                ->assertJsonPath('result.device.validity_date', '2026-11-26')
+                ->assertJsonPath('result.device.warranty_date', '2025-11-09')
+                ->assertJsonPath('result.device.device_code', 'uuid-already-activated');
+            $this->assertStringContainsString('RD Service Renewal (Phase 3)', (string) $preview->json('result.message'));
+
+            $this->actingAs($user)->postJson(route('oem.startek.activate'), [
+                'serial_number' => 'M240402077',
+                'invoice_reference' => 'INV-EXPIRED',
+                'confirm' => true,
+            ])->assertStatus(422)
+                ->assertJsonPath('result.status', 'renewal_required')
+                ->assertJsonPath('result.activation_allowed', false);
+
+            $this->assertSame(0, $activationPosts);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     public function test_live_activate_records_audit_log_busts_wallet_cache_and_returns_oem_reference(): void
     {
         $this->enableStartek(activationEnabled: true);
         $user = $this->financeAuthorizedUser();
 
-        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        Http::fake(function (Request $request) {
             $url = $request->url();
             if (str_contains($url, 'OemHome.aspx') && $request->method() === 'GET') {
                 return Http::response(AcplHtmlFixtures::loginPage(), 200);
@@ -165,7 +222,7 @@ class StartekAcplPhase2Test extends TestCase
         $this->enableStartek(activationEnabled: true);
         $user = $this->financeAuthorizedUser();
 
-        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        Http::fake(function (Request $request) {
             $url = $request->url();
             if (str_contains($url, 'OemLogin.aspx') && $request->method() === 'POST') {
                 return Http::response(AcplHtmlFixtures::homePage(), 200);
@@ -203,7 +260,7 @@ class StartekAcplPhase2Test extends TestCase
             ->with('activate', Mockery::type('string'));
         $this->app->instance(OperationalAlertHooks::class, $hooks);
 
-        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        Http::fake(function (Request $request) {
             $url = $request->url();
             if (str_contains($url, 'OemLogin.aspx') && $request->method() === 'POST') {
                 return Http::response(AcplHtmlFixtures::homePage(), 200);
