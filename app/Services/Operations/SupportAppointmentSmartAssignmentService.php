@@ -227,6 +227,10 @@ class SupportAppointmentSmartAssignmentService
             return;
         }
 
+        if (config('smart_assignment.enabled', true) && config('smart_assignment.deferred.enabled', true)) {
+            return;
+        }
+
         $admins = User::query()
             ->where('is_active', true)
             ->role(RolePermissionSeeder::ADMIN_TEAM_ROLES)

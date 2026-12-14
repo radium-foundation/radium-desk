@@ -111,6 +111,28 @@ class DeferredSmartAssignmentTest extends TestCase
             'auditable_id' => $incident->id,
         ]);
 
+        Notification::assertNotSentTo($notifyAdmin, \App\Notifications\SmartAssignmentUnassignedNotification::class);
+    }
+
+    public function test_no_eligible_engineer_notifies_admin_when_deferred_assignment_disabled(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-06 10:00:00', 'Asia/Kolkata'));
+
+        Notification::fake();
+
+        config(['smart_assignment.deferred.enabled' => false]);
+
+        $notifyAdmin = User::factory()->create();
+        $notifyAdmin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $this->createSupportAgent('Offline Agent', TeamAvailabilityStatus::Offline);
+        $incident = $this->createShiftAdminOwnedIncident();
+
+        $this->bookAppointment($incident);
+
+        $incident->refresh();
+        $this->assertTrue($incident->pending_smart_assignment);
+
         Notification::assertSentTo($notifyAdmin, \App\Notifications\SmartAssignmentUnassignedNotification::class);
     }
 
@@ -311,7 +333,7 @@ class DeferredSmartAssignmentTest extends TestCase
             ->where('event', 'service_case.smart_assignment_unassigned')
             ->count());
 
-        Notification::assertSentToTimes($notifyAdmin, \App\Notifications\SmartAssignmentUnassignedNotification::class, 1);
+        Notification::assertNotSentTo($notifyAdmin, \App\Notifications\SmartAssignmentUnassignedNotification::class);
     }
 
     public function test_manual_assignment_clears_pending_and_blocks_deferred_reassignment(): void
