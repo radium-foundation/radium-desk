@@ -4,6 +4,7 @@ namespace App\Services\WhatsAppCloud;
 
 use App\Enums\IntakeChannel;
 use App\Jobs\SendWhatsAppCloudOfflineAutoReplyJob;
+use App\Jobs\SendWhatsAppCloudQaAutoReplyJob;
 use App\Jobs\SyncWhatsAppCloudMediaJob;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
@@ -175,6 +176,12 @@ class WhatsAppCloudWebhookProcessor
             && ! $isSpamContact
             && $this->inboxService->inboundEligibleForOfflineAutoReply($record)) {
             SendWhatsAppCloudOfflineAutoReplyJob::dispatch($record->id);
+        }
+
+        if ($existing === null
+            && config('whatsapp_cloud.qa_auto_reply_enabled')
+            && ! $isSpamContact) {
+            SendWhatsAppCloudQaAutoReplyJob::dispatch($record->id);
         }
 
         if ($existing === null && ! $isSpamContact) {
