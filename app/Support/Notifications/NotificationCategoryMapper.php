@@ -12,6 +12,7 @@ use App\Notifications\LeaveRequestSubmittedNotification;
 use App\Notifications\NewEmailReceivedNotification;
 use App\Notifications\OperationalAcplNotification;
 use App\Notifications\OperationalCashEntryNotification;
+use App\Notifications\OperationalChannelIngestRejectedNotification;
 use App\Notifications\OperationalLowStockNotification;
 use App\Notifications\OperationalShiprocketExceptionNotification;
 use App\Notifications\RefundRequestDecisionNotification;
@@ -49,6 +50,7 @@ class NotificationCategoryMapper
             OperationalShiprocketExceptionNotification::class,
             OperationalAcplNotification::class,
             OperationalCashEntryNotification::class,
+            OperationalChannelIngestRejectedNotification::class,
         ],
         self::CATEGORY_CASES_INBOX => [
             HighPriorityServiceCaseNotification::class,

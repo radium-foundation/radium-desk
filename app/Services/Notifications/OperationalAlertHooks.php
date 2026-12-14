@@ -10,6 +10,7 @@ use App\Models\Shipment;
 use App\Models\User;
 use App\Notifications\OperationalAcplNotification;
 use App\Notifications\OperationalCashEntryNotification;
+use App\Notifications\OperationalChannelIngestRejectedNotification;
 use App\Notifications\OperationalLowStockNotification;
 use App\Notifications\OperationalShiprocketExceptionNotification;
 use Illuminate\Support\Facades\DB;
@@ -133,6 +134,31 @@ class OperationalAlertHooks
         );
     }
 
+    public function channelIngestRejected(string $channel, string $sourceId, string $errorSummary): void
+    {
+        $channel = strtolower(trim($channel));
+        $sourceId = trim($sourceId);
+        if ($channel === '' || $sourceId === '') {
+            return;
+        }
+
+        $dedupeKey = 'channel_422:'.$channel.':'.$sourceId;
+        $summary = $this->truncateOperationalSummary($errorSummary);
+        $title = 'Order Sync Rejected (422) — '.$sourceId;
+
+        $this->dispatcher->dispatchSafely(
+            OperationalAlertType::ChannelIngestRejected,
+            new OperationalChannelIngestRejectedNotification(
+                title: $title,
+                message: $channel.' · '.$summary,
+                actionUrl: route('finance.invoices.pending'),
+                dedupeKey: $dedupeKey,
+            ),
+            $dedupeKey,
+            OperationalChannelIngestRejectedNotification::class,
+        );
+    }
+
     public function cashEntryPendingApproval(CashBookEntry $entry, User $actor): void
     {
         $dedupeKey = 'cash_entry:'.$entry->id;
@@ -155,6 +181,16 @@ class OperationalAlertHooks
                 $actor->id,
             );
         });
+    }
+
+    private function truncateOperationalSummary(string $message, int $max = 200): string
+    {
+        $message = preg_replace('/\s+/', ' ', trim($message)) ?? trim($message);
+        if (strlen($message) <= $max) {
+            return $message;
+        }
+
+        return substr($message, 0, $max - 1).'…';
     }
 
     private function afterCommitOrNow(Closure $callback): void
