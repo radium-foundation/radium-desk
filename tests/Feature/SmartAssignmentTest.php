@@ -251,6 +251,30 @@ class SmartAssignmentTest extends TestCase
             'auditable_id' => $incident->id,
         ]);
 
+        Notification::assertNotSentTo($notifyAdmin, \App\Notifications\SmartAssignmentUnassignedNotification::class);
+    }
+
+    public function test_no_available_users_notifies_admin_when_deferred_assignment_disabled(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-06 10:00:00', 'Asia/Kolkata'));
+
+        Notification::fake();
+
+        config(['smart_assignment.deferred.enabled' => false]);
+
+        $shiftAdmin = $this->createShiftAdmin();
+        $notifyAdmin = User::factory()->create();
+        $notifyAdmin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $this->createSupportAgent('Offline Agent', TeamAvailabilityStatus::Offline);
+        $incident = $this->createUnassignedIncident();
+        $incident->update(['assigned_to_user_id' => $shiftAdmin->id]);
+
+        $this->bookAppointment($incident);
+
+        $incident->refresh();
+        $this->assertTrue($incident->pending_smart_assignment);
+
         Notification::assertSentTo($notifyAdmin, \App\Notifications\SmartAssignmentUnassignedNotification::class);
     }
 
