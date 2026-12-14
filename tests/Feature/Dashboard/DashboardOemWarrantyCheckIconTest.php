@@ -90,6 +90,7 @@ class DashboardOemWarrantyCheckIconTest extends TestCase
             ->assertSee('data-startek-oem-check', false)
             ->assertSee('data-oem-vendor="startek"', false)
             ->assertSee('data-serial="M240327686"', false)
+            ->assertSee('data-order-number="RD-OEM-ICON-2"', false)
             ->assertDontSee('data-oem-warranty-check', false);
     }
 }

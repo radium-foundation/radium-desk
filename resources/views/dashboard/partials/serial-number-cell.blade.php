@@ -49,6 +49,9 @@
                 'serial' => $oemWarrantyVendor === OemWarrantyCheckVendor::Startek
                     ? (string) $order->serial_number
                     : null,
+                'orderNumber' => $oemWarrantyVendor === OemWarrantyCheckVendor::Startek
+                    ? (string) $order->order_id
+                    : null,
             ])
         </div>
     @elseif($canAssign)

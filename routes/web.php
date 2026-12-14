@@ -22,7 +22,6 @@ use App\Http\Controllers\Customer360Controller;
 use App\Http\Controllers\Customer360ProductReviewController;
 use App\Http\Controllers\CustomerOrderHistoryController;
 use App\Http\Controllers\Dashboard\DashboardOemHandoffSessionController;
-use App\Http\Controllers\Oem\StartekAcplController;
 use App\Http\Controllers\DashboardActivityController;
 use App\Http\Controllers\DashboardBatchTransactionSerialExportController;
 use App\Http\Controllers\DashboardController;
@@ -37,6 +36,7 @@ use App\Http\Controllers\DashboardWorkspaceDeviceModelController;
 use App\Http\Controllers\DeviceModelAliasController;
 use App\Http\Controllers\DeviceModelController;
 use App\Http\Controllers\DriverManagement\RadiumBoxDriverManagementController;
+use App\Http\Controllers\EmailInboxController;
 use App\Http\Controllers\Finance\BankAccountController;
 use App\Http\Controllers\Finance\BankLedgerController;
 use App\Http\Controllers\Finance\CaMonthlyReportController;
@@ -61,6 +61,8 @@ use App\Http\Controllers\Finance\VendorPaymentController;
 use App\Http\Controllers\GmailAdminActionsController;
 use App\Http\Controllers\HardwareReviewFollowupController;
 use App\Http\Controllers\HistoricalOrderController;
+use App\Http\Controllers\Inbox\SecondaryContactLinkController;
+use App\Http\Controllers\InboxReplyTranslateController;
 use App\Http\Controllers\IncidentController;
 use App\Http\Controllers\IncomingEmailAdminController;
 use App\Http\Controllers\IncomingEmailContentController;
@@ -87,6 +89,7 @@ use App\Http\Controllers\LeaveRequestController;
 use App\Http\Controllers\MyPerformanceController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NotificationPollController;
+use App\Http\Controllers\Oem\StartekAcplController;
 use App\Http\Controllers\OnlineReturnRefundAllocationController;
 use App\Http\Controllers\OnlineReturnRefundAllocationOpmConversionController;
 use App\Http\Controllers\OperationalSystemSettingsController;
@@ -152,9 +155,6 @@ use App\Http\Controllers\TeamWorkScheduleController;
 use App\Http\Controllers\TodoController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserTelegramSettingsController;
-use App\Http\Controllers\EmailInboxController;
-use App\Http\Controllers\InboxReplyTranslateController;
-use App\Http\Controllers\Inbox\SecondaryContactLinkController;
 use App\Http\Controllers\WhatsAppAutoReplyRuleController;
 use App\Http\Controllers\WhatsAppCloudInboxController;
 use App\Http\Controllers\Workforce\EmployeeSalaryController;
@@ -335,6 +335,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('dashboard.service-cases.oem-handoff.sessions.show');
     Route::post('dashboard/service-cases/{incident}/oem-handoff/sessions/{sessionPublicId}/draft', [DashboardOemHandoffSessionController::class, 'submitDraft'])
         ->name('dashboard.service-cases.oem-handoff.sessions.draft');
+    Route::post('dashboard/service-cases/{incident}/oem-handoff/sessions/{sessionPublicId}/startek-renewal', [DashboardOemHandoffSessionController::class, 'recordStartekRenewal'])
+        ->name('dashboard.service-cases.oem-handoff.sessions.startek-renewal');
     Route::post('dashboard/service-cases/{incident}/oem-handoff/sessions/{sessionPublicId}/review', [DashboardOemHandoffSessionController::class, 'review'])
         ->name('dashboard.service-cases.oem-handoff.sessions.review');
     Route::post('dashboard/service-cases/{incident}/oem-handoff/sessions/{sessionPublicId}/complete-assignment', [DashboardOemHandoffSessionController::class, 'completeAssignment'])

@@ -230,6 +230,13 @@ export const proposeOemSubscriptionExpiryFromDraft = (draft, sessionOem = null) 
         return proposeMorphoSubscriptionExpiryFromDraft({ ...draft, oem: 'morpho' });
     }
 
+    if (oem === 'startek') {
+        return proposeStartekSubscriptionExpiryFromDraft({
+            ...draft,
+            oem: 'startek',
+        });
+    }
+
     if (oem === 'mantra' || oem == null) {
         return proposeRdSubscriptionExpiryFromMantraDraft({
             ...draft,
@@ -238,4 +245,33 @@ export const proposeOemSubscriptionExpiryFromDraft = (draft, sessionOem = null) 
     }
 
     return null;
+};
+
+/**
+ * Startek desk-live drafts store RD validity on `rd_expiry_date` (and `fields.validity_date`).
+ *
+ * @param {Record<string, unknown>|null|undefined} draft
+ * @returns {string|null}
+ */
+export const proposeStartekSubscriptionExpiryFromDraft = (draft) => {
+    if (!draft || typeof draft !== 'object') {
+        return null;
+    }
+
+    const oem = typeof draft.oem === 'string' ? draft.oem : null;
+    if (oem !== 'startek') {
+        return null;
+    }
+
+    const renewedValidity = draft.service_reference_source === 'acpl_oem_reference'
+        && typeof draft.new_validity_date === 'string'
+        ? draft.new_validity_date
+        : null;
+    const topLevel = typeof draft.rd_expiry_date === 'string' ? draft.rd_expiry_date : null;
+    const fields = draft.fields;
+    const fromFields = fields && typeof fields === 'object' && typeof fields.validity_date === 'string'
+        ? fields.validity_date
+        : null;
+
+    return normalizeRdSubscriptionExpiryYmd(renewedValidity ?? topLevel ?? fromFields);
 };

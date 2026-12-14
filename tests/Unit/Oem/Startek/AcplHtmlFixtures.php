@@ -173,6 +173,39 @@ HTML,
         );
     }
 
+    public static function renewalShowMessageWithUnloadPolyfill(): string
+    {
+        return <<<'HTML'
+<html><body>
+<script>
+window.addEventListener('unload', function () {
+    console.error('error');
+});
+</script>
+<script>
+showMessage('SUBSCRIPTION DONE SUCCESSFULLY. REFRENCE NO : 1787703.');
+</script>
+<form method="post" action="./OemSubscriptionExtension.aspx">
+<input type="hidden" name="__VIEWSTATE" value="RENEWAL_SHOW_MESSAGE_VS" />
+</form>
+</body></html>
+HTML;
+    }
+
+    public static function renewalNoisyUnloadWithoutSuccess(): string
+    {
+        return <<<'HTML'
+<html><body>
+<script>
+window.addEventListener('unload', function () {
+    console.error('error');
+});
+</script>
+<p>Please wait.</p>
+</body></html>
+HTML;
+    }
+
     public static function renewalSuccessResult(string $serial = 'M240402077'): string
     {
         return self::formPage(

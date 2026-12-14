@@ -129,6 +129,70 @@ final class DashboardOemHandoffSessionService
         return $session;
     }
 
+    public function recordStartekRenewal(
+        DashboardOemHandoffSession $session,
+        User $user,
+        string $handoffToken,
+        string $oemReference,
+        ?string $newValidityDate,
+    ): DashboardOemHandoffSession {
+        $this->assertOwnedBy($session, $user);
+
+        $tokenSession = $this->resolveByHandoffToken($handoffToken);
+        if ($tokenSession->public_id !== $session->public_id) {
+            throw new AuthorizationException('Handoff token does not match this session.');
+        }
+
+        if ($session->oem !== OemWarrantyCheckVendor::Startek->value) {
+            throw ValidationException::withMessages([
+                'oem' => ['ACPL renewal references can only be stored on a Startek handoff session.'],
+            ]);
+        }
+
+        if ($session->status !== DashboardOemHandoffSessionStatus::DraftReady || ! is_array($session->draft_payload)) {
+            throw ValidationException::withMessages([
+                'session' => ['Save the Startek lookup draft before recording an ACPL renewal reference.'],
+            ]);
+        }
+
+        $reference = trim($oemReference);
+        if (preg_match('/^[A-Za-z0-9][A-Za-z0-9\-\/]{3,63}$/', $reference) !== 1) {
+            throw ValidationException::withMessages([
+                'oem_reference' => ['ACPL reference format is not supported.'],
+            ]);
+        }
+
+        $validity = null;
+        if ($newValidityDate !== null && $newValidityDate !== '') {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $newValidityDate) !== 1) {
+                throw ValidationException::withMessages([
+                    'new_validity_date' => ['New RD validity must be a Y-m-d date.'],
+                ]);
+            }
+            $validity = $newValidityDate;
+        }
+
+        $draft = $session->draft_payload;
+        $draft['oem_reference'] = $reference;
+        $draft['service_reference_source'] = 'acpl_oem_reference';
+        if ($validity !== null) {
+            $draft['new_validity_date'] = $validity;
+            $draft['rd_expiry_date'] = $validity;
+        }
+
+        if (isset($draft['fields']) && is_array($draft['fields'])) {
+            $draft['fields']['oem_reference'] = $reference;
+            if ($validity !== null) {
+                $draft['fields']['validity_date'] = $validity;
+            }
+        }
+
+        $session->draft_payload = $draft;
+        $session->save();
+
+        return $session;
+    }
+
     public function confirmResult(DashboardOemHandoffSession $session, User $user): DashboardOemHandoffSession
     {
         $this->assertOwnedBy($session, $user);

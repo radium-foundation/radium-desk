@@ -79,11 +79,20 @@ export const tryPrefillOemServiceReferenceInput = (
     }
 
     const oemContext = getOemInlineCompletionContext(id);
-    if (!oemContext?.proposedRdExpiryYmd) {
+    if (!oemContext) {
         return false;
     }
 
-    const displayValue = proposedAwReferenceFromContext(oemContext, todayYmd);
+    const serviceReferenceOverride = typeof oemContext.serviceReferenceOverride === 'string'
+        ? oemContext.serviceReferenceOverride.trim()
+        : '';
+    if (serviceReferenceOverride === '' && !oemContext.proposedRdExpiryYmd) {
+        return false;
+    }
+
+    const displayValue = serviceReferenceOverride !== ''
+        ? serviceReferenceOverride
+        : proposedAwReferenceFromContext(oemContext, todayYmd);
     if (!displayValue) {
         notifyIneligibleOnce(id);
         return false;

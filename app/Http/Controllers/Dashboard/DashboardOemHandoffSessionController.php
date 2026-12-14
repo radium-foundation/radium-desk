@@ -12,9 +12,9 @@ use App\Services\DashboardOemHandoff\OemHandoffAdministratorCompletionService;
 use App\Services\DashboardOemHandoff\OemHandoffServiceReferencePrefillPresenter;
 use App\Services\DashboardService;
 use App\Services\ServiceCaseAssignmentService;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class DashboardOemHandoffSessionController extends Controller
 {
@@ -105,6 +105,37 @@ class DashboardOemHandoffSessionController extends Controller
             $validated['handoff_token'],
             $request->user(),
             $validated,
+        );
+
+        return response()->json([
+            'session' => $this->sessionPayload($updated),
+        ]);
+    }
+
+    public function recordStartekRenewal(Request $request, Incident $incident, string $sessionPublicId): JsonResponse
+    {
+        $this->authorize('view', $incident);
+
+        $validated = $request->validate([
+            'handoff_token' => ['required', 'string', 'min:32', 'max:128'],
+            'oem_reference' => ['required', 'string', 'max:64'],
+            'new_validity_date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        $session = DashboardOemHandoffSession::query()
+            ->where('public_id', $sessionPublicId)
+            ->where('incident_id', $incident->id)
+            ->firstOrFail();
+
+        $this->sessionService->assertForIncident($session, $incident);
+        $this->sessionService->assertOwnedBy($session, $request->user());
+
+        $updated = $this->sessionService->recordStartekRenewal(
+            $session,
+            $request->user(),
+            $validated['handoff_token'],
+            $validated['oem_reference'],
+            $validated['new_validity_date'] ?? null,
         );
 
         return response()->json([
@@ -276,12 +307,21 @@ class DashboardOemHandoffSessionController extends Controller
             ]);
         }
 
-        return array_merge($base, [
+        $view = [
             'model' => $draft['model'] ?? null,
             'warranty_expiry_date' => $draft['warranty_expiry_date'] ?? null,
             'rd_expiry_date' => $draft['rd_expiry_date'] ?? null,
             'warranty_expiry_label' => 'OEM-reported warranty expiry (not verified)',
             'rd_expiry_label' => 'OEM-reported RD subscription expiry (not warranty)',
-        ]);
+        ];
+
+        if ($oem === 'startek') {
+            $oemReference = trim((string) ($draft['oem_reference'] ?? ''));
+            $view['oem_reference'] = $oemReference !== '' ? $oemReference : null;
+            $view['new_validity_date'] = $draft['new_validity_date'] ?? null;
+            $view['service_reference_source'] = $draft['service_reference_source'] ?? null;
+        }
+
+        return array_merge($base, $view);
     }
 }

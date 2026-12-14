@@ -342,17 +342,33 @@ final class StartekAcplAdapterService
                 // Best-effort readback of the new validity date.
             }
 
-            $renewed = ($parsed['status'] ?? '') === StartekRenewalResultData::STATUS_RENEWED;
+            $status = (string) ($parsed['status'] ?? StartekRenewalResultData::STATUS_UNCERTAIN);
+            $message = (string) ($parsed['message'] ?? 'ACPL renewal returned an uncertain response.');
+            $oemReference = is_string($parsed['oem_reference'] ?? null) && $parsed['oem_reference'] !== ''
+                ? $parsed['oem_reference']
+                : null;
+            $confirmed = $status === StartekRenewalResultData::STATUS_RENEWED
+                || $this->validityDateExtended($newValidity, $device->validityDate)
+                || ($oemReference !== null && $this->renewalMessageIsSuccess($message));
+
+            if ($confirmed && $status !== StartekRenewalResultData::STATUS_RENEWED) {
+                $status = StartekRenewalResultData::STATUS_RENEWED;
+                if (! $this->renewalMessageIsSuccess($message)) {
+                    $message = sprintf('RD service validity extended successfully for %s (%s).', $normalized, $plan);
+                }
+            }
+
+            $renewed = $status === StartekRenewalResultData::STATUS_RENEWED;
             $chargedTotal = $renewed ? $freshTotal : $totalPayable;
 
             return $this->makeRenewalResult(
                 serial: $normalized,
                 plan: $plan,
-                status: (string) ($parsed['status'] ?? StartekRenewalResultData::STATUS_UNCERTAIN),
-                message: (string) ($parsed['message'] ?? 'ACPL renewal returned an uncertain response.'),
+                status: $status,
+                message: $message,
                 dryRun: false,
                 renewalAllowed: false,
-                oemReference: $parsed['oem_reference'] ?? null,
+                oemReference: $oemReference,
                 previousValidityDate: $device->validityDate,
                 newValidityDate: $newValidity,
                 totalPayable: $chargedTotal,
@@ -535,6 +551,31 @@ final class StartekAcplAdapterService
             StartekActivationResultData::STATUS_RENEWAL_REQUIRED => 'Device was already activated on ACPL. Use RD Service Renewal (Phase 3) instead of first-time Device Activation.',
             default => 'Device is not eligible for activation.',
         };
+    }
+
+    private function validityDateExtended(?string $newValidityDate, ?string $previousValidityDate): bool
+    {
+        if ($newValidityDate === null || $previousValidityDate === null) {
+            return false;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $newValidityDate) !== 1
+            || preg_match('/^\d{4}-\d{2}-\d{2}$/', $previousValidityDate) !== 1) {
+            return false;
+        }
+
+        return $newValidityDate > $previousValidityDate;
+    }
+
+    private function renewalMessageIsSuccess(string $message): bool
+    {
+        $lower = strtolower($message);
+
+        return str_contains($lower, 'subscription done successfully')
+            || str_contains($lower, 'subscription extended')
+            || str_contains($lower, 'validity extended')
+            || str_contains($lower, 'renewal successful')
+            || (str_contains($lower, 'successfully') && (str_contains($lower, 'extend') || str_contains($lower, 'renew')));
     }
 
     private function renewalBlockReason(
