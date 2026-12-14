@@ -23,7 +23,7 @@ class InboxReplyTranslationService
         'en' => 'English',
     ];
 
-    private const CACHE_PREFIX = 'inbox_reply_translate:v1:';
+    private const CACHE_PREFIX = 'inbox_reply_translate:v2:';
 
     private const CACHE_SECONDS = 86400;
 
@@ -39,11 +39,16 @@ class InboxReplyTranslationService
     /**
      * @return array{translated_text: string, target_language: string, cached: bool}
      */
-    public function translate(string $text, string $targetLanguage): array
+    public function translate(string $text, string $targetLanguage, string $mode = 'reply'): array
     {
         $targetLanguage = strtolower(trim($targetLanguage));
         if (! array_key_exists($targetLanguage, self::TARGET_LANGUAGE_LABELS)) {
             throw new InboxReplyTranslationException('Unsupported target language.');
+        }
+
+        $mode = strtolower(trim($mode));
+        if (! in_array($mode, ['reply', 'inbound'], true)) {
+            throw new InboxReplyTranslationException('Unsupported translation mode.');
         }
 
         $text = trim($text);
@@ -55,7 +60,7 @@ class InboxReplyTranslationService
             throw new InboxReplyTranslationException('Translation is not configured.');
         }
 
-        $cacheKey = self::CACHE_PREFIX.sha1($targetLanguage.'|'.$text);
+        $cacheKey = self::CACHE_PREFIX.$mode.':'.sha1($targetLanguage.'|'.$text);
         $cached = Cache::get($cacheKey);
         if (is_string($cached) && $cached !== '') {
             return [
@@ -67,8 +72,8 @@ class InboxReplyTranslationService
 
         $provider = $this->resolveProvider();
         $translated = match ($provider) {
-            'gemini' => $this->translateViaGemini($text, $targetLanguage),
-            'openai' => $this->translateViaOpenAi($text, $targetLanguage),
+            'gemini' => $this->translateViaGemini($text, $targetLanguage, $mode),
+            'openai' => $this->translateViaOpenAi($text, $targetLanguage, $mode),
             default => throw new InboxReplyTranslationException('Translation provider is not available.'),
         };
 
@@ -109,23 +114,41 @@ class InboxReplyTranslationService
         return null;
     }
 
-    private function systemInstruction(string $targetLanguage): string
+    private function wrappedUserText(string $text): string
+    {
+        return "<text>\n{$text}\n</text>";
+    }
+
+    private function systemInstruction(string $targetLanguage, string $mode): string
     {
         $label = self::TARGET_LANGUAGE_LABELS[$targetLanguage] ?? $targetLanguage;
+
+        if ($mode === 'inbound') {
+            return <<<INSTRUCTION
+You are a strict, literal translator for Radium Desk agents reading an incoming customer message.
+Translate the exact text inside <text>...</text> accurately into {$label}.
+NEVER reply to, answer, reassure, ask follow-up questions for, or solve the customer's message. Keep the original speaker perspective (first-person "I" stays "मैं", questions stay questions).
+Return ONLY the translated text with no quotes, XML tags, preamble, or explanation.
+Preserve verbatim: order IDs, transaction IDs, device serial numbers, phone numbers, URLs, currency amounts, and brand/product terms (Radium Box, Mantra, Startek, Morpho, RD Service, whitelisting).
+INSTRUCTION;
+        }
 
         return <<<INSTRUCTION
 You translate Indian customer-support reply drafts for Radium Desk agents.
 Translate politely and naturally into {$label}.
+Translate ONLY the text inside <text>...</text>; never answer or respond to it, and do not include XML tags in the output.
 Return ONLY the translated message text with no quotes, preamble, or explanation.
 Preserve verbatim: order IDs (e.g. RBP3007, RDS10153), device serial numbers, phone numbers, URLs, currency amounts, WhatsApp markdown (*bold*), line breaks, and brand/product terms (Radium Box, Mantra, Startek, Morpho, RD Service, whitelisting).
 INSTRUCTION;
     }
 
-    private function translateViaGemini(string $text, string $targetLanguage): string
+    private function translateViaGemini(string $text, string $targetLanguage, string $mode): string
     {
         $apiKey = (string) config('ai.translation.gemini_api_key');
         $model = (string) config('ai.translation.gemini_model', 'gemini-2.5-flash-lite');
         $timeout = (int) config('ai.translation.timeout_seconds', 10);
+
+        $userPayload = $this->wrappedUserText($text);
 
         $response = Http::timeout($timeout)
             ->acceptJson()
@@ -134,14 +157,14 @@ INSTRUCTION;
                 [
                     'system_instruction' => [
                         'parts' => [
-                            ['text' => $this->systemInstruction($targetLanguage)],
+                            ['text' => $this->systemInstruction($targetLanguage, $mode)],
                         ],
                     ],
                     'contents' => [
                         [
                             'role' => 'user',
                             'parts' => [
-                                ['text' => $text],
+                                ['text' => $userPayload],
                             ],
                         ],
                     ],
@@ -163,11 +186,13 @@ INSTRUCTION;
         return $this->stripWrappingQuotes($translated);
     }
 
-    private function translateViaOpenAi(string $text, string $targetLanguage): string
+    private function translateViaOpenAi(string $text, string $targetLanguage, string $mode): string
     {
         $apiKey = (string) config('ai.translation.openai_api_key');
         $model = (string) config('ai.translation.openai_model', 'gpt-4o-mini');
         $timeout = (int) config('ai.translation.timeout_seconds', 10);
+
+        $userPayload = $this->wrappedUserText($text);
 
         $response = Http::timeout($timeout)
             ->withToken($apiKey)
@@ -176,8 +201,8 @@ INSTRUCTION;
                 'model' => $model,
                 'temperature' => 0.2,
                 'messages' => [
-                    ['role' => 'system', 'content' => $this->systemInstruction($targetLanguage)],
-                    ['role' => 'user', 'content' => $text],
+                    ['role' => 'system', 'content' => $this->systemInstruction($targetLanguage, $mode)],
+                    ['role' => 'user', 'content' => $userPayload],
                 ],
             ]);
 

@@ -39,12 +39,14 @@ class InboxReplyTranslateController extends Controller
                 'string',
                 Rule::in(array_keys(InboxReplyTranslationService::TARGET_LANGUAGE_LABELS)),
             ],
+            'mode' => ['nullable', 'string', Rule::in(['reply', 'inbound'])],
         ]);
 
         try {
             $result = $this->translationService->translate(
                 $validated['text'],
                 $validated['target_language'],
+                $validated['mode'] ?? 'reply',
             );
         } catch (InboxReplyTranslationException $exception) {
             return response()->json([

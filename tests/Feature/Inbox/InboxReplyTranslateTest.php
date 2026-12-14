@@ -116,6 +116,100 @@ class InboxReplyTranslateTest extends TestCase
         $response->assertJsonPath('cached', false);
     }
 
+    public function test_translate_inbound_mode_sends_strict_literal_instructions(): void
+    {
+        config([
+            'ai.translation.provider' => 'openai',
+            'ai.translation.openai_api_key' => 'test-openai',
+        ]);
+
+        Http::fake([
+            'api.openai.com/v1/chat/completions' => Http::response([
+                'choices' => [
+                    ['message' => ['content' => 'मुझे ऑर्डर RBP3007 पर मदद चाहिए।']],
+                ],
+            ], 200),
+        ]);
+
+        $agent = $this->supportAgent();
+        $message = 'I need help with order RBP3007.';
+
+        $this->actingAs($agent)->postJson(route('inbox.translate-reply'), [
+            'text' => $message,
+            'target_language' => 'hi',
+            'mode' => 'inbound',
+        ])->assertOk();
+
+        Http::assertSent(function ($request) use ($message) {
+            if (! str_contains($request->url(), 'api.openai.com/v1/chat/completions')) {
+                return false;
+            }
+
+            $body = $request->data();
+            $system = (string) data_get($body, 'messages.0.content', '');
+            $user = (string) data_get($body, 'messages.1.content', '');
+
+            return str_contains($system, 'NEVER reply')
+                && str_contains($system, '<text>')
+                && str_contains($user, "<text>\n{$message}\n</text>");
+        });
+    }
+
+    public function test_translate_reply_and_inbound_modes_cache_separately(): void
+    {
+        Cache::flush();
+
+        config([
+            'ai.translation.provider' => 'openai',
+            'ai.translation.openai_api_key' => 'test-openai',
+        ]);
+
+        Http::fake([
+            'api.openai.com/v1/chat/completions' => Http::sequence()
+                ->push([
+                    'choices' => [
+                        ['message' => ['content' => 'reply translation']],
+                    ],
+                ], 200)
+                ->push([
+                    'choices' => [
+                        ['message' => ['content' => 'inbound translation']],
+                    ],
+                ], 200),
+        ]);
+
+        $agent = $this->supportAgent();
+        $shared = [
+            'text' => 'Same body for both modes',
+            'target_language' => 'hi',
+        ];
+
+        $this->actingAs($agent)->postJson(route('inbox.translate-reply'), $shared)->assertOk();
+        $this->actingAs($agent)->postJson(route('inbox.translate-reply'), $shared + ['mode' => 'inbound'])->assertOk();
+
+        Http::assertSentCount(2);
+    }
+
+    public function test_translate_reply_rejects_invalid_mode(): void
+    {
+        config([
+            'ai.translation.provider' => 'openai',
+            'ai.translation.openai_api_key' => 'test-openai',
+        ]);
+
+        $agent = $this->supportAgent();
+
+        $this->withoutExceptionHandling();
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+
+        $this->actingAs($agent)->postJson(route('inbox.translate-reply'), [
+            'text' => 'Hello',
+            'target_language' => 'hi',
+            'mode' => 'support',
+        ]);
+    }
+
     public function test_translate_reply_caches_identical_requests(): void
     {
         Cache::flush();

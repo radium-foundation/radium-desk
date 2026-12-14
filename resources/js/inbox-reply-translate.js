@@ -209,6 +209,7 @@ export const initInboxInboundHindiTranslate = (scope = document) => {
                 body: JSON.stringify({
                     text: originalText,
                     target_language: 'hi',
+                    mode: 'inbound',
                 }),
             });
 
