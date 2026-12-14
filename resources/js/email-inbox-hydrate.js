@@ -29,6 +29,174 @@ const showListSkeleton = (pageRoot) => {
     `;
 };
 
+const TABS_WITHOUT_NEEDS_REPLY = new Set(['auto', 'sent', 'spam']);
+
+const parseInboxFilterState = (href) => {
+    const url = new URL(href, window.location.origin);
+    const tab = url.searchParams.get('tab') || 'customers';
+    const q = url.searchParams.get('q') ?? '';
+    const globalSearch = q.trim() !== '';
+    const owner = url.searchParams.get('owner') || 'all';
+    const tabWithoutNeedsReply = TABS_WITHOUT_NEEDS_REPLY.has(tab);
+    let effectiveNeedsReply;
+
+    if (url.searchParams.has('needs_reply')) {
+        effectiveNeedsReply = url.searchParams.get('needs_reply') === '1';
+    } else {
+        effectiveNeedsReply = ! tabWithoutNeedsReply;
+    }
+
+    return {
+        url,
+        tab,
+        q,
+        globalSearch,
+        owner,
+        effectiveNeedsReply,
+        tabWithoutNeedsReply,
+    };
+};
+
+const buildInboxIndexHref = (filters, extra = {}) => {
+    const hrefBase = new URL(window.location.pathname, window.location.origin);
+    const params = {
+        tab: extra.tab ?? filters.tab,
+        needs_reply: extra.needs_reply,
+        owner: extra.owner ?? (filters.owner !== 'all' ? filters.owner : null),
+        q: extra.q ?? (filters.q.trim() !== '' ? filters.q : null),
+        thread_id: extra.thread_id ?? null,
+    };
+
+    Object.entries(params).forEach(([key, value]) => {
+        if (value === null || value === undefined || value === '') {
+            return;
+        }
+
+        hrefBase.searchParams.set(key, String(value));
+    });
+
+    const tab = params.tab ?? 'customers';
+    if (TABS_WITHOUT_NEEDS_REPLY.has(String(tab))) {
+        hrefBase.searchParams.delete('needs_reply');
+    } else if (! hrefBase.searchParams.has('needs_reply')) {
+        hrefBase.searchParams.set('needs_reply', filters.effectiveNeedsReply ? '1' : '0');
+    }
+
+    return hrefBase.toString();
+};
+
+const buildNeedsReplyToggleHref = (filters) => {
+    if (filters.globalSearch) {
+        return buildInboxIndexHref(filters, {
+            tab: 'customers',
+            needs_reply: '1',
+            q: null,
+            thread_id: null,
+        });
+    }
+
+    const tab = TABS_WITHOUT_NEEDS_REPLY.has(filters.tab) ? 'customers' : filters.tab;
+
+    return buildInboxIndexHref(filters, {
+        tab,
+        needs_reply: filters.effectiveNeedsReply ? '0' : '1',
+        thread_id: null,
+    });
+};
+
+const buildTabHref = (filters, tabKey) => {
+    const extra = {
+        tab: tabKey,
+        thread_id: null,
+    };
+
+    if (TABS_WITHOUT_NEEDS_REPLY.has(tabKey)) {
+        extra.needs_reply = null;
+    } else {
+        extra.needs_reply = filters.effectiveNeedsReply ? '1' : '0';
+    }
+
+    return buildInboxIndexHref(filters, extra);
+};
+
+const syncFilterControlsFromUrl = (pageRoot, targetHref) => {
+    const filters = parseInboxFilterState(targetHref);
+    const needsReplyActive = filters.effectiveNeedsReply && ! filters.globalSearch;
+
+    pageRoot.querySelectorAll('a.wa-inbox-tab').forEach((link) => {
+        if (!(link instanceof HTMLAnchorElement)) {
+            return;
+        }
+
+        const tabKey = new URL(link.href, window.location.origin).searchParams.get('tab');
+        if (! tabKey) {
+            return;
+        }
+
+        link.classList.toggle('is-active', tabKey === filters.tab);
+        link.href = buildTabHref(filters, tabKey);
+    });
+
+    const needsReplyLink = pageRoot.querySelector('a.wa-inbox-needs-reply');
+    if (needsReplyLink instanceof HTMLAnchorElement) {
+        needsReplyLink.classList.toggle('is-active', needsReplyActive);
+        needsReplyLink.href = buildNeedsReplyToggleHref(filters);
+    }
+
+    const ownerPill = pageRoot.querySelector('.wa-inbox-owner-pill');
+    const ownerLinks = pageRoot.querySelectorAll('.wa-inbox-owner-filter a.dropdown-item');
+    let ownerLabel = 'All';
+    let ownerTitle = 'All Agents';
+
+    ownerLinks.forEach((item) => {
+        if (!(item instanceof HTMLAnchorElement)) {
+            return;
+        }
+
+        const href = new URL(item.href, window.location.origin);
+        const ownerParam = href.searchParams.get('owner');
+        const isAll = ownerParam === null || ownerParam === '';
+        const isUnassigned = ownerParam === 'unassigned';
+        const isActive = filters.owner === 'all'
+            ? isAll
+            : (isUnassigned ? filters.owner === 'unassigned' : ownerParam === filters.owner);
+
+        item.classList.toggle('active', isActive);
+
+        if (isActive) {
+            if (isAll) {
+                ownerLabel = 'All';
+                ownerTitle = 'All Agents';
+            } else if (isUnassigned) {
+                ownerLabel = 'Unassigned';
+                ownerTitle = 'Unassigned';
+            } else {
+                ownerLabel = item.textContent?.trim() || 'Agent';
+                ownerTitle = item.getAttribute('title') || ownerLabel;
+            }
+        }
+    });
+
+    if (ownerPill) {
+        ownerPill.setAttribute('title', ownerTitle);
+        ownerPill.textContent = `Owner: ${ownerLabel}`;
+    }
+
+    return filters;
+};
+
+const resetPaneToEmptyState = (shell) => {
+    const current = shell.querySelector('section.wa-inbox-chat');
+    if (!current) {
+        return;
+    }
+
+    const empty = document.createElement('section');
+    empty.className = 'wa-inbox-chat';
+    empty.innerHTML = '<div class="wa-inbox-empty-state p-5 text-muted">Select a thread to read and reply.</div>';
+    current.replaceWith(empty);
+};
+
 const showPaneSkeleton = (shell) => {
     const current = shell.querySelector('section.wa-inbox-chat');
     if (!current) {
@@ -231,8 +399,11 @@ export const initEmailInboxHydrate = (pageRoot, { onPaneHydrated } = {}) => {
     }
 
     const navigateWithListPartial = (href, { resetPane = false } = {}) => {
+        syncFilterControlsFromUrl(pageRoot, href);
+
         if (resetPane) {
-            showPaneSkeleton(shell);
+            resetPaneToEmptyState(shell);
+            pageRoot.dataset.activeThread = '';
         }
 
         showListSkeleton(pageRoot);
@@ -243,6 +414,27 @@ export const initEmailInboxHydrate = (pageRoot, { onPaneHydrated } = {}) => {
             showListHydrationError(pageRoot, () => hydrateList(href));
         });
     };
+
+    window.addEventListener('popstate', (event) => {
+        if (! pageRoot.isConnected || ! event.state?.inboxListUrl) {
+            return;
+        }
+
+        const targetHref = event.state.inboxListUrl;
+        syncFilterControlsFromUrl(pageRoot, targetHref);
+
+        const targetUrl = new URL(targetHref, window.location.origin);
+        if (! targetUrl.searchParams.get('thread_id')?.trim()) {
+            resetPaneToEmptyState(shell);
+            pageRoot.dataset.activeThread = '';
+        }
+
+        showListSkeleton(pageRoot);
+        void hydrateList(targetHref).catch(() => {
+            pageRoot.dataset.deferHydration = '0';
+            showListHydrationError(pageRoot, () => hydrateList(targetHref));
+        });
+    });
 
     pageRoot.addEventListener('click', (event) => {
         const tabLink = event.target.closest('a.wa-inbox-tab');

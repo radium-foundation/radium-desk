@@ -288,6 +288,7 @@ class EmailInboxService
         $replyTarget = $this->latestExternalInboundMessage($incoming);
 
         $desk = $this->deskContext($incoming);
+        $state = EmailInboxThreadState::query()->where('thread_id', $threadId)->first();
 
         return array_merge($index, [
             'messages' => $stream,
@@ -296,6 +297,7 @@ class EmailInboxService
             'desk' => $desk,
             'whatsapp' => $this->whatsappCrossChannel($desk),
             'customer_360_url' => $this->customer360Url($desk),
+            'is_archived_from_needs_reply' => $state?->needs_reply_dismissed_at !== null,
         ]);
     }
 
@@ -2453,6 +2455,17 @@ class EmailInboxService
             'needs_reply_dismissed_at' => now(),
             'needs_reply_dismissed_by_user_id' => $dismissedByUserId,
         ]);
+        $this->forgetNeedsReplyCache();
+    }
+
+    public function unarchiveNeedsReply(string $threadId): void
+    {
+        EmailInboxThreadState::query()
+            ->where('thread_id', $threadId)
+            ->update([
+                'needs_reply_dismissed_at' => null,
+                'needs_reply_dismissed_by_user_id' => null,
+            ]);
         $this->forgetNeedsReplyCache();
     }
 

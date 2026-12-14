@@ -154,6 +154,10 @@ export const initInboxThreadSwap = ({
     });
 
     window.addEventListener('popstate', (event) => {
+        if (event.state?.inboxListUrl) {
+            return;
+        }
+
         const url = event.state?.inboxThreadUrl ?? window.location.href;
         void swapPane(url, { pushHistory: false });
     });
