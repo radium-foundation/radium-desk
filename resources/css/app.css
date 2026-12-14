@@ -26491,6 +26491,11 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-msg-translation { margin-top: .3rem; padding: .35rem .5rem; border-radius: 8px; background: rgba(0, 0, 0, .04); font-size: .8rem; line-height: 1.35; color: var(--bs-body-color); }
 .wa-inbox-bubble--out .wa-msg-translation { background: rgba(255, 255, 255, .18); }
 .wa-msg-translation__label { font-size: .62rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--bs-secondary-color); margin-bottom: .15rem; }
+.wa-msg-translation__header { display: flex; gap: .25rem; margin-bottom: .2rem; flex-wrap: wrap; }
+.wa-msg-translation__lang-btn { appearance: none; border: 0; padding: .05rem .35rem; border-radius: 999px; font-size: .65rem; line-height: 1.3; background: rgba(0, 0, 0, .06); color: var(--bs-secondary-color); cursor: pointer; }
+.wa-inbox-bubble--out .wa-msg-translation__lang-btn { background: rgba(255, 255, 255, .2); color: inherit; }
+.wa-msg-translation__lang-btn.is-active { font-weight: 700; color: var(--bs-primary); background: rgba(var(--bs-primary-rgb), .12); }
+.wa-inbox-bubble--out .wa-msg-translation__lang-btn.is-active { color: #fff; background: rgba(255, 255, 255, .28); }
 .wa-msg-translation__text { white-space: pre-wrap; }
 .wa-inbox-composer-tabs { display: flex; gap: .35rem; padding: .5rem 1rem 0; }
 .wa-inbox-composer-tab { border: 0; background: transparent; font-size: .78rem; font-weight: 600; color: var(--bs-secondary-color); padding: .15rem .35rem .35rem; border-bottom: 2px solid transparent; }

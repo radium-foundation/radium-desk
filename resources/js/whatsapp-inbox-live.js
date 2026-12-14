@@ -1,4 +1,5 @@
 import { initInboxSilentSync } from './inbox-silent-sync';
+import { rehydrateInboxInboundTranslations } from './inbox-reply-translate';
 
 export const initWhatsAppInboxLive = (pageRoot) => {
     if (!pageRoot) {
@@ -13,5 +14,6 @@ export const initWhatsAppInboxLive = (pageRoot) => {
         messagesContainerId: 'waInboxMessages',
         composerSelector: '#waComposerTextarea',
         baseDocumentTitle: 'WhatsApp Inbox',
+        onAfterSync: () => rehydrateInboxInboundTranslations(pageRoot),
     });
 };

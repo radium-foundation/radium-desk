@@ -1,7 +1,11 @@
 import { initCustomer360Drawer } from '../customer-360-drawer';
 import { initWhatsAppInboxLive } from '../whatsapp-inbox-live';
 import { initInboxThreadSwap } from '../inbox-thread-swap';
-import { initInboxInboundHindiTranslate, initInboxReplyTranslate } from '../inbox-reply-translate';
+import {
+    initInboxInboundHindiTranslate,
+    initInboxReplyTranslate,
+    rehydrateInboxInboundTranslations,
+} from '../inbox-reply-translate';
 import { initTooltips } from '../tooltips';
 import { showAppToast } from '../core/toast';
 
@@ -435,6 +439,7 @@ const bindWhatsAppInboxRightPane = (pageRoot) => {
     initWaCustomer360Button(pageRoot);
     initWaComposerTabs(pageRoot);
     initInboxReplyTranslate(pageRoot);
+    rehydrateInboxInboundTranslations(pageRoot);
 };
 
 document.addEventListener('DOMContentLoaded', () => {

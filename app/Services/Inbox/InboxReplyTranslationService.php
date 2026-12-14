@@ -25,7 +25,7 @@ class InboxReplyTranslationService
 
     private const CACHE_PREFIX = 'inbox_reply_translate:v2:';
 
-    private const CACHE_SECONDS = 86400;
+    private const CACHE_SECONDS = 2592000;
 
     public function isConfigured(): bool
     {
