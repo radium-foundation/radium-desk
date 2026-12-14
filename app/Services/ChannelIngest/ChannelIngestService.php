@@ -5,6 +5,7 @@ namespace App\Services\ChannelIngest;
 use App\Enums\ChannelIngestOutcome;
 use App\Enums\CommerceOrderStatus;
 use App\Enums\StatutoryInvoiceChannel;
+use App\Enums\StatutoryInvoiceSourceType;
 use App\Models\ChannelIngestAttempt;
 use App\Models\CommerceOrder;
 use App\Models\CommerceOrderItem;
@@ -20,6 +21,7 @@ use App\Services\StatutoryInvoice\CommerceOrderBuyerGstVerificationService;
 use App\Services\StatutoryInvoice\ServiceSacResolver;
 use App\Services\StatutoryInvoice\StatutoryInvoiceAccountingPolicy;
 use App\Services\StatutoryInvoice\StatutoryInvoiceNumberingService;
+use App\Services\Notifications\OperationalAlertHooks;
 use App\Services\StatutoryInvoice\StatutoryInvoiceScope;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -74,20 +76,36 @@ class ChannelIngestService
                 payloadHash: $rawHash,
             );
 
+            $this->maybeAlertChannelIngestRejected(
+                channel: $authenticatedChannel,
+                sourceId: is_string($payload['source_id'] ?? null) ? (string) $payload['source_id'] : null,
+                errorSummary: $this->firstValidationErrorMessage($exception),
+                paidCommerce: $this->isPaidCommercePayload($payload),
+            );
+
             throw $exception;
         }
 
         if ($idempotencyHeader !== null && $idempotencyHeader !== '' && $idempotencyHeader !== $request->idempotencyKey()) {
+            $idempotencyError = 'Idempotency-Key must equal statutory:{channel}:{source_type}:{source_id}.';
+
             $this->recordAttempt(
                 outcome: ChannelIngestOutcome::Rejected,
                 httpStatus: 422,
                 channel: $authenticatedChannel,
                 sourceType: $request->sourceType->value,
                 sourceId: $request->sourceId,
-                error: 'Idempotency-Key must equal statutory:{channel}:{source_type}:{source_id}.',
+                error: $idempotencyError,
                 remoteIp: $remoteIp,
                 payloadHash: $rawHash,
                 idempotencyKey: $request->idempotencyKey(),
+            );
+
+            $this->maybeAlertChannelIngestRejected(
+                channel: $authenticatedChannel,
+                sourceId: $request->sourceId,
+                errorSummary: $idempotencyError,
+                paidCommerce: $this->isPaidCommerceRequest($request),
             );
 
             throw ValidationException::withMessages([
@@ -435,6 +453,65 @@ class ChannelIngestService
             order: $result->order,
             idempotencyKey: $request->idempotencyKey(),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function isPaidCommercePayload(array $payload): bool
+    {
+        $sourceType = strtolower(trim((string) ($payload['source_type'] ?? '')));
+        if ($sourceType !== StatutoryInvoiceSourceType::CommerceOrder->value) {
+            return false;
+        }
+
+        return strtolower(trim((string) ($payload['payment_status'] ?? ''))) === 'paid';
+    }
+
+    private function isPaidCommerceRequest(ChannelOrderIngestRequest $request): bool
+    {
+        return $request->sourceType === StatutoryInvoiceSourceType::CommerceOrder
+            && strtolower(trim($request->paymentStatus)) === 'paid';
+    }
+
+    private function firstValidationErrorMessage(ValidationException $exception): string
+    {
+        foreach ($exception->errors() as $messages) {
+            if (is_array($messages)) {
+                foreach ($messages as $message) {
+                    if (is_string($message) && trim($message) !== '') {
+                        return trim($message);
+                    }
+                }
+            }
+        }
+
+        return 'Payload validation failed.';
+    }
+
+    private function maybeAlertChannelIngestRejected(
+        StatutoryInvoiceChannel $channel,
+        ?string $sourceId,
+        string $errorSummary,
+        bool $paidCommerce,
+    ): void {
+        if (! $paidCommerce || $sourceId === null || trim($sourceId) === '') {
+            return;
+        }
+
+        try {
+            app(OperationalAlertHooks::class)->channelIngestRejected(
+                $channel->value,
+                $sourceId,
+                $errorSummary,
+            );
+        } catch (\Throwable $exception) {
+            Log::warning('[Channel ingest] Operational alert dispatch failed', [
+                'channel' => $channel->value,
+                'source_id' => $sourceId,
+                'message' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function recordAttempt(

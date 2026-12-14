@@ -8,4 +8,5 @@ enum OperationalAlertType: string
     case ShiprocketException = 'shiprocket_exception';
     case Acpl = 'acpl';
     case CashEntry = 'cash_entry';
+    case ChannelIngestRejected = 'channel_ingest_rejected';
 }

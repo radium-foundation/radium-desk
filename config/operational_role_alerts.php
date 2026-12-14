@@ -29,6 +29,7 @@ return [
         OperationalAlertType::ShiprocketException->value => 12,
         OperationalAlertType::Acpl->value => 12,
         OperationalAlertType::CashEntry->value => 6,
+        OperationalAlertType::ChannelIngestRejected->value => 24,
     ],
 
     /*
@@ -60,6 +61,11 @@ return [
         OperationalAlertType::CashEntry->value => [
             RolePermissionSeeder::ROLE_ADMIN,
             RolePermissionSeeder::ROLE_OPERATIONS_ADMIN,
+            RolePermissionSeeder::ROLE_SUPERADMIN,
+        ],
+        OperationalAlertType::ChannelIngestRejected->value => [
+            RolePermissionSeeder::ROLE_OPERATIONS_ADMIN,
+            RolePermissionSeeder::ROLE_ADMIN,
             RolePermissionSeeder::ROLE_SUPERADMIN,
         ],
     ],
