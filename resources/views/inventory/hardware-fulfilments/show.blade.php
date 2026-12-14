@@ -23,111 +23,194 @@
     $canViewInvoice = $canViewInvoice ?? false;
     $invoiceShowUrl = $invoiceShowUrl ?? null;
     $invoicePdfUrl = $invoicePdfUrl ?? null;
+    $activeAnchor = isset($opsRow) ? ($opsRow->nextAnchor ?? null) : null;
+    $opsPanel = isset($shipmentVisibility) && ! $shipment->isExternalShipping && $shipmentVisibility->showPanel();
+    $auditRows = isset($shipmentVisibility) ? $shipmentVisibility->apiAuditRows : [];
+    $auditCount = count($auditRows);
+    $operatorStatus = isset($opsRow) ? $opsRow->operatorStatus() : $stateLabel;
+    $statusBlob = strtolower(trim($operatorStatus.' '.$stateLabel.' '.($shipment->providerTrackNormalized ?? '').' '.($shipment->providerTrackStatus ?? '').' '.($shipment->status ?? '')));
+    if (preg_match('/ndr|fail|reject|undeliver|blocked|pickup error/', $statusBlob) === 1) {
+        $badgeTone = 'danger';
+    } elseif (in_array($stateValue, ['shipped', 'synced'], true) || preg_match('/delivered|\bcompleted\b|\bclosed\b/', $statusBlob) === 1) {
+        $badgeTone = 'neutral';
+    } elseif ($stateValue === 'awb_assigned' || $shipment->readyForPickup || preg_match('/ready for (pickup|dispatch)|awb assigned/', $statusBlob) === 1) {
+        $badgeTone = 'ready';
+    } else {
+        $badgeTone = 'pending';
+    }
+    $supportCaseUrl = $fulfilment->support_order_id
+        ? route('orders.show', $fulfilment->support_order_id)
+        : null;
+    $firstLine = $requirements[0] ?? null;
+    $metricSerials = $firstLine
+        ? \App\Support\HardwareFulfilment\HardwareAllocatedSerialDisplay::normalize($firstLine['allocated_serials'] ?? [])
+        : [];
+    $metricSerialDisplay = $firstLine
+        ? \App\Support\HardwareFulfilment\HardwareAllocatedSerialDisplay::compact($metricSerials, (int) ($firstLine['qty'] ?? 0))
+        : null;
+    $metricSerialCopy = \App\Support\HardwareFulfilment\HardwareAllocatedSerialDisplay::copyValue($metricSerials);
+    $carrierInDispatch = ! ($shipment->isExternalShipping && ! $shipment->canRecordExternalShipment);
+    $trackStatus = null;
+    $trackNormalized = null;
+    $trackRefresh = null;
+    $trackFreshness = null;
+    $trackMovement = null;
+    $trackCode = null;
+    if ($opsPanel) {
+        $trackStatus = $shipmentVisibility->shiprocketTrackStatus;
+        $trackNormalized = $shipmentVisibility->shiprocketTrackNormalized;
+        $trackRefresh = $shipmentVisibility->lastProviderTrackAt;
+        $trackFreshness = $shipmentVisibility->trackFreshness;
+        $trackMovement = $shipmentVisibility->courierMovementLabel;
+        $trackCode = $shipmentVisibility->providerStatusCode;
+    } elseif (filled($shipment->providerTrackStatus)) {
+        $trackStatus = $shipment->providerTrackStatus;
+        $trackNormalized = filled($shipment->providerTrackNormalized) ? $shipment->providerTrackNormalized : null;
+    }
+    $trackEvents = collect($boundShipment?->events ?? [])
+        ->filter(fn ($event): bool => ($event->source ?? null) !== 'shiprocket_api')
+        ->sortByDesc(fn ($event) => $event->id ?? 0)
+        ->values();
+    $trackTone = 'neutral';
+    $trackBlob = strtolower((string) $trackStatus.' '.(string) $trackNormalized);
+    if (preg_match('/ndr|fail|undeliver|reject|error/', $trackBlob) === 1) {
+        $trackTone = 'danger';
+    } elseif (preg_match('/deliver|transit|picked|ready/', $trackBlob) === 1) {
+        $trackTone = 'ready';
+    } elseif ($trackStatus) {
+        $trackTone = 'pending';
+    }
 @endphp
 
 @section('content')
-    <style>
-        .hf-alloc { max-width: 40rem; }
-        .hf-alloc-kicker { letter-spacing: .08em; }
-        .hf-alloc-card {
-            background: #fff;
-            border: 1px solid rgba(0, 0, 0, .06);
-            border-radius: .75rem;
-            padding: 1.25rem 1.35rem;
-        }
-        .hf-alloc-meta { gap: .75rem 1.25rem; }
-        .hf-alloc-meta dt {
-            font-size: .7rem;
-            letter-spacing: .06em;
-            text-transform: uppercase;
-            color: #868e96;
-            margin: 0 0 .15rem;
-        }
-        .hf-alloc-meta dd { margin: 0; font-weight: 600; }
-        .hf-alloc-status {
-            display: inline-flex;
-            align-items: center;
-            padding: .2rem .65rem;
-            border-radius: 999px;
-            font-size: .75rem;
-            font-weight: 600;
-            letter-spacing: .03em;
-            background: #eef2f6;
-            color: #343a40;
-        }
-        .hf-alloc-status.is-ready { background: #e7f5ff; color: #0b5ed7; }
-        .hf-alloc-status.is-done { background: #d3f9d8; color: #2b8a3e; }
-        .hf-alloc-qty { font-size: 1.05rem; font-weight: 650; }
-        .hf-alloc-results { display: grid; gap: .4rem; }
-        .hf-alloc-serial {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: .75rem;
-            width: 100%;
-            text-align: left;
-            border: 1px solid rgba(0, 0, 0, .08);
-            border-radius: .55rem;
-            background: #fff;
-            padding: .65rem .8rem;
-        }
-        .hf-alloc-serial:hover,
-        .hf-alloc-serial:focus-visible { border-color: #0d6efd; }
-        .hf-alloc-serial.is-selected { border-color: #0d6efd; background: #f8fbff; }
-        .hf-alloc-serial small { color: #868e96; }
-        .hf-alloc-confirm { background: #f8f9fa; }
-        .hf-alloc-confirm dl,
-        dl.hf-alloc-confirm { display: grid; grid-template-columns: 7.5rem 1fr; gap: .35rem .75rem; margin: 0; }
-        .hf-alloc-confirm dt,
-        dl.hf-alloc-confirm dt { color: #868e96; font-weight: 500; }
-        .hf-alloc-confirm dd,
-        dl.hf-alloc-confirm dd { margin: 0; font-weight: 600; }
-        .hf-ship-blockers { margin: 0; padding-left: 1.1rem; }
-    </style>
-
-    <div class="hf-alloc">
-        <p class="hf-alloc-kicker text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
-        <h1 class="h3 mb-2">{{ $canAllocate ? 'Allocate serial' : 'Hardware fulfilment' }}</h1>
-        <p class="text-muted mb-3">{{ $qtyLabel }}. Physical branch and pickup come from the allocated stock serial.</p>
+    <div class="hf-show">
+        <p class="hf-show-kicker mb-1">Inventory</p>
+        <h1 class="h4 mb-1">{{ $canAllocate ? 'Allocate serial' : 'Hardware fulfilment' }}</h1>
+        <p class="text-muted small mb-3">{{ $qtyLabel }}. Physical branch and pickup come from the allocated stock serial.</p>
 
         @include('commerce.partials.workspace-nav', ['active' => 'hardware'])
 
-        @if(isset($opsRow, $stepperMilestones, $stepperCurrentIndex))
-            <div class="hf-alloc-card mb-3" id="hardware-progress">
-                <x-c360.customer-journey-tracker
-                    :milestones="$stepperMilestones"
-                    :current-index="$stepperCurrentIndex"
-                />
-                <div class="mt-3">
-                    <p class="text-muted small text-uppercase fw-semibold mb-1">Current step</p>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="hf-alloc-status is-ready">{{ $opsRow->operatorStatus() }}</span>
-                        @if($opsRow->primaryUrl() && $opsRow->mutatingAction)
-                            <a class="btn btn-sm btn-primary" href="{{ $opsRow->primaryUrl() }}">{{ $opsRow->nextAction }}</a>
-                        @else
-                            <span class="fw-semibold">{{ $opsRow->nextAction }}</span>
-                        @endif
+        <section class="hf-show-card hf-show-banner mb-3" id="hardware-progress">
+            <div class="hf-show-identity">
+                <div>
+                    <div class="hf-show-id">
+                        <span class="hf-id">{{ $fulfilment->source_id }}</span>
+                        @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                            'value' => $fulfilment->source_id,
+                            'label' => 'order ID',
+                        ])
                     </div>
-                    @if($stepperCurrentCaption ?? null)
-                        <p class="small text-muted mb-0 mt-2">{{ $stepperCurrentCaption }}</p>
-                    @endif
-                    @if($opsRow->blocker)
-                        <p class="small text-danger mb-0 mt-2">{{ $opsRow->blocker }}</p>
+                    <div class="hf-show-facts">
+                        <div class="hf-show-fact">
+                            <span>Commerce order</span>
+                            <strong>{{ $order?->order_no ?: '—' }}</strong>
+                        </div>
+                        <div class="hf-show-fact">
+                            <span>Fulfilment ID</span>
+                            <strong>
+                                <span class="hf-id">#{{ $fulfilment->id }}</span>
+                                @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                                    'value' => $fulfilment->id,
+                                    'label' => 'fulfilment ID',
+                                ])
+                            </strong>
+                        </div>
+                        <div class="hf-show-fact">
+                            <span>Support case</span>
+                            <strong>
+                                @if($supportCaseUrl)
+                                    <a href="{{ $supportCaseUrl }}">#{{ $fulfilment->support_order_id }}</a>
+                                @else
+                                    {{ $fulfilment->support_order_id ?: '—' }}
+                                @endif
+                            </strong>
+                        </div>
+                        <div class="hf-show-fact">
+                            <span>Branch</span>
+                            <strong>{{ $allocatedBranch ?? 'Derived from selected serial' }}</strong>
+                        </div>
+                    </div>
+                </div>
+                <div class="hf-show-badges">
+                    <span @class(['hf-badge', 'hf-badge--'.$badgeTone])>{{ $stateLabel }}</span>
+                    @if(strcasecmp($operatorStatus, $stateLabel) !== 0)
+                        <span @class(['hf-badge', 'hf-badge--'.$badgeTone])>{{ $operatorStatus }}</span>
                     @endif
                 </div>
             </div>
-        @endif
 
-        @if(isset($opsRow) && $opsRow->nextAction === 'Ready for Fulfilment')
-            <div class="hf-alloc-card mb-3" id="hardware-mark-ready">
-                <p class="text-muted small text-uppercase fw-semibold mb-2">Readiness</p>
-                <p class="small mb-3">This order is ingested. Mark it ready for fulfilment before allocating serials.</p>
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.ready.store', $fulfilment) }}">
-                    @csrf
-                    <button type="submit" class="btn btn-primary">Ready for Fulfilment</button>
-                </form>
+            <div class="hf-show-metrics">
+                <div class="hf-metric">
+                    <div>
+                        <span class="hf-metric-label">Product</span>
+                        <span class="hf-metric-value">{{ $firstLine['description'] ?? '—' }}</span>
+                    </div>
+                </div>
+                <div class="hf-metric">
+                    <div>
+                        <span class="hf-metric-label">Serial</span>
+                        <span class="hf-metric-value hf-id">{{ ($metricSerialDisplay && $metricSerialDisplay !== '—') ? $metricSerialDisplay : 'Not allocated' }}</span>
+                    </div>
+                    @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                        'value' => $metricSerialCopy,
+                        'label' => 'serial number',
+                    ])
+                </div>
+                <div class="hf-metric">
+                    <div>
+                        <span class="hf-metric-label">Invoice</span>
+                        <span class="hf-metric-value hf-id">{{ $shipment->invoice ?: 'Not issued' }}</span>
+                    </div>
+                    @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                        'value' => $shipment->invoice,
+                        'label' => 'invoice number',
+                    ])
+                </div>
+                <div class="hf-metric">
+                    <div>
+                        <span class="hf-metric-label">AWB</span>
+                        <span class="hf-metric-value hf-id">{{ $shipment->awb ?: 'Not assigned' }}</span>
+                    </div>
+                    @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                        'value' => $shipment->awb,
+                        'label' => 'AWB',
+                    ])
+                </div>
             </div>
-        @endif
+
+            @if(isset($opsRow, $stepperMilestones, $stepperCurrentIndex))
+                <ol class="hf-steps" aria-label="Fulfilment progress">
+                    @foreach($stepperMilestones as $index => $step)
+                        @php
+                            $stepState = $index < $stepperCurrentIndex ? 'is-done' : ($index === $stepperCurrentIndex ? 'is-current' : 'is-upcoming');
+                        @endphp
+                        <li @class(['hf-steps__item', $stepState])>
+                            <span class="hf-steps__dot" aria-hidden="true"></span>
+                            <span class="hf-steps__label">{{ $step }}</span>
+                        </li>
+                    @endforeach
+                </ol>
+                <div class="hf-show-cta-row">
+                    <div>
+                        <p class="hf-show-kicker">Current step</p>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span @class(['hf-badge', 'hf-badge--'.$badgeTone])>{{ $operatorStatus }}</span>
+                            @if($opsRow->primaryUrl() && $opsRow->mutatingAction)
+                                <a class="btn btn-primary hf-show-cta" href="{{ $opsRow->primaryUrl() }}">{{ $opsRow->nextAction }}</a>
+                            @else
+                                <span class="fw-semibold">{{ $opsRow->nextAction }}</span>
+                            @endif
+                        </div>
+                        @if($stepperCurrentCaption ?? null)
+                            <p class="small text-muted mb-0 mt-2">{{ $stepperCurrentCaption }}</p>
+                        @endif
+                        @if($opsRow->blocker)
+                            <p class="small text-danger mb-0 mt-2">{{ $opsRow->blocker }}</p>
+                        @endif
+                    </div>
+                </div>
+            @endif
+        </section>
 
         @if(session('status'))
             <div class="alert alert-success py-2">{{ session('status') }}</div>
@@ -137,575 +220,734 @@
             <div class="alert alert-danger py-2" role="alert">{{ $errors->first() }}</div>
         @endif
 
-        @if($canReceiveReturn ?? false)
-            @include('inventory.hardware-fulfilments.fragments.receive-return-serial', [
-                'fulfilmentId' => $fulfilment->id,
-                'serials' => $receiveReturnSerials ?? collect(),
-                'compact' => false,
-            ])
-        @endif
+        <div class="row g-3">
+            <div class="col-lg-8">
+                @if(isset($opsRow) && $opsRow->nextAction === 'Ready for Fulfilment')
+                    <div class="hf-show-card hf-show-active mb-3" id="hardware-mark-ready">
+                        <p class="hf-show-kicker">Active step</p>
+                        <p class="text-muted small text-uppercase fw-semibold mb-2">Readiness</p>
+                        <p class="small mb-3">This order is ingested. Mark it ready for fulfilment before allocating serials.</p>
+                        <form method="POST" action="{{ route('inventory.hardware-fulfilments.ready.store', $fulfilment) }}">
+                            @csrf
+                            <button type="submit" class="btn btn-primary">Ready for Fulfilment</button>
+                        </form>
+                    </div>
+                @endif
 
-        <div class="hf-alloc-card mb-3">
-            <p class="text-muted small text-uppercase fw-semibold mb-2">Fulfilment</p>
-            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-                <div>
-                    <div class="fs-5 fw-semibold">{{ $fulfilment->source_id }}</div>
-                    <div class="text-muted small">
-                        @if($order?->order_no)
-                            {{ $order->order_no }}
+                @if($canReceiveReturn ?? false)
+                    @include('inventory.hardware-fulfilments.fragments.receive-return-serial', [
+                        'fulfilmentId' => $fulfilment->id,
+                        'serials' => $receiveReturnSerials ?? collect(),
+                        'compact' => false,
+                    ])
+                @endif
+
+                @if($canAllocate)
+                    <div class="hf-show-card hf-show-active mb-3">
+                        <p class="hf-show-kicker">Active step</p>
+                        @if($quantityOnlyAllocate ?? false)
+                            <form method="POST" action="{{ route('inventory.hardware-fulfilments.serials.store', $fulfilment) }}" id="hardware-quantity-allocate-form">
+                                @csrf
+                                <p class="text-muted small mb-2">This order maps to quantity-tracked Desk products. Confirm branch stock deduction — no serial numbers are required.</p>
+                                <ul class="small mb-3">
+                                    @foreach($requirements as $line)
+                                        <li>{{ \App\Support\HardwareFulfilment\HardwareConfigurableVariantDisplay::operatorLabel($fulfilment->commerceOrder->items->firstWhere('id', $line['commerce_order_item_id']) ?? new \App\Models\CommerceOrderItem(['description' => $line['description'], 'model_id' => $line['model_id']])) }} · {{ $line['qty'] }} Q · {{ $line['inventory_sku'] ?? '—' }}</li>
+                                    @endforeach
+                                </ul>
+                                <button type="submit" class="btn btn-primary" data-confirm="Allocate quantity stock for this fulfilment?">Allocate Stock</button>
+                            </form>
+                        @else
+                            <form method="POST" action="{{ route('inventory.hardware-fulfilments.serials.store', $fulfilment) }}" id="hardware-serial-allocate-form">
+                                @csrf
+                                @foreach($serialRequirements as $line)
+                                    <div class="mb-3" data-picker-for="{{ $line['commerce_order_item_id'] }}">
+                                        <label class="form-label mb-2" for="serial-search-{{ $line['commerce_order_item_id'] }}">Search available serials</label>
+                                        <input
+                                            id="serial-search-{{ $line['commerce_order_item_id'] }}"
+                                            type="search"
+                                            class="form-control js-serial-query"
+                                            placeholder="Serial number"
+                                            autocomplete="off"
+                                        >
+                                        <div class="js-serial-results hf-alloc-results mt-3" aria-live="polite"></div>
+                                        <ul class="js-serial-selected list-unstyled mb-0 mt-3"></ul>
+                                    </div>
+                                @endforeach
+
+                                <div class="hf-alloc-confirm mb-3 d-none" id="hardware-serial-confirm" hidden>
+                                    <p class="text-muted small text-uppercase fw-semibold mb-2">Confirm allocation</p>
+                                    <dl id="hardware-serial-confirm-rows"></dl>
+                                </div>
+                                <p class="text-danger small d-none" id="hardware-serial-client-error"></p>
+                                <button type="submit" class="btn btn-primary" id="hardware-serial-submit" disabled>Allocate Serial</button>
+                            </form>
                         @endif
                     </div>
-                </div>
-                <span @class([
-                    'hf-alloc-status',
-                    'is-ready' => in_array($stateValue, ['ready_for_fulfilment', 'invoice_issued'], true),
-                    'is-done' => in_array($stateValue, ['serials_allocated', 'shipment_created', 'awb_assigned', 'shipped'], true),
-                ])>{{ $stateLabel }}</span>
-            </div>
-            <dl class="hf-alloc-confirm mb-0">
-                <dt>Order</dt>
-                <dd>{{ $fulfilment->source_id }}</dd>
-                <dt>Support case</dt>
-                <dd>{{ $fulfilment->support_order_id ?: '—' }}</dd>
-                <dt>Fulfilment ID</dt>
-                <dd>{{ $fulfilment->id }}</dd>
-                <dt>Branch</dt>
-                <dd>{{ $allocatedBranch ?? 'Derived from selected serial' }}</dd>
-            </dl>
-        </div>
+                @endif
 
-        @foreach($requirements as $line)
-            @php
-                $lineRequiresSerial = (bool) ($line['requires_serial'] ?? false);
-                $lineAllocatedQty = (int) ($line['allocated_qty'] ?? 0);
-                $lineQty = (int) $line['qty'];
-                $lineSerials = $line['allocated_serials'] ?? [];
-                if ($lineRequiresSerial) {
-                    $lineComplete = $lineQty > 0 && $lineAllocatedQty >= $lineQty;
-                    $linePartial = $lineAllocatedQty > 0 && $lineAllocatedQty < $lineQty;
-                    if ($lineComplete) {
-                        $lineSerialStatus = 'Allocated';
-                    } elseif ($linePartial) {
-                        $lineSerialStatus = 'Partial ('.$lineAllocatedQty.' of '.$lineQty.')';
-                    } else {
-                        $lineSerialStatus = 'Not allocated';
-                    }
-                } else {
-                    $lineComplete = $lineQty > 0 && $lineAllocatedQty >= $lineQty;
-                    $linePartial = false;
-                    $lineSerialStatus = $lineComplete ? 'Quantity stock allocated' : 'Quantity stock pending';
-                }
-            @endphp
-            <div
-                class="hf-alloc-card mb-3"
-                data-item-id="{{ $line['commerce_order_item_id'] }}"
-                data-qty="{{ $line['qty'] }}"
-                data-product="{{ $line['description'] }}"
-                data-sku="{{ $line['inventory_sku'] ?? $line['sku'] ?? '' }}"
-            >
-                <p class="text-muted small text-uppercase fw-semibold mb-2">Product</p>
-                <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
-                    <div>
-                        <div class="fs-5 fw-semibold">{{ $line['description'] }}</div>
-                        <div class="text-muted small">
-                            SKU {{ $line['inventory_sku'] ?? $line['sku'] ?? 'unset' }}
-                            @if($line['model_id']) · model {{ $line['model_id'] }} @endif
-                            @if($line['catalog_sku']) · {{ $line['catalog_sku'] }} @endif
-                            @if($line['rdserviceid']) · bundled RD #{{ $line['rdserviceid'] }} @endif
-                        </div>
+                <section class="hf-show-card hf-show-ship mb-3" id="hardware-shipment">
+                    <div class="hf-show-ship-title">
+                        <h2 class="hf-show-title">Shipping Details</h2>
+                        <p class="hf-show-kicker mb-0 mt-1">Shipping readiness</p>
                     </div>
-                    <span @class([
-                        'hf-alloc-status',
-                        'is-done' => $lineComplete,
-                        'is-ready' => $linePartial,
-                    ])>{{ $lineSerialStatus }}</span>
-                </div>
-                <dl class="hf-alloc-confirm mb-0">
-                    <dt>Quantity</dt>
-                    <dd>{{ $lineQty }}</dd>
-                    @if($lineRequiresSerial)
-                        <dt>Serial</dt>
-                        <dd>
-                            @include('inventory.hardware-fulfilments.fragments.serial-summary', [
-                                'serials' => $lineSerials,
-                                'expected' => $lineQty,
-                                'id' => 'hardware-show-line-serial-'.$line['commerce_order_item_id'],
+
+                    <div class="hf-show-read">
+                        <p class="hf-show-kicker">Dispatch &amp; Carrier</p>
+                        <dl class="hf-show-kv">
+                            <div @if(! $shipment->isExternalShipping && ! $shipment->canCreate) id="hardware-shipment-create" @endif>
+                                <dt>{{ $opsPanel ? 'Desk shipment status' : 'Shipment' }}</dt>
+                                <dd>{{ $opsPanel ? $shipmentVisibility->deskShipmentStatus : $shipment->status }}</dd>
+                            </div>
+                            <div>
+                                <dt>Method</dt>
+                                <dd>{{ $shipment->shippingMethodLabel ?? $shipment->provider }}</dd>
+                            </div>
+                            @if($carrierInDispatch)
+                                <div>
+                                    <dt>Selected courier</dt>
+                                    <dd>{{ $shipment->courier ?? 'Not selected' }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Payment</dt>
+                                    <dd>{{ $shipment->payment }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Payment mode</dt>
+                                    <dd>{{ $shipment->collectionModeLabel }}</dd>
+                                </div>
+                                <div @if(! $shipment->isExternalShipping && ! $shipment->canAssignAwb) id="hardware-awb" @endif>
+                                    <dt>AWB</dt>
+                                    <dd>
+                                        <span class="hf-id">{{ $shipment->awb ?? 'Not assigned' }}</span>
+                                        @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                                            'value' => $shipment->awb,
+                                            'label' => 'AWB',
+                                        ])
+                                    </dd>
+                                </div>
+                            @else
+                                <div>
+                                    <dt>Payment</dt>
+                                    <dd>{{ $shipment->payment }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Payment mode</dt>
+                                    <dd>{{ $shipment->collectionModeLabel }}</dd>
+                                </div>
+                            @endif
+                            @if(! $opsPanel && $shipment->providerShipmentId)
+                                <div>
+                                    <dt>Provider shipment</dt>
+                                    <dd>
+                                        <span class="hf-id">{{ $shipment->providerShipmentId }}</span>
+                                        @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                                            'value' => $shipment->providerShipmentId,
+                                            'label' => 'Shiprocket shipment ID',
+                                        ])
+                                    </dd>
+                                </div>
+                            @endif
+                        </dl>
+
+                        @if($opsPanel)
+                            @include('inventory.hardware-fulfilments.fragments.shipment-operational-visibility', [
+                                'shipmentVisibility' => $shipmentVisibility,
                             ])
-                        </dd>
-                    @endif
-                    <dt>{{ $lineRequiresSerial ? 'Serial status' : 'Stock status' }}</dt>
-                    <dd>{{ $lineSerialStatus }}</dd>
-                </dl>
-                @if($canAllocate && ! $lineComplete)
-                    @if($lineRequiresSerial)
-                        <p class="hf-alloc-qty mt-2 mb-1">{{ $lineQty === 1 ? '1 serial required' : $lineQty.' serials required' }}</p>
-                    @else
-                        <p class="hf-alloc-qty mt-2 mb-1">{{ $lineQty === 1 ? '1 quantity' : $lineQty.' quantity' }} · deducted with serial allocation</p>
-                    @endif
-                    <p class="text-muted small mb-0">
-                        Available {{ $line['available_qty'] }}
-                        · Delhi {{ $line['available_by_branch']['DELHI-RETAIL'] ?? 0 }}
-                        · Mumbai {{ $line['available_by_branch']['MUMBAI'] ?? 0 }}
-                    </p>
-                @endif
-                @if(! $line['map_ready'])
-                    <p class="text-danger small mb-0 mt-2">Owner SKU map is missing for this model_id. Allocation is blocked.</p>
-                @endif
-            </div>
-        @endforeach
+                        @endif
 
-        <div class="hf-alloc-card mb-3" id="hardware-invoice">
-            <p class="text-muted small text-uppercase fw-semibold mb-2">Invoice</p>
-            @if($shipment->invoice)
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <div class="fs-5 fw-semibold">{{ $shipment->invoice }}</div>
-                    @if($canViewInvoice && $invoiceShowUrl)
-                        <a href="{{ $invoiceShowUrl }}" id="hardware-invoice-view">View invoice</a>
-                    @endif
-                    @if($canViewInvoice && $invoicePdfUrl)
-                        <a href="{{ $invoicePdfUrl }}" id="hardware-invoice-pdf">GST PDF</a>
-                    @endif
-                </div>
-            @else
-                <p class="mb-2">Not issued</p>
-                @if($canIssueInvoice ?? false)
-                    <form method="POST" action="{{ route('inventory.hardware-fulfilments.invoice.store', $fulfilment) }}" id="hardware-invoice-issue-form">
-                        @csrf
-                        <button type="submit" class="btn btn-primary" data-confirm="Issue the hardware GST invoice for this one order?">Issue Hardware Invoice</button>
-                    </form>
-                @endif
-            @endif
-        </div>
+                        <p class="hf-show-kicker mt-3">Route &amp; Parcel</p>
+                        <dl class="hf-show-kv">
+                            <div class="hf-kv-wide">
+                                <dt>Pickup location</dt>
+                                <dd>
+                                    @if($shipment->pickupBranch || $shipment->pickupLocation)
+                                        {{ $shipment->pickupBranch ?? '—' }}{{ $shipment->pickupLocation ? ' · '.$shipment->pickupLocation : '' }}
+                                    @else
+                                        Not derived yet
+                                    @endif
+                                </dd>
+                            </div>
+                            <div class="hf-kv-wide">
+                                <dt>Shipping address</dt>
+                                <dd>{{ $shipment->shipTo ?? 'Incomplete' }}</dd>
+                            </div>
+                            <div>
+                                <dt>Country</dt>
+                                <dd>{{ $shipment->country ?: 'India' }}</dd>
+                            </div>
+                            <div class="hf-kv-wide">
+                                <dt>Parcel</dt>
+                                <dd>
+                                    @if($shipment->parcel)
+                                        {{ $shipment->parcel }}
+                                        @if($shipment->actualWeight || $shipment->volumetricWeight)
+                                            <div class="text-muted small w-100">
+                                                @if($shipment->actualWeight)Actual Weight: {{ $shipment->actualWeight }}@endif
+                                                @if($shipment->actualWeight && $shipment->volumetricWeight) · @endif
+                                                @if($shipment->volumetricWeight)Volumetric Weight: {{ $shipment->volumetricWeight }}@endif
+                                            </div>
+                                        @endif
+                                    @else
+                                        Not attached
+                                    @endif
+                                </dd>
+                            </div>
+                            @if($shipment->trackingUrl && $carrierInDispatch)
+                                <div class="hf-kv-wide">
+                                    <dt>Tracking URL</dt>
+                                    <dd><a href="{{ $shipment->trackingUrl }}" target="_blank" rel="noopener noreferrer">{{ $shipment->trackingUrl }}</a></dd>
+                                </div>
+                            @endif
+                        </dl>
 
-        @if($canAllocate)
-            @if($quantityOnlyAllocate ?? false)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.serials.store', $fulfilment) }}" id="hardware-quantity-allocate-form">
-                    @csrf
-                    <div class="hf-alloc-card mb-3">
-                        <p class="text-muted small mb-2">This order maps to quantity-tracked Desk products. Confirm branch stock deduction — no serial numbers are required.</p>
-                        <ul class="small mb-3">
-                            @foreach($requirements as $line)
-                                <li>{{ \App\Support\HardwareFulfilment\HardwareConfigurableVariantDisplay::operatorLabel($fulfilment->commerceOrder->items->firstWhere('id', $line['commerce_order_item_id']) ?? new \App\Models\CommerceOrderItem(['description' => $line['description'], 'model_id' => $line['model_id']])) }} · {{ $line['qty'] }} Q · {{ $line['inventory_sku'] ?? '—' }}</li>
-                            @endforeach
-                        </ul>
-                        <button type="submit" class="btn btn-primary" data-confirm="Allocate quantity stock for this fulfilment?">Allocate Stock</button>
+                        @if($shipment->providerRejection)
+                            <p class="text-danger small mt-3 mb-0">{{ $shipment->providerRejection }}</p>
+                            <p class="text-muted small mb-0">Courier is selected. Shipment creation was attempted and the provider rejected it. No provider shipment, AWB, or label exists.</p>
+                        @endif
+
+                        @if($shipment->blockers !== [])
+                            <ul class="hf-ship-blockers text-danger small mt-3 mb-0">
+                                @foreach($shipment->blockers as $blocker)
+                                    <li>{{ $blocker }}</li>
+                                @endforeach
+                            </ul>
+                        @endif
+
+                        @if($shipment->canAttachSnapshot)
+                            <form method="POST" action="{{ route('inventory.hardware-fulfilments.parcel-snapshot.store', $fulfilment) }}" id="hardware-parcel-snapshot-form" class="mt-3">
+                                @csrf
+                                <p class="text-muted small mb-2">
+                                    Attach the verified packaging for this product.
+                                    @if($shipment->catalogPackaging)
+                                        {{ $shipment->catalogPackaging }}.
+                                    @endif
+                                    This does not change the order.
+                                </p>
+                                <button type="submit" class="btn btn-outline-primary" id="hardware-parcel-snapshot-submit">Attach verified packaging</button>
+                            </form>
+                        @endif
                     </div>
-                </form>
-            @else
-            <form method="POST" action="{{ route('inventory.hardware-fulfilments.serials.store', $fulfilment) }}" id="hardware-serial-allocate-form">
-                @csrf
-                @foreach($serialRequirements as $line)
-                    <div class="hf-alloc-card mb-3" data-picker-for="{{ $line['commerce_order_item_id'] }}">
-                        <label class="form-label mb-2" for="serial-search-{{ $line['commerce_order_item_id'] }}">Search available serials</label>
-                        <input
-                            id="serial-search-{{ $line['commerce_order_item_id'] }}"
-                            type="search"
-                            class="form-control js-serial-query"
-                            placeholder="Serial number"
-                            autocomplete="off"
-                            data-item-id="{{ $line['commerce_order_item_id'] }}"
-                        >
-                        <div class="js-serial-results hf-alloc-results mt-3" aria-live="polite"></div>
-                        <ul class="js-serial-selected list-unstyled mb-0 mt-3"></ul>
-                    </div>
-                @endforeach
 
-                <div class="hf-alloc-card hf-alloc-confirm mb-3 d-none" id="hardware-serial-confirm" hidden>
-                    <p class="text-muted small text-uppercase fw-semibold mb-2">Confirm allocation</p>
-                    <dl id="hardware-serial-confirm-rows"></dl>
-                </div>
-                <p class="text-danger small d-none" id="hardware-serial-client-error"></p>
-                <button type="submit" class="btn btn-primary" id="hardware-serial-submit" disabled>Allocate Serial</button>
-            </form>
-            @endif
-        @endif
-
-        @if(!$shipment->isExternalShipping && isset($shipmentVisibility))
-            @include('inventory.hardware-fulfilments.fragments.shipment-operational-visibility', [
-                'shipmentVisibility' => $shipmentVisibility,
-            ])
-        @endif
-
-        <div class="hf-alloc-card mb-3" id="hardware-shipment">
-            <p class="text-muted small text-uppercase fw-semibold mb-2">Shipping readiness</p>
-            <dl class="hf-alloc-confirm mb-0">
-                <dt>Payment</dt>
-                <dd>{{ $shipment->payment }}</dd>
-                <dt>Pickup location</dt>
-                <dd>
-                    @if($shipment->pickupBranch || $shipment->pickupLocation)
-                        {{ $shipment->pickupBranch ?? '—' }}{{ $shipment->pickupLocation ? ' · '.$shipment->pickupLocation : '' }}
-                    @else
-                        Not derived yet
+                    @if($shipment->canAttachMeasuredParcel)
+                        <div @class(['hf-show-sub', 'is-active' => $activeAnchor === 'hardware-parcel-measure']) id="hardware-parcel-measure">
+                            @if($activeAnchor === 'hardware-parcel-measure')
+                                <p class="hf-show-kicker">Active step</p>
+                            @endif
+                            @include('inventory.hardware-fulfilments.fragments.action-measure-parcel', [
+                                'ajax' => false,
+                                'formId' => 'hardware-show-measured-parcel-form',
+                            ])
+                        </div>
                     @endif
-                </dd>
-                <dt>Shipping address</dt>
-                <dd>{{ $shipment->shipTo ?? 'Incomplete' }}</dd>
-                <dt>Country</dt>
-                <dd>{{ $shipment->country ?: 'India' }}</dd>
-                <dt>Parcel</dt>
-                <dd>
-                    @if($shipment->parcel)
-                        {{ $shipment->parcel }}
-                        @if($shipment->actualWeight || $shipment->volumetricWeight)
-                            <div class="text-muted small">
-                                @if($shipment->actualWeight)Actual Weight: {{ $shipment->actualWeight }}@endif
-                                @if($shipment->actualWeight && $shipment->volumetricWeight) · @endif
-                                @if($shipment->volumetricWeight)Volumetric Weight: {{ $shipment->volumetricWeight }}@endif
+
+                    @if($shipment->isExternalShipping)
+                        <div @class(['hf-show-sub', 'is-active' => in_array($activeAnchor, ['hardware-external-shipment', 'hardware-external-dispatch'], true)]) id="hardware-external-shipment">
+                            @if(in_array($activeAnchor, ['hardware-external-shipment', 'hardware-external-dispatch'], true))
+                                <p class="hf-show-kicker">Active step</p>
+                            @endif
+                            <p class="hf-show-kicker">External shipment</p>
+                            @if($shipment->canRecordExternalShipment)
+                                <form method="POST"
+                                      action="{{ route('inventory.hardware-fulfilments.external-shipment.store', $fulfilment) }}"
+                                      enctype="multipart/form-data"
+                                      id="hardware-show-external-shipment-form"
+                                      class="mt-3">
+                                    @csrf
+                                    @include('inventory.hardware-fulfilments.fragments.external-shipment-form-fields', [
+                                        'formIdPrefix' => 'hardware-show-external',
+                                        'ready' => $shipment,
+                                    ])
+                                    <button type="submit" class="btn btn-primary mt-3">Record Shipment</button>
+                                </form>
+                            @else
+                                <dl class="hf-show-kv">
+                                    <div>
+                                        <dt>Courier</dt>
+                                        <dd>{{ $shipment->courier ?? '—' }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>AWB</dt>
+                                        <dd>
+                                            <span class="hf-id">{{ $shipment->awb ?? '—' }}</span>
+                                            @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                                                'value' => $shipment->awb,
+                                                'label' => 'AWB',
+                                            ])
+                                        </dd>
+                                    </div>
+                                    @if($shipment->trackingUrl)
+                                        <div class="hf-kv-wide">
+                                            <dt>Tracking URL</dt>
+                                            <dd><a href="{{ $shipment->trackingUrl }}" target="_blank" rel="noopener noreferrer">{{ $shipment->trackingUrl }}</a></dd>
+                                        </div>
+                                    @endif
+                                </dl>
+                                @if($shipment->canUploadExternalLabel)
+                                    <form method="POST" action="{{ route('inventory.hardware-fulfilments.external-label.store', $fulfilment) }}" enctype="multipart/form-data" class="mt-3">
+                                        @csrf
+                                        <label class="form-label" for="hardware-show-external-label">Upload label (optional)</label>
+                                        <input class="form-control mb-2" id="hardware-show-external-label" type="file" name="document" accept="application/pdf,image/jpeg,image/png">
+                                        <button type="submit" class="btn btn-outline-primary btn-sm">Upload Label</button>
+                                    </form>
+                                @endif
+                                @if($shipment->canDownloadExternalLabel)
+                                    <p class="mt-3 mb-0">
+                                        <a href="{{ route('inventory.hardware-fulfilments.external-label.download', $fulfilment) }}">Download External Label</a>
+                                    </p>
+                                @endif
+                                @if($shipment->canUploadExternalManifest)
+                                    <form method="POST" action="{{ route('inventory.hardware-fulfilments.external-manifest.store', $fulfilment) }}" enctype="multipart/form-data" class="mt-3">
+                                        @csrf
+                                        <label class="form-label" for="hardware-show-external-manifest">Upload manifest (optional)</label>
+                                        <input class="form-control mb-2" id="hardware-show-external-manifest" type="file" name="document" accept="application/pdf,image/jpeg,image/png">
+                                        <button type="submit" class="btn btn-outline-primary btn-sm">Upload Manifest</button>
+                                    </form>
+                                @endif
+                                @if($shipment->canDownloadExternalManifest)
+                                    <p class="mt-3 mb-0">
+                                        <a href="{{ route('inventory.hardware-fulfilments.external-manifest.download', $fulfilment) }}">Download External Manifest</a>
+                                    </p>
+                                @endif
+                                @if($shipment->canExternalDispatch)
+                                    <div id="hardware-external-dispatch">
+                                        <form method="POST" action="{{ route('inventory.hardware-fulfilments.external-dispatch.store', $fulfilment) }}" class="mt-3">
+                                            @csrf
+                                            <p class="text-muted small mb-2">Marks this external shipment as dispatched.</p>
+                                            <button type="submit" class="btn btn-primary">Mark Dispatched</button>
+                                        </form>
+                                    </div>
+                                @endif
+                            @endif
+                        </div>
+                    @endif
+
+                    @if(! $shipment->isExternalShipping)
+                        <div @class(['hf-show-sub', 'is-active' => $activeAnchor === 'hardware-courier']) id="hardware-courier">
+                            @if($activeAnchor === 'hardware-courier')
+                                <p class="hf-show-kicker">Active step</p>
+                            @endif
+                            <p class="hf-show-kicker">Courier</p>
+                            @if($shipment->recommendationNote !== '')
+                                <p class="small mb-2 {{ $shipment->recommendationReturned ? 'text-success' : 'text-muted' }}">{{ $shipment->recommendationNote }}</p>
+                            @endif
+                            @if($shipment->canFetchCourierOptions)
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.courier-options.store', $fulfilment) }}" id="hardware-courier-options-form" class="mt-3">
+                                    @csrf
+                                    <p class="text-muted small mb-2">Requests current courier options from Shiprocket using the verified pickup postcode, delivery pincode, and parcel weight. Options expire and must be fetched again if shipment inputs change.</p>
+                                    <button type="submit" class="btn btn-outline-primary" id="hardware-courier-options-submit">Get Courier Options</button>
+                                </form>
+                            @endif
+                            @if($shipment->canSelectCourier)
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.courier.store', $fulfilment) }}" id="hardware-courier-select-form" class="mt-3">
+                                    @csrf
+                                    <label class="form-label" for="hardware-courier-id">Courier / service</label>
+                                    <select class="form-select" id="hardware-courier-id" name="courier_id" required>
+                                        <option value="">Select a returned courier</option>
+                                        @foreach($shipment->courierOptions as $option)
+                                            @php
+                                                $optionLabel = $option['courier_name'] ?? $option['courier_id'];
+                                                if (! empty($option['courier_type'])) {
+                                                    $optionLabel .= ' · '.$option['courier_type'];
+                                                }
+                                                if (! empty($option['mode'])) {
+                                                    $optionLabel .= ' · '.$option['mode'];
+                                                }
+                                                if ($option['rate'] !== null) {
+                                                    $optionLabel .= ' · '.$option['rate'];
+                                                }
+                                                if (! empty($option['estimated_delivery'])) {
+                                                    $optionLabel .= ' · '.$option['estimated_delivery'];
+                                                }
+                                                $optionLabel .= ' · '.$shipment->collectionModeLabel;
+                                                if (! empty($option['provider_recommended'])) {
+                                                    $optionLabel .= ' · Shiprocket Recommended';
+                                                }
+                                            @endphp
+                                            <option value="{{ $option['courier_id'] }}" @selected($shipment->selectedCourierId === $option['courier_id'])>
+                                                {{ $optionLabel }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    <button type="submit" class="btn btn-outline-primary mt-3" id="hardware-courier-select-submit">Select Courier</button>
+                                </form>
+                            @endif
+                        </div>
+
+                        @if($shipment->canCreate)
+                            <div @class(['hf-show-sub', 'is-active' => $activeAnchor === 'hardware-shipment-create']) id="hardware-shipment-create">
+                                @if($activeAnchor === 'hardware-shipment-create')
+                                    <p class="hf-show-kicker">Active step</p>
+                                @endif
+                                <p class="hf-show-kicker">Shipment</p>
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.shipment.store', $fulfilment) }}" id="hardware-shipment-form" class="mt-3">
+                                    @csrf
+                                    <div class="hf-alloc-confirm mb-3">
+                                        <p class="text-muted small text-uppercase fw-semibold mb-2">Confirm shipment</p>
+                                        <dl>
+                                            <dt>Order</dt>
+                                            <dd>{{ $shipment->order }}</dd>
+                                            <dt>Product</dt>
+                                            <dd>{{ $shipment->product ?? '—' }}</dd>
+                                            <dt>Serial</dt>
+                                            <dd>
+                                                @include('inventory.hardware-fulfilments.fragments.serial-summary', [
+                                                    'serials' => $shipment->serials,
+                                                    'expected' => $shipment->quantity,
+                                                    'id' => 'hardware-show-shipment-serials',
+                                                ])
+                                            </dd>
+                                            <dt>Invoice</dt>
+                                            <dd>
+                                                {{ $shipment->invoice }}
+                                                @if($canViewInvoice && $invoiceShowUrl)
+                                                    · <a href="{{ $invoiceShowUrl }}">View invoice</a>
+                                                @endif
+                                            </dd>
+                                            <dt>Pickup location</dt>
+                                            <dd>{{ $shipment->pickupLocation }}</dd>
+                                            <dt>Ship-to</dt>
+                                            <dd>{{ $shipment->shipTo }}</dd>
+                                            <dt>Parcel</dt>
+                                            <dd>{{ $shipment->parcel }}</dd>
+                                            <dt>Courier</dt>
+                                            <dd>{{ $shipment->courier ?? 'Not selected' }}</dd>
+                                            <dt>Payment mode</dt>
+                                            <dd>{{ $shipment->collectionModeLabel }}</dd>
+                                            <dt>Provider</dt>
+                                            <dd>{{ $shipment->provider }}</dd>
+                                        </dl>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary" id="hardware-shipment-submit">{{ $shipment->actionLabel }}</button>
+                                </form>
                             </div>
                         @endif
-                    @else
-                        Not attached
-                    @endif
-                </dd>
-                <dt>Method</dt>
-                <dd>{{ $shipment->shippingMethodLabel ?? $shipment->provider }}</dd>
-                <dt>Shipment</dt>
-                <dd>{{ $shipment->status }}</dd>
-                <dt>Courier</dt>
-                <dd>{{ $shipment->courier ?? 'Not selected' }}</dd>
-                <dt>AWB</dt>
-                <dd>{{ $shipment->awb ?? 'Not assigned' }}</dd>
-                @if($shipment->trackingUrl)
-                    <dt>Tracking URL</dt>
-                    <dd><a href="{{ $shipment->trackingUrl }}" target="_blank" rel="noopener noreferrer">{{ $shipment->trackingUrl }}</a></dd>
-                @endif
-            </dl>
 
-            @if($shipment->providerRejection)
-                <p class="text-danger small mt-3 mb-0">{{ $shipment->providerRejection }}</p>
-                <p class="text-muted small mb-0">Courier is selected. Shipment creation was attempted and the provider rejected it. No provider shipment, AWB, or label exists.</p>
-            @endif
-
-            @if($shipment->blockers !== [])
-                <ul class="hf-ship-blockers text-danger small mt-3 mb-0">
-                    @foreach($shipment->blockers as $blocker)
-                        <li>{{ $blocker }}</li>
-                    @endforeach
-                </ul>
-            @endif
-
-            @if($shipment->canAttachSnapshot)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.parcel-snapshot.store', $fulfilment) }}" id="hardware-parcel-snapshot-form" class="mt-3">
-                    @csrf
-                    <p class="text-muted small mb-2">
-                        Attach the verified packaging for this product.
-                        @if($shipment->catalogPackaging)
-                            {{ $shipment->catalogPackaging }}.
-                        @endif
-                        This does not change the order.
-                    </p>
-                    <button type="submit" class="btn btn-outline-primary" id="hardware-parcel-snapshot-submit">Attach verified packaging</button>
-                </form>
-            @endif
-            @if($shipment->canAttachMeasuredParcel)
-                <div class="mt-3" id="hardware-parcel-measure">
-                    @include('inventory.hardware-fulfilments.fragments.action-measure-parcel', [
-                        'ajax' => false,
-                        'formId' => 'hardware-show-measured-parcel-form',
-                    ])
-                </div>
-            @endif
-        </div>
-
-        @if($shipment->isExternalShipping)
-            <div class="hf-alloc-card mb-3" id="hardware-external-shipment">
-                <p class="text-muted small text-uppercase fw-semibold mb-2">External shipment</p>
-                @if($shipment->canRecordExternalShipment)
-                    <form method="POST"
-                          action="{{ route('inventory.hardware-fulfilments.external-shipment.store', $fulfilment) }}"
-                          enctype="multipart/form-data"
-                          id="hardware-show-external-shipment-form"
-                          class="mt-3">
-                        @csrf
-                        @include('inventory.hardware-fulfilments.fragments.external-shipment-form-fields', [
-                            'formIdPrefix' => 'hardware-show-external',
-                            'ready' => $shipment,
-                        ])
-                        <button type="submit" class="btn btn-primary mt-3">Record Shipment</button>
-                    </form>
-                @else
-                    <dl class="hf-alloc-confirm mb-0">
-                        <dt>Courier</dt>
-                        <dd>{{ $shipment->courier ?? '—' }}</dd>
-                        <dt>AWB</dt>
-                        <dd>{{ $shipment->awb ?? '—' }}</dd>
-                        @if($shipment->trackingUrl)
-                            <dt>Tracking URL</dt>
-                            <dd><a href="{{ $shipment->trackingUrl }}" target="_blank" rel="noopener noreferrer">{{ $shipment->trackingUrl }}</a></dd>
-                        @endif
-                    </dl>
-                    @if($shipment->canUploadExternalLabel)
-                        <form method="POST" action="{{ route('inventory.hardware-fulfilments.external-label.store', $fulfilment) }}" enctype="multipart/form-data" class="mt-3">
-                            @csrf
-                            <label class="form-label" for="hardware-show-external-label">Upload label (optional)</label>
-                            <input class="form-control mb-2" id="hardware-show-external-label" type="file" name="document" accept="application/pdf,image/jpeg,image/png">
-                            <button type="submit" class="btn btn-outline-primary btn-sm">Upload Label</button>
-                        </form>
-                    @endif
-                    @if($shipment->canDownloadExternalLabel)
-                        <p class="mt-3 mb-0">
-                            <a href="{{ route('inventory.hardware-fulfilments.external-label.download', $fulfilment) }}">Download External Label</a>
-                        </p>
-                    @endif
-                    @if($shipment->canUploadExternalManifest)
-                        <form method="POST" action="{{ route('inventory.hardware-fulfilments.external-manifest.store', $fulfilment) }}" enctype="multipart/form-data" class="mt-3">
-                            @csrf
-                            <label class="form-label" for="hardware-show-external-manifest">Upload manifest (optional)</label>
-                            <input class="form-control mb-2" id="hardware-show-external-manifest" type="file" name="document" accept="application/pdf,image/jpeg,image/png">
-                            <button type="submit" class="btn btn-outline-primary btn-sm">Upload Manifest</button>
-                        </form>
-                    @endif
-                    @if($shipment->canDownloadExternalManifest)
-                        <p class="mt-3 mb-0">
-                            <a href="{{ route('inventory.hardware-fulfilments.external-manifest.download', $fulfilment) }}">Download External Manifest</a>
-                        </p>
-                    @endif
-                    @if($shipment->canExternalDispatch)
-                        <form method="POST" action="{{ route('inventory.hardware-fulfilments.external-dispatch.store', $fulfilment) }}" class="mt-3">
-                            @csrf
-                            <p class="text-muted small mb-2">Marks this external shipment as dispatched.</p>
-                            <button type="submit" class="btn btn-primary">Mark Dispatched</button>
-                        </form>
-                    @endif
-                @endif
-            </div>
-        @endif
-
-        @if(!$shipment->isExternalShipping)
-        <div class="hf-alloc-card mb-3" id="hardware-courier">
-            <p class="text-muted small text-uppercase fw-semibold mb-2">Courier</p>
-            @if($shipment->recommendationNote !== '')
-                <p class="small mb-2 {{ $shipment->recommendationReturned ? 'text-success' : 'text-muted' }}">{{ $shipment->recommendationNote }}</p>
-            @endif
-            <dl class="hf-alloc-confirm mb-0">
-                <dt>Payment mode</dt>
-                <dd>{{ $shipment->collectionModeLabel }}</dd>
-                <dt>Selected courier</dt>
-                <dd>{{ $shipment->courier ?? 'Not selected' }}</dd>
-            </dl>
-            @if($shipment->canFetchCourierOptions)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.courier-options.store', $fulfilment) }}" id="hardware-courier-options-form" class="mt-3">
-                    @csrf
-                    <p class="text-muted small mb-2">Requests current courier options from Shiprocket using the verified pickup postcode, delivery pincode, and parcel weight. Options expire and must be fetched again if shipment inputs change.</p>
-                    <button type="submit" class="btn btn-outline-primary" id="hardware-courier-options-submit">Get Courier Options</button>
-                </form>
-            @endif
-            @if($shipment->canSelectCourier)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.courier.store', $fulfilment) }}" id="hardware-courier-select-form" class="mt-3">
-                    @csrf
-                    <label class="form-label" for="hardware-courier-id">Courier / service</label>
-                    <select class="form-select" id="hardware-courier-id" name="courier_id" required>
-                        <option value="">Select a returned courier</option>
-                        @foreach($shipment->courierOptions as $option)
-                            @php
-                                $optionLabel = $option['courier_name'] ?? $option['courier_id'];
-                                if (! empty($option['courier_type'])) {
-                                    $optionLabel .= ' · '.$option['courier_type'];
-                                }
-                                if (! empty($option['mode'])) {
-                                    $optionLabel .= ' · '.$option['mode'];
-                                }
-                                if ($option['rate'] !== null) {
-                                    $optionLabel .= ' · '.$option['rate'];
-                                }
-                                if (! empty($option['estimated_delivery'])) {
-                                    $optionLabel .= ' · '.$option['estimated_delivery'];
-                                }
-                                $optionLabel .= ' · '.$shipment->collectionModeLabel;
-                                if (! empty($option['provider_recommended'])) {
-                                    $optionLabel .= ' · Shiprocket Recommended';
-                                }
-                            @endphp
-                            <option value="{{ $option['courier_id'] }}" @selected($shipment->selectedCourierId === $option['courier_id'])>
-                                {{ $optionLabel }}
-                            </option>
-                        @endforeach
-                    </select>
-                    <button type="submit" class="btn btn-outline-primary mt-3" id="hardware-courier-select-submit">Select Courier</button>
-                </form>
-            @endif
-        </div>
-
-        <div class="hf-alloc-card mb-3" id="hardware-shipment-create">
-            <p class="text-muted small text-uppercase fw-semibold mb-2">Shipment</p>
-            <dl class="hf-alloc-confirm mb-0">
-                <dt>Status</dt>
-                <dd>{{ $shipment->status }}</dd>
-                <dt>Provider shipment</dt>
-                <dd>{{ $shipment->providerShipmentId ?? '—' }}</dd>
-            </dl>
-            @if($shipment->canCreate)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.shipment.store', $fulfilment) }}" id="hardware-shipment-form" class="mt-3">
-                    @csrf
-                    <div class="hf-alloc-confirm mb-3">
-                        <p class="text-muted small text-uppercase fw-semibold mb-2">Confirm shipment</p>
-                        <dl>
-                            <dt>Order</dt>
-                            <dd>{{ $shipment->order }}</dd>
-                            <dt>Product</dt>
-                            <dd>{{ $shipment->product ?? '—' }}</dd>
-                            <dt>Serial</dt>
-                            <dd>
-                                @include('inventory.hardware-fulfilments.fragments.serial-summary', [
-                                    'serials' => $shipment->serials,
-                                    'expected' => $shipment->quantity,
-                                    'id' => 'hardware-show-shipment-serials',
-                                ])
-                            </dd>
-                            <dt>Invoice</dt>
-                            <dd>
-                                {{ $shipment->invoice }}
-                                @if($canViewInvoice && $invoiceShowUrl)
-                                    · <a href="{{ $invoiceShowUrl }}">View invoice</a>
+                        @if($shipment->canAssignAwb)
+                            <div @class(['hf-show-sub', 'is-active' => $activeAnchor === 'hardware-awb']) id="hardware-awb">
+                                @if($activeAnchor === 'hardware-awb')
+                                    <p class="hf-show-kicker">Active step</p>
                                 @endif
-                            </dd>
-                            <dt>Pickup location</dt>
-                            <dd>{{ $shipment->pickupLocation }}</dd>
-                            <dt>Ship-to</dt>
-                            <dd>{{ $shipment->shipTo }}</dd>
-                            <dt>Parcel</dt>
-                            <dd>{{ $shipment->parcel }}</dd>
-                            <dt>Courier</dt>
-                            <dd>{{ $shipment->courier ?? 'Not selected' }}</dd>
-                            <dt>Payment mode</dt>
-                            <dd>{{ $shipment->collectionModeLabel }}</dd>
-                            <dt>Provider</dt>
-                            <dd>{{ $shipment->provider }}</dd>
-                        </dl>
-                    </div>
-                    <button type="submit" class="btn btn-primary" id="hardware-shipment-submit">{{ $shipment->actionLabel }}</button>
-                </form>
-            @endif
-        </div>
-
-        <div class="hf-alloc-card mb-3" id="hardware-awb">
-            <p class="text-muted small text-uppercase fw-semibold mb-2">AWB</p>
-            <dl class="hf-alloc-confirm mb-0">
-                <dt>AWB</dt>
-                <dd>{{ $shipment->awb ?? 'Not assigned' }}</dd>
-                <dt>Courier</dt>
-                <dd>{{ $shipment->courier ?? 'Not selected' }}</dd>
-            </dl>
-            @if($shipment->canAssignAwb)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.awb.store', $fulfilment) }}" id="hardware-awb-form" class="mt-3">
-                    @csrf
-                    <p class="text-muted small mb-2">Assigns an AWB with the selected Shiprocket courier. The AWB is not invented.</p>
-                    <button type="submit" class="btn btn-outline-primary" id="hardware-awb-submit">Assign AWB</button>
-                </form>
-            @endif
-        </div>
-
-        <div class="hf-alloc-card mb-3" id="hardware-label">
-            <p class="text-muted small text-uppercase fw-semibold mb-2">Shipping label</p>
-            <dl class="hf-alloc-confirm mb-0">
-                <dt>Label</dt>
-                <dd>{{ $shipment->labelStatus }}</dd>
-            </dl>
-            @if($shipment->canGenerateLabel)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.label.store', $fulfilment) }}" id="hardware-label-form" class="mt-3">
-                    @csrf
-                    <p class="text-muted small mb-2">Generates the official Shiprocket shipping label. Print and paste it on the parcel.</p>
-                    <button type="submit" class="btn btn-outline-primary" id="hardware-label-submit">Generate Shipping Label</button>
-                </form>
-            @endif
-            @if($shipment->labelUrl)
-                <p class="mt-3 mb-0">
-                    <a href="{{ route('inventory.hardware-fulfilments.label.download', $fulfilment) }}" id="hardware-label-download">Download Label</a>
-                </p>
-            @endif
-        </div>
-
-        @endif
-
-        @if(!$shipment->isExternalShipping)
-        <div class="hf-alloc-card mb-3" id="hardware-manifest-pickup">
-            <p class="text-muted small text-uppercase fw-semibold mb-2">Manifest / Pickup</p>
-            <dl class="hf-alloc-confirm mb-0">
-                <dt>Pickup</dt>
-                <dd>
-                    @if($shipment->pickupStatus === 'Requested')
-                        Pickup Requested
-                        @if($shipment->pickupRequestedAt)
-                            <span class="text-muted"> · {{ $shipment->pickupRequestedAt }}</span>
+                                <p class="hf-show-kicker">AWB</p>
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.awb.store', $fulfilment) }}" id="hardware-awb-form" class="mt-3">
+                                    @csrf
+                                    <p class="text-muted small mb-2">Assigns an AWB with the selected Shiprocket courier. The AWB is not invented.</p>
+                                    <button type="submit" class="btn btn-outline-primary" id="hardware-awb-submit">Assign AWB</button>
+                                </form>
+                            </div>
                         @endif
-                    @else
-                        Not requested
+
+                        <div @class(['hf-show-sub', 'is-active' => $activeAnchor === 'hardware-label']) id="hardware-label">
+                            @if($activeAnchor === 'hardware-label')
+                                <p class="hf-show-kicker">Active step</p>
+                            @endif
+                            <p class="hf-show-kicker">Shipping label</p>
+                            <dl class="hf-show-kv">
+                                <div>
+                                    <dt>Label</dt>
+                                    <dd>{{ $shipment->labelStatus }}</dd>
+                                </div>
+                            </dl>
+                            @if($shipment->canGenerateLabel)
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.label.store', $fulfilment) }}" id="hardware-label-form" class="mt-3">
+                                    @csrf
+                                    <p class="text-muted small mb-2">Generates the official Shiprocket shipping label. Print and paste it on the parcel.</p>
+                                    <button type="submit" class="btn btn-outline-primary" id="hardware-label-submit">Generate Shipping Label</button>
+                                </form>
+                            @endif
+                        </div>
+
+                        <div @class(['hf-show-sub', 'is-active' => $activeAnchor === 'hardware-manifest-pickup']) id="hardware-manifest-pickup">
+                            @if($activeAnchor === 'hardware-manifest-pickup')
+                                <p class="hf-show-kicker">Active step</p>
+                            @endif
+                            <p class="hf-show-kicker">Manifest / Pickup</p>
+                            <dl class="hf-show-kv">
+                                <div>
+                                    <dt>Pickup</dt>
+                                    <dd>
+                                        @if($shipment->pickupStatus === 'Requested')
+                                            Pickup Requested
+                                            @if($shipment->pickupRequestedAt)
+                                                <span class="text-muted"> · {{ $shipment->pickupRequestedAt }}</span>
+                                            @endif
+                                        @else
+                                            Not requested
+                                        @endif
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>Manifest</dt>
+                                    <dd>{{ $shipment->manifestStatus === 'Available' ? 'Manifest generated' : 'Manifest not generated' }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Ready for pickup</dt>
+                                    <dd>{{ $shipment->readyForPickup ? 'Yes' : 'Not marked' }}</dd>
+                                </div>
+                            </dl>
+                            <div class="hf-show-actions">
+                                @if($shipment->labelUrl)
+                                    <a href="{{ route('inventory.hardware-fulfilments.label.download', $fulfilment) }}" id="hardware-label-download" class="btn btn-sm btn-outline-secondary">Download Label</a>
+                                @endif
+                                @if($shipment->manifestUrl)
+                                    <a href="{{ route('inventory.hardware-fulfilments.manifest.view', $fulfilment) }}" id="hardware-manifest-view" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">View Manifest</a>
+                                    <a href="{{ route('inventory.hardware-fulfilments.manifest.download', $fulfilment) }}" id="hardware-manifest-download" class="btn btn-sm btn-outline-secondary">Download Manifest</a>
+                                @endif
+                            </div>
+                            @if($shipment->canRequestPickup)
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.pickup.store', $fulfilment) }}" id="hardware-pickup-form" class="mt-3">
+                                    @csrf
+                                    <p class="text-muted small mb-2">Requests pickup from Shiprocket for this shipment. This does not mark the order dispatched.</p>
+                                    <button type="submit" class="btn btn-outline-primary" id="hardware-pickup-submit">Request Pickup</button>
+                                </form>
+                            @elseif($shipment->pickupStatus === 'Requested')
+                                <p class="mt-3 mb-0" id="hardware-pickup-requested-status">Pickup Requested</p>
+                            @endif
+                            @if($shipment->canReconcileCourierReassignment)
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.courier-reassignment-reconcile.store', $fulfilment) }}" id="hardware-courier-reassignment-reconcile-form" class="mt-3">
+                                    @csrf
+                                    <p class="text-muted small mb-2">Use when Shiprocket reassigned this shipment to a new courier or AWB in Admin. Desk will align local AWB/courier, clear the stale label, and refresh provider tracking. Regenerate the label afterward.</p>
+                                    <button type="submit" class="btn btn-outline-warning" id="hardware-courier-reassignment-reconcile-submit">Reconcile Courier Reassignment</button>
+                                </form>
+                            @endif
+                            @if($shipment->canGenerateManifest)
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.manifest.store', $fulfilment) }}" id="hardware-manifest-form" class="mt-3">
+                                    @csrf
+                                    <p class="text-muted small mb-2">Generates a Shiprocket manifest for this shipment after pickup is requested. Manifests can include more than one shipment at the provider.</p>
+                                    <button type="submit" class="btn btn-outline-primary" id="hardware-manifest-submit">Generate Manifest</button>
+                                </form>
+                            @endif
+                            @if($shipment->canMarkReadyForPickup)
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.ready-for-pickup.store', $fulfilment) }}" id="hardware-ready-form" class="mt-3">
+                                    @csrf
+                                    <p class="text-muted small mb-2">Marks this fulfilment ready for pickup after pickup is requested.</p>
+                                    <button type="submit" class="btn btn-primary" id="hardware-ready-submit">Mark Ready for Pickup</button>
+                                </form>
+                            @endif
+                        </div>
                     @endif
-                </dd>
-                <dt>Manifest</dt>
-                <dd>{{ $shipment->manifestStatus === 'Available' ? 'Manifest generated' : 'Manifest not generated' }}</dd>
-                <dt>Ready for pickup</dt>
-                <dd>{{ $shipment->readyForPickup ? 'Yes' : 'Not marked' }}</dd>
-            </dl>
-            @if($shipment->canRequestPickup)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.pickup.store', $fulfilment) }}" id="hardware-pickup-form" class="mt-3">
-                    @csrf
-                    <p class="text-muted small mb-2">Requests pickup from Shiprocket for this shipment. This does not mark the order dispatched.</p>
-                    <button type="submit" class="btn btn-outline-primary" id="hardware-pickup-submit">Request Pickup</button>
-                </form>
-            @elseif($shipment->pickupStatus === 'Requested')
-                <p class="mt-3 mb-0" id="hardware-pickup-requested-status">Pickup Requested</p>
-            @endif
-            @if($shipment->canReconcileCourierReassignment)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.courier-reassignment-reconcile.store', $fulfilment) }}" id="hardware-courier-reassignment-reconcile-form" class="mt-3">
-                    @csrf
-                    <p class="text-muted small mb-2">Use when Shiprocket reassigned this shipment to a new courier or AWB in Admin. Desk will align local AWB/courier, clear the stale label, and refresh provider tracking. Regenerate the label afterward.</p>
-                    <button type="submit" class="btn btn-outline-warning" id="hardware-courier-reassignment-reconcile-submit">Reconcile Courier Reassignment</button>
-                </form>
-            @endif
-            @if($shipment->canGenerateManifest)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.manifest.store', $fulfilment) }}" id="hardware-manifest-form" class="mt-3">
-                    @csrf
-                    <p class="text-muted small mb-2">Generates a Shiprocket manifest for this shipment after pickup is requested. Manifests can include more than one shipment at the provider.</p>
-                    <button type="submit" class="btn btn-outline-primary" id="hardware-manifest-submit">Generate Manifest</button>
-                </form>
-            @endif
-            @if($shipment->manifestUrl)
-                <p class="mt-3 mb-0">
-                    <a href="{{ route('inventory.hardware-fulfilments.manifest.view', $fulfilment) }}" id="hardware-manifest-view" target="_blank" rel="noopener">View Manifest</a>
-                    <span class="text-muted mx-1">·</span>
-                    <a href="{{ route('inventory.hardware-fulfilments.manifest.download', $fulfilment) }}" id="hardware-manifest-download">Download Manifest</a>
-                </p>
-            @endif
-            @if($shipment->canMarkReadyForPickup)
-                <form method="POST" action="{{ route('inventory.hardware-fulfilments.ready-for-pickup.store', $fulfilment) }}" id="hardware-ready-form" class="mt-3">
-                    @csrf
-                    <p class="text-muted small mb-2">Marks this fulfilment ready for pickup after pickup is requested.</p>
-                    <button type="submit" class="btn btn-primary" id="hardware-ready-submit">Mark Ready for Pickup</button>
-                </form>
-            @endif
-        </div>
-        @endif
+                </section>
+            </div>
 
-        <div class="hf-alloc-card mb-3" id="hardware-shipment-details">
-            <details>
-                <summary class="text-muted small">Details</summary>
-                <dl class="hf-alloc-confirm mt-2 mb-0">
-                    <dt>Customer</dt>
-                    <dd>{{ $shipment->customer ?: '—' }}</dd>
-                    <dt>Phone</dt>
-                    <dd>{{ $shipment->phone ?: '—' }}</dd>
-                    <dt>Email</dt>
-                    <dd>{{ $shipment->email ?: '—' }}</dd>
-                    <dt>Verified packaging</dt>
-                    <dd>
-                        @if($shipment->catalogPackaging)
-                            {{ $shipment->catalogPackaging }}{{ $shipment->catalogVerified ? ' (verified)' : '' }}
-                        @else
-                            Unknown until serials are allocated
+            <div class="col-lg-4">
+                <div class="hf-show-context">
+                    @foreach($requirements as $line)
+                        @php
+                            $lineRequiresSerial = (bool) ($line['requires_serial'] ?? false);
+                            $lineAllocatedQty = (int) ($line['allocated_qty'] ?? 0);
+                            $lineQty = (int) $line['qty'];
+                            $lineSerials = $line['allocated_serials'] ?? [];
+                            $lineSerialCopy = implode(', ', \App\Support\HardwareFulfilment\HardwareAllocatedSerialDisplay::normalize($lineSerials));
+                            if ($lineRequiresSerial) {
+                                $lineComplete = $lineQty > 0 && $lineAllocatedQty >= $lineQty;
+                                $linePartial = $lineAllocatedQty > 0 && $lineAllocatedQty < $lineQty;
+                                if ($lineComplete) {
+                                    $lineSerialStatus = 'Allocated';
+                                } elseif ($linePartial) {
+                                    $lineSerialStatus = 'Partial ('.$lineAllocatedQty.' of '.$lineQty.')';
+                                } else {
+                                    $lineSerialStatus = 'Not allocated';
+                                }
+                            } else {
+                                $lineComplete = $lineQty > 0 && $lineAllocatedQty >= $lineQty;
+                                $linePartial = false;
+                                $lineSerialStatus = $lineComplete ? 'Quantity stock allocated' : 'Quantity stock pending';
+                            }
+                            $lineTone = $lineComplete ? 'ready' : ($linePartial ? 'pending' : 'neutral');
+                        @endphp
+                        <div
+                            class="hf-show-card mb-3"
+                            data-item-id="{{ $line['commerce_order_item_id'] }}"
+                            data-qty="{{ $line['qty'] }}"
+                            data-product="{{ $line['description'] }}"
+                            data-sku="{{ $line['inventory_sku'] ?? $line['sku'] ?? '' }}"
+                        >
+                            <p class="hf-show-kicker">Product &amp; Serial</p>
+                            <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+                                <div>
+                                    <div class="fw-semibold">{{ $line['description'] }}</div>
+                                    <div class="text-muted small">
+                                        SKU {{ $line['inventory_sku'] ?? $line['sku'] ?? 'unset' }}
+                                        @if($line['model_id']) · model {{ $line['model_id'] }} @endif
+                                        @if($line['catalog_sku']) · {{ $line['catalog_sku'] }} @endif
+                                        @if($line['rdserviceid']) · bundled RD #{{ $line['rdserviceid'] }} @endif
+                                    </div>
+                                </div>
+                                <span @class(['hf-badge', 'hf-badge--'.$lineTone])>{{ $lineSerialStatus }}</span>
+                            </div>
+                            <dl class="hf-show-kv">
+                                <div>
+                                    <dt>Quantity</dt>
+                                    <dd>{{ $lineQty }}</dd>
+                                </div>
+                                @if($lineRequiresSerial)
+                                    <div class="hf-kv-wide">
+                                        <dt>Serial</dt>
+                                        <dd>
+                                            @include('inventory.hardware-fulfilments.fragments.serial-summary', [
+                                                'serials' => $lineSerials,
+                                                'expected' => $lineQty,
+                                                'id' => 'hardware-show-line-serial-'.$line['commerce_order_item_id'],
+                                            ])
+                                            @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                                                'value' => $lineSerialCopy,
+                                                'label' => 'serial number',
+                                            ])
+                                        </dd>
+                                    </div>
+                                @endif
+                                <div>
+                                    <dt>{{ $lineRequiresSerial ? 'Serial status' : 'Stock status' }}</dt>
+                                    <dd>{{ $lineSerialStatus }}</dd>
+                                </div>
+                            </dl>
+                            @if($canAllocate && ! $lineComplete)
+                                @if($lineRequiresSerial)
+                                    <p class="hf-alloc-qty mt-2 mb-1">{{ $lineQty === 1 ? '1 serial required' : $lineQty.' serials required' }}</p>
+                                @else
+                                    <p class="hf-alloc-qty mt-2 mb-1">{{ $lineQty === 1 ? '1 quantity' : $lineQty.' quantity' }} · deducted with serial allocation</p>
+                                @endif
+                                <p class="text-muted small mb-0">
+                                    Available {{ $line['available_qty'] }}
+                                    · Delhi {{ $line['available_by_branch']['DELHI-RETAIL'] ?? 0 }}
+                                    · Mumbai {{ $line['available_by_branch']['MUMBAI'] ?? 0 }}
+                                </p>
+                            @endif
+                            @if(! $line['map_ready'])
+                                <p class="text-danger small mb-0 mt-2">Owner SKU map is missing for this model_id. Allocation is blocked.</p>
+                            @endif
+                        </div>
+                    @endforeach
+
+                    <div @class(['hf-show-card mb-3', 'is-active' => $activeAnchor === 'hardware-invoice']) id="hardware-invoice">
+                        @if($activeAnchor === 'hardware-invoice')
+                            <p class="hf-show-kicker">Active step</p>
                         @endif
-                    </dd>
-                    <dt>Shipment no</dt>
-                    <dd>{{ $shipment->shipmentNo ?? '—' }}</dd>
-                    <dt>Provider shipment</dt>
-                    <dd>{{ $shipment->providerShipmentId ?? '—' }}</dd>
-                    <dt>Manifest id</dt>
-                    <dd>{{ $shipment->manifestId ?? '—' }}</dd>
+                        <p class="hf-show-kicker">Invoice</p>
+                        @if($shipment->invoice)
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="fw-semibold hf-id">{{ $shipment->invoice }}</div>
+                                @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                                    'value' => $shipment->invoice,
+                                    'label' => 'invoice number',
+                                ])
+                                @if($canViewInvoice && $invoiceShowUrl)
+                                    <a href="{{ $invoiceShowUrl }}" id="hardware-invoice-view" class="btn btn-sm btn-outline-secondary">View invoice</a>
+                                @endif
+                                @if($canViewInvoice && $invoicePdfUrl)
+                                    <a href="{{ $invoicePdfUrl }}" id="hardware-invoice-pdf" class="btn btn-sm btn-outline-secondary">GST PDF</a>
+                                @endif
+                            </div>
+                        @else
+                            <p class="mb-2">Not issued</p>
+                            @if($canIssueInvoice ?? false)
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.invoice.store', $fulfilment) }}" id="hardware-invoice-issue-form">
+                                    @csrf
+                                    <button type="submit" class="btn btn-primary" data-confirm="Issue the hardware GST invoice for this one order?">Issue Hardware Invoice</button>
+                                </form>
+                            @endif
+                        @endif
+                    </div>
+
+                    <div class="hf-show-card mb-3" id="hardware-tracking">
+                        <p class="hf-show-kicker">Tracking timeline</p>
+                        @if($trackStatus)
+                            <p class="hf-track-status">{{ $trackStatus }}</p>
+                            <span @class(['hf-badge mt-2', 'hf-badge--'.$trackTone])>{{ $trackStatus }}</span>
+                            @if($trackNormalized)
+                                <p class="hf-track-meta">Normalized: {{ $trackNormalized }}</p>
+                            @endif
+                            @if($trackMovement && $trackMovement !== $trackNormalized)
+                                <p class="hf-track-meta">Courier movement: {{ $trackMovement }}</p>
+                            @endif
+                            @if($trackCode && $trackCode !== '—')
+                                <p class="hf-track-meta">Provider status code: {{ $trackCode }}</p>
+                            @endif
+                            @if($trackRefresh)
+                                <p class="hf-track-meta">
+                                    Last track refresh {{ $trackRefresh }}
+                                    @if($trackFreshness === 'stale')
+                                        · stale
+                                    @elseif($trackFreshness === 'missing')
+                                        · missing
+                                    @endif
+                                </p>
+                            @endif
+                            @if($shipment->lastScanActivity)
+                                <p class="hf-track-meta">{{ $shipment->lastScanActivity }}</p>
+                            @endif
+                        @else
+                            <p class="text-muted small mb-0">No tracking updates yet</p>
+                        @endif
+                        @if($trackEvents->isNotEmpty())
+                            <details class="hf-track-history">
+                                <summary>Tracking history ({{ $trackEvents->count() }})</summary>
+                                <ol class="hf-track-list">
+                                    @foreach($trackEvents as $event)
+                                        <li>
+                                            @if($event->created_at)
+                                                <time datetime="{{ $event->created_at->toIso8601String() }}">{{ $event->created_at->timezone(config('app.timezone'))->format('d M Y, H:i') }}</time>
+                                            @endif
+                                            <span @class(['hf-badge', 'hf-badge--neutral'])>{{ $event->activity }}</span>
+                                            @if($event->awb)
+                                                <span>AWB {{ $event->awb }}</span>
+                                            @endif
+                                            @if($event->external_shipment_id)
+                                                <span>{{ $event->external_shipment_id }}</span>
+                                            @endif
+                                        </li>
+                                    @endforeach
+                                </ol>
+                            </details>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <details class="hf-show-card hf-show-advanced" id="hardware-shipment-details">
+            <summary>
+                <span>Advanced Details &amp; Shiprocket API Audit ({{ $auditCount }})</span>
+            </summary>
+            <div class="hf-show-advanced-body">
+                <dl class="hf-show-kv">
+                    <div>
+                        <dt>Customer</dt>
+                        <dd>{{ $shipment->customer ?: '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Phone</dt>
+                        <dd>{{ $shipment->phone ?: '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Email</dt>
+                        <dd>{{ $shipment->email ?: '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Verified packaging</dt>
+                        <dd>
+                            @if($shipment->catalogPackaging)
+                                {{ $shipment->catalogPackaging }}{{ $shipment->catalogVerified ? ' (verified)' : '' }}
+                            @else
+                                Unknown until serials are allocated
+                            @endif
+                        </dd>
+                    </div>
+                    <div>
+                        <dt>Shipment no</dt>
+                        <dd>{{ $shipment->shipmentNo ?? '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Provider shipment</dt>
+                        <dd>{{ $shipment->providerShipmentId ?? '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt>Manifest id</dt>
+                        <dd>{{ $shipment->manifestId ?? '—' }}</dd>
+                    </div>
                 </dl>
                 @if($boundShipment?->events?->isNotEmpty())
                     <div class="mt-3">
-                        <p class="text-muted small text-uppercase fw-semibold mb-2">Shipment events</p>
+                        <p class="hf-show-kicker">Shipment events</p>
                         <ul class="small mb-0 ps-3">
                             @foreach($boundShipment->events as $event)
                                 <li>
@@ -721,8 +963,24 @@
                         </ul>
                     </div>
                 @endif
-            </details>
-        </div>
+                @if($auditRows !== [])
+                    <div class="mt-3">
+                        <p class="hf-show-kicker">Shiprocket API audit (sanitized)</p>
+                        <ul class="hf-audit-list mb-0">
+                            @foreach($auditRows as $row)
+                                <li>
+                                    {{ $row->recordedAtIst }}
+                                    · {{ $row->detailLine }}
+                                    @if($row->providerMessage)
+                                        <span class="text-muted"> — {{ $row->providerMessage }}</span>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+            </div>
+        </details>
     </div>
 @endsection
 
@@ -1030,5 +1288,31 @@
                 submit.textContent = row[3];
             });
         });
+
+        (function () {
+            document.addEventListener('click', function (event) {
+                const button = event.target.closest('[data-hw-copy]');
+                if (!button || !navigator.clipboard || !navigator.clipboard.writeText) {
+                    return;
+                }
+                const value = button.getAttribute('data-hw-copy') || '';
+                if (!value) {
+                    return;
+                }
+                const label = button.querySelector('.hf-copy-icon');
+                navigator.clipboard.writeText(value).then(function () {
+                    button.classList.add('is-copied');
+                    if (label) {
+                        label.textContent = 'Copied';
+                    }
+                    window.setTimeout(function () {
+                        button.classList.remove('is-copied');
+                        if (label) {
+                            label.textContent = 'Copy';
+                        }
+                    }, 1200);
+                });
+            });
+        })();
     </script>
 @endpush
