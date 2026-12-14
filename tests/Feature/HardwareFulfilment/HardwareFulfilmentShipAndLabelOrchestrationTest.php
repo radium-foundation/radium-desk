@@ -4,6 +4,7 @@ namespace Tests\Feature\HardwareFulfilment;
 
 use App\Contracts\Shipping\ShiprocketGateway;
 use App\Enums\HardwareFulfilmentState;
+use App\Enums\ShipmentStatus;
 use App\Enums\StatutoryInvoiceChannel;
 use App\Models\ChannelSkuMap;
 use App\Models\HardwareFulfilment;
@@ -25,6 +26,8 @@ use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\Feature\Shipping\Support\FakeShiprocketGateway;
 use Tests\TestCase;
 
@@ -423,6 +426,133 @@ class HardwareFulfilmentShipAndLabelOrchestrationTest extends TestCase
         $ready = app(HardwareShipmentEligibility::class)->inspect($fulfilment->fresh());
         $this->assertTrue($ready->canShipAndGenerateLabel);
         $this->assertNotNull($fulfilment->fresh()->selected_courier_id);
+    }
+
+    public function test_unbound_ambiguous_expired_quote_reselects_previous_courier_and_ships(): void
+    {
+        config([
+            'shipping.auto_select_recommended_courier' => false,
+            'shipping.preferred_courier_ids' => [],
+        ]);
+        $this->fake->courierOptions = [
+            ['courier_id' => '15084', 'courier_name' => 'Delhivery_Surface', 'prepaid_available' => true],
+            ['courier_id' => '44', 'courier_name' => 'Fake Express', 'prepaid_available' => true],
+        ];
+        $this->fake->recommendedCourierId = '44';
+        $fulfilment = $this->invoicedFulfilment('RDE950016', 'DELHI-RETAIL');
+        $this->actingAs($this->admin)
+            ->post(route('inventory.hardware-fulfilments.courier-options.store', $fulfilment))
+            ->assertRedirect();
+        $this->actingAs($this->admin)
+            ->post(route('inventory.hardware-fulfilments.courier.store', $fulfilment->fresh()), [
+                'courier_id' => '15084',
+            ])
+            ->assertRedirect();
+
+        $shipment = $this->ambiguousUnboundShipment($fulfilment->fresh());
+        $fulfilment->forceFill([
+            'shipment_id' => $shipment->id,
+            'courier_options_expires_at' => now()->subHour(),
+        ])->save();
+
+        $ready = app(HardwareShipmentEligibility::class)->inspect($fulfilment->fresh());
+        $this->assertFalse($ready->alreadyCreated);
+        $this->assertTrue($ready->canFetchCourierOptions);
+        $this->assertTrue($ready->canShipAndGenerateLabel);
+        $this->assertNull($ready->selectedCourierId);
+        $this->assertSame('15084', $fulfilment->fresh()->selected_courier_id);
+
+        $listsBefore = $this->fake->courierLists;
+        $outcome = app(HardwareShipmentOrchestrationService::class)
+            ->shipAndGenerateLabel($fulfilment->fresh(), $this->admin);
+
+        $fresh = $fulfilment->fresh();
+        $this->assertGreaterThan($listsBefore, $this->fake->courierLists);
+        $this->assertSame('15084', $fresh->selected_courier_id);
+        $this->assertSame('Delhivery_Surface', $fresh->selected_courier_name);
+        $this->assertTrue($outcome->shipmentCreated);
+        $this->assertTrue($outcome->awbAssigned);
+        $this->assertTrue($outcome->shipment->isBound());
+        $this->assertNotNull($outcome->shipment->awb);
+        $this->assertSame(1, $this->fake->creates);
+        $this->assertSame(1, Shipment::query()->count());
+    }
+
+    public function test_unbound_ambiguous_expired_quote_prompts_when_previous_courier_is_gone(): void
+    {
+        config([
+            'shipping.auto_select_recommended_courier' => false,
+            'shipping.preferred_courier_ids' => [],
+        ]);
+        $this->fake->courierOptions = [
+            ['courier_id' => '15084', 'courier_name' => 'Delhivery_Surface', 'prepaid_available' => true],
+            ['courier_id' => '44', 'courier_name' => 'Fake Express', 'prepaid_available' => true],
+        ];
+        $this->fake->recommendedCourierId = '44';
+        $fulfilment = $this->invoicedFulfilment('RDE950017', 'DELHI-RETAIL');
+        $this->actingAs($this->admin)
+            ->post(route('inventory.hardware-fulfilments.courier-options.store', $fulfilment))
+            ->assertRedirect();
+        $this->actingAs($this->admin)
+            ->post(route('inventory.hardware-fulfilments.courier.store', $fulfilment->fresh()), [
+                'courier_id' => '15084',
+            ])
+            ->assertRedirect();
+
+        $shipment = $this->ambiguousUnboundShipment($fulfilment->fresh());
+        $fulfilment->forceFill([
+            'shipment_id' => $shipment->id,
+            'courier_options_expires_at' => now()->subHour(),
+        ])->save();
+
+        $this->fake->courierOptions = [
+            ['courier_id' => '44', 'courier_name' => 'Fake Express', 'prepaid_available' => true],
+        ];
+        $listsBefore = $this->fake->courierLists;
+
+        try {
+            app(HardwareShipmentOrchestrationService::class)
+                ->shipAndGenerateLabel($fulfilment->fresh(), $this->admin);
+            $this->fail('Expected a courier re-selection prompt.');
+        } catch (ValidationException $exception) {
+            $message = collect($exception->errors())->flatten()->implode(' ');
+            $this->assertStringNotContainsString(
+                'Select a current Shiprocket courier option before creating the shipment.',
+                $message,
+            );
+            $this->assertStringContainsString('Confirm the recommended courier', $message);
+        }
+
+        $fresh = $fulfilment->fresh();
+        $this->assertGreaterThan($listsBefore, $this->fake->courierLists);
+        $this->assertNull($fresh->selected_courier_id);
+        $this->assertSame(0, $this->fake->creates);
+        $this->assertFalse($shipment->fresh()->isBound());
+        $this->assertNull($shipment->fresh()->external_order_id);
+    }
+
+    private function ambiguousUnboundShipment(HardwareFulfilment $fulfilment): Shipment
+    {
+        $invoice = StatutoryInvoice::query()->findOrFail($fulfilment->statutory_invoice_id);
+        $serials = $fulfilment->serials->pluck('serial_number')->filter()->values()->all();
+
+        return Shipment::query()->create([
+            'shipment_no' => (string) $fulfilment->source_id,
+            'commerce_order_id' => $fulfilment->commerce_order_id,
+            'hardware_fulfilment_id' => $fulfilment->id,
+            'provider' => 'test',
+            'status' => ShipmentStatus::Ambiguous,
+            'invoice_number' => $invoice->invoice_number,
+            'serial_numbers' => $serials,
+            'pickup_location' => 'RADDELHI',
+            'idempotency_key' => 'hardware:shiprocket:create:'.$fulfilment->id,
+            'correlation_id' => (string) Str::uuid(),
+            'failure_class' => 'ambiguous',
+            'last_error' => 'Shiprocket create timed out.',
+            'attempts' => 1,
+            'external_order_id' => null,
+            'external_shipment_id' => null,
+        ]);
     }
 
     private function confirmAndShip(HardwareFulfilment $fulfilment, bool $shipOnly = false): void

@@ -421,7 +421,13 @@ class HardwareShipmentEligibility
             && ! filled($shipment?->awb)
             && $fulfilment->state === HardwareFulfilmentState::ShipmentCreated
             && $this->providerReady();
-        $canFetchCourierOptions = ($localReady && ! $needsReconcile) || $canRefreshBoundCourier;
+        // An ambiguous/retryable row with no provider ids is unbound ($alreadyCreated
+        // is false). Refresh must stay available so an expired quote can be replaced
+        // before Ship & Generate Label. Bound, AWB-assigned, and frozen rows stay gated.
+        $canRefreshUnboundCourier = $localReady
+            && ! $alreadyCreated
+            && $this->providerReady();
+        $canFetchCourierOptions = $canRefreshUnboundCourier || $canRefreshBoundCourier;
         $canCreate = $needsReconcile
             ? $localReady
             : ($localReady && $validSelection);
@@ -465,12 +471,18 @@ class HardwareShipmentEligibility
         $canResumeShipAndLabel = $notTerminal
             && $this->providerReady()
             && ($alreadyCreated && ! filled($shipment?->awb));
+        // Unbound reconcile may ship from an expired quote (the click refreshes it)
+        // or from a current selection. A fresh quote with no selection must confirm
+        // or pick a courier instead of calling create with a stale id.
+        $canShipUnboundReconcile = $needsReconcile
+            && $localReady
+            && ($validSelection || ! $optionsFresh);
         $canShipAndGenerateLabel = $notTerminal
             && $this->providerReady()
             && $parcelReadyForOrchestration
             && (
                 $canResumeShipAndLabel
-                || ($needsReconcile && $localReady)
+                || $canShipUnboundReconcile
                 || ($localReady && $validSelection && ! $needsReconcile)
             );
 
@@ -509,7 +521,6 @@ class HardwareShipmentEligibility
         $canConfirmRecommendedCourier = $notTerminal
             && $this->providerReady()
             && $parcelReadyForOrchestration
-            && ! $needsReconcile
             && ! $validSelection
             && $optionsFresh
             && $courierOptions !== []

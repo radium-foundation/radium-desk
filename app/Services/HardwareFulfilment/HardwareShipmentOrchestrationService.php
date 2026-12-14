@@ -75,8 +75,7 @@ class HardwareShipmentOrchestrationService
         }
 
         if ($this->needsCourierOptionsRefresh($fulfilment, $ready)) {
-            $this->couriers->fetch($fulfilment, $actor);
-            $fulfilment = $fulfilment->fresh() ?? $fulfilment;
+            $fulfilment = $this->refreshCourierOptions($fulfilment, $actor);
         }
 
         if ($this->autoSelectEnabled()) {
@@ -109,6 +108,12 @@ class HardwareShipmentOrchestrationService
             if ($ready->canConfirmRecommendedCourier) {
                 throw ValidationException::withMessages([
                     'courier_id' => 'Confirm the recommended courier before shipping and generating the label.',
+                ]);
+            }
+
+            if (! $ready->alreadyCreated && $ready->canSelectCourier && $ready->selectedCourierId === null) {
+                throw ValidationException::withMessages([
+                    'courier_id' => 'Select an available Shiprocket courier before creating the shipment.',
                 ]);
             }
 
@@ -225,8 +230,7 @@ class HardwareShipmentOrchestrationService
         }
 
         if ($this->needsCourierOptionsRefresh($fulfilment, $ready)) {
-            $this->couriers->fetch($fulfilment, $actor);
-            $fulfilment = $fulfilment->fresh() ?? $fulfilment;
+            $fulfilment = $this->refreshCourierOptions($fulfilment, $actor);
         }
 
         $option = $this->recommendedCourierOption($fulfilment);
@@ -245,10 +249,75 @@ class HardwareShipmentOrchestrationService
             return false;
         }
 
+        if (! $this->courierQuoteIsStale($fulfilment)) {
+            return false;
+        }
+
+        $shipment = $this->existingShipment($fulfilment);
+        $unbound = $shipment === null || ! $shipment->isBound();
+        if ($unbound && ! $ready->alreadyCreated) {
+            return $ready->canFetchCourierOptions
+                || $ready->canShipAndGenerateLabel
+                || $ready->canSelectCourier;
+        }
+
         if (! $ready->canFetchCourierOptions && ! $ready->canSelectCourier && $ready->courierOptions === []) {
             return false;
         }
 
+        return true;
+    }
+
+    /**
+     * fetch() clears the saved courier. For an unbound shipment whose quote
+     * inputs did not change, put that courier back when Shiprocket still lists it.
+     */
+    private function refreshCourierOptions(HardwareFulfilment $fulfilment, ?User $actor): HardwareFulfilment
+    {
+        $previousCourierId = trim((string) ($fulfilment->selected_courier_id ?? ''));
+        $previousFingerprint = trim((string) ($fulfilment->courier_options_fingerprint ?? ''));
+        $shipment = $this->existingShipment($fulfilment);
+        $unbound = $shipment === null || ! $shipment->isBound();
+
+        $this->couriers->fetch($fulfilment, $actor);
+        $fulfilment = $fulfilment->fresh() ?? $fulfilment;
+
+        if (! $unbound || $previousCourierId === '') {
+            return $fulfilment;
+        }
+
+        $currentFingerprint = trim((string) ($fulfilment->courier_options_fingerprint ?? ''));
+        $sameQuoteInputs = $previousFingerprint === ''
+            || ($currentFingerprint !== '' && hash_equals($previousFingerprint, $currentFingerprint));
+        if (! $sameQuoteInputs) {
+            return $fulfilment;
+        }
+
+        $this->restoreUnboundCourierSelection($fulfilment, $previousCourierId, $actor);
+
+        return $fulfilment->fresh() ?? $fulfilment;
+    }
+
+    private function restoreUnboundCourierSelection(HardwareFulfilment $fulfilment, string $courierId, ?User $actor): void
+    {
+        $shipment = $this->existingShipment($fulfilment);
+        if ($shipment !== null && $shipment->isBound()) {
+            return;
+        }
+
+        foreach (HardwareShipmentCourierQuote::options($fulfilment) as $option) {
+            if ((string) ($option['courier_id'] ?? '') !== $courierId) {
+                continue;
+            }
+
+            $this->couriers->select($fulfilment, $courierId, $actor);
+
+            return;
+        }
+    }
+
+    private function courierQuoteIsStale(HardwareFulfilment $fulfilment): bool
+    {
         try {
             $inputs = $this->eligibility->quoteInputs($fulfilment);
             $pickupPostcode = $this->pickups->requirePostcodeForBranch($inputs['branch']);
