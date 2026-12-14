@@ -122,6 +122,9 @@
         ? 'Email ('.$emailUnrepliedCount.' unreplied)'
         : 'Email';
     $ordersTooltip = 'Total Orders ('.$totalOrdersCount.')';
+    $showOrdersShortcut = $totalOrdersCount >= 2;
+    $showHighPriorityFlag = (bool) $incident->high_priority
+        && (! $caseIsClosed || $waUnrepliedCount > 0 || $emailUnrepliedCount > 0);
 
     $serial = $device['serial_number'] ?? ($order?->serial_number);
     $orderId = ($order !== null && $order->isInquiryOrder())
@@ -162,7 +165,7 @@
                 <i class="bi {{ $attentionIcon }}" aria-hidden="true"></i>
             </span>
         @endif
-        @if($incident->high_priority)
+        @if($showHighPriorityFlag)
             <span class="c360-stitch-priority-flag"
                   title="Priority: High"
                   aria-label="Priority: High">
@@ -234,17 +237,17 @@
                     <i class="bi bi-envelope" aria-hidden="true"></i>
                 </span>
             @endif
-            <button type="button"
-                    class="c360-header-shortcut c360-header-shortcut--orders"
-                    data-c360-snapshot-action="open-timeline"
-                    data-timeline-filter="all"
-                    title="{{ $ordersTooltip }}"
-                    aria-label="{{ $ordersTooltip }}">
-                <i class="bi bi-bag-check" aria-hidden="true"></i>
-                @if($totalOrdersCount > 0)
-                    <span class="c360-icon-sup-badge">{{ $formatSupCount($totalOrdersCount) }}</span>
-                @endif
-            </button>
+            @if($showOrdersShortcut)
+                <button type="button"
+                        class="c360-header-shortcut c360-header-shortcut--orders"
+                        data-c360-snapshot-action="open-timeline"
+                        data-timeline-filter="all"
+                        title="{{ $ordersTooltip }}"
+                        aria-label="{{ $ordersTooltip }}">
+                    <i class="bi bi-bag-check" aria-hidden="true"></i>
+                    <span class="c360-icon-sup-badge c360-icon-sup-badge--info">{{ $formatSupCount($totalOrdersCount) }}</span>
+                </button>
+            @endif
         </div>
         <div class="c360-stitch-header-row-end">
             <x-c360.quick-action-toolbar

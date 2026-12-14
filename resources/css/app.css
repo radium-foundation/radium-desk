@@ -25569,6 +25569,11 @@ body.customer-360-drawer-open .app-sidebar {
     pointer-events: none;
 }
 
+.c360-icon-sup-badge--info {
+    background: #475569;
+    color: #fff;
+}
+
 .c360-stitch-header .c360-stitch-status-control.c360-stitch-status-control--icon-only {
     display: inline-flex;
     align-items: center;
