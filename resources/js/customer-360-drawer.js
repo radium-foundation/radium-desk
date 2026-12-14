@@ -251,6 +251,180 @@ const resolveCustomer360Trigger = (target, pageRoot) => {
     return null;
 };
 
+const positionCustomerOrdersPopover = (wrap) => {
+    const popover = wrap.querySelector('.c360-orders-popover');
+    const panel = wrap.closest('[data-customer-360-panel]');
+
+    if (!(popover instanceof HTMLElement) || !(panel instanceof HTMLElement)) {
+        return;
+    }
+
+    const wasHidden = getComputedStyle(popover).display === 'none';
+    if (wasHidden) {
+        popover.style.display = 'flex';
+    }
+
+    popover.style.left = '0px';
+    const margin = 8;
+    const panelRect = panel.getBoundingClientRect();
+    const popRect = popover.getBoundingClientRect();
+    let shift = 0;
+
+    if (popRect.width > 0) {
+        if (popRect.right > panelRect.right - margin) {
+            shift -= popRect.right - (panelRect.right - margin);
+        }
+        if (popRect.left + shift < panelRect.left + margin) {
+            shift += (panelRect.left + margin) - (popRect.left + shift);
+        }
+    }
+
+    popover.style.left = `${shift}px`;
+
+    if (wasHidden) {
+        popover.style.display = '';
+    }
+};
+
+const dismissCustomerOrdersPopover = (wrap) => {
+    wrap.classList.remove('is-pinned');
+    wrap.classList.add('is-dismissed');
+    const toggle = wrap.querySelector('[data-c360-orders-toggle]');
+    if (toggle instanceof HTMLElement) {
+        toggle.setAttribute('aria-expanded', 'false');
+    }
+};
+
+const dismissCustomerOrdersPopovers = (root) => {
+    root.querySelectorAll('[data-c360-orders-popover-wrap]').forEach((wrap) => {
+        if (wrap instanceof HTMLElement) {
+            dismissCustomerOrdersPopover(wrap);
+        }
+    });
+};
+
+const customerOrdersPopoverIsOpen = (root) => Array.from(root.querySelectorAll('.c360-orders-popover')).some((popover) => (
+    popover instanceof HTMLElement && getComputedStyle(popover).display !== 'none'
+));
+
+const bindCustomerOrdersPopover = (contentHost) => {
+    if (contentHost.dataset.c360OrdersPopoverBound === 'true') {
+        return;
+    }
+
+    contentHost.dataset.c360OrdersPopoverBound = 'true';
+
+    contentHost.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+
+        const switcher = event.target.closest('[data-c360-switch-incident]');
+        if (switcher instanceof HTMLElement) {
+            const incidentId = switcher.getAttribute('data-incident-id');
+            if (!incidentId) {
+                return;
+            }
+
+            event.preventDefault();
+            document.dispatchEvent(new CustomEvent('customer360:open', {
+                detail: {
+                    incidentId,
+                    referenceLabel: switcher.getAttribute('data-reference-label') ?? '',
+                },
+            }));
+
+            return;
+        }
+
+        const toggle = event.target.closest('[data-c360-orders-toggle]');
+        if (toggle instanceof HTMLElement) {
+            const wrap = toggle.closest('[data-c360-orders-popover-wrap]');
+            if (!(wrap instanceof HTMLElement)) {
+                return;
+            }
+
+            event.preventDefault();
+            const popover = wrap.querySelector('.c360-orders-popover');
+            const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+            const hoverOpen = canHover
+                && wrap.matches(':hover')
+                && !wrap.classList.contains('is-dismissed')
+                && popover instanceof HTMLElement
+                && getComputedStyle(popover).display !== 'none';
+
+            if (wrap.classList.contains('is-pinned') || hoverOpen) {
+                dismissCustomerOrdersPopover(wrap);
+
+                return;
+            }
+
+            wrap.classList.remove('is-dismissed');
+            wrap.classList.add('is-pinned');
+            toggle.setAttribute('aria-expanded', 'true');
+            positionCustomerOrdersPopover(wrap);
+
+            return;
+        }
+
+        if (event.target.closest('[data-c360-snapshot-action]')) {
+            dismissCustomerOrdersPopovers(contentHost);
+
+            return;
+        }
+
+        if (!event.target.closest('[data-c360-orders-popover-wrap]')) {
+            dismissCustomerOrdersPopovers(contentHost);
+        }
+    });
+
+    contentHost.addEventListener('mouseover', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+
+        const wrap = event.target.closest('[data-c360-orders-popover-wrap]');
+        if (!(wrap instanceof HTMLElement)) {
+            return;
+        }
+
+        if (event.relatedTarget instanceof Node && wrap.contains(event.relatedTarget)) {
+            return;
+        }
+
+        positionCustomerOrdersPopover(wrap);
+    });
+
+    contentHost.addEventListener('mouseout', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+
+        const wrap = event.target.closest('[data-c360-orders-popover-wrap]');
+        if (!(wrap instanceof HTMLElement)) {
+            return;
+        }
+
+        if (event.relatedTarget instanceof Node && wrap.contains(event.relatedTarget)) {
+            return;
+        }
+
+        wrap.classList.remove('is-dismissed');
+    });
+
+    document.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+
+        if (event.target.closest('[data-c360-orders-popover-wrap]')) {
+            return;
+        }
+
+        dismissCustomerOrdersPopovers(contentHost);
+    }, true);
+};
+
 export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}) => {
     const root = pageRoot ?? document.getElementById('dashboard-page');
 
@@ -2563,6 +2737,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     closeButton?.addEventListener('click', close);
     if (contentHost) {
         bindC360V2Cards(contentHost, { onClose: close });
+        bindCustomerOrdersPopover(contentHost);
     }
     backdrop?.addEventListener('click', close);
 
@@ -2579,6 +2754,13 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         }
 
         if (shortcutHelp && !shortcutHelp.hidden) {
+            return;
+        }
+
+        if (contentHost && customerOrdersPopoverIsOpen(contentHost)) {
+            event.preventDefault();
+            dismissCustomerOrdersPopovers(contentHost);
+
             return;
         }
 

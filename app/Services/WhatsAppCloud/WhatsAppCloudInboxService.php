@@ -264,18 +264,20 @@ class WhatsAppCloudInboxService
             $hasPreferred = $filtered->contains(fn (WhatsAppCloudMessage $message): bool => $message->wa_id === $normalizedPreferred);
             if (! $hasPreferred) {
                 $preferredMessage = $latestMessages->firstWhere('wa_id', $normalizedPreferred);
-                $preferredBucket = $classification['bucket_by_wa_id'][$normalizedPreferred] ?? '';
-                $preferredAllowed = $globalSearch
-                    ? true
-                    : ($unifiedNeedsReply
-                        ? in_array($preferredBucket, ['customers', 'unknown'], true)
-                        : $preferredBucket === $tab);
-                $mayPrependPreferred = $globalSearch
-                    || $ignoreNeedsReplyFilter
-                    || ! $needsReplyOnly
-                    || $needsReplyFor($preferredMessage);
-                if ($preferredMessage !== null && $preferredAllowed && $mayPrependPreferred) {
-                    $filtered = $filtered->prepend($preferredMessage);
+                if ($preferredMessage !== null) {
+                    $preferredBucket = $classification['bucket_by_wa_id'][$normalizedPreferred] ?? '';
+                    $preferredAllowed = $globalSearch
+                        ? true
+                        : ($unifiedNeedsReply
+                            ? in_array($preferredBucket, ['customers', 'unknown'], true)
+                            : $preferredBucket === $tab);
+                    $mayPrependPreferred = $globalSearch
+                        || $ignoreNeedsReplyFilter
+                        || ! $needsReplyOnly
+                        || $needsReplyFor($preferredMessage);
+                    if ($preferredAllowed && $mayPrependPreferred) {
+                        $filtered = $filtered->prepend($preferredMessage);
+                    }
                 }
             }
         }

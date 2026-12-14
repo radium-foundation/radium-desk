@@ -250,6 +250,9 @@ class Customer360Service
         $activeServices = $this->activeServices($incident, $order, $enrichmentMetadata);
         $scopeCache = new CustomerScopeQueryCache($order->customer_phone);
         $summary = $scopeCache->customerSummary();
+        $customerOrdersMenu = ((int) ($summary['total_orders'] ?? 0)) >= 2
+            ? $scopeCache->customerOrdersList((int) $order->id)
+            : ['items' => [], 'overflow' => 0];
         $waitingStateCard = $this->waitingStateService->customer360Card($incident);
         $serialRequestState = $this->serialRequestState($order);
         $correctSerialRequestState = $this->correctSerialRequestState($order);
@@ -265,6 +268,8 @@ class Customer360Service
             'sync_history' => $this->syncTimelineService->forOrder($order),
             'activeServices' => $activeServices,
             'summary' => $summary,
+            'customerOrdersList' => $customerOrdersMenu['items'],
+            'customerOrdersOverflow' => $customerOrdersMenu['overflow'],
             'healthCard' => $this->healthCard($order, $customer, $activeServices, $summary),
             'commercialState' => $this->commercialStateViewData($incident),
             'canRequestSerialNumber' => $actionVisibility['canRequestSerialNumber'],
@@ -1245,6 +1250,8 @@ class Customer360Service
                 'open_cases' => 0,
                 'closed_cases' => 0,
             ],
+            'customerOrdersList' => [],
+            'customerOrdersOverflow' => 0,
             'healthCard' => [
                 'name' => null,
                 'phone' => null,

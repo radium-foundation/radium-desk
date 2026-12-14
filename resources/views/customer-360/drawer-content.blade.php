@@ -65,6 +65,8 @@
             :whatsappUnrepliedCount="$whatsappUnrepliedCount ?? 0"
             :emailUnrepliedCount="$emailUnrepliedCount ?? 0"
             :totalOrdersCount="$totalOrdersCount ?? 0"
+            :customerOrders="$customerOrdersList ?? []"
+            :customerOrdersOverflow="$customerOrdersOverflow ?? 0"
             :communicationSection="$communicationSection ?? []"
             :canViewWalletLedger="$canViewWalletLedger"
             :walletTabDisabled="$walletTabDisabled"
