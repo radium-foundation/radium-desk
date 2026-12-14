@@ -1,3 +1,12 @@
+## 4.2.164 — 2026-12-14 — Strict literal inbound WhatsApp translation (P7 / PR #630)
+
+- **P7 (PR #630):** Inbox translation `mode` (`reply` \| `inbound`) with strict literal prompt for incoming customer bubbles (`NEVER reply`), `<text>…</text>` delimiters, and `inbox_reply_translate:v2:` cache keys including mode; WhatsApp inbound Hindi translate sends `mode: inbound`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T033222Z`** (`cloud_uploaded`, `<24h`); **no new dump**.
+- Rollback target: **v4.2.163** / **`811507d4e`** (short **`811507d`**).
+- Merge commit (PR #630): **`53de62e9b`** (short **`53de62e`**).
+
 ## 4.2.163 — 2026-12-14 — WhatsApp live templates cache + inbox translate icons (P6 / PR #629)
 
 - **P6 (PR #629):** Stop caching static catalog fallback when Meta approved-template fetch fails so live WABA templates always refresh; icon-only composer `文⇄A` SVG translate control; inbound message-bubble one-click translate-to-Hindi icon.
