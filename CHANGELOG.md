@@ -1,3 +1,12 @@
+## 4.2.170 — 2026-12-14 — Customer 360 direct WhatsApp inbox + empty-thread context (P16 / PR #639)
+
+- **P16 (PR #639):** Customer 360 WhatsApp header icon opens WhatsApp Cloud Inbox directly in one click (no legacy popup) when cloud is enabled; inbox `threadMessages()` resolves customer phone from `wa_id` and fills `contact_name` / template variables for never-chatted numbers from desk order context.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.169** / **`0f4ab8607`** (short **`0f4ab86`**).
+- Merge commit (PR #639): **`0ad7a61bb`** (short **`0ad7a61`**).
+
 ## 4.2.169 — 2026-12-14 — WhatsApp Q&A auto-reply (dark) + secondary contact link (P14 / PR #637, P15 / PR #638)
 
 - **P14 (PR #637):** Phase 1 WhatsApp Q&A auto-reply engine — deterministic approved-rule matching, escalation guardrails, queued job + webhook hook; superadmin `/whatsapp-inbox/auto-replies` CRUD, approval, and dry-test UI. Master flag `META_WHATSAPP_QA_AUTO_REPLY_ENABLED` defaults **false** (deployed dark; outbound uses `isAutoReply: true` when enabled).
