@@ -11,7 +11,7 @@ use RuntimeException;
 
 final class StartekAcplWebFormsTransport
 {
-    private const ALLOWED_SUBMIT_BUTTONS = [
+    private const BASE_ALLOWED_SUBMIT_BUTTONS = [
         'btnLogin',
         'btnSearch',
         'btnExport',
@@ -19,8 +19,11 @@ final class StartekAcplWebFormsTransport
         'btnNextSummary',
     ];
 
-    private const FORBIDDEN_SUBMIT_BUTTONS = [
+    private const ACTIVATION_ALLOWED_SUBMIT_BUTTONS = [
         'btnActivate',
+    ];
+
+    private const FORBIDDEN_SUBMIT_BUTTONS = [
         'btnConfirm',
     ];
 
@@ -130,10 +133,23 @@ final class StartekAcplWebFormsTransport
                 throw new LogicException(sprintf('Forbidden ACPL submit button "%s" was blocked by read-only guard.', $name));
             }
 
-            if (! in_array($name, self::ALLOWED_SUBMIT_BUTTONS, true)) {
+            if (! in_array($name, $this->allowedSubmitButtons(), true)) {
                 throw new LogicException(sprintf('Non-whitelisted ACPL submit button "%s" was blocked by read-only guard.', $name));
             }
         }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function allowedSubmitButtons(): array
+    {
+        $allowed = self::BASE_ALLOWED_SUBMIT_BUTTONS;
+        if ($this->configuration->isActivationEnabled()) {
+            $allowed = array_merge($allowed, self::ACTIVATION_ALLOWED_SUBMIT_BUTTONS);
+        }
+
+        return $allowed;
     }
 
     private function ensureAuthenticated(): void

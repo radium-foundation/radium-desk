@@ -14,6 +14,12 @@ final class StartekAdapterConfiguration
         return (bool) config('startek.enabled', false);
     }
 
+    public function isActivationEnabled(): bool
+    {
+        return $this->isEnabled()
+            && filter_var(config('startek.activation_enabled', false), FILTER_VALIDATE_BOOL);
+    }
+
     public function isConfigured(): bool
     {
         return $this->baseUrl() !== ''
