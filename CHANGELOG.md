@@ -1,3 +1,12 @@
+## 4.2.176 — 2026-12-14 — Compact hardware fulfilment detail page (P22 / PR #645)
+
+- **P22 (PR #645):** Hardware fulfilment show is a full-width summary banner, horizontal progress tracker, two-column layout with unified **Shipping Details** (dispatch, route, parcel, courier/shipment/AWB/label/pickup/manifest forms unchanged), product/invoice side cards, collapsible tracking timeline, and collapsed **Advanced Details & Shiprocket API Audit**. One-click copy buttons for order, fulfilment, serial, invoice, AWB, and Shiprocket ids (`data-hw-copy`).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.175** / **`b80c32482`** (short **`b80c324`**).
+- Application merge (PR #645): **`a2c758b61`** (short **`a2c758b`**).
+
 ## 4.2.175 — 2026-12-14 — Startek ACPL Phase 3 RD renewal (dark) + activation guard (P21 / PR #644)
 
 - **P21 (PR #644):** Finance Startek panel adds a two-step **RD Service Renewal (Phase 3)** preview (payable amount, wallet before/after, single-use preview token) and gated live `btnConfirm` only when **`STARTEK_ACPL_RENEWAL_ENABLED=true`**. Default remains **false** everywhere — no ACPL wallet debit until an owner explicitly enables renewal in `.env`.
