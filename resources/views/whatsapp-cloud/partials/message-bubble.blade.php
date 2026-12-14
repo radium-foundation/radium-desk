@@ -56,7 +56,7 @@
         @endif
     </div>
 @elseif($msg['has_visible_content'] ?? true)
-<div @class(['wa-inbox-bubble', 'wa-inbox-bubble--in' => ! $outbound, 'wa-inbox-bubble--out' => $outbound]) data-msg-id="{{ $msg['id'] }}">
+<div @class(['wa-inbox-bubble', 'wa-inbox-bubble--in' => ! $outbound, 'wa-inbox-bubble--out' => $outbound]) data-msg-id="{{ $msg['id'] }}" data-wa-message-id="{{ $msg['id'] ?? '' }}">
     @if($outbound)
         <div class="wa-inbox-bubble-sender">
             @if(! empty($msg['is_auto_reply']))

@@ -55,15 +55,38 @@
                 </button>
             @endif
             <ul class="dropdown-menu dropdown-menu-sm inbox-reply-translate__menu">
+                @if($primaryCode !== '')
+                    <li>
+                        <button type="button"
+                                class="dropdown-item inbox-reply-translate__pick"
+                                data-inbox-translate-lang="{{ $primaryCode }}">
+                            {{ $primaryLabel }} (Customer)
+                        </button>
+                    </li>
+                    <li>
+                        <button type="button"
+                                class="dropdown-item inbox-reply-translate__pick"
+                                data-inbox-translate-lang="en">
+                            English
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                @endif
                 @foreach($translateLanguages as $language)
                     @if(! is_array($language))
+                        @continue
+                    @endif
+                    @php
+                        $langCode = (string) ($language['code'] ?? '');
+                    @endphp
+                    @if($primaryCode !== '' && ($langCode === $primaryCode || $langCode === 'en'))
                         @continue
                     @endif
                     <li>
                         <button type="button"
                                 class="dropdown-item inbox-reply-translate__pick"
-                                data-inbox-translate-lang="{{ $language['code'] ?? '' }}">
-                            {{ $language['label'] ?? $language['code'] ?? 'Language' }}
+                                data-inbox-translate-lang="{{ $langCode }}">
+                            {{ $language['label'] ?? $langCode ?: 'Language' }}
                         </button>
                     </li>
                 @endforeach

@@ -210,6 +210,131 @@ class InboxReplyTranslateTest extends TestCase
         ]);
     }
 
+    public function test_translate_inbound_mode_supports_hindi_and_english(): void
+    {
+        Cache::flush();
+
+        config([
+            'ai.translation.provider' => 'openai',
+            'ai.translation.openai_api_key' => 'test-openai',
+        ]);
+
+        Http::fake([
+            'api.openai.com/v1/chat/completions' => Http::sequence()
+                ->push([
+                    'choices' => [
+                        ['message' => ['content' => 'हिंदी अनुवाद']],
+                    ],
+                ], 200)
+                ->push([
+                    'choices' => [
+                        ['message' => ['content' => 'English translation']],
+                    ],
+                ], 200),
+        ]);
+
+        $agent = $this->supportAgent();
+        $message = 'I need help with order RBP3007.';
+
+        $hi = $this->actingAs($agent)->postJson(route('inbox.translate-reply'), [
+            'text' => $message,
+            'target_language' => 'hi',
+            'mode' => 'inbound',
+        ]);
+        $hi->assertOk();
+        $hi->assertJsonPath('target_language', 'hi');
+
+        $en = $this->actingAs($agent)->postJson(route('inbox.translate-reply'), [
+            'text' => $message,
+            'target_language' => 'en',
+            'mode' => 'inbound',
+        ]);
+        $en->assertOk();
+        $en->assertJsonPath('target_language', 'en');
+        $en->assertJsonPath('translated_text', 'English translation');
+
+        Http::assertSentCount(2);
+    }
+
+    public function test_translate_inbound_mode_caches_identical_requests(): void
+    {
+        Cache::flush();
+
+        config([
+            'ai.translation.provider' => 'openai',
+            'ai.translation.openai_api_key' => 'test-openai',
+        ]);
+
+        Http::fake([
+            'api.openai.com/v1/chat/completions' => Http::response([
+                'choices' => [
+                    ['message' => ['content' => 'cached inbound hi']],
+                ],
+            ], 200),
+        ]);
+
+        $agent = $this->supportAgent();
+        $payload = [
+            'text' => 'Same inbound body',
+            'target_language' => 'hi',
+            'mode' => 'inbound',
+        ];
+
+        $this->actingAs($agent)->postJson(route('inbox.translate-reply'), $payload)->assertOk();
+        $second = $this->actingAs($agent)->postJson(route('inbox.translate-reply'), $payload);
+
+        $second->assertOk();
+        $second->assertJson([
+            'translated_text' => 'cached inbound hi',
+            'cached' => true,
+        ]);
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_whatsapp_composer_pins_customer_language_and_english_in_translate_menu(): void
+    {
+        config([
+            'ai.translation.openai_api_key' => 'test-openai',
+        ]);
+
+        $agent = $this->supportAgent();
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.P13-TA',
+            'phone_number_id' => '100',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => '9876543210',
+            'direction' => 'inbound',
+            'message_type' => 'text',
+            'body' => 'வணக்கம் உதவி வேண்டும்',
+            'media_status' => 'none',
+            'delivery_status' => 'received',
+            'created_at' => now()->subMinutes(2),
+        ]);
+
+        $html = (string) $this->actingAs($agent)
+            ->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]))
+            ->assertOk()
+            ->getContent();
+
+        $menuStart = strpos($html, 'class="dropdown-menu dropdown-menu-sm inbox-reply-translate__menu"');
+        $this->assertNotFalse($menuStart);
+
+        $menuFragment = substr($html, $menuStart, 2500);
+        $tamilPos = strpos($menuFragment, 'data-inbox-translate-lang="ta"');
+        $englishPos = strpos($menuFragment, 'data-inbox-translate-lang="en"');
+        $dividerPos = strpos($menuFragment, 'dropdown-divider');
+
+        $this->assertNotFalse($tamilPos);
+        $this->assertNotFalse($englishPos);
+        $this->assertNotFalse($dividerPos);
+        $this->assertLessThan($englishPos, $tamilPos);
+        $this->assertLessThan($dividerPos, $englishPos);
+        $this->assertSame(1, substr_count($menuFragment, 'data-inbox-translate-lang="ta"'));
+        $this->assertSame(1, substr_count($menuFragment, 'data-inbox-translate-lang="en"'));
+        $this->assertStringContainsString('Tamil (Customer)', $menuFragment);
+    }
+
     public function test_translate_reply_caches_identical_requests(): void
     {
         Cache::flush();
