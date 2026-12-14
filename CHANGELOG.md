@@ -1,3 +1,13 @@
+## 4.2.167 — 2026-12-14 — Customer 360 header noise cleanup; POS CSS + workspace UI (P11–P12 / PRs #634–#635)
+
+- **P11 (PR #634):** Customer 360 operations header — reduce visual noise for orders and closed-priority flags (icon-only treatment; behavior unchanged).
+- **P12 (PR #635):** Restore `@stack('styles')` in app layout; move `.pos-counter-page` tokens into Vite `app.css`; clean product/service counter search chrome; unify POS & Service POS counter/sales workspace styling (visual-only).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T033222Z`** (`cloud_uploaded`, `<24h`); **no new dump**.
+- Rollback target: **v4.2.166** / **`2164335ca`** (short **`2164335`**).
+- Merge commits: **PR #634** **`a53826b6c`** (short **`a53826b`**); **PR #635** **`72aae6c7c`** (short **`72aae6c`**).
+
 ## 4.2.166 — 2026-12-14 — Customer 360 icon-only Open/Closed pill toggle (P10 / PR #633)
 
 - **P10 (PR #633):** Restore a proper horizontal pill toggle for icon-only Customer 360 case Open/Closed status (36×20 track, 14px knob; green open / slate closed) without text labels.
