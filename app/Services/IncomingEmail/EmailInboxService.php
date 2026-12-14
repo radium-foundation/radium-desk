@@ -4,10 +4,12 @@ namespace App\Services\IncomingEmail;
 
 use App\Enums\IncomingEmailClassification;
 use App\Enums\IncomingEmailMessageStatus;
+use App\Models\EmailContactLink;
 use App\Models\EmailInboxNote;
 use App\Models\EmailInboxSenderRule;
 use App\Models\EmailInboxThreadState;
 use App\Services\Inbox\CustomerLastInteractedAgentResolver;
+use App\Services\Inbox\SecondaryContactLinkService;
 use App\Services\Inbox\InboxAcknowledgmentDetector;
 use App\Models\Incident;
 use App\Models\IncomingEmailMessage;
@@ -289,6 +291,7 @@ class EmailInboxService
 
         $desk = $this->deskContext($incoming);
         $state = EmailInboxThreadState::query()->where('thread_id', $threadId)->first();
+        $fromEmail = strtolower(trim((string) ($index['from_email'] ?? '')));
 
         return array_merge($index, [
             'messages' => $stream,
@@ -298,6 +301,7 @@ class EmailInboxService
             'whatsapp' => $this->whatsappCrossChannel($desk),
             'customer_360_url' => $this->customer360Url($desk),
             'is_archived_from_needs_reply' => $state?->needs_reply_dismissed_at !== null,
+            'secondary_link' => $this->secondaryLinkMetaForEmailSender($fromEmail),
         ]);
     }
 
@@ -1012,6 +1016,10 @@ class EmailInboxService
             return 'customers';
         }
 
+        if ($fromEmail !== '' && $this->secondaryEmailLinkForSender($fromEmail)?->linked_order_id !== null) {
+            return 'customers';
+        }
+
         return 'others';
     }
 
@@ -1113,7 +1121,11 @@ class EmailInboxService
             }
         }
 
-        return $fromEmail !== '' && isset($customerEmails[$fromEmail]);
+        if ($fromEmail !== '' && isset($customerEmails[$fromEmail])) {
+            return true;
+        }
+
+        return $fromEmail !== '' && $this->secondaryEmailLinkForSender($fromEmail)?->linked_order_id !== null;
     }
 
     /**
@@ -1428,6 +1440,20 @@ class EmailInboxService
             $order = $incident->order ?? $preload['orders_by_id']->get((int) $incident->order_id);
         }
 
+        if ($order === null && $fromEmail !== '') {
+            $secondaryDesk = app(SecondaryContactLinkService::class)
+                ->deskContextFromEmailContact($this->secondaryEmailLinkForSender($fromEmail));
+            if ($secondaryDesk !== null) {
+                return [
+                    'order_id' => $secondaryDesk['order_id'],
+                    'order_pk' => $secondaryDesk['order_pk'],
+                    'incident_id' => $secondaryDesk['incident_id'],
+                    'customer_name' => $secondaryDesk['customer_name'],
+                    'customer_phone' => $secondaryDesk['customer_phone'],
+                ];
+            }
+        }
+
         return [
             'order_id' => $order?->order_id,
             'order_pk' => $order?->id,
@@ -1527,12 +1553,52 @@ class EmailInboxService
             $order = $incident->order;
         }
 
+        if ($order === null && $fromEmail !== '') {
+            $secondaryDesk = app(SecondaryContactLinkService::class)
+                ->deskContextFromEmailContact($this->secondaryEmailLinkForSender($fromEmail));
+            if ($secondaryDesk !== null) {
+                return [
+                    'order_id' => $secondaryDesk['order_id'],
+                    'order_pk' => $secondaryDesk['order_pk'],
+                    'incident_id' => $secondaryDesk['incident_id'],
+                    'customer_name' => $secondaryDesk['customer_name'],
+                    'customer_phone' => $secondaryDesk['customer_phone'],
+                ];
+            }
+        }
+
         return [
             'order_id' => $order?->order_id,
             'order_pk' => $order?->id,
             'incident_id' => $incident?->id,
             'customer_name' => $order?->customer_name,
             'customer_phone' => $order?->customer_phone,
+        ];
+    }
+
+    private function secondaryEmailLinkForSender(string $fromEmail): ?EmailContactLink
+    {
+        $normalized = strtolower(trim($fromEmail));
+        if ($normalized === '') {
+            return null;
+        }
+
+        return EmailContactLink::query()->where('sender_email', $normalized)->first();
+    }
+
+    /**
+     * @return array{is_secondary: bool, linked_order_id: ?string, show_link_action: bool}
+     */
+    private function secondaryLinkMetaForEmailSender(string $fromEmail): array
+    {
+        $link = $this->secondaryEmailLinkForSender($fromEmail);
+        $hasPrimaryCustomer = $fromEmail !== ''
+            && $this->customer360IncidentResolver->latestOrderForCustomerEmail($fromEmail) !== null;
+
+        return [
+            'is_secondary' => filled($link?->linked_order_id),
+            'linked_order_id' => $link?->linked_order_id,
+            'show_link_action' => ! $hasPrimaryCustomer && ! filled($link?->linked_order_id),
         ];
     }
 
@@ -2544,6 +2610,12 @@ class EmailInboxService
     {
         if ($message->status === IncomingEmailMessageStatus::Ignored) {
             return;
+        }
+
+        try {
+            app(SecondaryContactLinkService::class)->tryAutoLinkEmailFromMessage($message);
+        } catch (\Throwable) {
+            // Never fail ingestion for secondary-link automation.
         }
 
         $threadId = $this->effectiveThreadId($message);

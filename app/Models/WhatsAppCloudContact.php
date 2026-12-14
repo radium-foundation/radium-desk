@@ -18,6 +18,12 @@ class WhatsAppCloudContact extends Model
         'marked_spam_at',
         'needs_reply_dismissed_at',
         'needs_reply_dismissed_by_user_id',
+        'linked_order_id',
+        'linked_customer_phone',
+        'linked_incident_id',
+        'linked_by_user_id',
+        'linked_at',
+        'auto_link_suppressed',
     ];
 
     /** @return array<string, string> */
@@ -27,6 +33,8 @@ class WhatsAppCloudContact extends Model
             'is_spam' => 'boolean',
             'marked_spam_at' => 'datetime',
             'needs_reply_dismissed_at' => 'datetime',
+            'linked_at' => 'datetime',
+            'auto_link_suppressed' => 'boolean',
         ];
     }
 

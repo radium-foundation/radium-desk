@@ -9,6 +9,7 @@ use App\Jobs\SyncWhatsAppCloudMediaJob;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\AutomationIdentityService;
+use App\Services\Inbox\SecondaryContactLinkService;
 use App\Services\Inbox\InboxLiveBroadcastService;
 use App\Services\ServiceCasePriorityService;
 use Carbon\Carbon;
@@ -165,6 +166,18 @@ class WhatsAppCloudWebhookProcessor
             ['wamid' => $wamid],
             $attributes,
         );
+
+        if ($existing === null && ! $isSpamContact && $record->direction === 'inbound') {
+            try {
+                app(SecondaryContactLinkService::class)->tryAutoLinkWhatsAppFromMessage($record);
+            } catch (Throwable $autoLinkException) {
+                Log::warning('whatsapp_cloud.secondary_auto_link_failed', [
+                    'wa_id' => $waId,
+                    'wamid' => $wamid,
+                    'message' => $autoLinkException->getMessage(),
+                ]);
+            }
+        }
 
         if ($shouldDispatchMedia) {
             SyncWhatsAppCloudMediaJob::dispatch($record->id)

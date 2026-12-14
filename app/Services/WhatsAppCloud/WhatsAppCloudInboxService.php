@@ -14,6 +14,7 @@ use App\Models\BonvoiceCallEvent;
 use App\Services\Bonvoice\BonvoiceAgentResolver;
 use App\Services\Bonvoice\BonvoiceCustomerCallService;
 use App\Services\Inbox\CustomerLastInteractedAgentResolver;
+use App\Services\Inbox\SecondaryContactLinkService;
 use App\Services\Inbox\InboxAcknowledgmentDetector;
 use App\Services\ServiceCaseAssignmentService;
 use App\Services\Operations\BusinessHoursSlaCalculator;
@@ -489,6 +490,14 @@ class WhatsAppCloudInboxService
             ->pluck('wa_id')
             ->flip();
 
+        $secondaryLinkedContacts = WhatsAppCloudContact::query()
+            ->whereIn('wa_id', $waIds)
+            ->whereNotNull('linked_order_id')
+            ->get()
+            ->keyBy('wa_id');
+
+        $secondaryLinkService = app(SecondaryContactLinkService::class);
+
         $bucketByWaId = [];
         $deskByWaId = [];
         $caseOwnerByWaId = [];
@@ -509,6 +518,17 @@ class WhatsAppCloudInboxService
                     $isCustomer = true;
                     $deskMeta = $deskByPhone[$phone] ?? $deskMeta;
                     $caseOwnerMeta = $caseOwnerByPhone[$phone] ?? $caseOwnerMeta;
+                }
+            }
+
+            if (! $isCustomer && $secondaryLinkedContacts->has($waId)) {
+                $isCustomer = true;
+                $linkedDesk = $secondaryLinkService->deskContextFromWhatsAppContact($secondaryLinkedContacts->get($waId));
+                if ($linkedDesk !== null) {
+                    $deskMeta = [
+                        'customer_name' => $linkedDesk['customer_name'],
+                        'reference' => $linkedDesk['order_id'],
+                    ];
                 }
             }
 
@@ -592,14 +612,31 @@ class WhatsAppCloudInboxService
         $customerPhone = $rows->sortByDesc('id')->first()?->customer_phone;
 
         $deskContext = $this->resolveDeskContextForPhone($customerPhone);
+        $hasPrimaryDeskMatch = $deskContext['customer_360_url'] !== null;
         $caseOwner = $this->resolveCaseOwnerMetaForPhone($customerPhone);
+        $contact = WhatsAppCloudContact::query()->where('wa_id', $waId)->first();
+        $isSpam = (bool) ($contact?->is_spam ?? false);
+
+        if (! $hasPrimaryDeskMatch) {
+            $secondaryDesk = app(SecondaryContactLinkService::class)->deskContextFromWhatsAppContact($contact);
+            if ($secondaryDesk !== null) {
+                $deskContext = [
+                    'customer_360_url' => $secondaryDesk['customer_360_url'],
+                    'incident_id' => $secondaryDesk['incident_id'],
+                    'order_id' => $secondaryDesk['order_id'],
+                    'template_context' => $this->normalizeTemplateContext([
+                        'customer_name' => $secondaryDesk['customer_name'],
+                        'order_id' => $secondaryDesk['order_id'],
+                        'device_model' => null,
+                    ]),
+                ];
+            }
+        }
+
         $customer360Url = $deskContext['customer_360_url'];
         $windowExpiresAt = $lastInboundAt !== null
             ? $lastInboundAt->copy()->addHours(24)->toIso8601String()
             : null;
-        $contact = WhatsAppCloudContact::query()->where('wa_id', $waId)->first();
-        $isSpam = (bool) ($contact?->is_spam ?? false);
-
         $findOrderUrl = null;
         if ($customer360Url === null && filled($customerPhone)) {
             $findOrderUrl = route('dashboard', ['q' => trim((string) $customerPhone)]);
@@ -628,6 +665,11 @@ class WhatsAppCloudInboxService
             'case_owner_name' => $caseOwner['case_owner_name'] ?? null,
             'case_owner_user_id' => $caseOwner['case_owner_user_id'] ?? null,
             'is_archived_from_needs_reply' => $contact?->needs_reply_dismissed_at !== null,
+            'secondary_link' => [
+                'is_secondary' => filled($contact?->linked_order_id),
+                'linked_order_id' => $contact?->linked_order_id,
+                'show_link_action' => ! $hasPrimaryDeskMatch && ! filled($contact?->linked_order_id),
+            ],
         ];
     }
 

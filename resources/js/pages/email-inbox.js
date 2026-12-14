@@ -133,6 +133,92 @@ const bindEmailMessageInteractions = (page) => {
     page.dataset.emailMessageInteractionsBound = '1';
 };
 
+const initEmailSecondaryContactLinkDelegation = (page) => {
+    if (page.dataset.emailSecondaryLinkBound === '1') {
+        return;
+    }
+
+    page.dataset.emailSecondaryLinkBound = '1';
+    const csrf = page.dataset.csrf ?? '';
+
+    page.addEventListener('click', async (event) => {
+        const linkBtn = event.target.closest('[data-email-secondary-link]');
+        const unlinkBtn = event.target.closest('[data-email-secondary-unlink]');
+        if ((!linkBtn && !unlinkBtn) || !page.contains(event.target)) {
+            return;
+        }
+
+        event.preventDefault();
+
+        const button = linkBtn ?? unlinkBtn;
+        const senderEmail = button.getAttribute('data-sender-email') ?? '';
+
+        try {
+            if (linkBtn) {
+                const orderCode = window.prompt('Enter Order ID (e.g. RDS10713)');
+                if (!orderCode || orderCode.trim() === '') {
+                    return;
+                }
+
+                const response = await fetch(linkBtn.getAttribute('data-link-url') ?? '', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({
+                        sender_email: senderEmail,
+                        order_code: orderCode.trim(),
+                    }),
+                });
+
+                if (response.status === 422) {
+                    showAppToast('No order matches that Order ID.');
+
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error('link failed');
+                }
+            } else if (unlinkBtn) {
+                const linkedOrderId = unlinkBtn.getAttribute('data-linked-order-id') ?? '';
+                if (!window.confirm(`Unlink this secondary contact from ${linkedOrderId}?`)) {
+                    return;
+                }
+
+                const response = await fetch(unlinkBtn.getAttribute('data-unlink-url') ?? '', {
+                    method: 'DELETE',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({ sender_email: senderEmail }),
+                });
+
+                if (!response.ok) {
+                    throw new Error('unlink failed');
+                }
+            }
+
+            const reload = page.__emailPaneReload;
+            if (typeof reload === 'function') {
+                await reload();
+            } else {
+                window.location.reload();
+            }
+        } catch {
+            showAppToast('Could not update secondary link. Please try again.');
+        }
+    });
+};
+
 const bindEmailInboxRightPane = (page, { onMailboxMutated, onPaneReloaded } = {}) => {
     const pane = page.querySelector('section.wa-inbox-chat');
     if (!pane) {
@@ -278,6 +364,8 @@ const bindEmailInboxRightPane = (page, { onMailboxMutated, onPaneReloaded } = {}
             window.location.reload();
         }
     };
+
+    page.__emailPaneReload = reloadEmailPane;
 
     const archiveBtn = pane.querySelector('#emailInboxArchiveBtn');
     archiveBtn?.addEventListener('click', async () => {
@@ -520,6 +608,8 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast: showAppToast,
         initTooltips,
     });
+
+    initEmailSecondaryContactLinkDelegation(page);
 
     const panePrefetch = createEmailInboxPanePrefetch();
 

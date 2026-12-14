@@ -17,6 +17,7 @@ use App\Models\CommerceOrder;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
+use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\AI\AIService;
 use App\Services\AI\AIWorkbenchService;
@@ -1391,10 +1392,26 @@ class Customer360Service
 
         $normalized = app(WhatsAppCloudPhoneNormalizer::class)->customerPhoneFromWaId($phone);
 
+        $linkedWaIds = WhatsAppCloudContact::query()
+            ->whereNotNull('linked_order_id')
+            ->where(function ($query) use ($incident, $normalized, $phone): void {
+                $query->where('linked_incident_id', $incident->id);
+                if ($normalized !== '') {
+                    $query->orWhere('linked_customer_phone', $normalized);
+                }
+                if ($phone !== '' && $phone !== $normalized) {
+                    $query->orWhere('linked_customer_phone', $phone);
+                }
+            })
+            ->pluck('wa_id');
+
         $latest = WhatsAppCloudMessage::query()
-            ->where(static function ($query) use ($normalized, $phone): void {
+            ->where(static function ($query) use ($normalized, $phone, $linkedWaIds): void {
                 $query->where('customer_phone', $normalized)
                     ->orWhere('customer_phone', $phone);
+                if ($linkedWaIds->isNotEmpty()) {
+                    $query->orWhereIn('wa_id', $linkedWaIds->all());
+                }
             })
             ->latest('id')
             ->first(['wa_id']);

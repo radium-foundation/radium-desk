@@ -154,6 +154,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserTelegramSettingsController;
 use App\Http\Controllers\EmailInboxController;
 use App\Http\Controllers\InboxReplyTranslateController;
+use App\Http\Controllers\Inbox\SecondaryContactLinkController;
 use App\Http\Controllers\WhatsAppAutoReplyRuleController;
 use App\Http\Controllers\WhatsAppCloudInboxController;
 use App\Http\Controllers\Workforce\EmployeeSalaryController;
@@ -237,6 +238,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/whatsapp-inbox/media/{message}', [WhatsAppCloudInboxController::class, 'media'])
         ->whereNumber('message')
         ->name('whatsapp-cloud.media');
+    Route::post('/whatsapp-inbox/contacts/{waId}/link', [SecondaryContactLinkController::class, 'linkWhatsApp'])
+        ->middleware('throttle:30,1')
+        ->name('whatsapp-cloud.contacts.link');
+    Route::delete('/whatsapp-inbox/contacts/{waId}/link', [SecondaryContactLinkController::class, 'unlinkWhatsApp'])
+        ->middleware('throttle:30,1')
+        ->name('whatsapp-cloud.contacts.unlink');
 
     Route::middleware('superadmin')->prefix('whatsapp-inbox/auto-replies')->name('whatsapp-cloud.auto-replies.')->group(function () {
         Route::get('/', [WhatsAppAutoReplyRuleController::class, 'index'])->name('index');
@@ -250,6 +257,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::get('/email-inbox', [EmailInboxController::class, 'index'])->name('email-inbox.index');
+    Route::post('/email-inbox/contacts/link', [SecondaryContactLinkController::class, 'linkEmail'])
+        ->middleware('throttle:30,1')
+        ->name('email-inbox.contacts.link');
+    Route::delete('/email-inbox/contacts/link', [SecondaryContactLinkController::class, 'unlinkEmail'])
+        ->middleware('throttle:30,1')
+        ->name('email-inbox.contacts.unlink');
     Route::post('/email-inbox/threads/{threadId}/notes', [EmailInboxController::class, 'note'])
         ->middleware('throttle:60,1')
         ->name('email-inbox.threads.notes');
