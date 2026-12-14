@@ -1,3 +1,13 @@
+## 4.2.177 — 2026-12-14 — Startek expired RD renewal from Dashboard OEM icon (P23 / PR #646)
+
+- **P23 (PR #646):** Startek ACPL Step 3 success (`REFRENCE NO`) is recognized reliably so renewals are not marked failed because of Chrome script noise on the confirm page.
+- **P23:** On the Desk Dashboard, the existing **Check OEM warranty / renewal** icon on Startek (FM 220) rows with active RD validity still fills the inline **AW-** service reference with **₹0 ACPL charge**; expired RD opens a confirmation modal (payable and wallet before → after) and only then renews on ACPL, prefilling the live ACPL reference (e.g. `1787703`) instead of **AW-**.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.176** / **`45f139559`** (short **`45f1395`**).
+- Application merge (PR #646): **`db04d1937`** (short **`db04d19`**).
+
 ## 4.2.176 — 2026-12-14 — Compact hardware fulfilment detail page (P22 / PR #645)
 
 - **P22 (PR #645):** Hardware fulfilment show is a full-width summary banner, horizontal progress tracker, two-column layout with unified **Shipping Details** (dispatch, route, parcel, courier/shipment/AWB/label/pickup/manifest forms unchanged), product/invoice side cards, collapsible tracking timeline, and collapsed **Advanced Details & Shiprocket API Audit**. One-click copy buttons for order, fulfilment, serial, invoice, AWB, and Shiprocket ids (`data-hw-copy`).
