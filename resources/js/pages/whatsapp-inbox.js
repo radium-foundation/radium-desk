@@ -434,6 +434,113 @@ const initWaComposerTabs = (pageRoot) => {
     setMode(withinWindow ? 'reply' : 'note');
 };
 
+const reloadWaInboxPane = async (pageRoot) => {
+    const shell = pageRoot.querySelector('.wa-inbox-shell');
+    const currentPane = shell?.querySelector('section.wa-inbox-chat');
+    if (!shell || !currentPane) {
+        window.location.reload();
+
+        return;
+    }
+
+    const response = await fetch(window.location.href, {
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'text/html',
+            'X-Inbox-Partial': '1',
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+    });
+
+    if (!response.ok) {
+        throw new Error('pane reload failed');
+    }
+
+    const html = await response.text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const nextPane = doc.querySelector('section.wa-inbox-chat');
+    if (!nextPane) {
+        throw new Error('pane missing');
+    }
+
+    currentPane.replaceWith(nextPane);
+    bindWhatsAppInboxRightPane(pageRoot);
+};
+
+const initWaSecondaryContactLinkDelegation = (pageRoot) => {
+    if (pageRoot.dataset.waSecondaryLinkBound === '1') {
+        return;
+    }
+
+    pageRoot.dataset.waSecondaryLinkBound = '1';
+    const csrf = pageRoot.dataset.csrf ?? '';
+
+    pageRoot.addEventListener('click', async (event) => {
+        const linkBtn = event.target.closest('[data-wa-secondary-link]');
+        const unlinkBtn = event.target.closest('[data-wa-secondary-unlink]');
+        const button = linkBtn ?? unlinkBtn;
+        if (!button || !pageRoot.contains(button)) {
+            return;
+        }
+
+        event.preventDefault();
+
+        try {
+            if (linkBtn) {
+                const orderCode = window.prompt('Enter Order ID (e.g. RDS10713)');
+                if (!orderCode || orderCode.trim() === '') {
+                    return;
+                }
+
+                const response = await fetch(linkBtn.getAttribute('data-link-url') ?? '', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({ order_code: orderCode.trim() }),
+                });
+
+                if (response.status === 422) {
+                    showAppToast('No order matches that Order ID.');
+
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error('link failed');
+                }
+            } else if (unlinkBtn) {
+                const linkedOrderId = unlinkBtn.getAttribute('data-linked-order-id') ?? '';
+                if (!window.confirm(`Unlink this secondary number from ${linkedOrderId}?`)) {
+                    return;
+                }
+
+                const response = await fetch(unlinkBtn.getAttribute('data-unlink-url') ?? '', {
+                    method: 'DELETE',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+
+                if (!response.ok) {
+                    throw new Error('unlink failed');
+                }
+            }
+
+            await reloadWaInboxPane(pageRoot);
+        } catch {
+            showAppToast('Could not update secondary link. Please try again.');
+        }
+    });
+};
+
 const bindWhatsAppInboxRightPane = (pageRoot) => {
     initWaWindowCountdown(pageRoot);
     initWaCustomer360Button(pageRoot);
@@ -487,6 +594,7 @@ document.addEventListener('DOMContentLoaded', () => {
         },
     });
     initWaImageLightbox(pageRoot);
+    initWaSecondaryContactLinkDelegation(pageRoot);
     bindWhatsAppInboxRightPane(pageRoot);
 
     initInboxThreadSwap({

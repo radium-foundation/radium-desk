@@ -53,7 +53,34 @@
                                 } elseif ($customer360OrderPk) {
                                     $customer360FetchUrl = route('dashboard.orders.customer-360', ['order' => $customer360OrderPk]);
                                 }
+                                $secondaryLink = $activeThread['secondary_link'] ?? [];
+                                $showSecondaryUnlink = (bool) ($secondaryLink['is_secondary'] ?? false);
+                                $showSecondaryLink = (bool) ($secondaryLink['show_link_action'] ?? false);
+                                $linkedOrderId = $secondaryLink['linked_order_id'] ?? null;
+                                $senderEmail = strtolower(trim((string) ($activeThread['from_email'] ?? '')));
                             @endphp
+                            @if($showSecondaryUnlink)
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-danger wa-inbox-header-icon-btn wa-icon-btn"
+                                        data-email-secondary-unlink
+                                        data-sender-email="{{ $senderEmail }}"
+                                        data-linked-order-id="{{ $linkedOrderId }}"
+                                        data-unlink-url="{{ route('email-inbox.contacts.unlink') }}"
+                                        title="Unlink secondary contact ({{ $linkedOrderId }})"
+                                        aria-label="Unlink secondary contact">
+                                    <i class="bi bi-scissors" aria-hidden="true"></i>
+                                </button>
+                            @elseif($showSecondaryLink)
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn wa-icon-btn"
+                                        data-email-secondary-link
+                                        data-sender-email="{{ $senderEmail }}"
+                                        data-link-url="{{ route('email-inbox.contacts.link') }}"
+                                        title="Link to Order / Customer"
+                                        aria-label="Link to Order / Customer">
+                                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                                </button>
+                            @endif
                             @if(filled($customer360IncidentId) || filled($customer360FetchUrl))
                                 <button type="button"
                                         class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn"

@@ -45,6 +45,10 @@
     $templateContext = $templateContext ?? [];
     $assignableOwners = $assignableOwners ?? [];
     $formatInboxTime = $formatInboxTime ?? static fn ($at): string => '';
+    $secondaryLink = is_array($activeThread) ? ($activeThread['secondary_link'] ?? []) : [];
+    $showSecondaryUnlink = (bool) ($secondaryLink['is_secondary'] ?? false);
+    $showSecondaryLink = (bool) ($secondaryLink['show_link_action'] ?? false);
+    $linkedOrderId = $secondaryLink['linked_order_id'] ?? null;
 @endphp
 <section class="wa-inbox-chat" @if($activeWaId) data-wa-active-id="{{ $activeWaId }}" @endif>
                 @if($activeWaId && is_array($activeThread))
@@ -126,6 +130,26 @@
                                   id="waWindowCountdown"
                                   data-wa-window-expires-at="{{ $windowExpiresAt }}"
                                   aria-live="polite">⏱ …</span>
+                            @if($showSecondaryUnlink)
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-danger wa-inbox-header-icon-btn wa-icon-btn"
+                                        data-wa-secondary-unlink
+                                        data-linked-order-id="{{ $linkedOrderId }}"
+                                        data-unlink-url="{{ route('whatsapp-cloud.contacts.unlink', $activeWaId) }}"
+                                        title="Unlink secondary contact ({{ $linkedOrderId }})"
+                                        aria-label="Unlink secondary contact">
+                                    <i class="bi bi-scissors" aria-hidden="true"></i>
+                                </button>
+                            @elseif($showSecondaryLink)
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn wa-icon-btn"
+                                        data-wa-secondary-link
+                                        data-link-url="{{ route('whatsapp-cloud.contacts.link', $activeWaId) }}"
+                                        title="Link to Order / Customer"
+                                        aria-label="Link to Order / Customer">
+                                    <i class="bi bi-link-45deg" aria-hidden="true"></i>
+                                </button>
+                            @endif
                             @if(filled($incidentId))
                                 <button type="button"
                                         class="btn btn-sm btn-outline-secondary wa-inbox-header-icon-btn"
