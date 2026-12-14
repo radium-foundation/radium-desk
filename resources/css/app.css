@@ -25569,12 +25569,71 @@ body.customer-360-drawer-open .app-sidebar {
     pointer-events: none;
 }
 
-.c360-stitch-status-control--icon-only {
-    width: 28px;
-    height: 26px;
-    justify-content: center;
-    padding: 0;
+.c360-stitch-header .c360-stitch-status-control.c360-stitch-status-control--icon-only {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 2px;
     gap: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    line-height: 1;
+}
+
+.c360-stitch-header button.c360-stitch-status-control.c360-stitch-status-control--icon-only {
+    cursor: pointer;
+}
+
+.c360-stitch-header .c360-stitch-status-control.c360-stitch-status-control--icon-only:hover {
+    background: rgb(15 23 42 / 0.05);
+}
+
+.c360-stitch-header button.c360-stitch-status-control.c360-stitch-status-control--icon-only:focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 2px;
+}
+
+.c360-stitch-header .c360-stitch-status-control.c360-stitch-status-control--icon-only.c360-stitch-status-control--closed {
+    background: transparent;
+    color: inherit;
+}
+
+.c360-stitch-header .c360-stitch-status-control--icon-only .c360-stitch-status-switch {
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    background: #15803d;
+    position: relative;
+    flex-shrink: 0;
+    transition: background-color 150ms ease;
+}
+
+.c360-stitch-header .c360-stitch-status-control--icon-only .c360-stitch-status-switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    left: auto;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.22);
+}
+
+.c360-stitch-header .c360-stitch-status-control--icon-only.c360-stitch-status-control--closed .c360-stitch-status-switch {
+    background: #94a3b8;
+}
+
+.c360-stitch-header .c360-stitch-status-control--icon-only.c360-stitch-status-control--closed .c360-stitch-status-switch::after {
+    right: auto;
+    left: 3px;
 }
 
 .c360-stitch-attention-icon {
@@ -25628,7 +25687,7 @@ body.customer-360-drawer-open .app-sidebar {
     color: #191B23;
 }
 
-.c360-stitch-status-control {
+.c360-stitch-header .c360-stitch-status-control:not(.c360-stitch-status-control--icon-only) {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -25644,12 +25703,12 @@ body.customer-360-drawer-open .app-sidebar {
     line-height: 1.4;
 }
 
-.c360-stitch-status-control--closed {
+.c360-stitch-header .c360-stitch-status-control:not(.c360-stitch-status-control--icon-only).c360-stitch-status-control--closed {
     background: #EDEDF9;
     color: #434655;
 }
 
-.c360-stitch-status-switch {
+.c360-stitch-header .c360-stitch-status-control:not(.c360-stitch-status-control--icon-only) .c360-stitch-status-switch {
     width: 22px;
     height: 12px;
     border-radius: 9999px;
@@ -25657,7 +25716,7 @@ body.customer-360-drawer-open .app-sidebar {
     position: relative;
 }
 
-.c360-stitch-status-switch::after {
+.c360-stitch-header .c360-stitch-status-control:not(.c360-stitch-status-control--icon-only) .c360-stitch-status-switch::after {
     content: "";
     position: absolute;
     top: 2px;
@@ -25668,11 +25727,11 @@ body.customer-360-drawer-open .app-sidebar {
     background: #FFFFFF;
 }
 
-.c360-stitch-status-control--closed .c360-stitch-status-switch {
+.c360-stitch-header .c360-stitch-status-control:not(.c360-stitch-status-control--icon-only).c360-stitch-status-control--closed .c360-stitch-status-switch {
     background: #737686;
 }
 
-.c360-stitch-status-control--closed .c360-stitch-status-switch::after {
+.c360-stitch-header .c360-stitch-status-control:not(.c360-stitch-status-control--icon-only).c360-stitch-status-control--closed .c360-stitch-status-switch::after {
     right: auto;
     left: 2px;
 }
