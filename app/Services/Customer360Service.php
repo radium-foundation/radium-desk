@@ -35,7 +35,9 @@ use App\Services\Customer360\Customer360StatutoryInvoicePresenter;
 use App\Services\Customer360\Customer360StatutoryMintOutboxPresenter;
 use App\Services\Customer360\Intelligence\CaseIntelligenceEngine;
 use App\Services\HistoricalInvoice\HistoricalInvoiceLookupService;
+use App\Services\IncomingEmail\EmailInboxService;
 use App\Services\IncomingEmail\IncomingEmailWorkspaceReadState;
+use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use App\Services\Inquiry\InquiryOrderLinkEligibilityService;
 use App\Services\Interakt\CustomerNotRespondingEligibilityService;
 use App\Services\Interakt\RequestCorrectSerialCommunicationHistoryService;
@@ -155,6 +157,18 @@ class Customer360Service
             : null;
 
         $data['whatsappCloudInboxUrl'] = $this->whatsappCloudInboxUrlForIncident($incident, $data['order'] ?? null);
+
+        $drawerOrder = $data['order'] ?? $incident->order;
+        $customerPhone = trim((string) ($drawerOrder?->customer_phone ?? ''));
+        $customerEmail = trim((string) ($drawerOrder?->customer_email ?? ''));
+        $data['whatsappUnrepliedCount'] = app(WhatsAppCloudInboxService::class)
+            ->unrepliedThreadCountForCustomerPhone($customerPhone !== '' ? $customerPhone : null);
+        $inboxEmailUnreplied = app(EmailInboxService::class)
+            ->unrepliedThreadCountForCustomerEmail($customerEmail !== '' ? $customerEmail : null);
+        $data['emailUnrepliedCount'] = $inboxEmailUnreplied > 0
+            ? $inboxEmailUnreplied
+            : (int) ($data['emailUnreadCount'] ?? 0);
+        $data['totalOrdersCount'] = (int) (($data['summary']['total_orders'] ?? 0));
 
         return $data;
     }

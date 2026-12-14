@@ -54,7 +54,7 @@ class Customer360CompactHeaderActionsTest extends TestCase
         $this->assertStringNotContainsString('Open Fulfilment', $html);
     }
 
-    public function test_actions_unread_badge_renders_only_for_a_positive_count(): void
+    public function test_actions_menu_no_longer_renders_duplicate_email_unread_badge(): void
     {
         [$agent, $incident] = $this->hardwareIncident(IncidentStatus::Open);
 
@@ -62,24 +62,13 @@ class Customer360CompactHeaderActionsTest extends TestCase
             $mock->shouldReceive('unreadInboundCount')->andReturn(2);
         });
 
-        $withUnread = $this->actingAs($agent)
+        $html = $this->actingAs($agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('c360-quick-toolbar-actions-badge', $withUnread);
-        $this->assertStringContainsString('aria-label="2 unread emails"', $withUnread);
-
-        $this->mock(IncomingEmailWorkspaceReadState::class, function ($mock): void {
-            $mock->shouldReceive('unreadInboundCount')->andReturn(0);
-        });
-
-        $withoutUnread = $this->actingAs($agent)
-            ->get(route('dashboard.service-cases.customer-360', $incident))
-            ->assertOk()
-            ->getContent();
-
-        $this->assertStringNotContainsString('c360-quick-toolbar-actions-badge', $withoutUnread);
+        $this->assertStringContainsString('title="Email (2 unreplied)"', $html);
+        $this->assertStringNotContainsString('c360-quick-toolbar-actions-badge', $html);
     }
 
     public function test_agent_name_is_plain_text_without_initials_avatar(): void
@@ -165,11 +154,16 @@ class Customer360CompactHeaderActionsTest extends TestCase
             'assigned_to_user_id' => $agent->id,
         ]);
 
-        $this->actingAs($agent)
+        $html = $this->actingAs($agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('Open', false)
-            ->assertSee('Needs Attention', false);
+            ->getContent();
+
+        $this->assertStringContainsString('title="Status: Open"', $html);
+        $this->assertStringContainsString('aria-label="Needs Attention"', $html);
+        $this->assertStringContainsString('c360-stitch-attention-icon', $html);
+        $this->assertStringNotContainsString('>Open<', $html);
+        $this->assertStringNotContainsString('>Needs Attention<', $html);
     }
 
     /**

@@ -1304,8 +1304,9 @@ class WhatsAppCloudInboxTest extends TestCase
         $response = $this->actingAs($agent)->get(route('dashboard.service-cases.customer-360', $incident));
 
         $response->assertOk();
-        $response->assertSee('WhatsApp Chat', false);
+        $response->assertSee('c360-header-shortcut--whatsapp', false);
         $response->assertSee(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]), false);
+        $response->assertDontSee('WhatsApp Chat', false);
     }
 
     public function test_thread_list_shows_desk_name_and_reference_phone_for_customers(): void
