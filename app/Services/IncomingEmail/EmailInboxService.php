@@ -455,6 +455,66 @@ class EmailInboxService
         return (int) ($this->needsReplyCounts()['total'] ?? 0) > 0;
     }
 
+    public function unrepliedThreadCountForCustomerEmail(?string $customerEmail): int
+    {
+        $normalized = strtolower(trim((string) $customerEmail));
+        if ($normalized === '' || ! $this->inboxActive() || $this->inboxNotBefore() === null) {
+            return 0;
+        }
+
+        $threadIdsQuery = IncomingEmailMessage::query()->select('thread_id');
+        $this->applyInboxNotBefore($threadIdsQuery);
+        $threadIds = $threadIdsQuery
+            ->whereRaw('LOWER(from_email) = ?', [$normalized])
+            ->whereNotNull('thread_id')
+            ->distinct()
+            ->pluck('thread_id')
+            ->map(static fn (mixed $threadId): string => (string) $threadId)
+            ->filter(static fn (string $threadId): bool => $threadId !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($threadIds === []) {
+            return 0;
+        }
+
+        $lastInboundQuery = IncomingEmailMessage::query()
+            ->selectRaw('thread_id, MAX(received_at) as last_inbound_at')
+            ->whereIn('thread_id', $threadIds);
+        $this->applyInboxNotBefore($lastInboundQuery);
+        $lastInboundByThread = $lastInboundQuery
+            ->groupBy('thread_id')
+            ->pluck('last_inbound_at', 'thread_id');
+
+        $states = EmailInboxThreadState::query()
+            ->whereIn('thread_id', $threadIds)
+            ->get()
+            ->keyBy('thread_id');
+        $latestOutboundByThread = $this->latestOutboundSentAtByThread($threadIds);
+
+        $count = 0;
+        foreach ($threadIds as $threadId) {
+            $lastInboundAt = $lastInboundByThread->get($threadId);
+            if ($lastInboundAt === null) {
+                continue;
+            }
+
+            $needsReply = $this->needsReply(
+                'customers',
+                $lastInboundAt,
+                $latestOutboundByThread[$threadId] ?? null,
+                $states->get($threadId)?->needs_reply_dismissed_at,
+            );
+
+            if ($needsReply) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
   /**
      * @return array{needs_attention: int, url: string, severity: string, hover: array{needs_reply: list<array{label: string, count: int}>}}|null
      */

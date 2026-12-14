@@ -28,13 +28,6 @@
                 <i class="bi bi-lightning-charge" aria-hidden="true"></i>
                 <span>Actions</span>
                 <i class="bi bi-chevron-down c360-quick-toolbar-btn-chevron" aria-hidden="true"></i>
-                @if(($emailUnreadCount ?? 0) > 0)
-                    <span class="c360-email-unread-badge c360-quick-toolbar-actions-badge"
-                          data-c360-email-unread-badge
-                          aria-label="{{ $emailUnreadCount }} unread emails">
-                        {{ $emailUnreadCount > 9 ? '9+' : $emailUnreadCount }}
-                    </span>
-                @endif
             </button>
             <div class="c360-quick-toolbar-more-menu"
                  id="c360-quick-more-{{ $incident->id }}"

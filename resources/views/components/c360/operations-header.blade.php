@@ -10,6 +10,9 @@
     'isProductOrder' => false,
     'overflowMenuGroups' => [],
     'emailUnreadCount' => 0,
+    'whatsappUnrepliedCount' => 0,
+    'emailUnrepliedCount' => 0,
+    'totalOrdersCount' => 0,
     'communicationSection' => [],
     'canViewWalletLedger' => false,
     'walletTabDisabled' => true,
@@ -55,11 +58,6 @@
         $isHardwareOrder,
     );
 
-    $statusDetail = is_array($overdueChip) ? ($overdueChip['label'] ?? null) : $healthStatus;
-    $statusPill = $showStatusChip
-        ? trim($statusLabel.(filled($statusDetail) ? ' · '.$statusDetail : ''))
-        : (filled($statusDetail) ? $statusDetail : null);
-
     $customerName = filled($healthCard['name'] ?? null)
         ? $healthCard['name']
         : ($order->customer_name ?? null);
@@ -88,6 +86,47 @@
     }
     $caseIsClosed = in_array($incident->status, [IncidentStatus::Resolved, IncidentStatus::Closed], true);
     $statusControlLabel = $caseIsClosed ? 'Closed' : 'Open';
+
+    $waUnrepliedCount = max(0, (int) $whatsappUnrepliedCount);
+    $emailUnrepliedCount = max(0, (int) $emailUnrepliedCount);
+    $totalOrdersCount = max(0, (int) $totalOrdersCount);
+    $formatSupCount = static fn (int $count): string => $count > 99 ? '99+' : (string) $count;
+
+    $attentionLabel = match (true) {
+        is_array($overdueChip) && filled($overdueChip['label'] ?? null) => (string) $overdueChip['label'],
+        $healthStatus === 'Critical' => 'Critical',
+        $healthStatus === 'Needs Attention' => 'Needs Attention',
+        $healthStatus === 'Healthy' => 'Healthy',
+        default => null,
+    };
+    $attentionIsCritical = is_array($overdueChip) && filled($overdueChip['label'] ?? null)
+        || $healthStatus === 'Critical'
+        || $highUrgency;
+    $attentionIcon = match (true) {
+        $attentionIsCritical => 'bi-exclamation-triangle-fill',
+        $healthStatus === 'Needs Attention' => 'bi-exclamation-circle-fill',
+        $healthStatus === 'Healthy' => 'bi-check-circle-fill',
+        default => null,
+    };
+    $attentionTone = match (true) {
+        $attentionIsCritical => 'critical',
+        $healthStatus === 'Needs Attention' => 'attention',
+        $healthStatus === 'Healthy' => 'healthy',
+        default => null,
+    };
+
+    $whatsappTooltip = $waUnrepliedCount > 0
+        ? 'WhatsApp ('.$waUnrepliedCount.' unreplied)'
+        : 'WhatsApp';
+    $emailTooltip = $emailUnrepliedCount > 0
+        ? 'Email ('.$emailUnrepliedCount.' unreplied)'
+        : 'Email';
+    $ordersTooltip = 'Total Orders ('.$totalOrdersCount.')';
+
+    $serial = $device['serial_number'] ?? ($order?->serial_number);
+    $orderId = ($order !== null && $order->isInquiryOrder())
+        ? null
+        : $order?->order_id;
 @endphp
 
 <header {{ $attributes->merge(['class' => 'c360-stitch-header']) }}
@@ -98,42 +137,129 @@
         <span class="c360-ops-header-sc font-monospace">#{{ $incident->display_reference }}</span>
         @if(is_array($statusAction))
             <button type="button"
-                    @class(['c360-stitch-status-control', 'c360-stitch-status-control--closed' => $caseIsClosed])
+                    @class(['c360-stitch-status-control', 'c360-stitch-status-control--closed' => $caseIsClosed, 'c360-stitch-status-control--icon-only'])
                     data-c360-stitch-status-control
                     data-workspace-trigger="{{ $statusAction['trigger'] }}"
                     data-workspace-incident-id="{{ $incident->id }}"
                     data-workspace-context="customer"
                     data-workspace-action-type="{{ $statusAction['workspaceActionType'] }}"
+                    title="Status: {{ $statusControlLabel }}"
                     aria-label="{{ $statusAction['label'] }}">
-                {{ $statusControlLabel }}
                 <span class="c360-stitch-status-switch" aria-hidden="true"></span>
             </button>
         @else
-            <span @class(['c360-stitch-status-control', 'c360-stitch-status-control--closed' => $caseIsClosed]) data-c360-stitch-status-control>
-                {{ $statusControlLabel }}
+            <span @class(['c360-stitch-status-control', 'c360-stitch-status-control--closed' => $caseIsClosed, 'c360-stitch-status-control--icon-only'])
+                  data-c360-stitch-status-control
+                  title="Status: {{ $statusControlLabel }}"
+                  aria-label="Status: {{ $statusControlLabel }}">
                 <span class="c360-stitch-status-switch" aria-hidden="true"></span>
             </span>
         @endif
-        @if(is_array($overdueChip) && filled($overdueChip['label'] ?? null))
-            <span class="c360-v2-status-pill c360-stitch-attention">{{ $overdueChip['label'] }}</span>
-        @elseif(filled($healthStatus))
-            <span class="c360-v2-status-pill c360-stitch-attention">{{ $healthStatus }}</span>
+        @if(filled($attentionLabel) && filled($attentionIcon))
+            <span class="c360-stitch-attention-icon c360-stitch-attention-icon--{{ $attentionTone }}"
+                  title="{{ $attentionLabel }}"
+                  aria-label="{{ $attentionLabel }}">
+                <i class="bi {{ $attentionIcon }}" aria-hidden="true"></i>
+            </span>
         @endif
         @if($incident->high_priority)
-            <x-c360.chip value="High" variant="danger" icon="bi-flag-fill" />
+            <span class="c360-stitch-priority-flag"
+                  title="Priority: High"
+                  aria-label="Priority: High">
+                <i class="bi bi-flag-fill" aria-hidden="true"></i>
+            </span>
         @endif
-        <x-c360.quick-action-toolbar
-            :incident="$incident"
-            :overflowMenuGroups="$overflowMenuGroups ?? []"
-            :emailUnreadCount="$emailUnreadCount ?? 0"
-        />
-        <button type="button"
-                class="c360-v2-close"
-                data-customer-360-close
-                data-c360-v2-close
-                aria-label="Close Customer 360 drawer">
-            <i class="bi bi-x-lg" aria-hidden="true"></i>
-        </button>
+        <span class="c360-header-divider" aria-hidden="true"></span>
+        <div class="c360-header-shortcuts" role="group" aria-label="Customer shortcuts">
+            @if(filled($whatsappCloudInboxUrl))
+                <a href="{{ $whatsappCloudInboxUrl }}"
+                   class="c360-header-shortcut c360-header-shortcut--whatsapp"
+                   target="_blank"
+                   rel="noopener"
+                   title="{{ $whatsappTooltip }}"
+                   aria-label="{{ $whatsappTooltip }}">
+                    <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                    @if($waUnrepliedCount > 0)
+                        <span class="c360-icon-sup-badge">{{ $formatSupCount($waUnrepliedCount) }}</span>
+                    @endif
+                </a>
+            @elseif($phone !== '')
+                <button type="button"
+                        class="c360-header-shortcut c360-header-shortcut--whatsapp"
+                        data-c360-whatsapp-open
+                        data-c360-whatsapp-customer="{{ $whatsappChannel['customer_label'] ?? '' }}"
+                        data-c360-whatsapp-owner="{{ $whatsappChannel['owner_label'] ?? '' }}"
+                        data-c360-whatsapp-last-in="{{ $whatsappChannel['last_inbound_label'] ?? '—' }}"
+                        data-c360-whatsapp-last-out="{{ $whatsappChannel['last_outbound_label'] ?? '—' }}"
+                        data-c360-whatsapp-wa-url="{{ $whatsappChannel['wa_me_url'] ?? '' }}"
+                        data-c360-whatsapp-inbox-url="{{ $whatsappChannel['whatsapp_inbox_url'] ?? '' }}"
+                        data-c360-whatsapp-interakt-url="{{ $whatsappChannel['interakt_url'] ?? '' }}"
+                        title="{{ $whatsappTooltip }}"
+                        aria-label="{{ $whatsappTooltip }}">
+                    <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                    @if($waUnrepliedCount > 0)
+                        <span class="c360-icon-sup-badge">{{ $formatSupCount($waUnrepliedCount) }}</span>
+                    @endif
+                </button>
+            @else
+                <span class="c360-header-shortcut c360-header-shortcut--whatsapp c360-header-shortcut--disabled"
+                      title="{{ $whatsappTooltip }}"
+                      aria-label="{{ $whatsappTooltip }}">
+                    <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                </span>
+            @endif
+            @if($email !== '')
+                <button type="button"
+                        class="c360-header-shortcut c360-header-shortcut--email"
+                        data-c360-email-open
+                        data-c360-email-incident-id="{{ $incident->id }}"
+                        data-c360-email-thread-url="{{ $emailChannel['thread_url'] ?? '' }}"
+                        data-c360-email-read-url="{{ $emailChannel['read_url'] ?? '' }}"
+                        data-c360-email-customer="{{ $customerName }}"
+                        data-c360-email-order-id="{{ $orderId }}"
+                        data-c360-email-case="{{ $incident->display_reference }}"
+                        data-c360-email-serial="{{ $serial }}"
+                        data-c360-email-address="{{ $email }}"
+                        title="{{ $emailTooltip }}"
+                        aria-label="{{ $emailTooltip }}">
+                    <i class="bi bi-envelope" aria-hidden="true"></i>
+                    @if($emailUnrepliedCount > 0)
+                        <span class="c360-icon-sup-badge">{{ $formatSupCount($emailUnrepliedCount) }}</span>
+                    @endif
+                </button>
+            @else
+                <span class="c360-header-shortcut c360-header-shortcut--email c360-header-shortcut--disabled"
+                      title="{{ $emailTooltip }}"
+                      aria-label="{{ $emailTooltip }}">
+                    <i class="bi bi-envelope" aria-hidden="true"></i>
+                </span>
+            @endif
+            <button type="button"
+                    class="c360-header-shortcut c360-header-shortcut--orders"
+                    data-c360-snapshot-action="open-timeline"
+                    data-timeline-filter="all"
+                    title="{{ $ordersTooltip }}"
+                    aria-label="{{ $ordersTooltip }}">
+                <i class="bi bi-bag-check" aria-hidden="true"></i>
+                @if($totalOrdersCount > 0)
+                    <span class="c360-icon-sup-badge">{{ $formatSupCount($totalOrdersCount) }}</span>
+                @endif
+            </button>
+        </div>
+        <div class="c360-stitch-header-row-end">
+            <x-c360.quick-action-toolbar
+                :incident="$incident"
+                :overflowMenuGroups="$overflowMenuGroups ?? []"
+                :emailUnreadCount="$emailUnreadCount ?? 0"
+            />
+            <button type="button"
+                    class="c360-v2-close"
+                    data-customer-360-close
+                    data-c360-v2-close
+                    aria-label="Close Customer 360 drawer">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </div>
     </div>
     <div class="c360-stitch-name-row">
         @if(filled($customerName))
@@ -150,14 +276,6 @@
     </div>
     <div class="c360-stitch-contact-row" aria-label="Customer identity">
         <span class="c360-stitch-contact-cluster">
-            @if(filled($whatsappCloudInboxUrl))
-                <a href="{{ $whatsappCloudInboxUrl }}"
-                   class="badge rounded-pill text-bg-success text-decoration-none"
-                   target="_blank"
-                   rel="noopener">
-                    <i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp Chat
-                </a>
-            @endif
             @if($phone !== '')
                 <x-customer-360-inline-copy :value="$phone" label="Customer Phone" copy-key="phone" />
             @else

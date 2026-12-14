@@ -2080,6 +2080,87 @@ class WhatsAppCloudInboxService
         return ($owner['case_owner_user_id'] ?? null) === null;
     }
 
+    public function unrepliedThreadCountForCustomerPhone(?string $customerPhone): int
+    {
+        $phone = $customerPhone !== null ? trim($customerPhone) : '';
+        if ($phone === '') {
+            return 0;
+        }
+
+        $local = $this->phoneNormalizer->customerPhoneFromWaId($phone);
+        $e164 = $this->phoneNormalizer->toE164Digits($phone);
+        $variants = array_values(array_unique(array_filter([
+            $phone,
+            $local,
+            $e164,
+        ], static fn (string $value): bool => $value !== '')));
+
+        if ($variants === []) {
+            return 0;
+        }
+
+        $scopedThreadQuery = $this->threadBaseQuery('')->where(static function (Builder $query) use ($variants): void {
+            foreach ($variants as $variant) {
+                $query->orWhere('customer_phone', $variant)
+                    ->orWhere('wa_id', $variant);
+            }
+        });
+
+        $latestIdSub = (clone $scopedThreadQuery)
+            ->selectRaw('MAX(id) as latest_id')
+            ->groupBy('wa_id');
+
+        /** @var Collection<int, WhatsAppCloudMessage> $latestMessages */
+        $latestMessages = WhatsAppCloudMessage::query()
+            ->joinSub($latestIdSub, 'latest_threads', function ($join): void {
+                $join->on('whatsapp_cloud_messages.id', '=', 'latest_threads.latest_id');
+            })
+            ->get([
+                'whatsapp_cloud_messages.id',
+                'whatsapp_cloud_messages.wa_id',
+                'whatsapp_cloud_messages.direction',
+                'whatsapp_cloud_messages.is_auto_reply',
+                'whatsapp_cloud_messages.message_type',
+            ]);
+
+        if ($latestMessages->isEmpty()) {
+            return 0;
+        }
+
+        $waIds = $latestMessages->pluck('wa_id')->unique()->values()->all();
+        $lastActionableInboundByWaId = $this->lastActionableInboundAtByWaId($waIds);
+        $lastHumanOutboundByWaId = $this->lastHumanOutboundAtByWaId($waIds);
+        $dismissedAtByWaId = WhatsAppCloudContact::query()
+            ->whereIn('wa_id', $waIds)
+            ->whereNotNull('needs_reply_dismissed_at')
+            ->pluck('needs_reply_dismissed_at', 'wa_id');
+
+        $classification = $this->classifyThreads($latestMessages);
+        $count = 0;
+
+        foreach ($latestMessages as $message) {
+            $lastActionableRaw = $lastActionableInboundByWaId->get($message->wa_id);
+            $lastActionableInboundAt = $lastActionableRaw !== null ? Carbon::parse($lastActionableRaw) : null;
+            $lastHumanOutboundRaw = $lastHumanOutboundByWaId->get($message->wa_id);
+            $lastHumanOutboundAt = $lastHumanOutboundRaw !== null ? Carbon::parse($lastHumanOutboundRaw) : null;
+            $dismissedRaw = $dismissedAtByWaId->get($message->wa_id);
+            $dismissedAt = $dismissedRaw !== null ? Carbon::parse($dismissedRaw) : null;
+
+            if (! $this->threadNeedsReply($message, $lastActionableInboundAt, $lastHumanOutboundAt, $dismissedAt)) {
+                continue;
+            }
+
+            $bucket = $classification['bucket_by_wa_id'][$message->wa_id] ?? 'unknown';
+            if (in_array($bucket, ['spam', 'auto'], true)) {
+                continue;
+            }
+
+            $count++;
+        }
+
+        return $count;
+    }
+
     private function resolveWaIdForCustomerPhone(string $customerPhone): ?string
     {
         $local = $this->phoneNormalizer->customerPhoneFromWaId($customerPhone);
