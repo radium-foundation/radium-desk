@@ -354,6 +354,19 @@ class HardwareFulfilmentShipmentUiTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_start_shipment_fragment_does_not_double_escape_ship_and_generate_label(): void
+    {
+        $this->enableFakeShipping();
+        $fulfilment = $this->selectTestCourier($this->invoicedFulfilment('RDE900912', 'DELHI-RETAIL'), $this->operator);
+
+        $this->actingAs($this->operator)
+            ->get(route('inventory.hardware-fulfilments.action-dialog', $fulfilment))
+            ->assertOk()
+            ->assertSee('id="hardware-action-ship-and-label-form"', false)
+            ->assertSee('Ship & generate label')
+            ->assertDontSee('Ship &amp; generate label');
+    }
+
     private function enableFakeShipping(): void
     {
         $this->app->instance(ShiprocketGateway::class, $this->fake);

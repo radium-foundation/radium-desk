@@ -103,7 +103,7 @@
           data-hardware-action-form
           id="hardware-action-ship-and-label-form">
         @csrf
-        <x-c360.section-card title="Ship &amp; generate label" class="mb-2">
+        <x-c360.section-card title="Ship & generate label" class="mb-2">
             <dl class="row small mb-0">
                 <dt class="col-4">Courier</dt>
                 <dd class="col-8">{{ $ready->courier ?? $ready->recommendedCourierLabel ?? 'Not selected' }}</dd>
