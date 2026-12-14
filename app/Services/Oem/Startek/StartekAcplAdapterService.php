@@ -2,10 +2,13 @@
 
 namespace App\Services\Oem\Startek;
 
+use App\Services\Oem\Startek\Data\StartekActivationResultData;
 use App\Services\Oem\Startek\Data\StartekDeviceInfoData;
 use App\Services\Oem\Startek\Data\StartekRenewalQuoteData;
 use App\Services\Oem\Startek\Data\StartekWalletSummaryData;
+use App\Services\Oem\Startek\Exceptions\StartekAcplActivationInProgressException;
 use App\Services\Oem\Startek\Exceptions\StartekAcplDisabledException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -16,7 +19,9 @@ final class StartekAcplAdapterService
 
     private const SUBSCRIPTION_PATH = '/AcplPurchase/OemSubscriptionExtension.aspx';
 
-    private const WALLET_CACHE_KEY = 'startek.acpl.wallet.summary';
+    private const ACTIVATION_PATH = '/AcplPurchase/OemDeviceActivation.aspx';
+
+    public const WALLET_CACHE_KEY = 'startek.acpl.wallet.summary';
 
     public function __construct(
         private readonly StartekAdapterConfiguration $configuration,
@@ -24,6 +29,7 @@ final class StartekAcplAdapterService
         private readonly StartekViewStateFormBuilder $formBuilder,
         private readonly StartekDeviceInformationParser $deviceParser,
         private readonly StartekSubscriptionExtensionParser $subscriptionParser,
+        private readonly StartekDeviceActivationParser $activationParser,
     ) {}
 
     public function lookupDevice(string $serial): StartekDeviceInfoData
@@ -141,6 +147,164 @@ final class StartekAcplAdapterService
         $summaryHtml = $this->transport->postForm(self::SUBSCRIPTION_PATH, $summaryFields);
 
         return $this->subscriptionParser->parseQuoteSummary($summaryHtml, $normalized, $plan);
+    }
+
+    /**
+     * @param  array<string, mixed>  $options
+     */
+    public function activateDevice(string $serial, array $options = [], bool $dryRun = true): StartekActivationResultData
+    {
+        $this->assertLiveAllowed();
+        $normalized = $this->normalizeSerial($serial);
+        if ($normalized === null) {
+            throw new InvalidArgumentException('Serial number is required.');
+        }
+
+        $overrideIneligible = filter_var($options['override_ineligible'] ?? false, FILTER_VALIDATE_BOOL);
+        $invoiceReference = trim((string) ($options['invoice_reference'] ?? ''));
+
+        $device = $this->lookupDevice($normalized);
+        $devicePayload = $this->devicePayload($device);
+        $ineligibility = $this->ineligibilityReason($device);
+        $activationAllowed = $ineligibility === null || $overrideIneligible;
+
+        $filterFields = [
+            'txtSrnoList' => $normalized,
+            'btnFilter' => 'Check serial numbers',
+        ];
+        $activateFields = [
+            'txtInvoice' => $invoiceReference !== '' ? $invoiceReference : '[INVOICE_REF_REQUIRED]',
+            'btnActivate' => 'Activate valid devices',
+        ];
+
+        if ($dryRun) {
+            $status = StartekActivationResultData::STATUS_PREVIEW;
+            $message = 'Dry-run preview only — no ACPL activation POST will be sent.';
+            if (! $activationAllowed && $ineligibility !== null) {
+                $status = $ineligibility;
+                $message = $this->ineligibilityMessage($ineligibility);
+            }
+
+            return new StartekActivationResultData(
+                serial: $normalized,
+                status: $status,
+                oemReference: null,
+                validityDate: $device->validityDate,
+                message: $message,
+                dryRun: true,
+                previewFormFields: [
+                    'path' => self::ACTIVATION_PATH,
+                    'step_one' => $filterFields,
+                    'step_two' => $activateFields,
+                ],
+                device: $devicePayload,
+                activationAllowed: $activationAllowed,
+            );
+        }
+
+        if (! $this->configuration->isActivationEnabled()) {
+            throw new StartekAcplDisabledException('Startek ACPL device activation is disabled.');
+        }
+
+        if (! $activationAllowed) {
+            return new StartekActivationResultData(
+                serial: $normalized,
+                status: $ineligibility ?? StartekActivationResultData::STATUS_INELIGIBLE,
+                oemReference: null,
+                validityDate: $device->validityDate,
+                message: $this->ineligibilityMessage($ineligibility ?? StartekActivationResultData::STATUS_INELIGIBLE),
+                dryRun: false,
+                device: $devicePayload,
+                activationAllowed: false,
+            );
+        }
+
+        if ($invoiceReference === '') {
+            throw new InvalidArgumentException('Customer invoice reference is required for live activation.');
+        }
+
+        $lock = Cache::lock('startek.acpl.activate.'.$normalized, 60);
+        if (! $lock->get()) {
+            throw new StartekAcplActivationInProgressException(
+                'An activation request for this serial is already in progress. Please wait and try again.',
+            );
+        }
+
+        try {
+            $page = $this->transport->getPage(self::ACTIVATION_PATH);
+            $stepOneFields = $this->formBuilder->buildFreshSubmission($page, $filterFields);
+            $reviewHtml = $this->transport->postForm(self::ACTIVATION_PATH, $stepOneFields);
+
+            $stepTwoFields = $this->formBuilder->buildFreshSubmission($reviewHtml, [
+                'txtInvoice' => $invoiceReference,
+                'btnActivate' => 'Activate valid devices',
+            ]);
+            $resultHtml = $this->transport->postForm(self::ACTIVATION_PATH, $stepTwoFields);
+
+            $parsed = $this->activationParser->parseActivationResponse($resultHtml, $normalized, dryRun: false);
+            Cache::forget(self::WALLET_CACHE_KEY);
+
+            return new StartekActivationResultData(
+                serial: $parsed->serial,
+                status: $parsed->status,
+                oemReference: $parsed->oemReference,
+                validityDate: $parsed->validityDate ?? $device->validityDate,
+                message: $parsed->message,
+                dryRun: false,
+                previewFormFields: StartekLogRedactor::redactContext([
+                    'invoice_reference' => $invoiceReference,
+                ]),
+                device: $devicePayload,
+                activationAllowed: true,
+            );
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function devicePayload(StartekDeviceInfoData $device): array
+    {
+        return [
+            'serial' => $device->serial,
+            'device_code' => $device->deviceCode,
+            'firmware' => $device->firmware,
+            'validity_date' => $device->validityDate,
+            'warranty_date' => $device->warrantyDate,
+            'is_blocked' => $device->isBlocked,
+            'last_registration' => $device->lastRegistration,
+        ];
+    }
+
+    private function ineligibilityReason(StartekDeviceInfoData $device): ?string
+    {
+        if ($device->isBlocked) {
+            return StartekActivationResultData::STATUS_BLOCKED;
+        }
+
+        if ($device->validityDate !== null) {
+            try {
+                $validUntil = Carbon::createFromFormat('Y-m-d', $device->validityDate)?->startOfDay();
+                if ($validUntil !== null && $validUntil->gte(now()->startOfDay())) {
+                    return StartekActivationResultData::STATUS_ALREADY_ACTIVE;
+                }
+            } catch (\Throwable) {
+                // Ignore unparsable validity — ACPL review step remains authoritative.
+            }
+        }
+
+        return null;
+    }
+
+    private function ineligibilityMessage(string $status): string
+    {
+        return match ($status) {
+            StartekActivationResultData::STATUS_BLOCKED => 'Device is blocked on ACPL and cannot be activated.',
+            StartekActivationResultData::STATUS_ALREADY_ACTIVE => 'Device already has active validity and does not need activation.',
+            default => 'Device is not eligible for activation.',
+        };
     }
 
     private function maybeDispatchWalletLowBalanceAlert(float $balance): void

@@ -41,6 +41,38 @@ HTML,
         );
     }
 
+    public static function deviceSearchResultBlocked(string $serial = 'M240353772'): string
+    {
+        return self::formPage(
+            viewState: 'RESULT_VS',
+            body: <<<HTML
+<span id="lblDeviceSrNo">{$serial}</span>
+<span id="lblDeviceCode">uuid-device</span>
+<span id="lblDeviceFirmare">V2.07</span>
+<span id="lblValidity">01-01-2020</span>
+<span id="lblWarranty">01-01-2019</span>
+<span id="lblBlock">YES</span>
+<span id="lblLastReg">2020-01-01 10:00:00</span>
+HTML,
+        );
+    }
+
+    public static function deviceSearchResultInactive(string $serial = 'M240353772'): string
+    {
+        return self::formPage(
+            viewState: 'RESULT_VS',
+            body: <<<HTML
+<span id="lblDeviceSrNo">{$serial}</span>
+<span id="lblDeviceCode">uuid-device</span>
+<span id="lblDeviceFirmare">V2.07</span>
+<span id="lblValidity">01-01-2020</span>
+<span id="lblWarranty">01-01-2019</span>
+<span id="lblBlock">NO</span>
+<span id="lblLastReg">2020-01-01 10:00:00</span>
+HTML,
+        );
+    }
+
     public static function subscriptionWalletPage(string $viewState = 'WALLET_VS'): string
     {
         return self::formPage(
@@ -86,6 +118,54 @@ HTML,
 <span id="lblGst">30.6</span>
 <span id="lblTotalAmount">200.60</span>
 HTML,
+        );
+    }
+
+    public static function activationStepOnePage(string $viewState = 'ACTIVATION_STEP1_VS'): string
+    {
+        return self::formPage(
+            viewState: $viewState,
+            body: <<<HTML
+<h1>Device activation</h1>
+<p>Activate devices that are blocked pending OEM registration.</p>
+<textarea name="txtSrnoList" id="txtSrnoList" rows="8" cols="20"></textarea>
+<input type="submit" name="btnFilter" value="Check serial numbers" id="btnFilter" />
+HTML,
+        );
+    }
+
+    public static function activationReviewStep(string $serial = 'M240353772', string $viewState = 'ACTIVATION_REVIEW_VS'): string
+    {
+        return self::formPage(
+            viewState: $viewState,
+            body: <<<HTML
+<span id="lblValidCount">1</span>
+<ul id="lstValid"><li>{$serial}</li></ul>
+<span id="lblInvalidCount">0</span>
+<ul id="lstInvalid"></ul>
+<input name="txtInvoice" id="txtInvoice" value="" />
+<input type="submit" name="btnActivate" value="Activate valid devices" id="btnActivate" />
+HTML,
+        );
+    }
+
+    public static function activationSuccessResult(string $serial = 'M240353772'): string
+    {
+        return self::formPage(
+            viewState: 'ACTIVATION_SUCCESS_VS',
+            body: <<<HTML
+<p>Device {$serial} was successfully activated on ACPL.</p>
+<p>Transaction reference number: ACPL-OEM-REF-778812</p>
+<p>Validity date: 27-01-2028</p>
+HTML,
+        );
+    }
+
+    public static function activationInsufficientBalance(): string
+    {
+        return self::formPage(
+            viewState: 'ACTIVATION_FAIL_VS',
+            body: '<p>Insufficient wallet credit to complete activation.</p>',
         );
     }
 

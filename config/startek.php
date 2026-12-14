@@ -3,6 +3,8 @@
 return [
     'enabled' => filter_var(env('STARTEK_ACPL_ENABLED', false), FILTER_VALIDATE_BOOL),
 
+    'activation_enabled' => filter_var(env('STARTEK_ACPL_ACTIVATION_ENABLED', false), FILTER_VALIDATE_BOOL),
+
     'base_url' => rtrim((string) env('STARTEK_ACPL_BASE_URL', 'https://www.acpl.in.net'), '/'),
 
     'username' => (string) env('STARTEK_ACPL_USERNAME', ''),
