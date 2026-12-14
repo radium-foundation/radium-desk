@@ -21,6 +21,7 @@ class WhatsAppCloudClient
         ?string $replyToWamid = null,
         ?int $sentByUserId = null,
         bool $isAutoReply = false,
+        bool $preserveWaId = false,
     ): WhatsAppCloudMessage {
         $phoneNumberId = (string) config('whatsapp_cloud.phone_number_id');
         $graphVersion = (string) config('whatsapp_cloud.graph_version');
@@ -30,7 +31,7 @@ class WhatsAppCloudClient
             throw new RuntimeException('Meta WhatsApp Cloud API is not fully configured.');
         }
 
-        $to = $this->phoneNormalizer->toE164Digits($toPhone);
+        $to = $this->resolveOutboundRecipient($toPhone, $preserveWaId);
 
         $payload = [
             'messaging_product' => 'whatsapp',
@@ -85,6 +86,7 @@ class WhatsAppCloudClient
         ?array $documentHeader = null,
         ?array $urlButtonParameters = null,
         ?int $sentByUserId = null,
+        bool $preserveWaId = false,
     ): WhatsAppCloudMessage {
         $phoneNumberId = (string) config('whatsapp_cloud.phone_number_id');
         $graphVersion = (string) config('whatsapp_cloud.graph_version');
@@ -94,7 +96,7 @@ class WhatsAppCloudClient
             throw new RuntimeException('Meta WhatsApp Cloud API is not fully configured.');
         }
 
-        $to = $this->phoneNormalizer->toE164Digits($toPhone);
+        $to = $this->resolveOutboundRecipient($toPhone, $preserveWaId);
         $components = [];
 
         if ($documentHeader !== null && filled($documentHeader['link'] ?? null)) {
@@ -188,6 +190,7 @@ class WhatsAppCloudClient
         string $filename,
         ?string $caption = null,
         ?int $sentByUserId = null,
+        bool $preserveWaId = false,
     ): WhatsAppCloudMessage {
         if (! in_array($mediaType, ['image', 'document'], true)) {
             throw new RuntimeException('Unsupported outbound media type: '.$mediaType);
@@ -201,7 +204,7 @@ class WhatsAppCloudClient
             throw new RuntimeException('Meta WhatsApp Cloud API is not fully configured.');
         }
 
-        $to = $this->phoneNormalizer->toE164Digits($toPhone);
+        $to = $this->resolveOutboundRecipient($toPhone, $preserveWaId);
         $mediaId = $this->uploadMedia($graphVersion, $phoneNumberId, $token, $binaryContent, $mimeType, $filename, $mediaType);
 
         $mediaPayload = ['id' => $mediaId];
@@ -266,6 +269,32 @@ class WhatsAppCloudClient
             'is_auto_reply' => false,
             'raw_payload' => ['request' => $payload, 'response' => $json],
         ]);
+    }
+
+    /**
+     * Digits-only recipient for Meta. Thread replies pass $preserveWaId so a 10-digit
+     * international wa_id (for example Singapore 65 + 8 digits) is not prefixed with 91.
+     * Even without that flag, an exact 10-digit wa_id already stored on a message is kept.
+     * A raw 10-digit Indian local number with no matching wa_id row still becomes 91 + digits.
+     */
+    private function resolveOutboundRecipient(string $toPhone, bool $preserveWaId): string
+    {
+        $digits = $this->phoneNormalizer->normalizeWaId($toPhone);
+
+        if ($preserveWaId || $this->tenDigitWaIdAlreadyExists($digits)) {
+            return $digits;
+        }
+
+        return $this->phoneNormalizer->toE164Digits($toPhone);
+    }
+
+    private function tenDigitWaIdAlreadyExists(string $digits): bool
+    {
+        if (strlen($digits) !== 10) {
+            return false;
+        }
+
+        return WhatsAppCloudMessage::query()->where('wa_id', $digits)->exists();
     }
 
     /**

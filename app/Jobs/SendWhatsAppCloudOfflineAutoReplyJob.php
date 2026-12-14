@@ -45,6 +45,7 @@ class SendWhatsAppCloudOfflineAutoReplyJob implements ShouldQueue
             $message->wa_id,
             (string) config('whatsapp_cloud.offline_auto_reply_message'),
             isAutoReply: true,
+            preserveWaId: true,
         );
     }
 }

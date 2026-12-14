@@ -7,6 +7,7 @@ use App\Models\WhatsAppAutoReplyRule;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\Inbox\InboxReplyLanguageDetector;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
 class WhatsAppCloudQaAutoReplyService
@@ -173,6 +174,7 @@ class WhatsAppCloudQaAutoReplyService
             $message->wa_id,
             (string) ($result['reply'] ?? ''),
             isAutoReply: true,
+            preserveWaId: true,
         );
 
         if (isset($result['rule']) && $result['rule'] instanceof WhatsAppAutoReplyRule) {
@@ -323,7 +325,7 @@ class WhatsAppCloudQaAutoReplyService
     }
 
     /**
-     * @param  \Illuminate\Database\Eloquent\Builder<WhatsAppAutoReplyRule>  $query
+     * @param  Builder<WhatsAppAutoReplyRule>  $query
      */
     private function applyConfigPhaseFilter($query): void
     {

@@ -18,9 +18,6 @@
         $formatInboxDisplayPhone = static function (?string $waId, ?string $customerPhone): string {
             $waDigits = preg_replace('/\D+/', '', (string) ($waId ?? ''));
             $localDigits = preg_replace('/\D+/', '', (string) ($customerPhone ?? ''));
-            if (strlen($localDigits) === 10) {
-                return '+91 '.substr($localDigits, 0, 5).' '.substr($localDigits, 5);
-            }
             if (strlen($waDigits) === 12 && str_starts_with($waDigits, '91')) {
                 $indianLocal = substr($waDigits, 2);
                 if (strlen($indianLocal) === 10) {
@@ -29,6 +26,9 @@
             }
             if ($waDigits !== '') {
                 return '+'.$waDigits;
+            }
+            if (strlen($localDigits) === 10) {
+                return '+91 '.substr($localDigits, 0, 5).' '.substr($localDigits, 5);
             }
 
             return '';
