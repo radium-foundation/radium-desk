@@ -17,18 +17,6 @@
 
     @include('layouts.partials.desk-device-hint')
 
-    <script>
-        (function () {
-            try {
-                if (localStorage.getItem('radium.sidebarExpanded') === 'true') {
-                    document.documentElement.classList.add('sidebar-expanded');
-                }
-            } catch (error) {
-                // Ignore storage access errors.
-            }
-        })();
-    </script>
-
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('vite')
     @stack('styles')
