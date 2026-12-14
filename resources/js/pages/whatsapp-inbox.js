@@ -1,7 +1,7 @@
 import { initCustomer360Drawer } from '../customer-360-drawer';
 import { initWhatsAppInboxLive } from '../whatsapp-inbox-live';
 import { initInboxThreadSwap } from '../inbox-thread-swap';
-import { initInboxReplyTranslate } from '../inbox-reply-translate';
+import { initInboxInboundHindiTranslate, initInboxReplyTranslate } from '../inbox-reply-translate';
 import { initTooltips } from '../tooltips';
 import { showAppToast } from '../core/toast';
 
@@ -450,6 +450,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     initWhatsAppInboxLive(pageRoot);
+    initInboxInboundHindiTranslate(pageRoot);
 
     initWaCustomer360EnterShortcut();
     initWaInboxSearchToggle();

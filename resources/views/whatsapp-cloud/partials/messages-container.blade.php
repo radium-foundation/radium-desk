@@ -1,4 +1,7 @@
-<div class="wa-inbox-messages" id="waInboxMessages" @if(! empty($activeWaId)) data-messages-url="{{ route('whatsapp-cloud.threads.messages', $activeWaId) }}" @endif>
+<div class="wa-inbox-messages"
+     id="waInboxMessages"
+     data-translate-reply-url="{{ route('inbox.translate-reply') }}"
+     @if(! empty($activeWaId)) data-messages-url="{{ route('whatsapp-cloud.threads.messages', $activeWaId) }}" @endif>
     @php
         $waTimelineItems = [];
         foreach ($activeMessages as $msg) {

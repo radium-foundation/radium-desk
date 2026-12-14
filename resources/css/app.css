@@ -26291,9 +26291,19 @@ body.customer-360-drawer-open .app-sidebar {
 .wa-inbox-service-window-dot { width: 7px; height: 7px; border-radius: 50%; background: #198754; display: inline-block; }
 .wa-inbox-cross-channel-pill { align-self: center; text-align: center; font-size: .72rem; color: var(--bs-secondary-color); background: rgba(255,255,255,.75); border: 1px dashed rgba(0,0,0,.08); border-radius: 999px; padding: .25rem .75rem; max-width: 92%; }
 .inbox-reply-translate { display: inline-flex; align-items: center; gap: .15rem; flex-wrap: wrap; }
-.inbox-reply-translate__primary { white-space: nowrap; }
+.inbox-reply-translate__primary { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
+.inbox-reply-translate .btn-group-sm > .btn.inbox-reply-translate__primary { padding: .45rem .55rem; }
+.inbox-reply-translate .btn-group-sm > .dropdown-toggle-split { padding: .45rem .4rem; }
+.inbox-translate-bidir-icon { display: block; flex-shrink: 0; }
 .inbox-reply-translate__undo { font-size: .75rem; line-height: 1.1; text-decoration: none; }
 .inbox-reply-translate__menu { max-height: 16rem; overflow-y: auto; }
+.wa-msg-translate-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; margin: 0; border: 0; background: transparent; color: inherit; line-height: 0; cursor: pointer; opacity: .72; border-radius: 4px; }
+.wa-msg-translate-btn:hover { opacity: 1; }
+.wa-msg-translate-btn.is-loading { opacity: .45; pointer-events: none; }
+.wa-msg-translation { margin-top: .3rem; padding: .35rem .5rem; border-radius: 8px; background: rgba(0, 0, 0, .04); font-size: .8rem; line-height: 1.35; color: var(--bs-body-color); }
+.wa-inbox-bubble--out .wa-msg-translation { background: rgba(255, 255, 255, .18); }
+.wa-msg-translation__label { font-size: .62rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--bs-secondary-color); margin-bottom: .15rem; }
+.wa-msg-translation__text { white-space: pre-wrap; }
 .wa-inbox-composer-tabs { display: flex; gap: .35rem; padding: .5rem 1rem 0; }
 .wa-inbox-composer-tab { border: 0; background: transparent; font-size: .78rem; font-weight: 600; color: var(--bs-secondary-color); padding: .15rem .35rem .35rem; border-bottom: 2px solid transparent; }
 .wa-inbox-composer-tab.is-active { color: var(--bs-primary); border-bottom-color: var(--bs-primary); }
