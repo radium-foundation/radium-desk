@@ -1,3 +1,14 @@
+## 4.2.169 — 2026-12-14 — WhatsApp Q&A auto-reply (dark) + secondary contact link (P14 / PR #637, P15 / PR #638)
+
+- **P14 (PR #637):** Phase 1 WhatsApp Q&A auto-reply engine — deterministic approved-rule matching, escalation guardrails, queued job + webhook hook; superadmin `/whatsapp-inbox/auto-replies` CRUD, approval, and dry-test UI. Master flag `META_WHATSAPP_QA_AUTO_REPLY_ENABLED` defaults **false** (deployed dark; outbound uses `isAutoReply: true` when enabled).
+- **P15 (PR #638):** WhatsApp & Email **secondary contact** auto-link on unambiguous exact Order ID (`RDS|RBP|RB`…); link records on `whatsapp_cloud_contacts` / `email_contact_links` only (never overwrites registered order phone/email). Manual Link/Unlink icon immediately before Customer 360 in WhatsApp + Email thread headers.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` — `whatsapp_auto_reply_rules`, secondary-link columns on `whatsapp_cloud_contacts`, `email_contact_links`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Fresh verified DB backup required** before migrate — new timestamped KVM `bin/backup-run.sh` run (do **not** reuse `20261214T033222Z`).
+- **Protected configuration:** `META_WHATSAPP_QA_AUTO_REPLY_ENABLED` must remain **false** / unset in production `.env`. `META_WHATSAPP_ENABLED` unchanged unless separately authorized.
+- Rollback target: **v4.2.168** / **`f2043a862`** (short **`f2043a8`**).
+- Merge commits: **PR #637** **`c4e291727`** (short **`c4e2917`**); **PR #638** **`0f4ab8607`** (short **`0f4ab86`**).
+
 ## 4.2.168 — 2026-12-14 — WhatsApp inbound translation persistence + 2-language UX (P13 / PR #636)
 
 - **P13 (PR #636):** WhatsApp inbound message translation — persistent event delegation on the inbox page (survives live sync / thread pane swaps), in-session rehydration of open translation boxes, per-bubble `Hindi | English` toggle with client cache; 30-day server translation cache TTL (`inbox_reply_translate:v2:`); reply composer pins detected customer language + English at top of translate dropdown when regional language detected.
