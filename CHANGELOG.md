@@ -1,3 +1,13 @@
+## 4.2.175 — 2026-12-14 — Startek ACPL Phase 3 RD renewal (dark) + activation guard (P21 / PR #644)
+
+- **P21 (PR #644):** Finance Startek panel adds a two-step **RD Service Renewal (Phase 3)** preview (payable amount, wallet before/after, single-use preview token) and gated live `btnConfirm` only when **`STARTEK_ACPL_RENEWAL_ENABLED=true`**. Default remains **false** everywhere — no ACPL wallet debit until an owner explicitly enables renewal in `.env`.
+- **P21:** Phase 2 device activation now sends already-activated devices (prior warranty or last registration) to Phase 3 renewal instead of first-time activation.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.174** / **`f5b265cfd`** (short **`f5b265c`**).
+- Application merge (PR #644): **`d887ae4a0`** (short **`d887ae4`**).
+
 ## 4.2.174 — 2026-12-14 — International 10-digit WhatsApp wa_id reply + display (P20 / PR #643)
 
 - **P20 (PR #643):** WhatsApp Cloud replies to existing threads no longer prepend `91` to every 10-digit `wa_id`, so international numbers such as Singapore `6592973016` send to Meta as `6592973016` (not `916592973016`), outbound rows stay on the same thread, and inbox display shows `+6592973016` instead of `+91 65929 73016`. Indian 12-digit `wa_id`s and raw 10-digit local order phones without a matching `wa_id` row still normalize to `91` + digits.
