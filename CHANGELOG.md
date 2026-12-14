@@ -1,3 +1,12 @@
+## 4.2.163 — 2026-12-14 — WhatsApp live templates cache + inbox translate icons (P6 / PR #629)
+
+- **P6 (PR #629):** Stop caching static catalog fallback when Meta approved-template fetch fails so live WABA templates always refresh; icon-only composer `文⇄A` SVG translate control; inbound message-bubble one-click translate-to-Hindi icon.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T033222Z`** (`cloud_uploaded`, `<24h` from **v4.2.160** deploy); **no new dump**.
+- Rollback target: **v4.2.162** / **`6bd86f8f9`** (short **`6bd86f8`**).
+- Merge commit (PR #629): **`b6149374c`** (short **`b614937`**).
+
 ## 4.2.162 — 2026-12-14 — Service POS counter UI polish (P5 / PR #628)
 
 - **P5 (PR #628):** Mirror scoped `.pos-counter-page` tokens from `/pos/counter` on `/service-pos/counter` — compact customer grid, search shortcut, elevated totals card; cart and billing behavior unchanged.
