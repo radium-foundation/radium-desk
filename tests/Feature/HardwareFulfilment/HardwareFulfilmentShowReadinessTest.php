@@ -99,6 +99,10 @@ class HardwareFulfilmentShowReadinessTest extends TestCase
             ->assertSee('10532319')
             ->assertSee('Allocated')
             ->assertSee('Serial allocated')
+            ->assertSee('Shipping Details', false)
+            ->assertSee('data-hw-copy=', false)
+            ->assertSee('Advanced Details &amp; Shiprocket API Audit', false)
+            ->assertSee('<details class="hf-show-card hf-show-advanced"', false)
             ->assertDontSee('1 serial required')
             ->assertDontSee('Serial allocation required');
     }
