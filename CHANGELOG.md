@@ -1,3 +1,12 @@
+## 4.2.162 — 2026-12-14 — Service POS counter UI polish (P5 / PR #628)
+
+- **P5 (PR #628):** Mirror scoped `.pos-counter-page` tokens from `/pos/counter` on `/service-pos/counter` — compact customer grid, search shortcut, elevated totals card; cart and billing behavior unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T033222Z`** (`cloud_uploaded`, `<24h` from **v4.2.160** deploy); **no new dump**.
+- Rollback target: **v4.2.161** / **`c7898748a`** (short **`c789874`**).
+- Merge commit (PR #628): **`84a34a22a`** (short **`84a34a2`**).
+
 ## 4.2.161 — 2026-12-14 — Suppress deferred unassigned support appointment admin alert (P4 / PR #627)
 
 - **P4 (PR #627):** Skip in-app `SmartAssignmentUnassignedNotification` when `smart_assignment.deferred.enabled` is true; audit logs, `pending_smart_assignment`, and warning logs unchanged.
