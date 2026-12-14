@@ -298,12 +298,22 @@ describe('initDashboardOemWarrantyHandoff', () => {
 
     it('handles Startek icon clicks in capture phase without extension handoff selector', async () => {
         mountDashboardPage(true);
+        Object.defineProperty(document, 'visibilityState', {
+            configurable: true,
+            get: () => 'visible',
+        });
         document.body.insertAdjacentHTML('beforeend', `
             <table>
                 <tr id="service-case-row-77">
                     <td class="case-serial-cell">
                         <span class="dashboard-u-serial-value">M240327686</span>
                         <button data-startek-oem-check data-incident-id="77" data-oem-vendor="startek" data-serial="M240327686"></button>
+                    </td>
+                    <td class="transaction-id-cell" data-inline-transaction="true" data-incident-id="77">
+                        <button type="button" class="transaction-cell-trigger"></button>
+                        <div class="transaction-inline-editor d-none">
+                            <input type="text" class="transaction-inline-input" value="">
+                        </div>
                     </td>
                 </tr>
             </table>
@@ -385,11 +395,236 @@ describe('initDashboardOemWarrantyHandoff', () => {
 
         expect(extensionSpy.seenExtensionSelector).toBe(false);
         expect(showToast).toHaveBeenCalledWith(
-            expect.stringContaining('Validity: 2028-01-27'),
+            'Startek RD active through 2028-01-27. AW- ref is ready (₹0 ACPL charge).',
             { variant: 'success' },
         );
+        expect(global.fetch.mock.calls.some((call) => String(call[0]).includes('/oem/startek/renew'))).toBe(false);
+        expect(document.querySelector('.transaction-inline-input').value).toBe('AW-27-01-2028');
 
         document.removeEventListener('click', extensionSpy, true);
+    });
+
+    it('asks for confirmation before debiting an expired Startek RD and fills the ACPL reference', async () => {
+        mountDashboardPage(true);
+        Object.defineProperty(document, 'visibilityState', {
+            configurable: true,
+            get: () => 'visible',
+        });
+        document.body.insertAdjacentHTML('beforeend', `
+            <table>
+                <tr id="service-case-row-91" data-order-number="RDS11760">
+                    <td class="case-serial-cell">
+                        <span class="dashboard-u-serial-value">M240303437</span>
+                        <button data-startek-oem-check data-incident-id="91" data-oem-vendor="startek" data-serial="M240303437" data-order-number="RDS11760"></button>
+                    </td>
+                    <td class="transaction-id-cell" data-inline-transaction="true" data-incident-id="91">
+                        <button type="button" class="transaction-cell-trigger"></button>
+                        <div class="transaction-inline-editor d-none">
+                            <input type="text" class="transaction-inline-input" value="">
+                        </div>
+                    </td>
+                </tr>
+            </table>
+        `);
+
+        global.fetch = vi.fn(async (url, init) => {
+            const target = String(url);
+            if (init?.method === 'POST' && target.includes('/oem-handoff/sessions') && !target.includes('/draft') && !target.includes('/startek-renewal')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        handoff_token: 'tok-91-handoff-token-value-0000000000000000',
+                        session_public_id: 'sess-91',
+                        startek_capture_enabled: true,
+                    }),
+                };
+            }
+
+            if (init?.method === 'POST' && target === '/oem/startek/lookup') {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        enabled: true,
+                        device: {
+                            serial: 'M240303437',
+                            validity_date: '2020-01-01',
+                            warranty_date: '2025-01-01',
+                            is_blocked: false,
+                        },
+                    }),
+                };
+            }
+
+            if (init?.method === 'POST' && target.includes('/draft')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        session: {
+                            public_id: 'sess-91',
+                            status: 'draft_ready',
+                            draft: {
+                                oem: 'startek',
+                                rd_expiry_date: '2020-01-01',
+                            },
+                        },
+                    }),
+                };
+            }
+
+            if (init?.method === 'POST' && target === '/oem/startek/renew-preview') {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        enabled: true,
+                        renewal_enabled: true,
+                        result: {
+                            renewal_allowed: true,
+                            preview_token: 'preview-token',
+                            total_payable: 200.6,
+                            wallet_before: 36830.8,
+                            wallet_after: 36630.2,
+                            plan: '1Y',
+                        },
+                    }),
+                };
+            }
+
+            if (init?.method === 'POST' && target === '/oem/startek/renew') {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        result: {
+                            status: 'renewed',
+                            oem_reference: '1787703',
+                            new_validity_date: '2027-12-14',
+                            message: 'SUBSCRIPTION DONE SUCCESSFULLY. REFRENCE NO : 1787703.',
+                        },
+                    }),
+                };
+            }
+
+            if (init?.method === 'POST' && target.includes('/startek-renewal')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        session: {
+                            public_id: 'sess-91',
+                            status: 'draft_ready',
+                            draft: {
+                                oem: 'startek',
+                                rd_expiry_date: '2027-12-14',
+                                new_validity_date: '2027-12-14',
+                                oem_reference: '1787703',
+                                service_reference_source: 'acpl_oem_reference',
+                            },
+                        },
+                    }),
+                };
+            }
+
+            return { ok: true, json: async () => ({}) };
+        });
+
+        const showToast = vi.fn();
+        initDashboardOemWarrantyHandoff(showToast);
+        document.querySelector('[data-startek-oem-check]').click();
+
+        await vi.waitFor(() => {
+            expect(document.querySelector('[data-startek-renewal-confirm]')).not.toBeNull();
+        });
+
+        expect(global.fetch.mock.calls.some((call) => String(call[0]) === '/oem/startek/renew')).toBe(false);
+        const previewCall = global.fetch.mock.calls.find((call) => String(call[0]) === '/oem/startek/renew-preview');
+        expect(JSON.parse(previewCall[1].body)).toMatchObject({
+            serial_number: 'M240303437',
+            plan: '1Y',
+            order_reference: 'RDS11760',
+        });
+        expect(document.querySelector('[data-startek-renewal-confirm]').textContent).toBe('Renew 1Y on ACPL & Fill Ref');
+        expect(document.querySelector('[data-startek-renewal-validity]').textContent).toBe('2020-01-01');
+        expect(document.querySelector('.badge').textContent).toBe('Expired');
+
+        document.querySelector('[data-startek-renewal-confirm]').click();
+
+        await vi.waitFor(() => {
+            expect(document.querySelector('.transaction-inline-input').value).toBe('1787703');
+        });
+
+        expect(showToast).toHaveBeenCalledWith(
+            'Renewed through 2027-12-14 · ACPL Ref: 1787703',
+            { variant: 'success' },
+        );
+        expect(document.querySelector('.transaction-inline-input').value).not.toMatch(/^AW-/);
+    });
+
+    it('stops without a modal when an expired Startek preview is not eligible', async () => {
+        mountDashboardPage(true);
+        document.body.insertAdjacentHTML('beforeend', `
+            <table>
+                <tr id="service-case-row-92">
+                    <td class="case-serial-cell">
+                        <button data-startek-oem-check data-incident-id="92" data-oem-vendor="startek" data-serial="M240303437" data-order-number="RDS11760"></button>
+                    </td>
+                </tr>
+            </table>
+        `);
+
+        global.fetch = vi.fn(async (url, init) => {
+            const target = String(url);
+            if (init?.method === 'POST' && target.includes('/oem-handoff/sessions') && !target.includes('/draft')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        handoff_token: 'tok-92-handoff-token-value-0000000000000000',
+                        session_public_id: 'sess-92',
+                        startek_capture_enabled: true,
+                    }),
+                };
+            }
+            if (target === '/oem/startek/lookup') {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        enabled: true,
+                        device: { serial: 'M240303437', validity_date: '2020-01-01', is_blocked: false },
+                    }),
+                };
+            }
+            if (target.includes('/draft')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        session: { public_id: 'sess-92', status: 'draft_ready', draft: { oem: 'startek', rd_expiry_date: '2020-01-01' } },
+                    }),
+                };
+            }
+            if (target === '/oem/startek/renew-preview') {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        enabled: true,
+                        renewal_enabled: false,
+                        message: 'Startek ACPL RD service renewal is disabled.',
+                        result: { renewal_allowed: true, preview_token: 'should-not-open' },
+                    }),
+                };
+            }
+            return { ok: true, json: async () => ({}) };
+        });
+
+        const showToast = vi.fn();
+        initDashboardOemWarrantyHandoff(showToast);
+        document.querySelector('[data-startek-oem-check]').click();
+
+        await vi.waitFor(() => {
+            expect(showToast).toHaveBeenCalledWith(
+                'Startek ACPL RD service renewal is disabled.',
+                { variant: 'warning' },
+            );
+        });
+
+        expect(document.getElementById('startek-desk-renewal-modal')).toBeNull();
+        expect(global.fetch.mock.calls.some((call) => String(call[0]) === '/oem/startek/renew')).toBe(false);
     });
 
     it('recovers Startek draft rows via data-startek-oem-check on init', async () => {

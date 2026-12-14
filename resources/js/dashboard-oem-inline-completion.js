@@ -3,8 +3,17 @@ import {
     proposeOemSubscriptionExpiryFromDraft,
 } from './dashboard-oem-rd-expiry-prefill';
 
-/** @type {Map<number, { sessionPublicId: string, completeAssignmentUrl: string, oem: string, proposedRdExpiryYmd: string|null, proposedRdExpiryDisplay: string|null }>} */
+/** @type {Map<number, { sessionPublicId: string, completeAssignmentUrl: string, oem: string, proposedRdExpiryYmd: string|null, proposedRdExpiryDisplay: string|null, serviceReferenceOverride: string|null }>} */
 const OEM_INLINE_COMPLETION = new Map();
+
+const readAcplOemReference = (draft) => {
+    const raw = draft?.oem_reference ?? draft?.fields?.oem_reference;
+    if (typeof raw !== 'string') {
+        return '';
+    }
+
+    return raw.trim();
+};
 
 export const getOemInlineCompletionContext = (incidentId) => {
     const id = Number(incidentId);
@@ -33,19 +42,25 @@ export const registerOemInlineCompletionFromSession = (incidentId, session, base
     }
 
     const oem = draft.oem ?? session.oem ?? 'mantra';
+    const oemReference = readAcplOemReference(draft);
     const proposedRdExpiryYmd = proposeOemSubscriptionExpiryFromDraft(draft, oem);
 
-    if (!proposedRdExpiryYmd) {
+    if (!proposedRdExpiryYmd && oemReference === '') {
         clearOemInlineCompletionContext(id);
         return false;
     }
+
+    const awDisplay = proposedRdExpiryYmd
+        ? buildEligibleAwServiceReferenceFromMantraRdExpiry(proposedRdExpiryYmd)
+        : null;
 
     OEM_INLINE_COMPLETION.set(id, {
         sessionPublicId,
         completeAssignmentUrl: `${baseUrl}/${id}/oem-handoff/sessions/${sessionPublicId}/complete-assignment`,
         oem,
         proposedRdExpiryYmd,
-        proposedRdExpiryDisplay: buildEligibleAwServiceReferenceFromMantraRdExpiry(proposedRdExpiryYmd),
+        proposedRdExpiryDisplay: oemReference !== '' ? oemReference : awDisplay,
+        serviceReferenceOverride: oemReference !== '' ? oemReference : null,
     });
 
     return true;

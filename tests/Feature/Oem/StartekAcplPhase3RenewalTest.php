@@ -373,6 +373,73 @@ class StartekAcplPhase3RenewalTest extends TestCase
         $this->assertSame('failed', $leaky['status']);
         $this->assertStringNotContainsString('secret', $leaky['message']);
         $this->assertStringNotContainsString('abc', $leaky['message']);
+
+        $live = $parser->parseRenewalResponse(AcplHtmlFixtures::renewalShowMessageWithUnloadPolyfill(), 'M240303437', '1Y');
+        $this->assertSame('renewed', $live['status']);
+        $this->assertSame('1787703', $live['oem_reference']);
+        $this->assertSame('SUBSCRIPTION DONE SUCCESSFULLY. REFRENCE NO : 1787703.', $live['message']);
+        $this->assertStringNotContainsString('unload', $live['message']);
+        $this->assertStringNotContainsString('console.error', $live['message']);
+        $this->assertStringNotContainsString('<script', strtolower($live['message']));
+    }
+
+    public function test_showmessage_success_survives_unload_script_and_lookup_extends_validity(): void
+    {
+        $this->enableStartek(renewalEnabled: true);
+        $user = $this->financeAuthorizedUser();
+        $state = [];
+        $this->fakeRenewalPortal($state, [
+            'renewal_result' => AcplHtmlFixtures::renewalShowMessageWithUnloadPolyfill(),
+        ]);
+
+        $token = (string) $this->actingAs($user)->postJson(route('oem.startek.renew-preview'), [
+            'serial_number' => 'M240303437',
+            'plan' => '1Y',
+            'order_reference' => 'RDS11760',
+        ])->assertOk()->json('result.preview_token');
+
+        $this->actingAs($user)->postJson(route('oem.startek.renew'), [
+            'serial_number' => 'M240303437',
+            'plan' => '1Y',
+            'order_reference' => 'RDS11760',
+            'preview_token' => $token,
+            'confirm' => true,
+        ])->assertOk()
+            ->assertJsonPath('result.status', 'renewed')
+            ->assertJsonPath('result.oem_reference', '1787703')
+            ->assertJsonPath('result.new_validity_date', '2027-11-26')
+            ->assertJsonPath('result.message', 'SUBSCRIPTION DONE SUCCESSFULLY. REFRENCE NO : 1787703.');
+    }
+
+    public function test_lookup_validity_extension_overrides_noisy_non_success_html(): void
+    {
+        $this->enableStartek(renewalEnabled: true);
+        $user = $this->financeAuthorizedUser();
+        $state = [];
+        $this->fakeRenewalPortal($state, [
+            'device' => AcplHtmlFixtures::deviceSearchResultPreviouslyActivatedExpired('M240303437'),
+            'renewed_device' => AcplHtmlFixtures::deviceSearchResultRenewed('M240303437'),
+            'renewal_result' => AcplHtmlFixtures::renewalNoisyUnloadWithoutSuccess(),
+        ]);
+
+        $token = (string) $this->actingAs($user)->postJson(route('oem.startek.renew-preview'), [
+            'serial_number' => 'M240303437',
+            'plan' => '1Y',
+        ])->assertOk()->json('result.preview_token');
+
+        $response = $this->actingAs($user)->postJson(route('oem.startek.renew'), [
+            'serial_number' => 'M240303437',
+            'plan' => '1Y',
+            'preview_token' => $token,
+            'confirm' => true,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('result.status', 'renewed')
+            ->assertJsonPath('result.previous_validity_date', '2026-11-26')
+            ->assertJsonPath('result.new_validity_date', '2027-11-26');
+        $this->assertStringNotContainsString('unload', (string) $response->json('result.message'));
+        $this->assertStringNotContainsString('console.error', (string) $response->json('result.message'));
     }
 
     public function test_renewal_panel_renders_status_badge_and_two_step_controls(): void
@@ -417,6 +484,7 @@ class StartekAcplPhase3RenewalTest extends TestCase
         $summaryTotals = $options['summary_totals'] ?? ['200.60'];
         $selfCount = (int) ($options['self_count'] ?? 0);
         $otherCount = (int) ($options['other_count'] ?? 1);
+        $renewalResult = (string) ($options['renewal_result'] ?? AcplHtmlFixtures::renewalSuccessResult());
 
         $this->app->forgetInstance(Factory::class);
         Http::clearResolvedInstances();
@@ -430,6 +498,7 @@ class StartekAcplPhase3RenewalTest extends TestCase
             $summaryTotals,
             $selfCount,
             $otherCount,
+            $renewalResult,
         ) {
             $url = $request->url();
             $payload = $request->method() === 'POST' ? $request->data() : [];
@@ -456,7 +525,7 @@ class StartekAcplPhase3RenewalTest extends TestCase
                     $state['confirm_posts']++;
                     $state['confirm_values'][] = $payload['btnConfirm'];
 
-                    return Http::response(AcplHtmlFixtures::renewalSuccessResult(), 200);
+                    return Http::response($renewalResult, 200);
                 }
                 if (array_key_exists('btnFilter', $payload)) {
                     return Http::response(AcplHtmlFixtures::subscriptionFilterStep(), 200);

@@ -34,6 +34,9 @@
 <tr id="service-case-row-{{ $serviceCase->id }}"
     data-incident-id="{{ $serviceCase->id }}"
     data-order-id="{{ $order?->id }}"
+    @if(filled($order?->order_id))
+        data-order-number="{{ $order->order_id }}"
+    @endif
     data-customer-360-label="{{ $serviceCase->display_reference }}"
     data-search-text="{{ e($searchText) }}"
     @class([

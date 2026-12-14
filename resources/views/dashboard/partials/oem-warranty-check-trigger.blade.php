@@ -1,4 +1,4 @@
-@props(['vendor' => null, 'incidentId' => null, 'serial' => null])
+@props(['vendor' => null, 'incidentId' => null, 'serial' => null, 'orderNumber' => null])
 
 @php
     use App\Support\Oem\OemWarrantyCheckVendor;
@@ -13,6 +13,9 @@
                 data-startek-oem-check
                 @if(filled($serial))
                     data-serial="{{ $serial }}"
+                @endif
+                @if(filled($orderNumber))
+                    data-order-number="{{ $orderNumber }}"
                 @endif
             @else
                 data-oem-warranty-check

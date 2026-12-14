@@ -1,5 +1,6 @@
 import {
     clearOemInlineCompletionContext,
+    getOemInlineCompletionContext,
     registerOemInlineCompletionFromSession,
 } from './dashboard-oem-inline-completion';
 import {
@@ -8,6 +9,13 @@ import {
     scheduleOemServiceReferencePrefill,
 } from './dashboard-oem-ref-service-prefill';
 import { csrfToken } from './workspace/http';
+import {
+    buildEligibleAwServiceReferenceFromMantraRdExpiry,
+} from './dashboard-oem-rd-expiry-prefill';
+import {
+    isStartekRdExpired,
+    presentStartekDeskRenewal,
+} from './dashboard-startek-desk-renewal';
 
 export { clearOemInlineCompletionContext, getOemInlineCompletionContext } from './dashboard-oem-inline-completion';
 export {
@@ -128,7 +136,7 @@ const removeLegacyOemResultsPanel = (incidentId) => {
     document.querySelector(`[data-oem-results-panel="${incidentId}"]`)?.remove();
 };
 
-const registerOemDraftForInlineRefCompletion = (incidentId, session, baseUrl, showToast) => {
+const registerOemDraftForInlineRefCompletion = (incidentId, session, baseUrl, showToast, options = {}) => {
     removeLegacyOemResultsPanel(incidentId);
 
     const draft = session?.draft;
@@ -153,7 +161,11 @@ const registerOemDraftForInlineRefCompletion = (incidentId, session, baseUrl, sh
         oem,
     });
     markPendingOemDraftReview(incidentId);
-    showToast?.('OEM RD expiry captured — eligible Service Reference will be filled automatically.', { variant: 'info' });
+    if (options.toastMessage) {
+        showToast?.(options.toastMessage, { variant: options.toastVariant ?? 'success' });
+    } else if (options.suppressDefaultToast !== true) {
+        showToast?.('OEM RD expiry captured — eligible Service Reference will be filled automatically.', { variant: 'info' });
+    }
     document.dispatchEvent(new CustomEvent(OEM_INLINE_COMPLETION_READY, {
         detail: { incidentId: Number(incidentId) },
     }));
@@ -175,6 +187,85 @@ const readSerialForOemTrigger = (trigger) => {
     return trigger.getAttribute('data-serial')?.trim() ?? '';
 };
 
+const readOrderNumberForOemTrigger = (trigger) => {
+    if (!(trigger instanceof Element)) {
+        return '';
+    }
+
+    const direct = trigger.getAttribute('data-order-number')?.trim();
+    if (direct) {
+        return direct;
+    }
+
+    return trigger.closest('[data-order-number]')?.getAttribute('data-order-number')?.trim() ?? '';
+};
+
+const readOrderNumberForIncident = (incidentId, trigger = null) => {
+    const fromTrigger = readOrderNumberForOemTrigger(trigger);
+    if (fromTrigger) {
+        return fromTrigger;
+    }
+
+    return document.getElementById(`service-case-row-${incidentId}`)?.getAttribute('data-order-number')?.trim() ?? '';
+};
+
+const postJsonAllowingFailure = async (url, body = {}) => {
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': csrfToken(),
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify(body),
+    });
+
+    const payload = await response.json().catch(() => ({}));
+
+    return {
+        ok: response.ok,
+        status: response.status,
+        payload,
+    };
+};
+
+const interpretStartekRenewPreview = (response) => {
+    const payload = response?.payload ?? {};
+    const result = payload.result ?? {};
+    if (!response?.ok) {
+        return {
+            eligible: false,
+            message: payload.message || result.message || 'Startek renewal preview failed.',
+        };
+    }
+
+    if (payload.renewal_enabled === false) {
+        return {
+            eligible: false,
+            message: payload.message || 'Startek ACPL RD service renewal is disabled.',
+        };
+    }
+
+    if (result.renewal_allowed !== true || typeof result.preview_token !== 'string' || result.preview_token === '') {
+        return {
+            eligible: false,
+            message: result.message || payload.message || 'Startek renewal is not eligible.',
+        };
+    }
+
+    return {
+        eligible: true,
+        previewToken: result.preview_token,
+        payable: result.total_payable,
+        walletBefore: result.wallet_before,
+        walletAfter: result.wallet_after,
+        plan: result.plan,
+        message: result.message ?? '',
+    };
+};
+
 const setOemHandoffBusy = (trigger, busy) => {
     if (!(trigger instanceof HTMLButtonElement)) {
         return;
@@ -190,23 +281,6 @@ const setOemHandoffBusy = (trigger, busy) => {
     trigger.removeAttribute('data-oem-handoff-busy');
     trigger.removeAttribute('aria-busy');
     trigger.removeAttribute('disabled');
-};
-
-const formatStartekLookupSummary = (device, serial) => {
-    const validity = device?.validity_date ?? '—';
-    const warranty = device?.warranty_date ?? '—';
-    const firmware = device?.firmware ?? '—';
-    const blocked = Boolean(device?.is_blocked);
-    const blockLabel = blocked ? 'Blocked' : 'Not blocked';
-
-    return [
-        'Startek device lookup',
-        `Serial: ${device?.serial ?? serial}`,
-        `Validity: ${validity}`,
-        `Warranty: ${warranty}`,
-        `Firmware: ${firmware}`,
-        `Block status: ${blockLabel}`,
-    ].join(' · ');
 };
 
 const visibleOemIncidentIds = () => {
@@ -315,7 +389,57 @@ export const initDashboardOemWarrantyHandoff = (showToast) => {
         });
     });
 
-    const startStartekDeskLiveHandoff = async ({ incidentId, oem, serial, baseUrl, showToast, publishStatus }) => {
+    const requestStartekRenewPreview = async (serial, plan, orderNumber) => {
+        const response = await postJsonAllowingFailure('/oem/startek/renew-preview', {
+            serial_number: serial,
+            plan,
+            order_reference: orderNumber || null,
+        });
+
+        return interpretStartekRenewPreview(response);
+    };
+
+    const persistStartekRenewalReference = async ({
+        incidentId,
+        sessionPublicId,
+        handoffToken,
+        oemReference,
+        newValidityDate,
+    }) => {
+        const annotationUrl = `${baseUrl}/${incidentId}/oem-handoff/sessions/${sessionPublicId}/startek-renewal`;
+        const saved = await postJsonAllowingFailure(annotationUrl, {
+            handoff_token: handoffToken,
+            oem_reference: oemReference,
+            new_validity_date: newValidityDate,
+        });
+
+        if (saved.ok && saved.payload?.session) {
+            return saved.payload.session;
+        }
+
+        return {
+            public_id: sessionPublicId,
+            status: 'draft_ready',
+            oem: 'startek',
+            draft: {
+                oem: 'startek',
+                rd_expiry_date: newValidityDate,
+                new_validity_date: newValidityDate,
+                oem_reference: oemReference,
+                service_reference_source: 'acpl_oem_reference',
+            },
+        };
+    };
+
+    const startStartekDeskLiveHandoff = async ({
+        incidentId,
+        oem,
+        serial,
+        orderNumber = '',
+        baseUrl,
+        showToast,
+        publishStatus,
+    }) => {
         if (!incidentId || !serial) {
             publishStatus({ status: 'error', code: 'missing-serial-or-oem' }, incidentId);
             return;
@@ -342,8 +466,17 @@ export const initDashboardOemWarrantyHandoff = (showToast) => {
             }
 
             const device = lookup.device ?? {};
+            const validityDate = typeof device.validity_date === 'string' ? device.validity_date : '';
+            const expired = isStartekRdExpired(validityDate);
+
+            if (expired && device.is_blocked) {
+                showToast?.('Startek device is blocked on ACPL. Renewal was not started.', { variant: 'warning' });
+                publishStatus({ status: 'ok', code: 'startek-blocked' }, incidentId);
+                return;
+            }
+
             const draftUrl = `${baseUrl}/${incidentId}/oem-handoff/sessions/${started.session_public_id}/draft`;
-            const result = await postJson(draftUrl, {
+            const draftResult = await postJson(draftUrl, {
                 handoff_token: started.handoff_token,
                 outcome: 'found',
                 fields: {
@@ -357,9 +490,92 @@ export const initDashboardOemWarrantyHandoff = (showToast) => {
                 },
             });
 
-            showToast?.(formatStartekLookupSummary(device, serial), { variant: 'success' });
-            registerOemDraftForInlineRefCompletion(Number(incidentId), result.session, baseUrl, showToast);
-            publishStatus({ status: 'ok', code: 'startek-desk-live' }, incidentId);
+            if (!expired) {
+                const awReady = Boolean(buildEligibleAwServiceReferenceFromMantraRdExpiry(validityDate));
+                const activeToast = awReady
+                    ? `Startek RD active through ${validityDate}. AW- ref is ready (₹0 ACPL charge).`
+                    : `Startek RD active through ${validityDate || '—'} (₹0 ACPL charge).`;
+                registerOemDraftForInlineRefCompletion(
+                    Number(incidentId),
+                    draftResult.session,
+                    baseUrl,
+                    showToast,
+                    { toastMessage: activeToast, toastVariant: 'success' },
+                );
+                if (!getOemInlineCompletionContext(incidentId)) {
+                    showToast?.(activeToast, { variant: 'success' });
+                }
+                publishStatus({ status: 'ok', code: 'startek-desk-live' }, incidentId);
+                return;
+            }
+
+            let previewToken = '';
+            const applyPreview = (preview) => {
+                if (preview.eligible && preview.previewToken) {
+                    previewToken = preview.previewToken;
+                }
+
+                return preview;
+            };
+
+            const initialPreview = applyPreview(await requestStartekRenewPreview(serial, '1Y', orderNumber));
+            if (!initialPreview.eligible) {
+                showToast?.(initialPreview.message, { variant: 'warning' });
+                publishStatus({ status: 'ok', code: 'startek-renewal-ineligible' }, incidentId);
+                return;
+            }
+
+            presentStartekDeskRenewal({
+                orderNumber,
+                serial: device.serial ?? serial,
+                validityDate,
+                plan: initialPreview.plan || '1Y',
+                payable: initialPreview.payable,
+                walletBefore: initialPreview.walletBefore,
+                walletAfter: initialPreview.walletAfter,
+                onPlanChange: async (plan) => applyPreview(await requestStartekRenewPreview(serial, plan, orderNumber)),
+                onConfirm: async ({ plan }) => {
+                    const renewed = await postJsonAllowingFailure('/oem/startek/renew', {
+                        serial_number: serial,
+                        plan,
+                        order_reference: orderNumber || null,
+                        preview_token: previewToken,
+                        confirm: true,
+                    });
+                    const result = renewed.payload?.result ?? {};
+                    const oemReference = typeof result.oem_reference === 'string' ? result.oem_reference.trim() : '';
+                    if (!renewed.ok || oemReference === '') {
+                        return {
+                            ok: false,
+                            message: result.message
+                                || renewed.payload?.message
+                                || `ACPL renewal did not return a reference (HTTP ${renewed.status}).`,
+                        };
+                    }
+
+                    const newValidityDate = typeof result.new_validity_date === 'string' ? result.new_validity_date : '';
+                    const session = await persistStartekRenewalReference({
+                        incidentId,
+                        sessionPublicId: started.session_public_id,
+                        handoffToken: started.handoff_token,
+                        oemReference,
+                        newValidityDate: newValidityDate || null,
+                    });
+                    const renewedThrough = newValidityDate !== '' ? `Renewed through ${newValidityDate} · ` : '';
+                    showToast?.(`${renewedThrough}ACPL Ref: ${oemReference}`, { variant: 'success' });
+                    registerOemDraftForInlineRefCompletion(
+                        Number(incidentId),
+                        session,
+                        baseUrl,
+                        showToast,
+                        { suppressDefaultToast: true },
+                    );
+                    publishStatus({ status: 'ok', code: 'startek-renewed' }, incidentId);
+
+                    return { ok: true };
+                },
+            });
+            publishStatus({ status: 'ok', code: 'startek-renewal-preview' }, incidentId);
         } catch (error) {
             publishStatus({ status: 'error', code: 'handoff-failed' }, incidentId);
             showToast?.(error.message, { variant: 'danger' });
@@ -392,12 +608,14 @@ export const initDashboardOemWarrantyHandoff = (showToast) => {
         const incidentId = trigger.getAttribute('data-incident-id');
         const oem = trigger.getAttribute('data-oem-vendor') ?? 'startek';
         const serial = readSerialForOemTrigger(trigger);
+        const orderNumber = readOrderNumberForIncident(incidentId, trigger);
 
         setOemHandoffBusy(trigger, true);
         void startStartekDeskLiveHandoff({
             incidentId,
             oem,
             serial,
+            orderNumber,
             baseUrl,
             showToast,
             publishStatus,
@@ -420,7 +638,15 @@ export const initDashboardOemWarrantyHandoff = (showToast) => {
         }
 
         if (oem === 'startek') {
-            await startStartekDeskLiveHandoff({ incidentId, oem, serial, baseUrl, showToast, publishStatus });
+            await startStartekDeskLiveHandoff({
+                incidentId,
+                oem,
+                serial,
+                orderNumber: readOrderNumberForIncident(incidentId),
+                baseUrl,
+                showToast,
+                publishStatus,
+            });
             return;
         }
 
