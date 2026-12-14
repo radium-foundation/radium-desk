@@ -1,3 +1,12 @@
+## 4.2.172 — 2026-12-14 — WhatsApp empty-thread 500 and Customer 360 orders popover (P18 / PR #641)
+
+- **P18 (PR #641):** WhatsApp Inbox no longer returns HTTP 500 when opening a `wa_id` that has never chatted while Needs Reply is on; the empty thread stays selected with desk customer context so an agent can send a template. Customer 360 orders badge (2+ orders) opens a hover/click popover of every order id and switches the open drawer to another case in one click.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.171** / **`9ca4c140a`** (short **`9ca4c14`**).
+- Application merge (PR #641): **`73fcc0f3a`** (short **`73fcc0f`**).
+
 ## 4.2.171 — 2026-12-14 — Default-collapsed sidebar with auto-collapse (P17 / PR #640)
 
 - **P17 (PR #640):** Sidebar starts **collapsed** on every page load (no `localStorage` boot restore). Toggle still expands via `[data-sidebar-toggle]`; auto-collapse on outside click/pointerdown, real sidebar nav links, `change` outside the sidebar, **Escape**, window blur, `hashchange`, and `popstate`. Legacy `radium.sidebarExpanded` key cleared on init.
