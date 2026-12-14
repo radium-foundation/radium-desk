@@ -1,3 +1,12 @@
+## 4.2.173 — 2026-12-14 — Unbound ambiguous Shiprocket courier refresh (P19 / PR #642)
+
+- **P19 (PR #642):** Hardware fulfilment no longer deadlocks when a Shiprocket create timed out left an unbound `ambiguous` shipment and the courier quote expired: operators can refresh courier options on that row, and Ship & Generate Label re-selects the same `courier_id` when Shiprocket still returns it (or prompts confirm/select when it does not). Start Shipment modal section title renders `Ship & generate label` without a double-escaped ampersand.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.172** / **`97153e53a`** (short **`97153e5`**).
+- Application merge (PR #642): **`9765839eb`** (short **`9765839`**).
+
 ## 4.2.172 — 2026-12-14 — WhatsApp empty-thread 500 and Customer 360 orders popover (P18 / PR #641)
 
 - **P18 (PR #641):** WhatsApp Inbox no longer returns HTTP 500 when opening a `wa_id` that has never chatted while Needs Reply is on; the empty thread stays selected with desk customer context so an agent can send a template. Customer 360 orders badge (2+ orders) opens a hover/click popover of every order id and switches the open drawer to another case in one click.
