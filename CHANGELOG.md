@@ -1,3 +1,13 @@
+## 4.2.165 — 2026-12-14 — Email inbox Needs Reply sync + unarchive; C360 header shortcuts (P8–P9 / PRs #631–#632)
+
+- **P8 (PR #631):** Email Inbox partial navigation keeps Needs Reply / tab / owner filters in sync with the URL and empty state; one-click unarchive (restore to Needs Reply) for Email and WhatsApp threads.
+- **P9 (PR #632):** Customer 360 operations header icon-only case state plus compact WA / Email / Orders shortcuts with unreplied and order count badges; count plumbing in `Customer360Service::drawerData()`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T033222Z`** (`cloud_uploaded`, `<24h`); **no new dump**.
+- Rollback target: **v4.2.164** / **`abb352ff6`** (short **`abb352f`**).
+- Merge commits: **PR #631** **`d3a076057`** (short **`d3a0760`**); **PR #632** **`516572430`** (short **`5165724`**).
+
 ## 4.2.164 — 2026-12-14 — Strict literal inbound WhatsApp translation (P7 / PR #630)
 
 - **P7 (PR #630):** Inbox translation `mode` (`reply` \| `inbound`) with strict literal prompt for incoming customer bubbles (`NEVER reply`), `<text>…</text>` delimiters, and `inbox_reply_translate:v2:` cache keys including mode; WhatsApp inbound Hindi translate sends `mode: inbound`.
