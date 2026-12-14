@@ -1,3 +1,15 @@
+## 4.2.160 — 2026-12-14 — P1 channel 422 alerts, P2 Startek ACPL Phase 2, P3 POS counter UI (PRs #624–#626)
+
+- **P1 (PR #624):** Operational in-app alert on paid commerce channel ingest HTTP 422 rejections (deduped; safe `try/catch` — no ingest persistence or response change).
+- **P2 (PR #625):** Startek ACPL device activation Phase 2 behind `STARTEK_ACPL_ACTIVATION_ENABLED` (default **false**); dry-run preview, audit logging, finance UI; live activation POSTs gated.
+- **P3 (PR #626):** POS counter workspace layout and scoped styling polish (`.pos-counter-page`); behavior unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Fresh pre-deploy DB backup **`20261214T033222Z`** (`cloud_uploaded`); do **not** enable `STARTEK_ACPL_ACTIVATION_ENABLED` in production `.env`.
+- Rollback target: **v4.2.159** / **`24ac629c0`** (short **`24ac629`**).
+- Merge SHAs: **#624** `46b6dc2b1`; **#625** `4af2a5ccf`; **#626** `83ea490d3` (release tip **`b7c9a1b0`**).
+- Pre-RIP: **`RIP-131226-2305-radium-desk-p31-v42159-deploy-24ac629`** (live **`v4.2.159`** / **`24ac629c`**).
+
 ## 4.2.159 — 2026-12-13 — Role-based operational in-app alerts (P31 / PR #623)
 
 - **P31 (PR #623):** Minimalist role-scoped in-app notifications for low stock, Shiprocket exceptions, ACPL/Startek wallet or sync failures, and cash-book approval; deduped database bell delivery with safe hook isolation; inbox-translate Gemini default `gemini-3.5-flash-lite`.
