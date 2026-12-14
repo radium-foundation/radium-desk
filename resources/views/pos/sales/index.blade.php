@@ -3,9 +3,10 @@
 @section('title', 'POS sales')
 
 @section('content')
+    <div class="pos-counter-page">
     <div class="mb-4 d-flex justify-content-between flex-wrap gap-2">
         <div>
-            <p class="text-muted small text-uppercase fw-semibold mb-1">POS</p>
+            <p class="pos-section-eyebrow text-muted mb-1">POS</p>
             <h1 class="h3 mb-1">Sale history</h1>
             <p class="text-muted small mb-0">Green = Paid · Orange = Partial · Red = Unpaid</p>
         </div>
@@ -16,7 +17,7 @@
     @include('pos.partials.workspace-nav', ['active' => 'sales'])
     @include('inventory.partials.branch-scope-empty')
 
-    <form method="GET" class="row g-2 mb-3">
+    <form method="GET" class="row g-2 mb-3 pos-filter-bar">
         <div class="col-md-4">
             <input type="text" name="q" class="form-control" placeholder="Sale, invoice, phone, name" value="{{ $filters['q'] ?? '' }}">
         </div>
@@ -41,7 +42,7 @@
         </div>
     </form>
 
-    <div class="card border-0 shadow-sm">
+    <div class="card pos-counter-card">
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0 pos-sales-history">
                 <thead>
@@ -93,20 +94,5 @@
         </div>
     </div>
     <div class="mt-3">{{ $sales->links() }}</div>
-
-    <style>
-        .pos-sales-history { font-size: 0.875rem; }
-        .pos-sale-pay-dot {
-            display: inline-block;
-            width: 9px;
-            height: 9px;
-            margin-right: 0.4rem;
-            border-radius: 50%;
-            vertical-align: middle;
-        }
-        .pos-sale-pay-dot--paid { background: #16a34a; }
-        .pos-sale-pay-dot--partial { background: #d97706; }
-        .pos-sale-pay-dot--unpaid { background: #dc2626; }
-        .pos-sale-pay-dot--none { background: transparent; }
-    </style>
+    </div>
 @endsection

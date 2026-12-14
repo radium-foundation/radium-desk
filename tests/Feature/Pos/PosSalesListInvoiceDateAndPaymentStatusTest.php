@@ -137,18 +137,13 @@ class PosSalesListInvoiceDateAndPaymentStatusTest extends TestCase
         $partialTip = 'Partial Paid (₹40.00 / ₹'.number_format($partialTotal, 2, '.', ',').')';
         $unpaidTip = 'Unpaid (₹0.00 / ₹'.number_format($unpaidTotal, 2, '.', ',').')';
 
+        $this->assertStringContainsString('class="pos-counter-page"', $html);
         $this->assertStringContainsString('class="pos-sale-pay-dot pos-sale-pay-dot--paid" title="'.$paidTip.'" aria-label="'.$paidTip.'"', $html);
         $this->assertStringContainsString('class="text-primary">'.$paid->sale_no.'</a>', $html);
-        $this->assertStringContainsString('.pos-sale-pay-dot--paid { background: #16a34a; }', $html);
-        $this->assertStringContainsString('.pos-sale-pay-dot {', $html);
-        $this->assertStringContainsString('width: 9px;', $html);
-        $this->assertStringContainsString('height: 9px;', $html);
 
         $this->assertStringContainsString('class="pos-sale-pay-dot pos-sale-pay-dot--partial" title="'.$partialTip.'" aria-label="'.$partialTip.'"', $html);
-        $this->assertStringContainsString('.pos-sale-pay-dot--partial { background: #d97706; }', $html);
 
         $this->assertStringContainsString('class="pos-sale-pay-dot pos-sale-pay-dot--unpaid" title="'.$unpaidTip.'" aria-label="'.$unpaidTip.'"', $html);
-        $this->assertStringContainsString('.pos-sale-pay-dot--unpaid { background: #dc2626; }', $html);
 
         $this->assertSame(1, substr_count($html, 'title="Paid ('));
         $this->assertSame(1, substr_count($html, 'title="Partial Paid ('));

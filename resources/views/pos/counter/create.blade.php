@@ -47,13 +47,12 @@
                                 <h2 class="h6 mb-0">Add products</h2>
                             </div>
                             <div class="card-body">
-                                <label class="form-label" for="pos-product-search">Product / SKU search</label>
+                                <label class="form-label visually-hidden" for="pos-product-search">Product / SKU search</label>
                                 <div class="pos-product-search-wrap">
                                     <span class="pos-product-search-icon" aria-hidden="true">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242 1.156a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"/></svg>
                                     </span>
-                                    <input type="search" id="pos-product-search" class="form-control form-control-lg pos-product-search-input" placeholder="Type SKU or name" autocomplete="off">
-                                    <kbd class="pos-product-search-kbd" aria-hidden="true">/</kbd>
+                                    <input type="search" id="pos-product-search" class="form-control pos-product-search-input" placeholder="Type SKU or name" autocomplete="off">
                                 </div>
                                 <div id="pos-product-results" class="list-group pos-product-results mt-2 d-none"></div>
                                 @error('lines')<div class="text-danger small mt-2">{{ $message }}</div>@enderror
@@ -279,202 +278,6 @@
     @endif
     </div>
 @endsection
-
-@push('styles')
-    @if($operatingBranch)
-        <style>
-            .pos-counter-page {
-                --pos-radius: 12px;
-                --pos-border: 1px solid #e5e7eb;
-                --pos-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-                --pos-focus-ring: 0 0 0 0.2rem rgba(37, 99, 235, 0.15);
-            }
-
-            .pos-counter-page .pos-section-eyebrow {
-                font-size: 0.75rem;
-                letter-spacing: 0.06em;
-                text-transform: uppercase;
-                font-weight: 600;
-                color: #6b7280;
-            }
-
-            .pos-counter-page .pos-branch-bar {
-                padding: 0.5rem 0.75rem;
-                border: var(--pos-border);
-                border-radius: 999px;
-                background: #fff;
-                box-shadow: var(--pos-shadow);
-            }
-
-            .pos-counter-page .pos-counter-card {
-                border: var(--pos-border);
-                border-radius: var(--pos-radius);
-                box-shadow: var(--pos-shadow);
-                background: #fff;
-                overflow: visible;
-            }
-
-            .pos-counter-page .pos-counter-card-header {
-                background: #f9fafb;
-                border-bottom: var(--pos-border);
-                padding: 0.65rem 1rem;
-            }
-
-            .pos-counter-page .pos-counter-card-header h2 {
-                font-size: 0.8125rem;
-                letter-spacing: 0.04em;
-                text-transform: uppercase;
-                font-weight: 600;
-                color: #374151;
-            }
-
-            .pos-counter-page .form-control:focus,
-            .pos-counter-page .form-select:focus {
-                border-color: #93c5fd;
-                box-shadow: var(--pos-focus-ring);
-            }
-
-            .pos-counter-page .pos-product-search-wrap {
-                position: relative;
-            }
-
-            .pos-counter-page .pos-product-search-icon {
-                position: absolute;
-                left: 0.875rem;
-                top: 50%;
-                transform: translateY(-50%);
-                color: #9ca3af;
-                pointer-events: none;
-                display: flex;
-            }
-
-            .pos-counter-page .pos-product-search-input {
-                padding-left: 2.5rem;
-                padding-right: 2.75rem;
-            }
-
-            .pos-counter-page .pos-product-search-kbd {
-                position: absolute;
-                right: 0.65rem;
-                top: 50%;
-                transform: translateY(-50%);
-                font-size: 0.7rem;
-                padding: 0.15rem 0.4rem;
-                border-radius: 0.35rem;
-                border: 1px solid #e5e7eb;
-                background: #f3f4f6;
-                color: #6b7280;
-                line-height: 1.2;
-            }
-
-            .pos-counter-page .pos-product-results,
-            .pos-counter-page .pos-serial-results {
-                max-height: 16rem;
-                overflow-y: auto;
-                border: var(--pos-border);
-                border-radius: 0.5rem;
-                box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
-            }
-
-            .pos-counter-page .pos-product-results .list-group-item:hover,
-            .pos-counter-page .pos-serial-results .list-group-item:hover {
-                background-color: #f3f4f6;
-            }
-
-            .pos-counter-page .pos-serial-card {
-                border-color: #bfdbfe;
-            }
-
-            .pos-counter-page .pos-serial-card-header {
-                background: #eff6ff;
-                border-bottom-color: #bfdbfe;
-            }
-
-            .pos-counter-page .pos-cart-table thead th {
-                font-size: 0.75rem;
-                text-transform: uppercase;
-                letter-spacing: 0.04em;
-                color: #6b7280;
-                font-weight: 600;
-                padding: 0.5rem 0.75rem;
-                white-space: nowrap;
-            }
-
-            .pos-counter-page .pos-cart-table tbody td {
-                padding: 0.65rem 0.75rem;
-                vertical-align: middle;
-            }
-
-            .pos-counter-page .pos-cart-empty-state {
-                font-size: 0.9375rem;
-            }
-
-            .pos-counter-page #pos-subtotal,
-            .pos-counter-page #pos-discount,
-            .pos-counter-page #pos-shipping,
-            .pos-counter-page #pos-tax,
-            .pos-counter-page #pos-total,
-            .pos-counter-page .pos-cart-table .text-end,
-            .pos-counter-page .pos-qty,
-            .pos-counter-page .pos-price,
-            .pos-counter-page .pos-line-discount {
-                font-variant-numeric: tabular-nums;
-            }
-
-            .pos-counter-page .pos-section-divider {
-                border-color: #e5e7eb;
-                opacity: 1;
-            }
-
-            .pos-counter-page .pos-section-divider-label {
-                font-size: 0.7rem;
-                letter-spacing: 0.05em;
-            }
-
-            .pos-counter-page .pos-customer-lookup-results {
-                position: relative;
-                z-index: 30;
-                max-height: 16rem;
-                overflow-y: auto;
-                border: var(--pos-border);
-                border-radius: 0.5rem;
-                box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
-            }
-
-            .pos-counter-page .pos-totals-row {
-                font-size: 0.9375rem;
-                padding: 0.2rem 0;
-            }
-
-            .pos-counter-page .pos-checkout-summary {
-                box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07);
-            }
-
-            .pos-counter-page .pos-totals-total {
-                color: #111827;
-            }
-
-            .pos-counter-page .pos-totals-total #pos-total {
-                color: #1d4ed8;
-            }
-
-            @media (min-width: 992px) {
-                .pos-counter-page .pos-counter-checkout-rail {
-                    position: sticky;
-                    top: 1rem;
-                    align-self: flex-start;
-                    z-index: 5;
-                }
-            }
-
-            .pos-counter-page .pos-unpaid-modal .modal-content {
-                border: var(--pos-border);
-                border-radius: var(--pos-radius);
-                box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
-            }
-        </style>
-    @endif
-@endpush
 
 @push('scripts')
     @if($operatingBranch)
@@ -1214,24 +1017,6 @@
                         return;
                     }
                     searchTimer = setTimeout(function () { loadProducts(query); }, 200);
-                });
-
-                document.addEventListener('keydown', function (event) {
-                    if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) {
-                        return;
-                    }
-                    const target = event.target;
-                    if (!target || !(target instanceof Element)) {
-                        return;
-                    }
-                    if (target.closest('input, textarea, select, [contenteditable="true"]')) {
-                        return;
-                    }
-                    if (!productInput) {
-                        return;
-                    }
-                    event.preventDefault();
-                    productInput.focus();
                 });
 
                 const serialSubmit = document.getElementById('pos-serial-submit');
