@@ -1,3 +1,12 @@
+## 4.2.161 — 2026-12-14 — Suppress deferred unassigned support appointment admin alert (P4 / PR #627)
+
+- **P4 (PR #627):** Skip in-app `SmartAssignmentUnassignedNotification` when `smart_assignment.deferred.enabled` is true; audit logs, `pending_smart_assignment`, and warning logs unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T033222Z`** (`cloud_uploaded`, `<24h` from **v4.2.160** deploy); **no new dump**.
+- Rollback target: **v4.2.160** / **`a7080d6a3`** (short **`a7080d6`**).
+- Merge commit (PR #627): **`38c7126ef`** (short **`38c7126`**).
+
 ## 4.2.160 — 2026-12-14 — P1 channel 422 alerts, P2 Startek ACPL Phase 2, P3 POS counter UI (PRs #624–#626)
 
 - **P1 (PR #624):** Operational in-app alert on paid commerce channel ingest HTTP 422 rejections (deduped; safe `try/catch` — no ingest persistence or response change).
