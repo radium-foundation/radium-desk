@@ -29,7 +29,7 @@ class Customer360HeaderIconsTest extends TestCase
 
     public function test_operations_header_renders_icon_only_controls_and_customer_shortcuts(): void
     {
-        [$agent, $incident] = $this->serviceIncident();
+        [$agent, $incident] = $this->serviceIncident(extraOrders: 1);
 
         WhatsAppCloudMessage::query()->create([
             'wamid' => 'wamid.P9-HEADER-1',
@@ -92,6 +92,7 @@ class Customer360HeaderIconsTest extends TestCase
         $this->assertStringContainsString('c360-icon-sup-badge', $html);
         $this->assertStringContainsString('title="Email (3 unreplied)"', $html);
         $this->assertStringContainsString('title="Total Orders (2)"', $html);
+        $this->assertStringContainsString('c360-icon-sup-badge--info', $html);
 
         $this->mock(IncomingEmailWorkspaceReadState::class, function ($mock): void {
             $mock->shouldReceive('unreadInboundCount')->andReturn(0);
@@ -103,6 +104,120 @@ class Customer360HeaderIconsTest extends TestCase
             ->getContent();
 
         $this->assertStringNotContainsString('title="Email (0 unreplied)"', $empty);
+    }
+
+    public function test_orders_shortcut_is_hidden_when_customer_has_at_most_one_order(): void
+    {
+        [$agent, $incident] = $this->serviceIncident(extraOrders: 0, highPriority: false);
+
+        $html = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('c360-header-shortcut--orders', $html);
+        $this->assertStringNotContainsString('c360-icon-sup-badge--info', $html);
+    }
+
+    public function test_orders_shortcut_renders_with_info_badge_when_customer_has_two_or_more_orders(): void
+    {
+        [$agent, $incident] = $this->serviceIncident(extraOrders: 1, highPriority: false);
+
+        $html = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('c360-header-shortcut--orders', $html);
+        $this->assertStringContainsString('c360-icon-sup-badge--info', $html);
+        $this->assertStringContainsString('title="Total Orders (2)"', $html);
+    }
+
+    public function test_high_priority_flag_hidden_when_closed_with_no_unreplied_whatsapp_or_email(): void
+    {
+        [$agent, $incident] = $this->serviceIncident(
+            status: IncidentStatus::Closed,
+            highPriority: true,
+        );
+
+        $this->mock(IncomingEmailWorkspaceReadState::class, function ($mock): void {
+            $mock->shouldReceive('unreadInboundCount')->andReturn(0);
+        });
+
+        $html = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('c360-stitch-priority-flag', $html);
+        $this->assertStringNotContainsString('Priority: High', $html);
+    }
+
+    public function test_high_priority_flag_visible_when_case_is_open(): void
+    {
+        [$agent, $incident] = $this->serviceIncident(
+            status: IncidentStatus::Open,
+            highPriority: true,
+        );
+
+        $html = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('c360-stitch-priority-flag', $html);
+        $this->assertStringContainsString('aria-label="Priority: High"', $html);
+    }
+
+    public function test_high_priority_flag_remains_visible_when_closed_with_unreplied_whatsapp(): void
+    {
+        [$agent, $incident] = $this->serviceIncident(
+            status: IncidentStatus::Closed,
+            highPriority: true,
+        );
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.P11-FLAG-CLOSED-WA',
+            'phone_number_id' => '100',
+            'wa_id' => '919876543211',
+            'customer_phone' => '9876543211',
+            'direction' => 'inbound',
+            'body' => 'Still waiting',
+            'message_type' => 'text',
+            'media_status' => 'none',
+            'delivery_status' => 'received',
+        ]);
+
+        $this->mock(IncomingEmailWorkspaceReadState::class, function ($mock): void {
+            $mock->shouldReceive('unreadInboundCount')->andReturn(0);
+        });
+
+        $html = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('c360-stitch-priority-flag', $html);
+    }
+
+    public function test_high_priority_flag_remains_visible_when_closed_with_unreplied_email(): void
+    {
+        [$agent, $incident] = $this->serviceIncident(
+            status: IncidentStatus::Closed,
+            highPriority: true,
+        );
+
+        $this->mock(IncomingEmailWorkspaceReadState::class, function ($mock): void {
+            $mock->shouldReceive('unreadInboundCount')->andReturn(2);
+        });
+
+        $html = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('c360-stitch-priority-flag', $html);
+        $this->assertStringContainsString('title="Email (2 unreplied)"', $html);
     }
 
     public function test_drawer_data_includes_header_count_fields(): void
@@ -124,8 +239,11 @@ class Customer360HeaderIconsTest extends TestCase
     /**
      * @return array{0: User, 1: Incident}
      */
-    private function serviceIncident(int $extraOrders = 0): array
-    {
+    private function serviceIncident(
+        int $extraOrders = 0,
+        IncidentStatus $status = IncidentStatus::Open,
+        bool $highPriority = true,
+    ): array {
         $agent = User::factory()->create();
         $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
 
@@ -164,11 +282,11 @@ class Customer360HeaderIconsTest extends TestCase
             'source' => IncidentSource::Call,
             'title' => 'Header icons case',
             'description' => 'Header icons case.',
-            'status' => IncidentStatus::Open,
+            'status' => $status,
             'created_by' => $agent->id,
             'updated_by' => $agent->id,
             'assigned_to_user_id' => $agent->id,
-            'high_priority' => true,
+            'high_priority' => $highPriority,
         ]);
 
         return [$agent, $incident];
