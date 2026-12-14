@@ -59,7 +59,7 @@ class Customer360HeaderIconsTest extends TestCase
         $this->assertStringContainsString('data-c360-snapshot-action="open-timeline"', $html);
         $this->assertStringContainsString('data-c360-email-open', $html);
         $this->assertStringNotContainsString('WhatsApp Chat', $html);
-        $this->assertStringNotContainsString('>Open<', $html);
+        $this->assertStringNotContainsString('>Open</button>', $html);
         $this->assertStringNotContainsString('>Needs Attention<', $html);
         $this->assertStringNotContainsString('c360-quick-toolbar-actions-badge', $html);
     }

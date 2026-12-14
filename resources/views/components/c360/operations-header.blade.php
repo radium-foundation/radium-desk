@@ -13,6 +13,8 @@
     'whatsappUnrepliedCount' => 0,
     'emailUnrepliedCount' => 0,
     'totalOrdersCount' => 0,
+    'customerOrders' => [],
+    'customerOrdersOverflow' => 0,
     'communicationSection' => [],
     'canViewWalletLedger' => false,
     'walletTabDisabled' => true,
@@ -90,6 +92,8 @@
     $waUnrepliedCount = max(0, (int) $whatsappUnrepliedCount);
     $emailUnrepliedCount = max(0, (int) $emailUnrepliedCount);
     $totalOrdersCount = max(0, (int) $totalOrdersCount);
+    $customerOrders = is_array($customerOrders ?? null) ? array_values($customerOrders) : [];
+    $customerOrdersOverflow = max(0, (int) ($customerOrdersOverflow ?? 0));
     $formatSupCount = static fn (int $count): string => $count > 99 ? '99+' : (string) $count;
 
     $attentionLabel = match (true) {
@@ -245,15 +249,95 @@
                 </span>
             @endif
             @if($showOrdersShortcut)
-                <button type="button"
-                        class="c360-header-shortcut c360-header-shortcut--orders"
-                        data-c360-snapshot-action="open-timeline"
-                        data-timeline-filter="all"
-                        title="{{ $ordersTooltip }}"
-                        aria-label="{{ $ordersTooltip }}">
-                    <i class="bi bi-bag-check" aria-hidden="true"></i>
-                    <span class="c360-icon-sup-badge c360-icon-sup-badge--info">{{ $formatSupCount($totalOrdersCount) }}</span>
-                </button>
+                <div class="c360-orders-popover-wrap" data-c360-orders-popover-wrap>
+                    <button type="button"
+                            class="c360-header-shortcut c360-header-shortcut--orders"
+                            data-c360-orders-toggle
+                            aria-haspopup="menu"
+                            aria-expanded="false"
+                            aria-controls="c360-orders-popover-{{ $incident->id }}"
+                            title="{{ $ordersTooltip }}"
+                            aria-label="{{ $ordersTooltip }}">
+                        <i class="bi bi-bag-check" aria-hidden="true"></i>
+                        <span class="c360-icon-sup-badge c360-icon-sup-badge--info">{{ $formatSupCount($totalOrdersCount) }}</span>
+                    </button>
+                    <div class="c360-orders-popover"
+                         id="c360-orders-popover-{{ $incident->id }}"
+                         role="menu"
+                         aria-label="Customer orders">
+                        <div class="c360-orders-popover-list">
+                            @forelse($customerOrders as $customerOrder)
+                                @php
+                                    $orderCode = (string) ($customerOrder['order_id'] ?? '');
+                                    $caseRef = filled($customerOrder['case_ref'] ?? null) ? (string) $customerOrder['case_ref'] : null;
+                                    $switchIncidentId = $customerOrder['incident_id'] ?? null;
+                                    $isCurrentOrder = (bool) ($customerOrder['is_current'] ?? false);
+                                    $productLabel = (string) ($customerOrder['product_label'] ?? '');
+                                    $orderDateLabel = (string) ($customerOrder['order_date_label'] ?? '');
+                                    $statusLabel = (string) ($customerOrder['status_label'] ?? '');
+                                @endphp
+                                @if($isCurrentOrder)
+                                    <div class="c360-orders-popover-item is-current" role="menuitem" aria-current="true" aria-disabled="true">
+                                        @include('components.c360.partials.orders-popover-row', [
+                                            'orderCode' => $orderCode,
+                                            'caseRef' => $caseRef,
+                                            'productLabel' => $productLabel,
+                                            'orderDateLabel' => $orderDateLabel,
+                                            'statusLabel' => $statusLabel,
+                                            'isCurrentOrder' => true,
+                                            'showNoCase' => false,
+                                        ])
+                                    </div>
+                                @elseif(filled($switchIncidentId))
+                                    <button type="button"
+                                            class="c360-orders-popover-item c360-orders-popover-switch"
+                                            role="menuitem"
+                                            data-c360-switch-incident
+                                            data-incident-id="{{ $switchIncidentId }}"
+                                            data-reference-label="{{ $caseRef ?: $orderCode }}">
+                                        @include('components.c360.partials.orders-popover-row', [
+                                            'orderCode' => $orderCode,
+                                            'caseRef' => $caseRef,
+                                            'productLabel' => $productLabel,
+                                            'orderDateLabel' => $orderDateLabel,
+                                            'statusLabel' => $statusLabel,
+                                            'isCurrentOrder' => false,
+                                            'showNoCase' => false,
+                                        ])
+                                    </button>
+                                @else
+                                    <a class="c360-orders-popover-item"
+                                       role="menuitem"
+                                       href="{{ route('orders.index', ['order_id' => $orderCode]) }}"
+                                       target="_blank"
+                                       rel="noopener">
+                                        @include('components.c360.partials.orders-popover-row', [
+                                            'orderCode' => $orderCode,
+                                            'caseRef' => $caseRef,
+                                            'productLabel' => $productLabel,
+                                            'orderDateLabel' => $orderDateLabel,
+                                            'statusLabel' => $statusLabel,
+                                            'isCurrentOrder' => false,
+                                            'showNoCase' => true,
+                                        ])
+                                    </a>
+                                @endif
+                            @empty
+                                <p class="c360-orders-popover-empty">No orders to show</p>
+                            @endforelse
+                        </div>
+                        @if($customerOrdersOverflow > 0)
+                            <p class="c360-orders-popover-more">+{{ $customerOrdersOverflow }} more</p>
+                        @endif
+                        <button type="button"
+                                class="c360-orders-popover-timeline"
+                                role="menuitem"
+                                data-c360-snapshot-action="open-timeline"
+                                data-timeline-filter="all">
+                            Open Full Timeline →
+                        </button>
+                    </div>
+                </div>
             @endif
         </div>
         <div class="c360-stitch-header-row-end">
