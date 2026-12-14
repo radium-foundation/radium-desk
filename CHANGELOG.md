@@ -1,3 +1,12 @@
+## 4.2.174 — 2026-12-14 — International 10-digit WhatsApp wa_id reply + display (P20 / PR #643)
+
+- **P20 (PR #643):** WhatsApp Cloud replies to existing threads no longer prepend `91` to every 10-digit `wa_id`, so international numbers such as Singapore `6592973016` send to Meta as `6592973016` (not `916592973016`), outbound rows stay on the same thread, and inbox display shows `+6592973016` instead of `+91 65929 73016`. Indian 12-digit `wa_id`s and raw 10-digit local order phones without a matching `wa_id` row still normalize to `91` + digits.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.173** / **`dab66c4d5`** (short **`dab66c4`**).
+- Application merge (PR #643): **`140ab833c`** (short **`140ab83`**).
+
 ## 4.2.173 — 2026-12-14 — Unbound ambiguous Shiprocket courier refresh (P19 / PR #642)
 
 - **P19 (PR #642):** Hardware fulfilment no longer deadlocks when a Shiprocket create timed out left an unbound `ambiguous` shipment and the courier quote expired: operators can refresh courier options on that row, and Ship & Generate Label re-selects the same `courier_id` when Shiprocket still returns it (or prompts confirm/select when it does not). Start Shipment modal section title renders `Ship & generate label` without a double-escaped ampersand.
