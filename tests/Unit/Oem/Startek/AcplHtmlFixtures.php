@@ -57,28 +57,69 @@ HTML,
         );
     }
 
+    /**
+     * Brand-new unactivated stock: no warranty date and no last registration.
+     * An already-activated device with expired validity belongs in
+     * deviceSearchResultPreviouslyActivatedExpired() and must use Phase 3 renewal.
+     */
     public static function deviceSearchResultInactive(string $serial = 'M240353772'): string
     {
         return self::formPage(
             viewState: 'RESULT_VS',
             body: <<<HTML
 <span id="lblDeviceSrNo">{$serial}</span>
-<span id="lblDeviceCode">uuid-device</span>
+<span id="lblDeviceCode">STOCK-UNACTIVATED</span>
 <span id="lblDeviceFirmare">V2.07</span>
-<span id="lblValidity">01-01-2020</span>
-<span id="lblWarranty">01-01-2019</span>
+<span id="lblValidity"></span>
+<span id="lblWarranty"></span>
 <span id="lblBlock">NO</span>
-<span id="lblLastReg">2020-01-01 10:00:00</span>
+<span id="lblLastReg"></span>
 HTML,
         );
     }
 
-    public static function subscriptionWalletPage(string $viewState = 'WALLET_VS'): string
+    /**
+     * Already activated, validity expired. Mirrors live lookup shape for M240402077
+     * (validity 2026-11-26, warranty 2025-11-09, device code present).
+     */
+    public static function deviceSearchResultPreviouslyActivatedExpired(string $serial = 'M240402077'): string
+    {
+        return self::formPage(
+            viewState: 'RESULT_VS',
+            body: <<<HTML
+<span id="lblDeviceSrNo">{$serial}</span>
+<span id="lblDeviceCode">uuid-already-activated</span>
+<span id="lblDeviceFirmare">V2.07</span>
+<span id="lblValidity">26-11-2026</span>
+<span id="lblWarranty">09-11-2025</span>
+<span id="lblBlock">NO</span>
+<span id="lblLastReg">2025-11-09 10:00:00</span>
+HTML,
+        );
+    }
+
+    public static function deviceSearchResultRenewed(string $serial = 'M240402077'): string
+    {
+        return self::formPage(
+            viewState: 'RESULT_RENEWED_VS',
+            body: <<<HTML
+<span id="lblDeviceSrNo">{$serial}</span>
+<span id="lblDeviceCode">uuid-already-activated</span>
+<span id="lblDeviceFirmare">V2.07</span>
+<span id="lblValidity">26-11-2027</span>
+<span id="lblWarranty">09-11-2025</span>
+<span id="lblBlock">NO</span>
+<span id="lblLastReg">2026-12-14 19:00:00</span>
+HTML,
+        );
+    }
+
+    public static function subscriptionWalletPage(string $viewState = 'WALLET_VS', string $credit = '36830.80'): string
     {
         return self::formPage(
             viewState: $viewState,
             body: <<<HTML
-<span id="lblDealerCredit">36830.80</span>
+<span id="lblDealerCredit">{$credit}</span>
 <span id="lblOriginalPrice1Year">200</span>
 <span id="lblPrice1Year">160</span>
 <span id="lblOriginalPrice2Years">400</span>
@@ -96,27 +137,50 @@ HTML,
     {
         return self::formPage(
             viewState: $viewState,
-            body: <<<HTML
+            body: <<<'HTML'
 <input type="radio" name="subscription" value="1Y" checked="checked" />
 <input type="submit" name="btnNextSummary" value="Continue to summary" />
 HTML,
         );
     }
 
-    public static function subscriptionSummaryStep(): string
-    {
+    public static function subscriptionSummaryStep(
+        string $total = '200.60',
+        ?string $confirmValue = null,
+        int $selfCount = 0,
+        int $otherCount = 1,
+    ): string {
+        $confirm = '';
+        if ($confirmValue !== null) {
+            $escaped = htmlspecialchars($confirmValue, ENT_QUOTES);
+            $confirm = '<input type="submit" name="btnConfirm" value="'.$escaped.'" id="btnConfirm" />';
+        }
+
         return self::formPage(
             viewState: 'SUMMARY_VS',
             body: <<<HTML
-<span id="lblSelfCount">0</span>
-<span id="lblOtherCount">1</span>
+<span id="lblSelfCount">{$selfCount}</span>
+<span id="lblOtherCount">{$otherCount}</span>
 <span id="lblSubscriptionType">1 Year</span>
 <span id="lblSelfPrice">0.00</span>
 <span id="lblOtherPrice">200.00</span>
 <span id="lblDiscountSelf">0.00</span>
 <span id="lblDiscountOther">30.00</span>
 <span id="lblGst">30.6</span>
-<span id="lblTotalAmount">200.60</span>
+<span id="lblTotalAmount">{$total}</span>
+{$confirm}
+HTML,
+        );
+    }
+
+    public static function renewalSuccessResult(string $serial = 'M240402077'): string
+    {
+        return self::formPage(
+            viewState: 'RENEWAL_SUCCESS_VS',
+            body: <<<HTML
+<p>RD service subscription extended successfully for {$serial}.</p>
+<p>Transaction reference number: ACPL-REN-99001</p>
+<p>Validity date: 26-11-2027</p>
 HTML,
         );
     }
@@ -125,7 +189,7 @@ HTML,
     {
         return self::formPage(
             viewState: $viewState,
-            body: <<<HTML
+            body: <<<'HTML'
 <h1>Device activation</h1>
 <p>Activate devices that are blocked pending OEM registration.</p>
 <textarea name="txtSrnoList" id="txtSrnoList" rows="8" cols="20"></textarea>

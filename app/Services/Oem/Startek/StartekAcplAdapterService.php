@@ -2,12 +2,15 @@
 
 namespace App\Services\Oem\Startek;
 
+use App\Services\Notifications\OperationalAlertHooks;
 use App\Services\Oem\Startek\Data\StartekActivationResultData;
 use App\Services\Oem\Startek\Data\StartekDeviceInfoData;
 use App\Services\Oem\Startek\Data\StartekRenewalQuoteData;
+use App\Services\Oem\Startek\Data\StartekRenewalResultData;
 use App\Services\Oem\Startek\Data\StartekWalletSummaryData;
 use App\Services\Oem\Startek\Exceptions\StartekAcplActivationInProgressException;
 use App\Services\Oem\Startek\Exceptions\StartekAcplDisabledException;
+use App\Services\Oem\Startek\Exceptions\StartekAcplRenewalInProgressException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -22,6 +25,14 @@ final class StartekAcplAdapterService
     private const ACTIVATION_PATH = '/AcplPurchase/OemDeviceActivation.aspx';
 
     public const WALLET_CACHE_KEY = 'startek.acpl.wallet.summary';
+
+    private const RENEWAL_PREVIEW_CACHE_PREFIX = 'startek.acpl.renew.preview.';
+
+    private const RENEWAL_PREVIEW_TTL_SECONDS = 300;
+
+    private const RENEWAL_LOCK_SECONDS = 90;
+
+    private const RENEWAL_PRICE_DRIFT_TOLERANCE = 0.01;
 
     public function __construct(
         private readonly StartekAdapterConfiguration $configuration,
@@ -147,6 +158,212 @@ final class StartekAcplAdapterService
         $summaryHtml = $this->transport->postForm(self::SUBSCRIPTION_PATH, $summaryFields);
 
         return $this->subscriptionParser->parseQuoteSummary($summaryHtml, $normalized, $plan);
+    }
+
+    /**
+     * One serial per call. Dry-run never posts btnConfirm. Live renewal requires the env flag,
+     * a single-use preview token, and an atomic per-serial lock.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    public function renewSubscription(string $serial, string $plan = '1Y', array $options = [], bool $dryRun = true): StartekRenewalResultData
+    {
+        $this->assertLiveAllowed();
+        $normalized = $this->normalizeSerial($serial);
+        if ($normalized === null) {
+            throw new InvalidArgumentException('Serial number is required.');
+        }
+
+        $plan = $this->normalizePlan($plan);
+        $orderReference = trim((string) ($options['order_reference'] ?? ''));
+        $userId = (int) ($options['user_id'] ?? 0);
+
+        $device = $this->lookupDevice($normalized);
+        $quote = $this->previewRenewalQuote([$normalized], $plan);
+        $wallet = $this->getWalletSummary(forceRefresh: true);
+        $devicePayload = $this->devicePayload($device);
+        $blockReason = $this->renewalBlockReason($device, $quote, $wallet);
+        $totalPayable = round($quote->totalPayable, 2);
+        $walletBefore = round($wallet->availableCredit, 2);
+        $projectedWalletAfter = round($walletBefore - $totalPayable, 2);
+
+        if ($dryRun) {
+            if ($blockReason !== null) {
+                return $this->makeRenewalResult(
+                    serial: $normalized,
+                    plan: $plan,
+                    status: StartekRenewalResultData::STATUS_INELIGIBLE,
+                    message: $blockReason,
+                    dryRun: true,
+                    renewalAllowed: false,
+                    previousValidityDate: $device->validityDate,
+                    totalPayable: $totalPayable,
+                    walletBefore: $walletBefore,
+                    quote: $quote->toArray(),
+                    device: $devicePayload,
+                );
+            }
+
+            if ($userId <= 0) {
+                throw new InvalidArgumentException('Authenticated user is required to preview a renewal.');
+            }
+
+            $previewToken = $this->issueRenewalPreviewToken(
+                $normalized,
+                $plan,
+                $totalPayable,
+                $orderReference,
+                $userId,
+            );
+
+            return $this->makeRenewalResult(
+                serial: $normalized,
+                plan: $plan,
+                status: StartekRenewalResultData::STATUS_PREVIEW,
+                message: 'Dry-run preview only — no ACPL renewal confirm will be sent.',
+                dryRun: true,
+                renewalAllowed: true,
+                previousValidityDate: $device->validityDate,
+                totalPayable: $totalPayable,
+                walletBefore: $walletBefore,
+                walletAfter: $projectedWalletAfter,
+                previewToken: $previewToken,
+                quote: $quote->toArray(),
+                device: $devicePayload,
+            );
+        }
+
+        if (! $this->configuration->isRenewalEnabled()) {
+            throw new StartekAcplDisabledException('Startek ACPL RD service renewal is disabled.');
+        }
+
+        if ($blockReason !== null) {
+            return $this->makeRenewalResult(
+                serial: $normalized,
+                plan: $plan,
+                status: StartekRenewalResultData::STATUS_INELIGIBLE,
+                message: $blockReason,
+                dryRun: false,
+                renewalAllowed: false,
+                previousValidityDate: $device->validityDate,
+                totalPayable: $totalPayable,
+                walletBefore: $walletBefore,
+                quote: $quote->toArray(),
+                device: $devicePayload,
+            );
+        }
+
+        $previewToken = trim((string) ($options['preview_token'] ?? ''));
+        if ($previewToken === '') {
+            throw new InvalidArgumentException('Preview token is required.');
+        }
+
+        $previewPayload = $this->readRenewalPreviewToken($previewToken, $normalized, $plan, $userId, $orderReference);
+        $previewedTotal = round((float) ($previewPayload['total_payable'] ?? 0), 2);
+
+        $lock = Cache::lock('startek.acpl.renew.'.$normalized, self::RENEWAL_LOCK_SECONDS);
+        if (! $lock->get()) {
+            throw new StartekAcplRenewalInProgressException(
+                'A renewal request for this serial is already in progress. Please wait and try again.',
+            );
+        }
+
+        try {
+            $this->readRenewalPreviewToken($previewToken, $normalized, $plan, $userId, $orderReference);
+            $this->consumeRenewalPreviewToken($previewToken);
+
+            $page = $this->transport->getPage(self::SUBSCRIPTION_PATH);
+            $filterFields = $this->formBuilder->buildFreshSubmission($page, [
+                'txtSrnoList' => $normalized,
+                'btnFilter' => 'Check serial numbers',
+            ]);
+            $stepTwoHtml = $this->transport->postForm(self::SUBSCRIPTION_PATH, $filterFields);
+            $summaryFields = $this->formBuilder->buildFreshSubmission($stepTwoHtml, [
+                'subscription' => $plan,
+                'btnNextSummary' => 'Continue to summary',
+            ]);
+            $summaryHtml = $this->transport->postForm(self::SUBSCRIPTION_PATH, $summaryFields);
+            $freshQuote = $this->subscriptionParser->parseQuoteSummary($summaryHtml, [$normalized], $plan);
+            $freshTotal = round($freshQuote->totalPayable, 2);
+
+            if ($freshTotal > $previewedTotal + self::RENEWAL_PRICE_DRIFT_TOLERANCE) {
+                return $this->makeRenewalResult(
+                    serial: $normalized,
+                    plan: $plan,
+                    status: StartekRenewalResultData::STATUS_FAILED,
+                    message: sprintf(
+                        'ACPL renewal total increased from %.2f to %.2f. Confirm was not submitted. Run preview again.',
+                        $previewedTotal,
+                        $freshTotal,
+                    ),
+                    dryRun: false,
+                    renewalAllowed: false,
+                    previousValidityDate: $device->validityDate,
+                    totalPayable: $freshTotal,
+                    walletBefore: $walletBefore,
+                    walletAfter: $walletBefore,
+                    quote: $freshQuote->toArray(),
+                    device: $devicePayload,
+                );
+            }
+
+            $confirmButton = $this->subscriptionParser->extractConfirmButton($summaryHtml);
+            if ($confirmButton === null) {
+                return $this->makeRenewalResult(
+                    serial: $normalized,
+                    plan: $plan,
+                    status: StartekRenewalResultData::STATUS_FAILED,
+                    message: 'ACPL summary did not include a confirm button. Renewal was not submitted.',
+                    dryRun: false,
+                    renewalAllowed: false,
+                    previousValidityDate: $device->validityDate,
+                    totalPayable: $freshTotal,
+                    walletBefore: $walletBefore,
+                    walletAfter: $walletBefore,
+                    quote: $freshQuote->toArray(),
+                    device: $devicePayload,
+                );
+            }
+
+            $confirmFields = $this->formBuilder->buildFreshSubmission($summaryHtml, [
+                $confirmButton['name'] => $confirmButton['value'],
+            ]);
+            $resultHtml = $this->transport->postForm(self::SUBSCRIPTION_PATH, $confirmFields);
+            $parsed = $this->subscriptionParser->parseRenewalResponse($resultHtml, $normalized, $plan);
+            Cache::forget(self::WALLET_CACHE_KEY);
+
+            $newValidity = $parsed['new_validity_date'] ?? null;
+            try {
+                $refreshed = $this->lookupDevice($normalized);
+                if ($refreshed->validityDate !== null) {
+                    $newValidity = $refreshed->validityDate;
+                }
+            } catch (\Throwable) {
+                // Best-effort readback of the new validity date.
+            }
+
+            $renewed = ($parsed['status'] ?? '') === StartekRenewalResultData::STATUS_RENEWED;
+            $chargedTotal = $renewed ? $freshTotal : $totalPayable;
+
+            return $this->makeRenewalResult(
+                serial: $normalized,
+                plan: $plan,
+                status: (string) ($parsed['status'] ?? StartekRenewalResultData::STATUS_UNCERTAIN),
+                message: (string) ($parsed['message'] ?? 'ACPL renewal returned an uncertain response.'),
+                dryRun: false,
+                renewalAllowed: false,
+                oemReference: $parsed['oem_reference'] ?? null,
+                previousValidityDate: $device->validityDate,
+                newValidityDate: $newValidity,
+                totalPayable: $chargedTotal,
+                walletBefore: $walletBefore,
+                walletAfter: $renewed ? round($walletBefore - $freshTotal, 2) : $walletBefore,
+                quote: $freshQuote->toArray(),
+                device: $devicePayload,
+            );
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
@@ -295,7 +512,19 @@ final class StartekAcplAdapterService
             }
         }
 
+        if ($this->hasPriorActivation($device)) {
+            return StartekActivationResultData::STATUS_RENEWAL_REQUIRED;
+        }
+
         return null;
+    }
+
+    private function hasPriorActivation(StartekDeviceInfoData $device): bool
+    {
+        $warranty = trim((string) ($device->warrantyDate ?? ''));
+        $lastRegistration = trim((string) ($device->lastRegistration ?? ''));
+
+        return $warranty !== '' || $lastRegistration !== '';
     }
 
     private function ineligibilityMessage(string $status): string
@@ -303,8 +532,178 @@ final class StartekAcplAdapterService
         return match ($status) {
             StartekActivationResultData::STATUS_BLOCKED => 'Device is blocked on ACPL and cannot be activated.',
             StartekActivationResultData::STATUS_ALREADY_ACTIVE => 'Device already has active validity and does not need activation.',
+            StartekActivationResultData::STATUS_RENEWAL_REQUIRED => 'Device was already activated on ACPL. Use RD Service Renewal (Phase 3) instead of first-time Device Activation.',
             default => 'Device is not eligible for activation.',
         };
+    }
+
+    private function renewalBlockReason(
+        StartekDeviceInfoData $device,
+        StartekRenewalQuoteData $quote,
+        StartekWalletSummaryData $wallet,
+    ): ?string {
+        if ($device->isBlocked === true) {
+            return 'Device is blocked on ACPL and cannot be renewed.';
+        }
+
+        if (($quote->selfCount + $quote->otherCount) < 1) {
+            return 'Serial not eligible for selected renewal plan on ACPL.';
+        }
+
+        if (round($quote->totalPayable, 2) <= 0) {
+            return 'ACPL renewal quote has no payable amount.';
+        }
+
+        if (round($wallet->availableCredit, 2) < round($quote->totalPayable, 2)) {
+            return 'Insufficient ACPL wallet balance.';
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $quote
+     * @param  array<string, mixed>|null  $device
+     */
+    private function makeRenewalResult(
+        string $serial,
+        string $plan,
+        string $status,
+        string $message,
+        bool $dryRun,
+        bool $renewalAllowed,
+        ?string $oemReference = null,
+        ?string $previousValidityDate = null,
+        ?string $newValidityDate = null,
+        float $totalPayable = 0.0,
+        ?float $walletBefore = null,
+        ?float $walletAfter = null,
+        ?string $previewToken = null,
+        ?array $quote = null,
+        ?array $device = null,
+    ): StartekRenewalResultData {
+        return new StartekRenewalResultData(
+            serial: $serial,
+            plan: $plan,
+            status: $status,
+            oemReference: $oemReference,
+            previousValidityDate: $previousValidityDate,
+            newValidityDate: $newValidityDate,
+            totalPayable: $totalPayable,
+            walletBefore: $walletBefore,
+            walletAfter: $walletAfter,
+            message: $message,
+            dryRun: $dryRun,
+            renewalAllowed: $renewalAllowed,
+            previewToken: $previewToken,
+            quote: $quote,
+            device: $device,
+        );
+    }
+
+    private function issueRenewalPreviewToken(
+        string $serial,
+        string $plan,
+        float $totalPayable,
+        string $orderReference,
+        int $userId,
+    ): string {
+        $nonce = Str::random(40);
+        $payload = [
+            'serial' => $serial,
+            'plan' => $plan,
+            'total_payable' => round($totalPayable, 2),
+            'order_reference' => $orderReference,
+            'user_id' => $userId,
+        ];
+        $signature = $this->renewalPreviewSignature($nonce, $payload);
+        Cache::put(
+            self::RENEWAL_PREVIEW_CACHE_PREFIX.$nonce,
+            $payload + ['signature' => $signature],
+            now()->addSeconds(self::RENEWAL_PREVIEW_TTL_SECONDS),
+        );
+
+        return $nonce.'.'.$signature;
+    }
+
+    /**
+     * @return array{serial: string, plan: string, total_payable: float, order_reference: string, user_id: int}
+     */
+    private function readRenewalPreviewToken(
+        string $token,
+        string $serial,
+        string $plan,
+        int $userId,
+        string $orderReference,
+    ): array {
+        $parsed = $this->parseRenewalPreviewToken($token);
+        $cached = Cache::get(self::RENEWAL_PREVIEW_CACHE_PREFIX.$parsed['nonce']);
+        if (! is_array($cached)) {
+            throw new InvalidArgumentException('Preview token is invalid or expired.');
+        }
+
+        $payload = [
+            'serial' => (string) ($cached['serial'] ?? ''),
+            'plan' => (string) ($cached['plan'] ?? ''),
+            'total_payable' => round((float) ($cached['total_payable'] ?? 0), 2),
+            'order_reference' => (string) ($cached['order_reference'] ?? ''),
+            'user_id' => (int) ($cached['user_id'] ?? 0),
+        ];
+        $expected = $this->renewalPreviewSignature($parsed['nonce'], $payload);
+        $storedSignature = (string) ($cached['signature'] ?? '');
+        if (! hash_equals($expected, $parsed['signature']) || ! hash_equals($expected, $storedSignature)) {
+            throw new InvalidArgumentException('Preview token is invalid or expired.');
+        }
+
+        if ($payload['serial'] !== $serial
+            || $payload['plan'] !== $plan
+            || $payload['user_id'] !== $userId
+            || $payload['order_reference'] !== $orderReference) {
+            throw new InvalidArgumentException('Preview token does not match this renewal request.');
+        }
+
+        return $payload;
+    }
+
+    private function consumeRenewalPreviewToken(string $token): void
+    {
+        $parsed = $this->parseRenewalPreviewToken($token);
+        Cache::forget(self::RENEWAL_PREVIEW_CACHE_PREFIX.$parsed['nonce']);
+    }
+
+    /**
+     * @return array{nonce: string, signature: string}
+     */
+    private function parseRenewalPreviewToken(string $token): array
+    {
+        $parts = explode('.', $token, 2);
+        $nonce = $parts[0] ?? '';
+        $signature = $parts[1] ?? '';
+        if (strlen($nonce) !== 40 || strlen($signature) !== 64) {
+            throw new InvalidArgumentException('Preview token is invalid or expired.');
+        }
+
+        return [
+            'nonce' => $nonce,
+            'signature' => $signature,
+        ];
+    }
+
+    /**
+     * @param  array{serial: string, plan: string, total_payable: float, order_reference: string, user_id: int}  $payload
+     */
+    private function renewalPreviewSignature(string $nonce, array $payload): string
+    {
+        $canonical = implode('|', [
+            $nonce,
+            $payload['serial'],
+            $payload['plan'],
+            number_format($payload['total_payable'], 2, '.', ''),
+            $payload['order_reference'],
+            (string) $payload['user_id'],
+        ]);
+
+        return hash_hmac('sha256', $canonical, (string) config('app.key'));
     }
 
     private function maybeDispatchWalletLowBalanceAlert(float $balance): void
@@ -315,7 +714,7 @@ final class StartekAcplAdapterService
         }
 
         try {
-            app(\App\Services\Notifications\OperationalAlertHooks::class)->acplLowBalance($balance, $threshold);
+            app(OperationalAlertHooks::class)->acplLowBalance($balance, $threshold);
         } catch (\Throwable) {
             // Best-effort alert only.
         }

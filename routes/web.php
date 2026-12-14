@@ -349,6 +349,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('quote-preview', [StartekAcplController::class, 'quotePreview'])->name('quote-preview');
         Route::post('activate-preview', [StartekAcplController::class, 'activatePreview'])->name('activate-preview');
         Route::post('activate', [StartekAcplController::class, 'activate'])->name('activate');
+        Route::post('renew-preview', [StartekAcplController::class, 'renewPreview'])->name('renew-preview');
+        Route::post('renew', [StartekAcplController::class, 'renew'])->name('renew');
     });
     Route::get('dashboard/service-cases/{incident}/customer-360', [Customer360Controller::class, 'show'])
         ->name('dashboard.service-cases.customer-360');

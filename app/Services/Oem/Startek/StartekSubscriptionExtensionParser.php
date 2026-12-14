@@ -3,8 +3,10 @@
 namespace App\Services\Oem\Startek;
 
 use App\Services\Oem\Startek\Data\StartekRenewalQuoteData;
+use App\Services\Oem\Startek\Data\StartekRenewalResultData;
 use App\Services\Oem\Startek\Data\StartekWalletSummaryData;
 use DOMDocument;
+use DOMElement;
 use DOMXPath;
 use RuntimeException;
 
@@ -54,6 +56,78 @@ final class StartekSubscriptionExtensionParser
         );
     }
 
+    /**
+     * @return array{name: string, value: string}|null
+     */
+    public function extractConfirmButton(string $summaryHtml): ?array
+    {
+        $xpath = $this->xpath($summaryHtml);
+        $node = $xpath->query('//input[@name="btnConfirm"] | //button[@name="btnConfirm"]')?->item(0);
+        if (! $node instanceof DOMElement || ! $node->hasAttribute('value')) {
+            return null;
+        }
+
+        $value = $node->getAttribute('value');
+        if ($value === '') {
+            return null;
+        }
+
+        return [
+            'name' => 'btnConfirm',
+            'value' => $value,
+        ];
+    }
+
+    /**
+     * @return array{status: string, oem_reference: ?string, new_validity_date: ?string, message: string}
+     */
+    public function parseRenewalResponse(string $html, string $serial, string $plan): array
+    {
+        $redactedMessage = StartekLogRedactor::redactString($this->visibleText($html));
+        $lower = strtolower($redactedMessage);
+        $oemReference = $this->extractOemReference($html);
+        $newValidityDate = $this->extractValidityDate($html);
+
+        $extended = str_contains($lower, 'subscription extended')
+            || str_contains($lower, 'validity extended')
+            || str_contains($lower, 'renewal successful')
+            || (str_contains($lower, 'successfully') && (str_contains($lower, 'extend') || str_contains($lower, 'renew')));
+
+        if ($extended) {
+            return [
+                'status' => StartekRenewalResultData::STATUS_RENEWED,
+                'oem_reference' => $oemReference,
+                'new_validity_date' => $newValidityDate,
+                'message' => sprintf('RD service validity extended successfully for %s (%s).', $serial, $plan),
+            ];
+        }
+
+        $failed = str_contains($lower, 'insufficient')
+            || str_contains($lower, 'not eligible')
+            || str_contains($lower, 'blocked')
+            || str_contains($lower, 'failed')
+            || str_contains($lower, 'error')
+            || str_contains($lower, 'declined');
+
+        if ($failed) {
+            return [
+                'status' => StartekRenewalResultData::STATUS_FAILED,
+                'oem_reference' => $oemReference,
+                'new_validity_date' => $newValidityDate,
+                'message' => $redactedMessage !== '' ? mb_substr($redactedMessage, 0, 500) : 'ACPL renewal failed.',
+            ];
+        }
+
+        return [
+            'status' => StartekRenewalResultData::STATUS_UNCERTAIN,
+            'oem_reference' => $oemReference,
+            'new_validity_date' => $newValidityDate,
+            'message' => $redactedMessage !== ''
+                ? mb_substr($redactedMessage, 0, 500)
+                : 'ACPL renewal returned an uncertain response. Verify the device before retrying.',
+        ];
+    }
+
     private function label(DOMXPath $xpath, string $id): ?string
     {
         $node = $xpath->query(sprintf('//*[@id="%s"]', $id))?->item(0);
@@ -94,5 +168,42 @@ final class StartekSubscriptionExtensionParser
         }
 
         return new DOMXPath($document);
+    }
+
+    private function extractOemReference(string $html): ?string
+    {
+        if (preg_match('/(?:reference|transaction|receipt)\s*(?:no\.?|number|#)\s*[:\-]?\s*([A-Z0-9\-]{6,})/i', $html, $match)) {
+            return $match[1];
+        }
+
+        return null;
+    }
+
+    private function extractValidityDate(string $html): ?string
+    {
+        if (preg_match('/valid(?:ity)?\s*(?:until|till|date)?\s*[:\-]?\s*(\d{2}-\d{2}-\d{4})/i', $html, $match)) {
+            return $this->normalizeDate($match[1]);
+        }
+
+        return null;
+    }
+
+    private function normalizeDate(string $raw): ?string
+    {
+        $parts = explode('-', $raw);
+        if (count($parts) !== 3) {
+            return null;
+        }
+
+        return sprintf('%s-%s-%s', $parts[2], $parts[1], $parts[0]);
+    }
+
+    private function visibleText(string $html): string
+    {
+        $text = strip_tags(str_replace(['<br>', '<br/>', '<br />'], "\n", $html));
+        $text = html_entity_decode($text);
+        $redacted = StartekLogRedactor::redactString($text);
+
+        return trim(preg_replace('/\s+/', ' ', $redacted) ?? '');
     }
 }

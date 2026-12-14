@@ -1,5 +1,6 @@
 @php
     $startekActivationEnabled = (bool) config('startek.activation_enabled', false);
+    $startekRenewalEnabled = config('startek.renewal_enabled') === true;
 @endphp
 <section class="card border-0 shadow-sm mb-4" id="startek-acpl-panel"
          data-wallet-url="{{ route('oem.startek.wallet') }}"
@@ -7,12 +8,15 @@
          data-lookup-url="{{ route('oem.startek.lookup') }}"
          data-activate-preview-url="{{ route('oem.startek.activate-preview') }}"
          data-activate-url="{{ route('oem.startek.activate') }}"
-         data-activation-enabled="{{ $startekActivationEnabled ? '1' : '0' }}">
+         data-activation-enabled="{{ $startekActivationEnabled ? '1' : '0' }}"
+         data-renew-preview-url="{{ route('oem.startek.renew-preview') }}"
+         data-renew-url="{{ route('oem.startek.renew') }}"
+         data-renewal-enabled="{{ $startekRenewalEnabled ? '1' : '0' }}">
     <div class="card-body">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>
                 <h2 class="h5 mb-1">Startek ACPL</h2>
-                <p class="text-muted small mb-0">Wallet, renewal quote preview (read-only), and gated device activation (Phase 2).</p>
+                <p class="text-muted small mb-0">Wallet, renewal quote preview (read-only), gated device activation (Phase 2), and gated RD service renewal (Phase 3).</p>
             </div>
             <button type="button" class="btn btn-outline-secondary btn-sm" id="startek-acpl-refresh-wallet">Refresh wallet</button>
         </div>
@@ -72,6 +76,57 @@
             </button>
             <span class="small text-muted" id="startek-acpl-activation-status"></span>
         </div>
+
+        <hr class="my-4">
+
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <h3 class="h6 mb-0">RD Service Renewal (Phase 3)</h3>
+            @if ($startekRenewalEnabled)
+                <span class="badge text-bg-success">Enabled</span>
+            @else
+                <span class="badge text-bg-secondary">Disabled in .env</span>
+            @endif
+        </div>
+        <p class="text-muted small">Step 1 previews eligibility and the exact payable amount. Step 2 extends RD validity on ACPL only when <code>STARTEK_ACPL_RENEWAL_ENABLED=true</code> and the preview is still valid.</p>
+
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label small" for="startek-acpl-renewal-serial">Serial number</label>
+                <input type="text" class="form-control form-control-sm" id="startek-acpl-renewal-serial" placeholder="M240402077" autocomplete="off" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small" for="startek-acpl-renewal-plan">Plan</label>
+                <select class="form-select form-select-sm" id="startek-acpl-renewal-plan">
+                    <option value="1Y">1 year (1Y)</option>
+                    <option value="2Y">2 years (2Y)</option>
+                    <option value="1W">1Y Warranty (1W)</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small" for="startek-acpl-renewal-order">Order reference</label>
+                <input type="text" class="form-control form-control-sm" id="startek-acpl-renewal-order" placeholder="RDS11760" autocomplete="off" />
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button type="button" class="btn btn-outline-primary btn-sm w-100" id="startek-acpl-renewal-preview">Check &amp; Preview Renewal</button>
+            </div>
+        </div>
+
+        <div class="small border rounded p-2 mt-2 mb-2 d-none" id="startek-acpl-renewal-summary"></div>
+        <details class="small mb-3">
+            <summary>Raw response</summary>
+            <pre class="small bg-light border rounded p-2 mt-2 mb-0" id="startek-acpl-renewal-preview-result" style="max-height: 14rem; overflow: auto;">Run step 1 to preview renewal.</pre>
+        </details>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button"
+                    class="btn btn-danger btn-sm"
+                    id="startek-acpl-renewal-confirm"
+                    disabled
+                    aria-disabled="true">
+                Confirm &amp; Extend RD Validity
+            </button>
+            <span class="small text-muted" id="startek-acpl-renewal-status"></span>
+        </div>
     </div>
 </section>
 <script>
@@ -83,7 +138,10 @@
     const lookupUrl = panel.dataset.lookupUrl;
     const activatePreviewUrl = panel.dataset.activatePreviewUrl;
     const activateUrl = panel.dataset.activateUrl;
+    const renewPreviewUrl = panel.dataset.renewPreviewUrl;
+    const renewUrl = panel.dataset.renewUrl;
     const activationEnabled = panel.dataset.activationEnabled === '1';
+    const renewalEnabled = panel.dataset.renewalEnabled === '1';
     const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
     const balanceEl = document.getElementById('startek-acpl-wallet-balance');
     const walletMeta = document.getElementById('startek-acpl-wallet-meta');
@@ -91,7 +149,53 @@
     const previewOut = document.getElementById('startek-acpl-activation-preview-result');
     const activationStatus = document.getElementById('startek-acpl-activation-status');
     const confirmBtn = document.getElementById('startek-acpl-activation-confirm');
+    const renewalSummary = document.getElementById('startek-acpl-renewal-summary');
+    const renewalPreviewOut = document.getElementById('startek-acpl-renewal-preview-result');
+    const renewalStatus = document.getElementById('startek-acpl-renewal-status');
+    const renewalConfirmBtn = document.getElementById('startek-acpl-renewal-confirm');
     let activateInFlight = false;
+    let renewInFlight = false;
+    let renewalPreview = null;
+
+    const inr = (value) => {
+        const amount = Number(value);
+        if (!Number.isFinite(amount)) return '—';
+        return '₹' + amount.toFixed(2);
+    };
+
+    const renewalField = (id) => document.getElementById(id)?.value?.trim() ?? '';
+
+    const clearRenewalPreview = () => {
+        renewalPreview = null;
+        if (renewalConfirmBtn) {
+            renewalConfirmBtn.disabled = true;
+            renewalConfirmBtn.setAttribute('aria-disabled', 'true');
+        }
+    };
+
+    const renderRenewalSummary = (result) => {
+        if (!renewalSummary) return;
+        const quote = result?.quote ?? {};
+        const validity = result?.previous_validity_date || result?.device?.validity_date || '—';
+        const allowed = result?.renewal_allowed === true;
+        const lines = [
+            `Eligibility: ${allowed ? 'Eligible' : 'Not eligible'} (${result?.status ?? 'unknown'})`,
+            `Current validity: ${validity}`,
+            `Self / other count: ${quote.self_count ?? '—'} / ${quote.other_count ?? '—'}`,
+            `Total payable: ${inr(result?.total_payable)}`,
+            `Wallet: ${inr(result?.wallet_before)} → ${inr(result?.wallet_after)}`,
+        ];
+        if (result?.message) {
+            lines.push(`Message: ${result.message}`);
+        }
+        renewalSummary.classList.remove('d-none');
+        renewalSummary.replaceChildren();
+        lines.forEach((line) => {
+            const row = document.createElement('div');
+            row.textContent = line;
+            renewalSummary.appendChild(row);
+        });
+    };
 
     const jsonHeaders = {
         Accept: 'application/json',
@@ -211,6 +315,108 @@
             activateInFlight = false;
             confirmBtn.disabled = !activationEnabled;
             confirmBtn.textContent = 'Confirm & Activate Device';
+        }
+    });
+
+    ['startek-acpl-renewal-serial', 'startek-acpl-renewal-plan', 'startek-acpl-renewal-order'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', clearRenewalPreview);
+        document.getElementById(id)?.addEventListener('change', clearRenewalPreview);
+    });
+
+    document.getElementById('startek-acpl-renewal-preview')?.addEventListener('click', async () => {
+        const serial = renewalField('startek-acpl-renewal-serial');
+        const plan = document.getElementById('startek-acpl-renewal-plan')?.value ?? '1Y';
+        const orderReference = renewalField('startek-acpl-renewal-order');
+        clearRenewalPreview();
+        if (!serial) {
+            if (renewalPreviewOut) renewalPreviewOut.textContent = 'Enter a serial number.';
+            if (renewalStatus) renewalStatus.textContent = 'Serial number is required.';
+            return;
+        }
+        if (renewalStatus) renewalStatus.textContent = 'Checking eligibility and payable amount…';
+
+        const res = await fetch(renewPreviewUrl, {
+            method: 'POST',
+            headers: jsonHeaders,
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                serial_number: serial,
+                plan,
+                order_reference: orderReference || null,
+            }),
+        });
+        const body = await res.json().catch(() => ({}));
+        const result = body.result ?? {};
+        if (renewalPreviewOut) renewalPreviewOut.textContent = JSON.stringify(body, null, 2);
+        renderRenewalSummary(result);
+
+        const canConfirm = renewalEnabled && result.renewal_allowed === true && typeof result.preview_token === 'string' && result.preview_token !== '';
+        if (canConfirm) {
+            renewalPreview = {
+                serial: result.serial || serial,
+                plan: result.plan || plan,
+                orderReference,
+                token: result.preview_token,
+                totalPayable: result.total_payable,
+            };
+            if (renewalConfirmBtn) {
+                renewalConfirmBtn.disabled = false;
+                renewalConfirmBtn.setAttribute('aria-disabled', 'false');
+            }
+            if (renewalStatus) renewalStatus.textContent = 'Eligible. Review the amount, then confirm to extend RD validity.';
+            return;
+        }
+
+        if (renewalStatus) {
+            renewalStatus.textContent = result.message
+                || (renewalEnabled ? 'Preview complete. Renewal is not allowed.' : 'Preview only. Renewal is disabled in .env.');
+        }
+    });
+
+    renewalConfirmBtn?.addEventListener('click', async () => {
+        if (!renewalEnabled || renewInFlight || !renewalPreview?.token) {
+            return;
+        }
+        const amountLabel = inr(renewalPreview.totalPayable);
+        if (!window.confirm(`Extend RD validity for ${renewalPreview.serial} (${renewalPreview.plan}) for ${amountLabel}? This will debit the ACPL wallet.`)) {
+            return;
+        }
+
+        renewInFlight = true;
+        renewalConfirmBtn.disabled = true;
+        renewalConfirmBtn.textContent = 'Extending…';
+        if (renewalStatus) renewalStatus.textContent = 'Submitting RD service renewal…';
+
+        try {
+            const res = await fetch(renewUrl, {
+                method: 'POST',
+                headers: jsonHeaders,
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    serial_number: renewalPreview.serial,
+                    plan: renewalPreview.plan,
+                    order_reference: renewalPreview.orderReference || null,
+                    preview_token: renewalPreview.token,
+                    confirm: true,
+                }),
+            });
+            const body = await res.json().catch(() => ({}));
+            if (renewalPreviewOut) renewalPreviewOut.textContent = JSON.stringify(body, null, 2);
+            if (body.result) renderRenewalSummary(body.result);
+            if (body.result?.new_validity_date) {
+                if (renewalStatus) renewalStatus.textContent = `Renewed through ${body.result.new_validity_date}. OEM ref ${body.result.oem_reference ?? '—'}.`;
+            } else if (renewalStatus) {
+                renewalStatus.textContent = body.message ?? body.result?.message ?? `HTTP ${res.status}`;
+            }
+            if (res.ok) {
+                void loadWallet(true);
+            }
+        } finally {
+            renewInFlight = false;
+            renewalPreview = null;
+            renewalConfirmBtn.disabled = true;
+            renewalConfirmBtn.setAttribute('aria-disabled', 'true');
+            renewalConfirmBtn.textContent = 'Confirm & Extend RD Validity';
         }
     });
 

@@ -23,7 +23,7 @@ final class StartekAcplWebFormsTransport
         'btnActivate',
     ];
 
-    private const FORBIDDEN_SUBMIT_BUTTONS = [
+    private const RENEWAL_ALLOWED_SUBMIT_BUTTONS = [
         'btnConfirm',
     ];
 
@@ -129,7 +129,7 @@ final class StartekAcplWebFormsTransport
                 continue;
             }
 
-            if (in_array($name, self::FORBIDDEN_SUBMIT_BUTTONS, true)) {
+            if (in_array($name, self::RENEWAL_ALLOWED_SUBMIT_BUTTONS, true) && ! $this->configuration->isRenewalEnabled()) {
                 throw new LogicException(sprintf('Forbidden ACPL submit button "%s" was blocked by read-only guard.', $name));
             }
 
@@ -147,6 +147,9 @@ final class StartekAcplWebFormsTransport
         $allowed = self::BASE_ALLOWED_SUBMIT_BUTTONS;
         if ($this->configuration->isActivationEnabled()) {
             $allowed = array_merge($allowed, self::ACTIVATION_ALLOWED_SUBMIT_BUTTONS);
+        }
+        if ($this->configuration->isRenewalEnabled()) {
+            $allowed = array_merge($allowed, self::RENEWAL_ALLOWED_SUBMIT_BUTTONS);
         }
 
         return $allowed;
