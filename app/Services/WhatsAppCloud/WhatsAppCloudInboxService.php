@@ -609,7 +609,7 @@ class WhatsAppCloudInboxService
         $withinWindow = $lastInboundAt !== null && $lastInboundAt->greaterThanOrEqualTo(now()->subHours(24));
 
         $contactName = $rows->sortByDesc('id')->first(fn (WhatsAppCloudMessage $m): bool => filled($m->contact_name))?->contact_name;
-        $customerPhone = $rows->sortByDesc('id')->first()?->customer_phone;
+        $customerPhone = $rows->sortByDesc('id')->first()?->customer_phone ?? $this->phoneNormalizer->customerPhoneFromWaId($waId);
 
         $deskContext = $this->resolveDeskContextForPhone($customerPhone);
         $hasPrimaryDeskMatch = $deskContext['customer_360_url'] !== null;
@@ -631,6 +631,10 @@ class WhatsAppCloudInboxService
                     ]),
                 ];
             }
+        }
+
+        if (! filled($contactName) && filled($deskContext['template_context']['customer_name'] ?? null)) {
+            $contactName = $deskContext['template_context']['customer_name'];
         }
 
         $customer360Url = $deskContext['customer_360_url'];

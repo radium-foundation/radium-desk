@@ -220,6 +220,29 @@ class Customer360HeaderIconsTest extends TestCase
         $this->assertStringContainsString('title="Email (2 unreplied)"', $html);
     }
 
+    public function test_whatsapp_header_icon_links_directly_to_inbox_when_cloud_enabled_without_prior_chat(): void
+    {
+        [$agent, $incident] = $this->serviceIncident(extraOrders: 0, highPriority: false);
+
+        $html = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $expectedInboxUrl = route('whatsapp-cloud.inbox', ['wa_id' => '919876543211']);
+
+        $this->assertStringContainsString($expectedInboxUrl, $html);
+
+        if (preg_match('/<div class="c360-header-shortcuts"[^>]*>(.*?)<\/div>\s*<div class="c360-stitch-header-row-end">/s', $html, $matches) !== 1) {
+            $this->fail('Expected Customer 360 header shortcuts block in drawer HTML.');
+        }
+
+        $shortcuts = $matches[1];
+        $this->assertStringContainsString('c360-header-shortcut--whatsapp', $shortcuts);
+        $this->assertStringContainsString('href="'.$expectedInboxUrl.'"', $shortcuts);
+        $this->assertStringNotContainsString('data-c360-whatsapp-open', $shortcuts);
+    }
+
     public function test_drawer_data_includes_header_count_fields(): void
     {
         [$agent, $incident] = $this->serviceIncident(extraOrders: 1);

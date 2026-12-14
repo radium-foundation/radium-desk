@@ -130,6 +130,13 @@
     $orderId = ($order !== null && $order->isInquiryOrder())
         ? null
         : $order?->order_id;
+
+    $directWhatsappInboxUrl = filled($whatsappCloudInboxUrl)
+        ? $whatsappCloudInboxUrl
+        : ((bool) config('whatsapp_cloud.enabled') ? ($whatsappChannel['whatsapp_inbox_url'] ?? null) : null);
+    if ($phone !== '' && ! filled($directWhatsappInboxUrl) && (bool) config('whatsapp_cloud.enabled')) {
+        $directWhatsappInboxUrl = app(\App\Services\WhatsAppCloud\WhatsAppCloudCustomerPhoneMatcher::class)->inboxUrlForPhone($phone);
+    }
 @endphp
 
 <header {{ $attributes->merge(['class' => 'c360-stitch-header']) }}
@@ -174,8 +181,8 @@
         @endif
         <span class="c360-header-divider" aria-hidden="true"></span>
         <div class="c360-header-shortcuts" role="group" aria-label="Customer shortcuts">
-            @if(filled($whatsappCloudInboxUrl))
-                <a href="{{ $whatsappCloudInboxUrl }}"
+            @if(filled($directWhatsappInboxUrl))
+                <a href="{{ $directWhatsappInboxUrl }}"
                    class="c360-header-shortcut c360-header-shortcut--whatsapp"
                    target="_blank"
                    rel="noopener"
@@ -186,7 +193,7 @@
                         <span class="c360-icon-sup-badge">{{ $formatSupCount($waUnrepliedCount) }}</span>
                     @endif
                 </a>
-            @elseif($phone !== '')
+            @elseif($phone !== '' && ! (bool) config('whatsapp_cloud.enabled'))
                 <button type="button"
                         class="c360-header-shortcut c360-header-shortcut--whatsapp"
                         data-c360-whatsapp-open
