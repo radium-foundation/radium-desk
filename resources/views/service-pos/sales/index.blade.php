@@ -3,9 +3,10 @@
 @section('title', 'Service sales')
 
 @section('content')
+    <div class="pos-counter-page">
     <div class="mb-4 d-flex justify-content-between flex-wrap gap-2">
         <div>
-            <p class="text-muted small text-uppercase fw-semibold mb-1">Service POS</p>
+            <p class="pos-section-eyebrow text-muted mb-1">Service POS</p>
             <h1 class="h3 mb-1">Service sales</h1>
             <p class="text-muted mb-0">Proformas converted to service orders and statutory invoices.</p>
         </div>
@@ -14,7 +15,7 @@
     @include('commerce.partials.workspace-nav', ['active' => 'service_sales'])
     @include('inventory.partials.branch-scope-empty')
 
-    <form method="GET" class="row g-2 mb-3">
+    <form method="GET" class="row g-2 mb-3 pos-filter-bar">
         <div class="col-md-4">
             <input type="text" name="q" class="form-control" placeholder="Order, proforma, invoice, phone, name" value="{{ $filters['q'] ?? '' }}">
         </div>
@@ -39,9 +40,9 @@
         </div>
     </form>
 
-    <div class="card border-0 shadow-sm">
+    <div class="card pos-counter-card">
         <div class="table-responsive">
-            <table class="table mb-0">
+            <table class="table table-sm align-middle mb-0 pos-cart-table pos-sales-list-table">
                 <thead>
                     <tr>
                         <th>Order</th>
@@ -86,4 +87,5 @@
         </div>
     </div>
     <div class="mt-3">{{ $orders->links() }}</div>
+    </div>
 @endsection
