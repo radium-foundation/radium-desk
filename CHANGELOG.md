@@ -1,3 +1,12 @@
+## 4.2.171 — 2026-12-14 — Default-collapsed sidebar with auto-collapse (P17 / PR #640)
+
+- **P17 (PR #640):** Sidebar starts **collapsed** on every page load (no `localStorage` boot restore). Toggle still expands via `[data-sidebar-toggle]`; auto-collapse on outside click/pointerdown, real sidebar nav links, `change` outside the sidebar, **Escape**, window blur, `hashchange`, and `popstate`. Legacy `radium.sidebarExpanded` key cleared on init.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.170** / **`71559b0e3`** (short **`71559b0`**).
+- Application merge (PR #640): **`278397ba2`** (short **`278397b`**).
+
 ## 4.2.170 — 2026-12-14 — Customer 360 direct WhatsApp inbox + empty-thread context (P16 / PR #639)
 
 - **P16 (PR #639):** Customer 360 WhatsApp header icon opens WhatsApp Cloud Inbox directly in one click (no legacy popup) when cloud is enabled; inbox `threadMessages()` resolves customer phone from `wa_id` and fills `contact_name` / template variables for never-chatted numbers from desk order context.
