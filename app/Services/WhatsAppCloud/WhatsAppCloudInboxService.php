@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -757,17 +758,23 @@ class WhatsAppCloudInboxService
 
         $cacheKey = 'wa_cloud_approved_templates_'.$wabaId;
 
-        try {
-            return Cache::remember($cacheKey, 900, function () {
-                try {
-                    $metaRows = $this->whatsAppCloudClient->listApprovedTemplates();
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached)) {
+            return $cached;
+        }
 
-                    return $this->sortTemplates($this->mapMetaTemplates($metaRows));
-                } catch (Throwable) {
-                    return $this->sortTemplates($this->catalogTemplates());
-                }
-            });
-        } catch (Throwable) {
+        try {
+            $metaRows = $this->whatsAppCloudClient->listApprovedTemplates();
+            $mapped = $this->sortTemplates($this->mapMetaTemplates($metaRows));
+            Cache::put($cacheKey, $mapped, 900);
+
+            return $mapped;
+        } catch (Throwable $e) {
+            Log::warning('whatsapp_cloud.approved_templates_fetch_failed', [
+                'waba_id' => $wabaId,
+                'error' => $e->getMessage(),
+            ]);
+
             return $this->sortTemplates($this->catalogTemplates());
         }
     }

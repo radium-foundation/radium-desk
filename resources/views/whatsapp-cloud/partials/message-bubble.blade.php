@@ -22,6 +22,30 @@
         }
     }
     $systemNotice = $msg['system_notice'] ?? $msg['unsupported_notice'] ?? null;
+    $inboundTranslateEnabled = ! $outbound
+        && filled($msg['body'] ?? null)
+        && (bool) config('ai.translation.enabled', true);
+    $showInboundHindiTranslate = false;
+    if ($inboundTranslateEnabled) {
+        $bodyForScript = (string) ($msg['body'] ?? '');
+        $devanagariCount = preg_match_all('/[\x{0900}-\x{097F}]/u', $bodyForScript, $devanagariMatches)
+            ? count($devanagariMatches[0])
+            : 0;
+        $letterCharacters = preg_match_all('/\p{L}/u', $bodyForScript, $letterMatches)
+            ? $letterMatches[0]
+            : [];
+        $nonDevanagariLetterCount = 0;
+        foreach ($letterCharacters as $letterCharacter) {
+            if (! preg_match('/[\x{0900}-\x{097F}]/u', $letterCharacter)) {
+                $nonDevanagariLetterCount++;
+            }
+        }
+        $totalLetterCount = count($letterCharacters);
+        $isPredominantlyHindi = $devanagariCount > 0
+            && ($nonDevanagariLetterCount === 0
+                || ($totalLetterCount > 0 && $devanagariCount > ($totalLetterCount / 2)));
+        $showInboundHindiTranslate = ! $isPredominantlyHindi;
+    }
 @endphp
 
 @if(filled($systemNotice))
@@ -44,6 +68,9 @@
     @endif
     @if(filled($msg['body'] ?? null))
         <div class="wa-inbox-bubble-body">{!! nl2br(e($msg['body'])) !!}</div>
+        @if($showInboundHindiTranslate)
+            <div class="wa-msg-translation d-none" data-wa-translation-box></div>
+        @endif
         @if(! empty($msg['body_is_template']))
             <span class="wa-inbox-bubble-template-tag">Template</span>
         @endif
@@ -111,6 +138,15 @@
 
     <div class="wa-inbox-bubble-meta">
         <span>{{ $formatInboxTime($createdAt) }}</span>
+        @if($showInboundHindiTranslate)
+            <button type="button"
+                    class="wa-msg-translate-btn"
+                    data-wa-translate-hindi
+                    title="Translate to Hindi"
+                    aria-label="Translate message to Hindi">
+                @include('inbox.partials.translate-bidirectional-icon', ['size' => 14, 'class' => 'wa-msg-translate-btn__icon'])
+            </button>
+        @endif
         @if($outbound)
             @switch($delivery)
                 @case('read')

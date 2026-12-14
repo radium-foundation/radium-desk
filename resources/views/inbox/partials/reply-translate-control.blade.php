@@ -8,6 +8,10 @@
     $detectedLabel = (string) ($detectedCustomerLanguage['label'] ?? 'English');
     $primaryCode = $detectedCode !== 'en' ? $detectedCode : '';
     $primaryLabel = $primaryCode !== '' ? $detectedLabel : 'Translate';
+    $translateTitle = $primaryCode !== ''
+        ? "Translate draft into {$primaryLabel}"
+        : 'Translate draft for customer language';
+    $translateAriaLabel = $translateTitle;
 @endphp
 @if($translateEnabled)
     <div class="inbox-reply-translate"
@@ -20,27 +24,34 @@
         <div class="btn-group btn-group-sm">
             @if($primaryCode !== '')
                 <button type="button"
-                        class="btn btn-outline-secondary inbox-reply-translate__primary"
+                        class="btn btn-outline-secondary wa-icon-btn inbox-reply-translate__primary"
                         data-inbox-translate-primary
-                        title="Translate draft into {{ $primaryLabel }}">
+                        title="{{ $translateTitle }}"
+                        aria-label="{{ $translateAriaLabel }}">
                     <span class="inbox-reply-translate__spinner spinner-border spinner-border-sm d-none" role="status" aria-hidden="true" data-inbox-translate-spinner></span>
-                    <span data-inbox-translate-primary-label>🌐 {{ $primaryLabel }}</span>
+                    <span data-inbox-translate-primary-label>
+                        @include('inbox.partials.translate-bidirectional-icon', ['size' => 18])
+                    </span>
                 </button>
                 <button type="button"
                         class="btn btn-outline-secondary dropdown-toggle dropdown-toggle-split"
                         data-bs-toggle="dropdown"
                         aria-expanded="false"
-                        title="Choose translation language">
+                        title="Choose translation language"
+                        aria-label="Choose translation language">
                     <span class="visually-hidden">Choose language</span>
                 </button>
             @else
                 <button type="button"
-                        class="btn btn-outline-secondary dropdown-toggle inbox-reply-translate__primary"
+                        class="btn btn-outline-secondary dropdown-toggle wa-icon-btn inbox-reply-translate__primary"
                         data-bs-toggle="dropdown"
                         aria-expanded="false"
-                        title="Translate draft for customer language">
+                        title="{{ $translateTitle }}"
+                        aria-label="{{ $translateAriaLabel }}">
                     <span class="inbox-reply-translate__spinner spinner-border spinner-border-sm d-none" role="status" aria-hidden="true" data-inbox-translate-spinner></span>
-                    <span data-inbox-translate-primary-label>🌐 Translate</span>
+                    <span data-inbox-translate-primary-label>
+                        @include('inbox.partials.translate-bidirectional-icon', ['size' => 18])
+                    </span>
                 </button>
             @endif
             <ul class="dropdown-menu dropdown-menu-sm inbox-reply-translate__menu">
