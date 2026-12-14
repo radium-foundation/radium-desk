@@ -3,6 +3,7 @@
 namespace App\Services\WhatsAppCloud;
 
 use App\Enums\IncidentStatus;
+use App\Models\BonvoiceCallEvent;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\OutgoingEmailMessage;
@@ -10,16 +11,14 @@ use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
-use App\Models\BonvoiceCallEvent;
 use App\Services\Bonvoice\BonvoiceAgentResolver;
 use App\Services\Bonvoice\BonvoiceCustomerCallService;
 use App\Services\Inbox\CustomerLastInteractedAgentResolver;
-use App\Services\Inbox\SecondaryContactLinkService;
 use App\Services\Inbox\InboxAcknowledgmentDetector;
-use App\Services\ServiceCaseAssignmentService;
+use App\Services\Inbox\SecondaryContactLinkService;
 use App\Services\Operations\BusinessHoursSlaCalculator;
 use App\Services\Operations\WorkCalendarService;
-use App\Support\AppDateFormatter;
+use App\Services\ServiceCaseAssignmentService;
 use App\Support\BonvoiceCallStatuses;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,6 +27,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class WhatsAppCloudInboxService
@@ -1504,13 +1504,14 @@ class WhatsAppCloudInboxService
         return $result;
     }
 
+    /**
+     * Group as +91 XXXXX XXXXX only for a 12-digit Indian wa_id.
+     * A 10-digit wa_id is already E.164 (for example Singapore 65 + 8 digits) and is shown as +<wa_id>.
+     */
     public function formatDisplayPhone(?string $waId, ?string $customerPhone): string
     {
         $waDigits = preg_replace('/\D+/', '', (string) ($waId ?? ''));
         $localDigits = preg_replace('/\D+/', '', (string) ($customerPhone ?? ''));
-        if (strlen($localDigits) === 10) {
-            return '+91 '.substr($localDigits, 0, 5).' '.substr($localDigits, 5);
-        }
         if (strlen($waDigits) === 12 && str_starts_with($waDigits, '91')) {
             $indianLocal = substr($waDigits, 2);
             if (strlen($indianLocal) === 10) {
@@ -1519,6 +1520,9 @@ class WhatsAppCloudInboxService
         }
         if ($waDigits !== '') {
             return '+'.$waDigits;
+        }
+        if (strlen($localDigits) === 10) {
+            return '+91 '.substr($localDigits, 0, 5).' '.substr($localDigits, 5);
         }
 
         return '';
@@ -1712,7 +1716,7 @@ class WhatsAppCloudInboxService
     public function assertInboxAssignableOwner(User $assignee): void
     {
         if (! $this->isInboxSupportOwner($assignee)) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'assigned_to_user_id' => 'WhatsApp inbox ownership can only be assigned to a support agent.',
             ]);
         }

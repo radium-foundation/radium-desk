@@ -2,19 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Support\InboxListPartialRenderer;
+use App\Http\Support\InboxReplyTranslateComposer;
 use App\Models\User;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
-use App\Services\RemarkService;
-use App\Services\ServiceCaseAssignmentService;
-use App\Services\WhatsAppCloud\WhatsAppCloudPhoneNormalizer;
-use App\Services\Storage\CloudflareR2Client;
-use App\Services\WhatsAppCloud\WhatsAppCloudClient;
-use App\Http\Support\InboxListPartialRenderer;
-use App\Http\Support\InboxReplyTranslateComposer;
 use App\Services\Inbox\InboxLiveBroadcastService;
 use App\Services\Realtime\RealtimeRuntimeConfig;
+use App\Services\RemarkService;
+use App\Services\ServiceCaseAssignmentService;
+use App\Services\Storage\CloudflareR2Client;
+use App\Services\WhatsAppCloud\WhatsAppCloudClient;
 use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
+use App\Services\WhatsAppCloud\WhatsAppCloudPhoneNormalizer;
 use App\Support\AppDateFormatter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -168,6 +168,7 @@ class WhatsAppCloudInboxController extends Controller
                 $waId,
                 $validated['body'],
                 sentByUserId: $request->user()?->id,
+                preserveWaId: true,
             );
             $this->inboxService->assignOnReply($request->user(), $waId);
             $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('outbound', $waId);
@@ -231,6 +232,7 @@ class WhatsAppCloudInboxController extends Controller
                 $filename,
                 isset($validated['caption']) ? (string) $validated['caption'] : null,
                 sentByUserId: $request->user()?->id,
+                preserveWaId: true,
             );
             $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('outbound', $waId);
         } catch (Throwable $exception) {
@@ -290,6 +292,7 @@ class WhatsAppCloudInboxController extends Controller
                 (string) ($template['language'] ?? 'en'),
                 $parameters,
                 sentByUserId: $request->user()?->id,
+                preserveWaId: true,
             );
             $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('outbound', $waId);
         } catch (Throwable $exception) {
