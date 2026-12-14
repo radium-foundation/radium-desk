@@ -3,15 +3,16 @@
 @section('title', 'POS counter')
 
 @section('content')
-    <div class="mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div>
-            <p class="text-muted small text-uppercase fw-semibold mb-1">POS</p>
+    <div class="pos-counter-page">
+    <p class="pos-section-eyebrow text-muted mb-1">POS</p>
+    <div class="pos-counter-header mb-3 d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div class="pos-counter-header-copy">
             <h1 class="h3 mb-1">Retail counter</h1>
-            <p class="text-muted mb-0">Search products, add them to the cart, then complete the sale. Stock is taken only when the sale succeeds.</p>
+            <p class="text-muted mb-0 small">Search products, add them to the cart, then complete the sale. Stock is taken only when the sale succeeds.</p>
         </div>
         @if($branches->isNotEmpty())
-            <form method="GET" action="{{ route('pos.counter.create') }}" class="d-flex align-items-center gap-2 ms-lg-auto">
-                <label class="small text-muted text-uppercase fw-semibold mb-0" for="operating_branch_id">Selling from</label>
+            <form method="GET" action="{{ route('pos.counter.create') }}" class="pos-branch-bar d-flex align-items-center gap-2 ms-lg-auto flex-shrink-0">
+                <label class="pos-section-eyebrow mb-0" for="operating_branch_id">Selling from</label>
                 <select
                     name="branch_id"
                     id="operating_branch_id"
@@ -40,20 +41,30 @@
                 <input type="hidden" name="idempotency_key" value="{{ $idempotencyKey }}">
 
                 <div class="row g-3">
-                    <div class="col-lg-7">
-                        <div class="card border-0 shadow-sm mb-3">
+                    <div class="col-lg-7 pos-counter-main">
+                        <div class="card pos-counter-card mb-3">
+                            <div class="card-header pos-counter-card-header">
+                                <h2 class="h6 mb-0">Add products</h2>
+                            </div>
                             <div class="card-body">
-                                <h2 class="h5">Add products</h2>
                                 <label class="form-label" for="pos-product-search">Product / SKU search</label>
-                                <input type="search" id="pos-product-search" class="form-control" placeholder="Type SKU or name" autocomplete="off">
-                                <div id="pos-product-results" class="list-group mt-2 d-none"></div>
+                                <div class="pos-product-search-wrap">
+                                    <span class="pos-product-search-icon" aria-hidden="true">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85zm-5.242 1.156a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"/></svg>
+                                    </span>
+                                    <input type="search" id="pos-product-search" class="form-control form-control-lg pos-product-search-input" placeholder="Type SKU or name" autocomplete="off">
+                                    <kbd class="pos-product-search-kbd" aria-hidden="true">/</kbd>
+                                </div>
+                                <div id="pos-product-results" class="list-group pos-product-results mt-2 d-none"></div>
                                 @error('lines')<div class="text-danger small mt-2">{{ $message }}</div>@enderror
                             </div>
                         </div>
 
-                        <div class="card border-0 shadow-sm mb-3" id="pos-serial-card" hidden>
+                        <div class="card pos-counter-card pos-serial-card mb-3" id="pos-serial-card" hidden>
+                            <div class="card-header pos-serial-card-header">
+                                <h2 class="h6 mb-0" id="pos-serial-heading">Available serials</h2>
+                            </div>
                             <div class="card-body">
-                                <h2 class="h6" id="pos-serial-heading">Available serials</h2>
                                 <div id="pos-serial-selected-wrap" hidden>
                                     <div class="small fw-semibold mb-2" id="pos-serial-selected-heading">Selected serials (0)</div>
                                     <div id="pos-serial-selected" class="d-flex flex-wrap gap-2 mb-3"></div>
@@ -65,133 +76,153 @@
                                 <div id="pos-serial-feedback" class="small mt-2" hidden></div>
                                 <label class="form-label mt-3" for="pos-serial-filter">Browse available</label>
                                 <input type="search" id="pos-serial-filter" class="form-control form-control-sm" placeholder="Filter available serials..." autocomplete="off">
-                                <div id="pos-serial-results" class="list-group mt-2"></div>
+                                <div id="pos-serial-results" class="list-group pos-serial-results mt-2"></div>
                                 <p class="small text-muted mb-0 mt-2">Sold or reserved serials will not appear in browse.</p>
                             </div>
                         </div>
 
-                        <div class="card border-0 shadow-sm">
-                            <div class="card-body">
-                                <h2 class="h5">Cart</h2>
+                        <div class="card pos-counter-card">
+                            <div class="card-header pos-counter-card-header d-flex align-items-center justify-content-between">
+                                <h2 class="h6 mb-0">Cart</h2>
+                            </div>
+                            <div class="card-body p-0">
                                 <div class="table-responsive">
-                                    <table class="table align-middle mb-0">
-                                        <thead>
+                                    <table class="table table-sm align-middle mb-0 pos-cart-table">
+                                        <thead class="table-light">
                                             <tr>
-                                                <th>Item</th>
-                                                <th class="text-end">Qty</th>
-                                                <th class="text-end">Price</th>
-                                                <th class="text-end">Disc.</th>
-                                                <th class="text-end">Line</th>
-                                                <th></th>
+                                                <th scope="col">Item</th>
+                                                <th scope="col" class="text-end">Qty</th>
+                                                <th scope="col" class="text-end">Price</th>
+                                                <th scope="col" class="text-end">Disc.</th>
+                                                <th scope="col" class="text-end">Line</th>
+                                                <th scope="col"><span class="visually-hidden">Actions</span></th>
                                             </tr>
                                         </thead>
                                         <tbody id="pos-cart-body">
                                             <tr id="pos-cart-empty">
-                                                <td colspan="6" class="text-muted">Cart is empty. Search a product to add it.</td>
+                                                <td colspan="6" class="pos-cart-empty-state text-muted text-center py-5">Cart is empty. Search a product to add it.</td>
                                             </tr>
                                         </tbody>
                                     </table>
                                 </div>
-                                <div id="pos-cart-fields"></div>
+                                <div id="pos-cart-fields" class="d-none"></div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="col-lg-5">
-                        <div class="card border-0 shadow-sm mb-3">
+                    <div class="col-lg-5 pos-counter-checkout-rail">
+                        <div class="card pos-counter-card mb-3">
+                            <div class="card-header pos-counter-card-header">
+                                <h2 class="h6 mb-0">Customer</h2>
+                            </div>
                             <div class="card-body">
-                                <h2 class="h5">Customer</h2>
                                 @include('pos.partials.customer-identity-conflict')
-                                <div class="mb-2">
-                                    <label class="form-label" for="customer_phone">Phone</label>
-                                    <input type="text" name="customer_phone" id="customer_phone" class="form-control" required value="{{ old('customer_phone') }}" autocomplete="off">
-                                    @error('customer_phone')<div class="text-danger small">{{ $message }}</div>@enderror
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="customer_phone">Phone</label>
+                                        <input type="text" name="customer_phone" id="customer_phone" class="form-control" required value="{{ old('customer_phone') }}" autocomplete="off">
+                                        @error('customer_phone')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="customer_name">Name</label>
+                                        <input type="text" name="customer_name" id="customer_name" class="form-control" required value="{{ old('customer_name') }}" autocomplete="off">
+                                        @error('customer_name')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    </div>
                                 </div>
-                                <div class="mb-2">
-                                    <label class="form-label" for="customer_name">Name</label>
-                                    <input type="text" name="customer_name" id="customer_name" class="form-control" required value="{{ old('customer_name') }}" autocomplete="off">
-                                    @error('customer_name')<div class="text-danger small">{{ $message }}</div>@enderror
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="customer_email">Email</label>
+                                        <input type="email" name="customer_email" id="customer_email" class="form-control" value="{{ old('customer_email') }}">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="buyer_gstin">Buyer GSTIN</label>
+                                        <input type="text" name="buyer_gstin" id="buyer_gstin" class="form-control" value="{{ old('buyer_gstin') }}" maxlength="32" autocomplete="off" placeholder="Optional — leave blank for B2C">
+                                        @error('buyer_gstin')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    </div>
                                 </div>
-                                <div class="mb-2">
-                                    <label class="form-label" for="customer_email">Email</label>
-                                    <input type="email" name="customer_email" id="customer_email" class="form-control" value="{{ old('customer_email') }}">
-                                </div>
-                                <div class="mb-2">
-                                    <label class="form-label" for="buyer_gstin">Buyer GSTIN</label>
-                                    <input type="text" name="buyer_gstin" id="buyer_gstin" class="form-control" value="{{ old('buyer_gstin') }}" maxlength="32" autocomplete="off" placeholder="Optional — leave blank for B2C">
-                                    @error('buyer_gstin')<div class="text-danger small">{{ $message }}</div>@enderror
-                                </div>
+                                <div id="pos-customer-results" class="list-group mb-2 d-none pos-customer-lookup-results"></div>
+                                <p class="small text-muted mb-2" id="pos-customer-status"></p>
+                                <div id="pos-customer-lookup-root" class="d-none" data-config='@json($customerLookupConfig)'></div>
+                                <hr class="pos-section-divider my-3">
+                                <p class="pos-section-divider-label small text-muted text-uppercase fw-semibold mb-3">Billing &amp; GST details</p>
                                 <div class="mb-2">
                                     <label class="form-label" for="billing_address">Billing address</label>
                                     <textarea name="billing_address" id="billing_address" class="form-control" rows="2" maxlength="1000">{{ old('billing_address', $defaultBillingAddress) }}</textarea>
                                     @error('billing_address')<div class="text-danger small">{{ $message }}</div>@enderror
                                 </div>
-                                <div class="mb-2">
-                                    <label class="form-label" for="billing_city">Billing city</label>
-                                    <input type="text" name="billing_city" id="billing_city" class="form-control" value="{{ old('billing_city') }}" maxlength="120" autocomplete="off">
-                                    @error('billing_city')<div class="text-danger small">{{ $message }}</div>@enderror
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-7">
+                                        <label class="form-label" for="billing_city">Billing city</label>
+                                        <input type="text" name="billing_city" id="billing_city" class="form-control" value="{{ old('billing_city') }}" maxlength="120" autocomplete="off">
+                                        @error('billing_city')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    </div>
+                                    <div class="col-md-5">
+                                        <label class="form-label" for="billing_pincode">Billing PIN</label>
+                                        <input type="text" name="billing_pincode" id="billing_pincode" class="form-control" value="{{ old('billing_pincode') }}" maxlength="6" inputmode="numeric" autocomplete="off">
+                                        @error('billing_pincode')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    </div>
                                 </div>
-                                <div class="mb-2">
-                                    <label class="form-label" for="billing_state">Billing state</label>
-                                    <select name="billing_state" id="billing_state" class="form-select">
-                                        <option value="">Select billing state (required for B2B)</option>
-                                        @foreach($placeOfSupplyStates as $state)
-                                            <option value="{{ $state }}" @selected(old('billing_state') === $state)>{{ $state }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('billing_state')<div class="text-danger small">{{ $message }}</div>@enderror
-                                </div>
-                                <div class="mb-2">
-                                    <label class="form-label" for="billing_pincode">Billing PIN</label>
-                                    <input type="text" name="billing_pincode" id="billing_pincode" class="form-control" value="{{ old('billing_pincode') }}" maxlength="6" inputmode="numeric" autocomplete="off">
-                                    @error('billing_pincode')<div class="text-danger small">{{ $message }}</div>@enderror
-                                </div>
-                                <div>
-                                    <label class="form-label" for="place_of_supply_state">Place of supply</label>
-                                    <select name="place_of_supply_state" id="place_of_supply_state" class="form-select" aria-describedby="pos-gstin-pos-warning pos-place-of-supply-hint">
-                                        <option value="">Select state (required for B2B GST invoice)</option>
-                                        @foreach($placeOfSupplyStates as $state)
-                                            <option value="{{ $state }}" @selected(old('place_of_supply_state', $defaultPlaceOfSupplyState) === $state)>{{ $state }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('place_of_supply_state')<div class="text-danger small">{{ $message }}</div>@enderror
-                                    <p id="pos-place-of-supply-hint" class="small text-muted mb-1 mt-1">
-                                        <button type="button" class="btn btn-link btn-sm p-0 align-baseline d-none" id="pos-use-billing-state-for-pos">Use billing state as place of supply</button>
-                                    </p>
-                                    <div id="pos-gstin-pos-warning" class="small text-warning d-none" role="status"></div>
+                                <div class="row g-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="billing_state">Billing state</label>
+                                        <select name="billing_state" id="billing_state" class="form-select">
+                                            <option value="">Select billing state (required for B2B)</option>
+                                            @foreach($placeOfSupplyStates as $state)
+                                                <option value="{{ $state }}" @selected(old('billing_state') === $state)>{{ $state }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('billing_state')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="place_of_supply_state">Place of supply</label>
+                                        <select name="place_of_supply_state" id="place_of_supply_state" class="form-select" aria-describedby="pos-gstin-pos-warning pos-place-of-supply-hint">
+                                            <option value="">Select state (required for B2B GST invoice)</option>
+                                            @foreach($placeOfSupplyStates as $state)
+                                                <option value="{{ $state }}" @selected(old('place_of_supply_state', $defaultPlaceOfSupplyState) === $state)>{{ $state }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('place_of_supply_state')<div class="text-danger small">{{ $message }}</div>@enderror
+                                        <p id="pos-place-of-supply-hint" class="small text-muted mb-1 mt-1">
+                                            <button type="button" class="btn btn-link btn-sm p-0 align-baseline d-none" id="pos-use-billing-state-for-pos">Use billing state as place of supply</button>
+                                        </p>
+                                        <div id="pos-gstin-pos-warning" class="small text-warning d-none" role="status"></div>
+                                    </div>
                                 </div>
                                 <p class="small text-muted mb-0 mt-2">Search by name, phone, or email. These values are stored on the sale for Finance Hub. Completing the sale does not issue a GST invoice.</p>
-                                <div id="pos-customer-results" class="list-group mt-2 d-none pos-customer-lookup-results"></div>
-                                <p class="small text-muted mb-0 mt-2" id="pos-customer-status"></p>
-                                <div id="pos-customer-lookup-root" class="d-none" data-config='@json($customerLookupConfig)'></div>
                             </div>
                         </div>
 
-                        <div class="card border-0 shadow-sm mb-3">
+                        <div class="card pos-counter-card mb-3">
+                            <div class="card-header pos-counter-card-header">
+                                <h2 class="h6 mb-0">Payment</h2>
+                            </div>
                             <div class="card-body">
-                                <h2 class="h5">Payment</h2>
-                                <div class="mb-2">
-                                    <label class="form-label" for="payment_method">Payment method</label>
-                                    <select name="payment_method" id="payment_method" class="form-select" required>
-                                        @foreach($posPaymentMethods as $method)
-                                            <option value="{{ $method }}" @selected(old('payment_method', \App\Http\Controllers\Pos\CounterController::POS_PAYMENT_METHOD_UNPAID) === $method)>{{ $method }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('payment_method')<div class="text-danger small">{{ $message }}</div>@enderror
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="payment_method">Payment method</label>
+                                        <select name="payment_method" id="payment_method" class="form-select" required>
+                                            @foreach($posPaymentMethods as $method)
+                                                <option value="{{ $method }}" @selected(old('payment_method', \App\Http\Controllers\Pos\CounterController::POS_PAYMENT_METHOD_UNPAID) === $method)>{{ $method }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('payment_method')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    </div>
+                                    <div class="col-md-6" id="payment-reference-wrap">
+                                        <label class="form-label" for="payment_reference">Reference</label>
+                                        <input type="text" name="payment_reference" id="payment_reference" class="form-control" value="{{ old('payment_reference') }}">
+                                    </div>
                                 </div>
-                                <div class="mb-2" id="payment-reference-wrap">
-                                    <label class="form-label" for="payment_reference">Reference</label>
-                                    <input type="text" name="payment_reference" id="payment_reference" class="form-control" value="{{ old('payment_reference') }}">
-                                </div>
-                                <div class="mb-2">
-                                    <label class="form-label" for="discount">Header discount</label>
-                                    <input type="number" step="0.01" min="0" name="discount" id="discount" class="form-control" value="{{ old('discount', 0) }}">
-                                    @error('discount')<div class="text-danger small">{{ $message }}</div>@enderror
-                                </div>
-                                <div class="mb-2">
-                                    <label class="form-label" for="shipping_amount">Shipping (pre-tax)</label>
-                                    <input type="number" step="0.01" min="0" name="shipping_amount" id="shipping_amount" class="form-control" value="{{ old('shipping_amount', 0) }}">
-                                    @error('shipping_amount')<div class="text-danger small">{{ $message }}</div>@enderror
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="discount">Header discount</label>
+                                        <input type="number" step="0.01" min="0" name="discount" id="discount" class="form-control" value="{{ old('discount', 0) }}">
+                                        @error('discount')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="shipping_amount">Shipping (pre-tax)</label>
+                                        <input type="number" step="0.01" min="0" name="shipping_amount" id="shipping_amount" class="form-control" value="{{ old('shipping_amount', 0) }}">
+                                        @error('shipping_amount')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    </div>
                                 </div>
                                 <div>
                                     <label class="form-label" for="notes">Notes</label>
@@ -200,27 +231,36 @@
                             </div>
                         </div>
 
-                        <div class="card border-0 shadow-sm mb-3">
+                        <div class="card pos-counter-card pos-checkout-summary mb-3">
+                            <div class="card-header pos-counter-card-header">
+                                <h2 class="h6 mb-0">Checkout</h2>
+                            </div>
                             <div class="card-body">
-                                <h2 class="h5">Totals</h2>
-                                <div class="d-flex justify-content-between"><span>Subtotal</span><span id="pos-subtotal">0.00</span></div>
-                                <div class="d-flex justify-content-between"><span>Discount</span><span id="pos-discount">0.00</span></div>
-                                <div class="d-flex justify-content-between"><span>Shipping</span><span id="pos-shipping">0.00</span></div>
-                                <div class="d-flex justify-content-between"><span>Tax</span><span id="pos-tax">0.00</span></div>
-                                <div class="d-flex justify-content-between fw-semibold fs-5 mt-2"><span>Total</span><span id="pos-total">0.00</span></div>
-                                <p class="small text-muted mb-0 mt-2">Internal invoice only — not a GST e-invoice.</p>
+                                <div class="pos-totals-breakdown">
+                                    <div class="pos-totals-row d-flex justify-content-between"><span class="text-muted">Subtotal</span><span id="pos-subtotal">0.00</span></div>
+                                    <div class="pos-totals-row d-flex justify-content-between"><span class="text-muted">Discount</span><span id="pos-discount">0.00</span></div>
+                                    <div class="pos-totals-row d-flex justify-content-between"><span class="text-muted">Shipping</span><span id="pos-shipping">0.00</span></div>
+                                    <div class="pos-totals-row d-flex justify-content-between"><span class="text-muted">Tax</span><span id="pos-tax">0.00</span></div>
+                                    <div class="pos-totals-row pos-totals-total d-flex justify-content-between align-items-center fw-semibold fs-5 mt-3 pt-3 border-top"><span>Total</span><span id="pos-total">0.00</span></div>
+                                </div>
+                                <p class="small text-muted mb-3 mt-2">Internal invoice only — not a GST e-invoice.</p>
+                                <button class="btn btn-primary btn-lg fw-semibold w-100" id="pos-complete" type="submit">Complete sale</button>
+                                <div class="row g-2 mt-2">
+                                    <div class="col-6">
+                                        <a href="{{ route('pos.sales.index') }}" class="btn btn-sm btn-outline-secondary w-100">Sale history</a>
+                                    </div>
+                                    <div class="col-6">
+                                        <a href="{{ route('pos.upi.intents.index') }}" class="btn btn-sm btn-outline-secondary w-100">Recover pending UPI</a>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-
-                        <button class="btn btn-primary w-100" id="pos-complete" type="submit">Complete sale</button>
-                        <a href="{{ route('pos.sales.index') }}" class="btn btn-outline-secondary w-100 mt-2">Sale history</a>
-                        <a href="{{ route('pos.upi.intents.index') }}" class="btn btn-outline-secondary w-100 mt-2">Recover pending UPI</a>
                     </div>
                 </div>
             </form>
 
-            <div class="modal fade" id="pos-unpaid-confirm-modal" tabindex="-1" aria-labelledby="pos-unpaid-confirm-modal-label" aria-hidden="true">
-                <div class="modal-dialog">
+            <div class="modal fade pos-unpaid-modal" id="pos-unpaid-confirm-modal" tabindex="-1" aria-labelledby="pos-unpaid-confirm-modal-label" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content">
                         <div class="modal-header">
                             <h2 class="modal-title h5" id="pos-unpaid-confirm-modal-label">Payment not received</h2>
@@ -237,16 +277,200 @@
                 </div>
             </div>
     @endif
+    </div>
 @endsection
 
 @push('styles')
     @if($operatingBranch)
         <style>
-            .pos-customer-lookup-results {
+            .pos-counter-page {
+                --pos-radius: 12px;
+                --pos-border: 1px solid #e5e7eb;
+                --pos-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+                --pos-focus-ring: 0 0 0 0.2rem rgba(37, 99, 235, 0.15);
+            }
+
+            .pos-counter-page .pos-section-eyebrow {
+                font-size: 0.75rem;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                font-weight: 600;
+                color: #6b7280;
+            }
+
+            .pos-counter-page .pos-branch-bar {
+                padding: 0.5rem 0.75rem;
+                border: var(--pos-border);
+                border-radius: 999px;
+                background: #fff;
+                box-shadow: var(--pos-shadow);
+            }
+
+            .pos-counter-page .pos-counter-card {
+                border: var(--pos-border);
+                border-radius: var(--pos-radius);
+                box-shadow: var(--pos-shadow);
+                background: #fff;
+                overflow: visible;
+            }
+
+            .pos-counter-page .pos-counter-card-header {
+                background: #f9fafb;
+                border-bottom: var(--pos-border);
+                padding: 0.65rem 1rem;
+            }
+
+            .pos-counter-page .pos-counter-card-header h2 {
+                font-size: 0.8125rem;
+                letter-spacing: 0.04em;
+                text-transform: uppercase;
+                font-weight: 600;
+                color: #374151;
+            }
+
+            .pos-counter-page .form-control:focus,
+            .pos-counter-page .form-select:focus {
+                border-color: #93c5fd;
+                box-shadow: var(--pos-focus-ring);
+            }
+
+            .pos-counter-page .pos-product-search-wrap {
                 position: relative;
-                z-index: 20;
+            }
+
+            .pos-counter-page .pos-product-search-icon {
+                position: absolute;
+                left: 0.875rem;
+                top: 50%;
+                transform: translateY(-50%);
+                color: #9ca3af;
+                pointer-events: none;
+                display: flex;
+            }
+
+            .pos-counter-page .pos-product-search-input {
+                padding-left: 2.5rem;
+                padding-right: 2.75rem;
+            }
+
+            .pos-counter-page .pos-product-search-kbd {
+                position: absolute;
+                right: 0.65rem;
+                top: 50%;
+                transform: translateY(-50%);
+                font-size: 0.7rem;
+                padding: 0.15rem 0.4rem;
+                border-radius: 0.35rem;
+                border: 1px solid #e5e7eb;
+                background: #f3f4f6;
+                color: #6b7280;
+                line-height: 1.2;
+            }
+
+            .pos-counter-page .pos-product-results,
+            .pos-counter-page .pos-serial-results {
                 max-height: 16rem;
                 overflow-y: auto;
+                border: var(--pos-border);
+                border-radius: 0.5rem;
+                box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+            }
+
+            .pos-counter-page .pos-product-results .list-group-item:hover,
+            .pos-counter-page .pos-serial-results .list-group-item:hover {
+                background-color: #f3f4f6;
+            }
+
+            .pos-counter-page .pos-serial-card {
+                border-color: #bfdbfe;
+            }
+
+            .pos-counter-page .pos-serial-card-header {
+                background: #eff6ff;
+                border-bottom-color: #bfdbfe;
+            }
+
+            .pos-counter-page .pos-cart-table thead th {
+                font-size: 0.75rem;
+                text-transform: uppercase;
+                letter-spacing: 0.04em;
+                color: #6b7280;
+                font-weight: 600;
+                padding: 0.5rem 0.75rem;
+                white-space: nowrap;
+            }
+
+            .pos-counter-page .pos-cart-table tbody td {
+                padding: 0.65rem 0.75rem;
+                vertical-align: middle;
+            }
+
+            .pos-counter-page .pos-cart-empty-state {
+                font-size: 0.9375rem;
+            }
+
+            .pos-counter-page #pos-subtotal,
+            .pos-counter-page #pos-discount,
+            .pos-counter-page #pos-shipping,
+            .pos-counter-page #pos-tax,
+            .pos-counter-page #pos-total,
+            .pos-counter-page .pos-cart-table .text-end,
+            .pos-counter-page .pos-qty,
+            .pos-counter-page .pos-price,
+            .pos-counter-page .pos-line-discount {
+                font-variant-numeric: tabular-nums;
+            }
+
+            .pos-counter-page .pos-section-divider {
+                border-color: #e5e7eb;
+                opacity: 1;
+            }
+
+            .pos-counter-page .pos-section-divider-label {
+                font-size: 0.7rem;
+                letter-spacing: 0.05em;
+            }
+
+            .pos-counter-page .pos-customer-lookup-results {
+                position: relative;
+                z-index: 30;
+                max-height: 16rem;
+                overflow-y: auto;
+                border: var(--pos-border);
+                border-radius: 0.5rem;
+                box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+            }
+
+            .pos-counter-page .pos-totals-row {
+                font-size: 0.9375rem;
+                padding: 0.2rem 0;
+            }
+
+            .pos-counter-page .pos-checkout-summary {
+                box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07);
+            }
+
+            .pos-counter-page .pos-totals-total {
+                color: #111827;
+            }
+
+            .pos-counter-page .pos-totals-total #pos-total {
+                color: #1d4ed8;
+            }
+
+            @media (min-width: 992px) {
+                .pos-counter-page .pos-counter-checkout-rail {
+                    position: sticky;
+                    top: 1rem;
+                    align-self: flex-start;
+                    z-index: 5;
+                }
+            }
+
+            .pos-counter-page .pos-unpaid-modal .modal-content {
+                border: var(--pos-border);
+                border-radius: var(--pos-radius);
+                box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
             }
         </style>
     @endif
@@ -990,6 +1214,24 @@
                         return;
                     }
                     searchTimer = setTimeout(function () { loadProducts(query); }, 200);
+                });
+
+                document.addEventListener('keydown', function (event) {
+                    if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) {
+                        return;
+                    }
+                    const target = event.target;
+                    if (!target || !(target instanceof Element)) {
+                        return;
+                    }
+                    if (target.closest('input, textarea, select, [contenteditable="true"]')) {
+                        return;
+                    }
+                    if (!productInput) {
+                        return;
+                    }
+                    event.preventDefault();
+                    productInput.focus();
                 });
 
                 const serialSubmit = document.getElementById('pos-serial-submit');
