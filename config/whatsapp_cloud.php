@@ -19,6 +19,13 @@ return [
         'META_WHATSAPP_OFFLINE_AUTO_REPLY_MESSAGE',
         'Thank you for contacting RadiumBox Support. Our team is currently offline and will reply as soon as an agent comes online. Please share your Order ID or device Serial Number so we can assist you faster.',
     ),
+    'qa_auto_reply_enabled' => (bool) env('META_WHATSAPP_QA_AUTO_REPLY_ENABLED', false),
+    'qa_auto_reply_phase' => (string) env('META_WHATSAPP_QA_AUTO_REPLY_PHASE', 'phase_1'),
+    'qa_auto_reply_supervised_keep_needs_reply' => (bool) env('META_WHATSAPP_QA_SUPERVISED_KEEP_NEEDS_REPLY', true),
+    'qa_auto_reply_max_per_thread_24h' => (int) env('META_WHATSAPP_QA_AUTO_REPLY_MAX_PER_THREAD', 2),
+    'qa_auto_reply_handoff_en' => 'Thanks for sharing the details! Our Radium Box team is checking this for you and will reply shortly.',
+    'qa_auto_reply_handoff_hi' => 'जानकारी साझा करने के लिए धन्यवाद! हमारी Radium Box टीम इसे चेक कर रही है और जल्द ही आपको जवाब देगी।',
+    'qa_auto_reply_greeting_en' => 'Hi! Please share your Order ID, device model, or let us know how we can help.',
     'quick_replies' => [
         [
             'shortcut' => 'order',

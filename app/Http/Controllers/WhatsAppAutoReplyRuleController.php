@@ -1,0 +1,173 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\WhatsAppAutoReplyRule;
+use App\Services\WhatsAppCloud\WhatsAppCloudQaAutoReplyService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class WhatsAppAutoReplyRuleController extends Controller
+{
+    /**
+     * @var list<string>
+     */
+    private const AFTER_REPLY_ACTIONS = ['wait_for_customer', 'ask_follow_up', 'hand_off_to_human'];
+
+    public function index(Request $request): View
+    {
+        $phaseFilter = (string) $request->query('phase', '');
+        $approvalFilter = (string) $request->query('approval', '');
+
+        $query = WhatsAppAutoReplyRule::query()->orderBy('code');
+
+        if ($phaseFilter !== '') {
+            $query->where('phase', $phaseFilter);
+        }
+
+        if ($approvalFilter === 'approved') {
+            $query->where('is_approved', true);
+        } elseif ($approvalFilter === 'pending') {
+            $query->where('is_approved', false);
+        }
+
+        return view('whatsapp-cloud.auto-replies.index', [
+            'rules' => $query->get(),
+            'phaseFilter' => $phaseFilter,
+            'approvalFilter' => $approvalFilter,
+            'masterEnabled' => (bool) config('whatsapp_cloud.qa_auto_reply_enabled'),
+            'supervisedKeepNeedsReply' => (bool) config('whatsapp_cloud.qa_auto_reply_supervised_keep_needs_reply', true),
+            'afterReplyActions' => self::AFTER_REPLY_ACTIONS,
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $this->validatedRulePayload($request);
+        WhatsAppAutoReplyRule::query()->create($data);
+
+        return redirect()
+            ->route('whatsapp-cloud.auto-replies.index')
+            ->with('status', 'Auto-reply rule created.');
+    }
+
+    public function update(Request $request, WhatsAppAutoReplyRule $rule): RedirectResponse
+    {
+        $data = $this->validatedRulePayload($request);
+        $rule->fill($data)->save();
+
+        return redirect()
+            ->route('whatsapp-cloud.auto-replies.index')
+            ->with('status', 'Auto-reply rule updated.');
+    }
+
+    public function destroy(WhatsAppAutoReplyRule $rule): RedirectResponse
+    {
+        $rule->delete();
+
+        return redirect()
+            ->route('whatsapp-cloud.auto-replies.index')
+            ->with('status', 'Auto-reply rule deleted.');
+    }
+
+    public function toggleApproval(Request $request, WhatsAppAutoReplyRule $rule): RedirectResponse
+    {
+        $approve = ! $rule->is_approved;
+
+        $rule->forceFill([
+            'is_approved' => $approve,
+            'approved_by' => $approve ? $request->user()?->id : null,
+            'approved_at' => $approve ? now() : null,
+        ])->save();
+
+        return redirect()
+            ->route('whatsapp-cloud.auto-replies.index')
+            ->with('status', $approve ? 'Rule approved for matching.' : 'Rule unapproved.');
+    }
+
+    public function test(Request $request, WhatsAppCloudQaAutoReplyService $qaService): JsonResponse
+    {
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:5000'],
+            'message_type' => ['nullable', 'string', 'max:32'],
+            'segment' => ['nullable', Rule::in(['non_customer', 'existing_customer'])],
+            'only_approved' => ['nullable', 'boolean'],
+        ]);
+
+        $segment = (string) ($validated['segment'] ?? 'non_customer');
+        $onlyApproved = $request->boolean('only_approved', true);
+
+        $result = $qaService->evaluate(
+            $validated['body'],
+            (string) ($validated['message_type'] ?? 'text'),
+            $segment,
+            $onlyApproved,
+        );
+
+        $rule = $result['rule'] ?? null;
+
+        return response()->json([
+            'action' => $result['action'] ?? 'none',
+            'reason' => $result['reason'] ?? null,
+            'reply' => $result['reply'] ?? null,
+            'after_reply_action' => $result['after_reply_action'] ?? null,
+            'rule' => $rule ? [
+                'id' => $rule->id,
+                'code' => $rule->code,
+                'category' => $rule->category,
+                'is_approved' => $rule->is_approved,
+            ] : null,
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedRulePayload(Request $request): array
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:32'],
+            'phase' => ['required', Rule::in(['phase_1', 'phase_2'])],
+            'segment' => ['required', Rule::in(['non_customer', 'existing_customer'])],
+            'category' => ['required', 'string', 'max:120'],
+            'trigger_phrases' => ['required', 'string', 'max:10000'],
+            'reply_en' => ['required', 'string', 'max:5000'],
+            'reply_hi' => ['nullable', 'string', 'max:5000'],
+            'after_reply_action' => ['required', Rule::in(self::AFTER_REPLY_ACTIONS)],
+            'team_notes' => ['nullable', 'string', 'max:10000'],
+        ]);
+
+        return [
+            'code' => $validated['code'],
+            'phase' => $validated['phase'],
+            'segment' => $validated['segment'],
+            'category' => $validated['category'],
+            'trigger_phrases' => $this->parseTriggerPhrases($validated['trigger_phrases']),
+            'reply_en' => $validated['reply_en'],
+            'reply_hi' => $validated['reply_hi'] ?? null,
+            'after_reply_action' => $validated['after_reply_action'],
+            'team_notes' => $validated['team_notes'] ?? null,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function parseTriggerPhrases(string $raw): array
+    {
+        $parts = preg_split('/[\r\n,]+/', $raw) ?: [];
+        $phrases = [];
+
+        foreach ($parts as $part) {
+            $phrase = trim($part);
+            if ($phrase !== '') {
+                $phrases[] = $phrase;
+            }
+        }
+
+        return array_values(array_unique($phrases));
+    }
+}
