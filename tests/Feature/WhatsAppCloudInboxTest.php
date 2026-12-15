@@ -350,10 +350,12 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $index = $this->actingAs($user)->get(route('whatsapp-cloud.inbox'));
         $index->assertOk();
-        $index->assertSee('Customers (1)', false);
-        $index->assertSee('Others (1)', false);
-        $index->assertSee('Auto (0)', false);
-        $index->assertSee('Spam (1)', false);
+        $tabCounts = app(WhatsAppCloudInboxService::class)->threads(needsReplyOnly: false)['tab_counts'];
+        $this->assertSame(['customers' => 1, 'unknown' => 1, 'auto' => 0, 'spam' => 1], $tabCounts);
+        $index->assertSee('aria-label="Customers"', false);
+        $index->assertSee('aria-label="Others"', false);
+        $index->assertSee('aria-label="Auto"', false);
+        $index->assertSee('aria-label="Spam"', false);
 
         $unknownTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'unknown', 'needs_reply' => 0]));
         $unknownTab->assertOk();
@@ -419,7 +421,10 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => $unknownWa]));
         $response->assertOk();
-        $response->assertSee('Others (1)', false);
+        $this->assertMatchesRegularExpression(
+            '/class="wa-inbox-tab wa-inbox-tab--icon is-active"[^>]*title="Others"/',
+            (string) $response->getContent(),
+        );
         $response->assertSee('Deep link', false);
         $response->assertSee('Find Order / Case', false);
     }
@@ -532,7 +537,8 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['wa_id' => self::WA_ID]));
         $response->assertOk();
-        $response->assertSee('title="Case owner Jyotsana Ravi"', false);
+        $response->assertSee('title="Jyotsana Ravi"', false);
+        $response->assertSee('Owner: Jyotsana', false);
         $response->assertDontSee('Case: JR', false);
         $response->assertSee('Jyotsana Ravi', false);
     }
@@ -550,6 +556,8 @@ class WhatsAppCloudInboxTest extends TestCase
         $open->assertSee('"shortcut":"order"', false);
         $open->assertSee('"name":"hello_world"', false);
         $open->assertSee('id="waTemplatesBtn"', false);
+        $open->assertSee('"mediaUrl":', false);
+        $open->assertDontSee('const mediaUrl', false);
 
         $expiredWa = '919988776655';
         $this->seedInbound($expiredWa, 'wamid.OLD_UI', 'Expired', now()->subHours(30), 'Expired User', '9988776655');
@@ -885,9 +893,8 @@ class WhatsAppCloudInboxTest extends TestCase
         $inbox->assertSee('data-customer-360-drawer', false);
         $inbox->assertSee('data-incident-id="'.$incident->id.'"', false);
         $inbox->assertSee('aria-label="Open Customer 360"', false);
-        $inbox->assertSee('wa-inbox-icon-360', false);
+        $inbox->assertSee('bi-person-vcard', false);
         $inbox->assertSee('wa-inbox-chat-header__identity', false);
-        $inbox->assertDontSee('bi-person-vcard', false);
         $inbox->assertSee('data-wa-window-expires-at', false);
         $inbox->assertSee('aria-label="Mark Spam"', false);
         $inbox->assertSee('bi-slash-circle', false);
@@ -1265,8 +1272,13 @@ class WhatsAppCloudInboxTest extends TestCase
         $response->assertSee('wa-inbox-chat-header__phone-row', false);
         $response->assertSee('aria-label="Mark Spam"', false);
         $response->assertSee('id="waInboxImageLightbox"', false);
-        $response->assertSee('data-wa-image-lightbox', false);
-        $response->assertSee('data-wa-load-media', false);
+        $response->assertSee('data-wa-lightbox-close', false);
+        $lightboxJs = file_get_contents(resource_path('js/pages/whatsapp-inbox.js'));
+        $bubble = file_get_contents(resource_path('views/whatsapp-cloud/partials/message-bubble.blade.php'));
+        $this->assertIsString($lightboxJs);
+        $this->assertIsString($bubble);
+        $this->assertStringContainsString('data-wa-image-lightbox', $lightboxJs);
+        $this->assertStringContainsString('data-wa-load-media', $bubble);
     }
 
     public function test_customer_360_shows_whatsapp_chat_link_when_messages_exist(): void
@@ -1434,8 +1446,9 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $customersTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers']));
         $customersTab->assertOk();
-        $customersTab->assertSee('Auto (1)', false);
-        $customersTab->assertSee('Customers (0)', false);
+        $autoCounts = app(WhatsAppCloudInboxService::class)->threads(needsReplyOnly: false)['tab_counts'];
+        $this->assertSame(1, $autoCounts['auto']);
+        $this->assertSame(0, $autoCounts['customers']);
         $customersTab->assertDontSee('RD-AUTO-TAB', false);
 
         $autoTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'auto']));
@@ -1479,10 +1492,15 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $customersTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'customers', 'wa_id' => $waId]));
         $customersTab->assertOk();
-        $customersTab->assertSee('Customers (1)', false);
-        $customersTab->assertSee('Auto (0)', false);
+        $this->assertMatchesRegularExpression(
+            '/class="wa-inbox-tab wa-inbox-tab--icon is-active"[^>]*title="Customers"/',
+            (string) $customersTab->getContent(),
+        );
+        $movedCounts = app(WhatsAppCloudInboxService::class)->threads(needsReplyOnly: false)['tab_counts'];
+        $this->assertSame(1, $movedCounts['customers']);
+        $this->assertSame(0, $movedCounts['auto']);
         $customersTab->assertSee('Thanks', false);
-        $customersTab->assertSee('wa-inbox-unread-dot', false);
+        $customersTab->assertDontSee('wa-inbox-unread-dot', false);
 
         $autoTab = $this->actingAs($user)->get(route('whatsapp-cloud.inbox', ['tab' => 'auto']));
         $autoTab->assertOk();
@@ -1512,7 +1530,10 @@ class WhatsAppCloudInboxTest extends TestCase
             'tab' => 'customers',
         ]));
         $response->assertOk();
-        $response->assertSee('Auto (1)', false);
+        $this->assertMatchesRegularExpression(
+            '/class="wa-inbox-tab wa-inbox-tab--icon is-active"[^>]*title="Auto"/',
+            (string) $response->getContent(),
+        );
         $response->assertSee('Template only', false);
     }
 
@@ -1690,6 +1711,114 @@ class WhatsAppCloudInboxTest extends TestCase
             ->getContent();
         $this->assertStringContainsString('wa-inbox-system-pill', $html);
         $this->assertStringContainsString('Message type is not supported', $html);
+    }
+
+    public function test_composer_controls_are_initialized_from_the_module_inside_the_thread_pane(): void
+    {
+        $blade = file_get_contents(resource_path('views/whatsapp-cloud/partials/thread-pane.blade.php'));
+        $this->assertIsString($blade);
+        $sectionEnd = strrpos($blade, '</section>');
+        $this->assertNotFalse($sectionEnd);
+        $afterSection = substr($blade, (int) $sectionEnd);
+        $this->assertDoesNotMatchRegularExpression('/<script\b(?![^>]*type="application\/json")/i', $afterSection);
+        $this->assertStringContainsString("'mediaUrl'", $blade);
+        $this->assertStringContainsString('id="waComposerBoot"', $blade);
+
+        $page = file_get_contents(resource_path('js/pages/whatsapp-inbox.js'));
+        $composer = file_get_contents(resource_path('js/whatsapp-inbox-composer.js'));
+        $this->assertIsString($page);
+        $this->assertIsString($composer);
+        $this->assertStringContainsString('initWaComposerControls(pageRoot', $page);
+        $this->assertStringContainsString('dataset.waComposerBound', $composer);
+        $this->assertStringContainsString('AbortController', $composer);
+        $this->assertStringContainsString('dataset.noteUrl', $composer);
+        $this->assertStringContainsString("Accept: 'application/json'", $composer);
+    }
+
+    public function test_agent_role_can_reply_send_media_template_and_save_note(): void
+    {
+        Http::fake([
+            'graph.facebook.com/*/media' => Http::response(['id' => 'meta-media-agent'], 200),
+            'graph.facebook.com/*/messages' => Http::sequence()
+                ->push(['messages' => [['id' => 'wamid.AGENT.REPLY']]], 200)
+                ->push(['messages' => [['id' => 'wamid.AGENT.MEDIA']]], 200)
+                ->push(['messages' => [['id' => 'wamid.AGENT.TPL']]], 200),
+        ]);
+
+        config([
+            'r2.endpoint' => '',
+            'r2.bucket' => '',
+            'r2.access_key_id' => '',
+            'r2.secret_access_key' => '',
+        ]);
+
+        $agent = User::factory()->create(['name' => 'Shubhanshi']);
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+        $this->assertFalse($agent->hasRole(RolePermissionSeeder::ROLE_SUPERADMIN));
+
+        $this->seedInbound(self::WA_ID, 'wamid.AGENT.IN', 'Need help', now()->subHour());
+
+        $this->actingAs($agent)
+            ->postJson(route('whatsapp-cloud.threads.note', self::WA_ID), ['body' => 'Unlinked note'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'No linked active service case — internal notes sync to Customer 360 when a case is linked.');
+
+        $order = Order::query()->create([
+            'order_id' => 'RD-AGENT-NOTE',
+            'serial_number' => 'SN-AGENT',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-AGENT',
+            'customer_name' => 'Agent Note Cust',
+            'customer_email' => 'agent-note@example.com',
+            'customer_phone' => '9876543210',
+            'status' => 'active',
+            'created_by' => $agent->id,
+        ]);
+
+        $incident = Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::WhatsApp,
+            'title' => 'Agent note',
+            'description' => 'Agent note',
+            'status' => IncidentStatus::Open,
+            'created_by' => $agent->id,
+            'updated_by' => $agent->id,
+        ]);
+
+        $this->actingAs($agent)
+            ->postJson(route('whatsapp-cloud.threads.reply', self::WA_ID), ['body' => 'Agent reply'])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->actingAs($agent)
+            ->post(route('whatsapp-cloud.threads.media', self::WA_ID), [
+                'file' => UploadedFile::fake()->image('scan.jpg'),
+            ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->actingAs($agent)
+            ->postJson(route('whatsapp-cloud.threads.template', self::WA_ID), [
+                'template_name' => 'hello_world',
+                'parameters' => [],
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->actingAs($agent)
+            ->postJson(route('whatsapp-cloud.threads.note', self::WA_ID), ['body' => 'Saved by agent'])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->assertDatabaseHas('remarks', [
+            'remarkable_type' => $incident->getMorphClass(),
+            'remarkable_id' => $incident->id,
+            'body' => 'Saved by agent',
+            'user_id' => $agent->id,
+        ]);
     }
 
     private function agent(): User

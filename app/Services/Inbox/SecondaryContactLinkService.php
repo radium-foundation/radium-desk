@@ -113,29 +113,64 @@ class SecondaryContactLinkService
             return false;
         }
 
-        $waId = (string) $message->wa_id;
-        $contact = WhatsAppCloudContact::query()->where('wa_id', $waId)->first();
-
-        if ($contact !== null && filled($contact->linked_order_id)) {
-            return false;
-        }
-
-        if ($contact?->auto_link_suppressed) {
-            return false;
-        }
-
-        if ($this->whatsappThreadMatchesRegisteredPhone($message)) {
-            return false;
-        }
-
-        $orderCode = $this->extractUniqueResolvableOrderCode((string) ($message->body ?? ''));
+        $orderCode = $this->previewWhatsAppAutoLinkOrderCode((string) $message->wa_id);
         if ($orderCode === null) {
             return false;
         }
 
-        $this->linkWhatsAppContact($waId, $orderCode, null);
+        $this->linkWhatsAppContact((string) $message->wa_id, $orderCode, null);
 
         return true;
+    }
+
+    /**
+     * Resolve an order code for an unlinked, non-suppressed WhatsApp contact without writing.
+     * Uses the current message first, then the last 10 inbound messages (newest first).
+     */
+    public function previewWhatsAppAutoLinkOrderCode(string $waId): ?string
+    {
+        $waId = trim($waId);
+        if ($waId === '') {
+            return null;
+        }
+
+        $contact = WhatsAppCloudContact::query()->where('wa_id', $waId)->first();
+        if ($contact !== null && filled($contact->linked_order_id)) {
+            return null;
+        }
+
+        if ($contact?->auto_link_suppressed || $contact?->is_spam) {
+            return null;
+        }
+
+        $recent = WhatsAppCloudMessage::query()
+            ->where('wa_id', $waId)
+            ->where('direction', 'inbound')
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get(['id', 'wa_id', 'customer_phone', 'body', 'direction']);
+
+        if ($recent->isEmpty()) {
+            return null;
+        }
+
+        $latest = $recent->first();
+        if ($latest instanceof WhatsAppCloudMessage && $this->whatsappThreadMatchesRegisteredPhone($latest)) {
+            return null;
+        }
+
+        foreach ($recent as $candidate) {
+            if (! $candidate instanceof WhatsAppCloudMessage) {
+                continue;
+            }
+
+            $orderCode = $this->resolveOrderCodeFromMessageText((string) ($candidate->body ?? ''), $waId);
+            if ($orderCode !== null) {
+                return $orderCode;
+            }
+        }
+
+        return null;
     }
 
     public function linkEmailContact(string $senderEmail, string $orderCode, ?int $userId = null): EmailContactLink
@@ -347,27 +382,235 @@ class SecondaryContactLinkService
 
     private function extractUniqueResolvableOrderCode(string $text): ?string
     {
-        if ($text === '') {
+        $codes = $this->distinctOrderCodes($text);
+        if (count($codes) !== 1) {
             return null;
         }
 
-        if (preg_match_all('/\b(RDS|RBP|RB)\d{3,}\b/i', $text, $matches) < 1) {
+        $resolved = $this->resolveOrderByCode($codes[0]);
+
+        return $resolved !== null ? $resolved['order_id'] : null;
+    }
+
+    /**
+     * Order code wins. A message that mentions more than one order code is ambiguous.
+     * Otherwise fall back to one unique Indian phone, then one unambiguous device serial.
+     */
+    private function resolveOrderCodeFromMessageText(string $text, string $waId): ?string
+    {
+        $codes = $this->distinctOrderCodes($text);
+        if (count($codes) > 1) {
             return null;
         }
 
-        $rawCodes = $matches[0];
+        if (count($codes) === 1) {
+            $resolved = $this->resolveOrderByCode($codes[0]);
+            if ($resolved !== null) {
+                return $resolved['order_id'];
+            }
+        }
+
+        $phoneMatch = $this->matchUniquePhoneOrder($text, $waId);
+        if ($phoneMatch['ambiguous']) {
+            return null;
+        }
+
+        if ($phoneMatch['order_id'] !== null) {
+            return $phoneMatch['order_id'];
+        }
+
+        return $this->matchUnambiguousSerialOrderCode($text);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function distinctOrderCodes(string $text): array
+    {
+        if ($text === '' || preg_match_all('/\b(RDS|RBP|RB|RD)\d{3,}\b/i', $text, $matches) < 1) {
+            return [];
+        }
+
         $unique = [];
-        foreach ($rawCodes as $code) {
+        foreach ($matches[0] as $code) {
             $unique[strtoupper((string) $code)] = true;
         }
 
-        if (count($unique) !== 1) {
+        return array_keys($unique);
+    }
+
+    /**
+     * @return array{ambiguous: bool, order_id: ?string}
+     */
+    private function matchUniquePhoneOrder(string $text, string $waId): array
+    {
+        $none = ['ambiguous' => false, 'order_id' => null];
+        $phones = $this->extractIndianPhoneCandidates($text, $waId);
+        if ($phones === []) {
+            return $none;
+        }
+
+        $matched = [];
+        foreach ($phones as $phone) {
+            $variants = $this->phoneMatcher->matchVariants($phone);
+            if ($variants === []) {
+                continue;
+            }
+
+            $order = Order::query()
+                ->whereIn('customer_phone', $variants)
+                ->orderByDesc('id')
+                ->first();
+
+            if ($order !== null) {
+                $matched[$phone] = (string) $order->order_id;
+            }
+        }
+
+        if (count($matched) > 1) {
+            return ['ambiguous' => true, 'order_id' => null];
+        }
+
+        if (count($matched) === 1) {
+            return ['ambiguous' => false, 'order_id' => array_values($matched)[0]];
+        }
+
+        return $none;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function extractIndianPhoneCandidates(string $text, string $waId): array
+    {
+        if ($text === '') {
+            return [];
+        }
+
+        $own = $this->phoneMatcher->matchVariants($waId);
+        $ownLocal = substr(preg_replace('/\D+/', '', $waId) ?? '', -10);
+
+        $found = [];
+        $patterns = [
+            '/(?<!\d)\+?91[\s\-]*([6-9](?:[\s\-]*\d){9})(?!\d)/',
+            '/(?<!\d)([6-9](?:[\s\-]*\d){9})(?!\d)/',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (preg_match_all($pattern, $text, $matches) < 1) {
+                continue;
+            }
+
+            foreach ($matches[1] as $raw) {
+                $digits = preg_replace('/\D+/', '', (string) $raw) ?? '';
+                if (strlen($digits) !== 10) {
+                    continue;
+                }
+
+                if ($digits === $ownLocal || in_array($digits, $own, true) || in_array('91'.$digits, $own, true)) {
+                    continue;
+                }
+
+                $found[$digits] = true;
+            }
+        }
+
+        return array_keys($found);
+    }
+
+    private function matchUnambiguousSerialOrderCode(string $text): ?string
+    {
+        $candidates = $this->extractSerialCandidates($text);
+        if ($candidates === []) {
             return null;
         }
 
-        $code = array_key_first($unique);
-        $resolved = $this->resolveOrderByCode((string) $code);
+        $orders = Order::query()
+            ->where(function ($query) use ($candidates): void {
+                foreach ($candidates as $candidate) {
+                    $query->orWhereRaw('UPPER(TRIM(serial_number)) = ?', [$candidate]);
+                }
+            })
+            ->orderByDesc('id')
+            ->get();
 
-        return $resolved !== null ? $resolved['order_id'] : null;
+        if ($orders->isEmpty()) {
+            return null;
+        }
+
+        $matchedSerials = $orders
+            ->map(static fn (Order $order): string => strtoupper(trim((string) $order->serial_number)))
+            ->unique()
+            ->values();
+
+        if ($matchedSerials->count() !== 1) {
+            return null;
+        }
+
+        $serial = (string) $matchedSerials->first();
+        $matchedOrders = $orders
+            ->filter(static fn (Order $order): bool => strtoupper(trim((string) $order->serial_number)) === $serial)
+            ->values();
+
+        if ($matchedOrders->count() === 1) {
+            return (string) $matchedOrders->first()->order_id;
+        }
+
+        $identities = $matchedOrders
+            ->map(fn (Order $order): string => $this->orderCustomerIdentity($order))
+            ->unique()
+            ->values();
+
+        if ($identities->count() === 1 && $identities->first() !== '') {
+            return (string) $matchedOrders->first()->order_id;
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function extractSerialCandidates(string $text): array
+    {
+        if ($text === '' || preg_match_all('/\b[A-Za-z0-9][A-Za-z0-9\-]{5,40}\b/', $text, $matches) < 1) {
+            return [];
+        }
+
+        $candidates = [];
+        foreach ($matches[0] as $token) {
+            $normalized = strtoupper(trim((string) $token));
+            if ($normalized === '' || preg_match('/^(RDS|RBP|RB|RD)\d{3,}$/', $normalized) === 1) {
+                continue;
+            }
+
+            if (preg_match('/^[6-9]\d{9}$/', $normalized) === 1) {
+                continue;
+            }
+
+            $candidates[$normalized] = true;
+            if (count($candidates) >= 20) {
+                break;
+            }
+        }
+
+        return array_keys($candidates);
+    }
+
+    private function orderCustomerIdentity(Order $order): string
+    {
+        $phone = trim((string) ($order->customer_phone ?? ''));
+        if ($phone !== '') {
+            $variants = $this->phoneMatcher->matchVariants($phone);
+
+            return 'phone:'.($variants[0] ?? $phone);
+        }
+
+        $email = strtolower(trim((string) ($order->customer_email ?? '')));
+        if ($email !== '') {
+            return 'email:'.$email;
+        }
+
+        return '';
     }
 }
