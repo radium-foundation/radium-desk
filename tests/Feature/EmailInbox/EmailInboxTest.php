@@ -4,18 +4,19 @@ namespace Tests\Feature\EmailInbox;
 
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
-use App\Enums\IntakeChannel;
 use App\Enums\IncomingEmailClassification;
 use App\Enums\IncomingEmailMessageStatus;
+use App\Enums\IntakeChannel;
 use App\Enums\NotificationType;
-use App\Models\EmailInboxSenderRule;
 use App\Models\EmailInboxNote;
+use App\Models\EmailInboxSenderRule;
 use App\Models\EmailInboxThreadState;
 use App\Models\Incident;
 use App\Models\IncomingEmailMessage;
 use App\Models\Order;
 use App\Models\OutgoingEmailMessage;
 use App\Models\User;
+use App\Services\IncomingEmail\EmailInboxMessageHtmlService;
 use App\Services\IncomingEmail\EmailInboxService;
 use App\Services\IncomingEmail\Gmail\GmailAccessTokenService;
 use App\Services\IncomingEmail\IncomingEmailIntakeCounterService;
@@ -24,6 +25,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -266,15 +268,22 @@ class EmailInboxTest extends TestCase
         $this->assertStringContainsString('text/plain', $decoded);
         $this->assertStringContainsString('text/html', $decoded);
         $this->assertStringContainsString('Asha Patel', $decoded);
-        $this->assertStringContainsString('(Customer Service)', $decoded);
-        $this->assertStringContainsString('Radium Box, Team', $decoded);
-        $this->assertStringContainsString('Phil Technologies (P) Limited', $decoded);
-        $this->assertStringContainsString('970 200 4343', $decoded);
-        $this->assertStringContainsString('48435 03425', $decoded);
+        $this->assertStringContainsString('Customer Service', $decoded);
+        $this->assertStringContainsString('Radium Company', $decoded);
+        $this->assertStringContainsString('84343 84343', $decoded);
+        $this->assertStringContainsString('tel:+918434384343', $decoded);
+        $this->assertStringContainsString('/brand/logo.png', $decoded);
+        $this->assertStringContainsString('width=3D"78"', $decoded);
         $this->assertStringContainsString('radiumbox.com', $decoded);
         $this->assertStringContainsString('mail@radiumbox.com', $decoded);
         $this->assertStringContainsString('Harmony Mall', $decoded);
+        $this->assertStringContainsString('40G, Harmony Mall', $decoded);
         $this->assertStringContainsString('#e11d48', $decoded);
+        $this->assertStringNotContainsString('48435 03425', $decoded);
+        $this->assertStringNotContainsString('Phil Technologies (P) Limited', $decoded);
+        $this->assertStringNotContainsString('Radium Box, Team', $decoded);
+        $this->assertStringNotContainsString('data:image', $decoded);
+        $this->assertStringNotContainsString('cid:', $decoded);
     }
 
     public function test_inbox_reply_skips_duplicate_signature_when_body_already_branded(): void
@@ -307,8 +316,10 @@ class EmailInboxTest extends TestCase
         ])->assertOk();
 
         $decoded = $this->decodeMime((string) $capturedRaw);
-        $this->assertStringNotContainsString('tel:+919702004343', $decoded);
+        $this->assertStringNotContainsString('84343 84343', $decoded);
+        $this->assertStringNotContainsString('Radium Company', $decoded);
         $this->assertStringNotContainsString('#e11d48', $decoded);
+        $this->assertStringNotContainsString('/brand/logo.png', $decoded);
     }
 
     public function test_inbox_reply_omits_auto_signature_when_config_disabled(): void
@@ -345,8 +356,9 @@ class EmailInboxTest extends TestCase
         ])->assertOk();
 
         $decoded = $this->decodeMime((string) $capturedRaw);
-        $this->assertStringNotContainsString('Phil Technologies (P) Limited', $decoded);
-        $this->assertStringNotContainsString('970 200 4343', $decoded);
+        $this->assertStringNotContainsString('Radium Company', $decoded);
+        $this->assertStringNotContainsString('84343 84343', $decoded);
+        $this->assertStringNotContainsString('/brand/logo.png', $decoded);
     }
 
     public function test_unlinked_thread_can_preview_canned_templates_via_inbox_reply_preview_route(): void
@@ -761,7 +773,7 @@ class EmailInboxTest extends TestCase
 
     public function test_outbound_signature_html_preserves_line_breaks_in_plain_text(): void
     {
-        $service = app(\App\Services\IncomingEmail\EmailInboxMessageHtmlService::class);
+        $service = app(EmailInboxMessageHtmlService::class);
         $html = <<<'HTML'
 <p>Hello customer,</p>
 <div style="color: #111827; font-weight: 600;">Shubhanshi Rathore</div>
@@ -891,7 +903,7 @@ HTML;
     }
 
     /**
-     * @return \Illuminate\Support\Collection<string, string>
+     * @return Collection<string, string>
      */
     private function allThreadBuckets()
     {
@@ -919,7 +931,7 @@ HTML;
         return $user;
     }
 
-  /**
+    /**
      * @param  array<string, mixed>  $overrides
      */
     private function createIncoming(array $overrides = []): IncomingEmailMessage
@@ -944,6 +956,7 @@ HTML;
     private function seedOrder(string $email): Order
     {
         $creator = User::factory()->create();
+
         return Order::query()->create([
             'order_id' => 'RD-'.uniqid(),
             'serial_number' => 'SN-'.uniqid(),

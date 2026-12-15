@@ -12,6 +12,65 @@ const htmlToPlainText = (html) => {
     return (template.content.textContent ?? '').replace(/\s+\n/g, '\n').trim();
 };
 
+const emailAttachmentDrafts = new Map();
+
+const formatAttachmentSize = (bytes) => {
+    if (bytes >= 1024 * 1024) {
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    if (bytes >= 1024) {
+        return `${(bytes / 1024).toFixed(1)} KB`;
+    }
+
+    return `${bytes} B`;
+};
+
+const appendLinkifiedPlainText = (parent, text) => {
+    const source = String(text ?? '');
+    const pattern = /<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s<]+)/gi;
+    let last = 0;
+    let match = pattern.exec(source);
+
+    const pushText = (value) => {
+        if (value === '') {
+            return;
+        }
+        const parts = value.split('\n');
+        parts.forEach((part, index) => {
+            if (index > 0) {
+                parent.appendChild(document.createElement('br'));
+            }
+            if (part !== '') {
+                parent.appendChild(document.createTextNode(part));
+            }
+        });
+    };
+
+    while (match) {
+        pushText(source.slice(last, match.index));
+        const raw = match[1] || match[2] || '';
+        const suffix = raw.match(/[.,;:!?]+$/)?.[0] ?? '';
+        const url = suffix === '' ? raw : raw.slice(0, raw.length - suffix.length);
+        if (/^https?:\/\/[^\s<>"']+$/i.test(url)) {
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.target = '_blank';
+            anchor.rel = 'noopener noreferrer';
+            anchor.textContent = url;
+            parent.appendChild(anchor);
+            if (suffix !== '') {
+                parent.appendChild(document.createTextNode(suffix));
+            }
+        } else {
+            pushText(match[0]);
+        }
+        last = match.index + match[0].length;
+        match = pattern.exec(source);
+    }
+
+    pushText(source.slice(last));
+};
+
 const bindEmailMessageInteractions = (page) => {
     if (page.dataset.emailMessageInteractionsBound) {
         return;
@@ -64,7 +123,7 @@ const bindEmailMessageInteractions = (page) => {
                     if (payload.has_body && typeof payload.body_text === 'string') {
                         const body = document.createElement('div');
                         body.className = 'email-inbox-body email-inbox-body--text';
-                        body.textContent = payload.body_text;
+                        appendLinkifiedPlainText(body, payload.body_text);
                         host.appendChild(body);
                     } else {
                         const note = document.createElement('p');
@@ -307,7 +366,19 @@ const bindEmailInboxRightPane = (page, { onMailboxMutated, onPaneReloaded } = {}
     const attachInput = pane.querySelector('#emailInboxAttachInput');
     const attachChips = pane.querySelector('#emailInboxAttachChips');
     const signaturePreview = pane.querySelector('#emailInboxSignaturePreview');
-    const files = [];
+    const attachError = pane.querySelector('#emailInboxAttachError');
+    const threadKey = pane.getAttribute('data-email-active-thread') ?? '';
+    const maxFiles = Math.max(1, Number(composer.dataset.maxAttachments) || 3);
+    const maxBytes = Math.max(1, Number(composer.dataset.maxAttachmentBytes) || (10 * 1024 * 1024));
+    const limitMb = Math.max(1, Math.round(maxBytes / (1024 * 1024)));
+    const countMessage = `You can attach at most ${maxFiles} files.`;
+    const sizeMessage = `Attachments must be ${limitMb} MB or less combined.`;
+    const files = threadKey !== '' && emailAttachmentDrafts.has(threadKey)
+        ? emailAttachmentDrafts.get(threadKey)
+        : [];
+    if (threadKey !== '') {
+        emailAttachmentDrafts.set(threadKey, files);
+    }
 
     const syncSignaturePreviewVisibility = () => {
         if (signaturePreview) {
@@ -431,17 +502,63 @@ const bindEmailInboxRightPane = (page, { onMailboxMutated, onPaneReloaded } = {}
         }
     });
 
-    if (attachInput && attachChips) {
-        attachInput.addEventListener('change', () => {
-            attachChips.innerHTML = '';
-            files.length = 0;
-            Array.from(attachInput.files ?? []).forEach((file) => {
-                files.push(file);
-                const chip = document.createElement('span');
-                chip.className = 'badge text-bg-light';
-                chip.textContent = file.name;
-                attachChips.appendChild(chip);
+    const showAttachmentError = (message) => {
+        if (!attachError) {
+            return;
+        }
+        attachError.textContent = message;
+        attachError.hidden = message === '';
+    };
+
+    const renderAttachmentChips = () => {
+        if (!attachChips) {
+            return;
+        }
+        attachChips.innerHTML = '';
+        files.forEach((file, index) => {
+            const chip = document.createElement('span');
+            chip.className = 'email-inbox-composer-chip';
+            const label = document.createElement('span');
+            label.className = 'email-inbox-composer-chip-name';
+            label.textContent = `${file.name} (${formatAttachmentSize(file.size)})`;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'email-inbox-composer-chip-remove';
+            remove.setAttribute('aria-label', `Remove ${file.name}`);
+            remove.textContent = '×';
+            remove.addEventListener('click', () => {
+                files.splice(index, 1);
+                showAttachmentError('');
+                renderAttachmentChips();
             });
+            chip.append(label, remove);
+            attachChips.appendChild(chip);
+        });
+    };
+
+    if (attachInput && attachChips) {
+        renderAttachmentChips();
+        attachInput.addEventListener('change', () => {
+            const incoming = Array.from(attachInput.files ?? []);
+            attachInput.value = '';
+            let error = '';
+            incoming.forEach((file) => {
+                if (error !== '') {
+                    return;
+                }
+                if (files.length >= maxFiles) {
+                    error = countMessage;
+                    return;
+                }
+                const nextTotal = files.reduce((sum, item) => sum + item.size, 0) + file.size;
+                if (nextTotal > maxBytes) {
+                    error = sizeMessage;
+                    return;
+                }
+                files.push(file);
+            });
+            showAttachmentError(error);
+            renderAttachmentChips();
         });
     }
 
@@ -501,7 +618,20 @@ const bindEmailInboxRightPane = (page, { onMailboxMutated, onPaneReloaded } = {}
             credentials: 'same-origin',
         });
         if (!response.ok) {
-            throw new Error('Request failed');
+            let message = 'Request failed';
+            try {
+                const payload = await response.json();
+                const attachmentError = payload?.errors?.attachments?.[0]
+                    ?? payload?.errors?.attachment?.[0];
+                if (typeof attachmentError === 'string' && attachmentError !== '') {
+                    message = attachmentError;
+                } else if (typeof payload?.message === 'string' && payload.message !== '' && payload.message !== 'The given data was invalid.') {
+                    message = payload.message;
+                }
+            } catch {
+                message = 'Request failed';
+            }
+            throw new Error(message);
         }
         return response.json();
     };
@@ -522,6 +652,17 @@ const bindEmailInboxRightPane = (page, { onMailboxMutated, onPaneReloaded } = {}
                 if (!replyUrl) {
                     return;
                 }
+                const combinedBytes = files.reduce((sum, file) => sum + file.size, 0);
+                if (files.length > maxFiles) {
+                    showAttachmentError(countMessage);
+                    window.alert(countMessage);
+                    return;
+                }
+                if (combinedBytes > maxBytes) {
+                    showAttachmentError(sizeMessage);
+                    window.alert(sizeMessage);
+                    return;
+                }
                 const form = new FormData();
                 form.append('subject', `Re: ${pane.querySelector('.wa-inbox-chat-header .fw-bold')?.textContent ?? 'Message'}`);
                 form.append('body_html', `<p>${text.replace(/</g, '&lt;')}</p>`);
@@ -532,17 +673,25 @@ const bindEmailInboxRightPane = (page, { onMailboxMutated, onPaneReloaded } = {}
             if (bodyEl) {
                 bodyEl.value = '';
             }
-            if (attachChips) {
-                attachChips.innerHTML = '';
-            }
             files.length = 0;
+            if (threadKey !== '') {
+                emailAttachmentDrafts.delete(threadKey);
+            }
+            showAttachmentError('');
+            renderAttachmentChips();
             if (attachInput) {
                 attachInput.value = '';
             }
             showAppToast(mode === 'note' ? 'Note saved. Use ↻ Refresh to update.' : 'Sent. Use ↻ Refresh to update.');
             onMailboxMutated?.();
-        } catch {
-            window.alert('Could not send. Check your connection and try again.');
+        } catch (error) {
+            const message = error instanceof Error && error.message && error.message !== 'Request failed'
+                ? error.message
+                : 'Could not send. Check your connection and try again.';
+            if (attachError && /attach/i.test(message)) {
+                showAttachmentError(message);
+            }
+            window.alert(message);
         }
     });
 

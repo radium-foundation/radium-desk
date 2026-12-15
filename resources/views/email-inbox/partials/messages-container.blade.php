@@ -9,6 +9,9 @@
         };
     };
 @endphp
+@php
+    $emailBodyPresenter = app(\App\Services\IncomingEmail\EmailInboxMessageHtmlService::class);
+@endphp
 <div class="wa-inbox-messages email-inbox-messages" id="emailInboxMessages">
     @if(! empty($activeThread['is_zeptomail']))
         @php
@@ -68,14 +71,14 @@
                     @endif
                 </div>
                 <div class="email-inbox-body email-inbox-body--text">
-                    {!! nl2br(e((string) ($message['body_text'] ?? ''))) !!}
+                    {!! $emailBodyPresenter->renderPlainTextBody((string) ($message['body_text'] ?? '')) !!}
                 </div>
                 @if(! empty($message['body_collapsed']) && ! empty($message['body_quoted_text']))
                     <button type="button" class="btn btn-sm btn-link px-0 email-inbox-quoted-toggle" data-email-quoted-toggle>
                         ··· Show quoted text
                     </button>
                     <div class="email-inbox-quoted text-muted small" data-email-quoted hidden>
-                        {!! nl2br(e((string) $message['body_quoted_text'])) !!}
+                        {!! $emailBodyPresenter->renderPlainTextBody((string) $message['body_quoted_text']) !!}
                     </div>
                 @endif
                 <div class="email-inbox-html-sandbox" data-email-html-sandbox hidden></div>
@@ -119,9 +122,9 @@
                 <div class="small text-muted mb-1">{{ $message['agent_name'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
                 <div class="email-inbox-body email-inbox-body--text">
                     @if(! empty($message['body_text']))
-                        {!! nl2br(e((string) $message['body_text'])) !!}
+                        {!! $emailBodyPresenter->renderPlainTextBody((string) $message['body_text']) !!}
                     @elseif(! empty($message['body_html']))
-                        {!! $message['body_html'] !!}
+                        {!! $emailBodyPresenter->presentHtmlFragment((string) $message['body_html']) !!}
                     @endif
                 </div>
                 @foreach($message['attachments'] ?? [] as $attachment)

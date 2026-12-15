@@ -54,6 +54,53 @@ class EmailInboxMessageHtmlService
         return trim($text);
     }
 
+    public function renderPlainTextBody(?string $text): string
+    {
+        if (! is_string($text) || $text === '') {
+            return '';
+        }
+
+        $pattern = '/<(https?:\/\/[^>\s]+)>|(?<![A-Za-z0-9+.-])(https?:\/\/[^\s<]+)/iu';
+        $found = preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
+        if ($found === false || $found === 0) {
+            return nl2br(e($text));
+        }
+
+        $html = '';
+        $cursor = 0;
+
+        foreach ($matches[0] as $index => $full) {
+            $start = $full[1];
+            if ($start < $cursor) {
+                continue;
+            }
+
+            $html .= e(substr($text, $cursor, $start - $cursor));
+            $rawUrl = ($matches[1][$index][0] ?? '') !== ''
+                ? $matches[1][$index][0]
+                : (string) ($matches[2][$index][0] ?? '');
+            [$url, $suffix] = $this->splitTrailingUrlPunctuation($rawUrl);
+
+            if ($this->isLinkableHttpUrl($url)) {
+                $safe = e($url);
+                $html .= '<a href="'.$safe.'" target="_blank" rel="noopener noreferrer">'.$safe.'</a>'.e($suffix);
+            } else {
+                $html .= e($full[0]);
+            }
+
+            $cursor = $start + strlen($full[0]);
+        }
+
+        $html .= e(substr($text, $cursor));
+
+        return nl2br($html);
+    }
+
+    public function presentHtmlFragment(string $html): string
+    {
+        return $this->sanitize($html);
+    }
+
     private function resolveRawHtml(IncomingEmailMessage $message): ?string
     {
         $legacy = $message->legacyBodyHtml();
@@ -74,10 +121,52 @@ class EmailInboxMessageHtmlService
         $html = preg_replace('/\son\w+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $html) ?? $html;
         $html = preg_replace('/\s(href|src)\s*=\s*("javascript:[^"]*"|\'javascript:[^\']*\')/i', '', $html) ?? $html;
 
-        return strip_tags($html, implode('', [
+        $html = strip_tags($html, implode('', [
             '<p>', '<br>', '<div>', '<span>', '<b>', '<strong>', '<i>', '<em>', '<u>', '<a>',
             '<ul>', '<ol>', '<li>', '<table>', '<thead>', '<tbody>', '<tr>', '<td>', '<th>',
             '<img>', '<h1>', '<h2>', '<h3>', '<h4>', '<blockquote>',
         ]));
+
+        return $this->enforceExternalLinkAttributes($html);
+    }
+
+    private function enforceExternalLinkAttributes(string $html): string
+    {
+        $updated = preg_replace_callback('/<a\b([^>]*)>/i', function (array $matches): string {
+            $attrs = preg_replace('/\s(?:target|rel)\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $matches[1]) ?? $matches[1];
+
+            return '<a'.$attrs.' target="_blank" rel="noopener noreferrer">';
+        }, $html);
+
+        return is_string($updated) ? $updated : $html;
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function splitTrailingUrlPunctuation(string $url): array
+    {
+        if (preg_match('/^(.*?)([.,;:!?]+)$/u', $url, $trimmed) === 1 && ($trimmed[1] ?? '') !== '') {
+            return [$trimmed[1], $trimmed[2]];
+        }
+
+        return [$url, ''];
+    }
+
+    private function isLinkableHttpUrl(string $url): bool
+    {
+        if (preg_match('/^https?:\/\/[^\s<>"\']+$/i', $url) !== 1) {
+            return false;
+        }
+
+        $parts = parse_url($url);
+        if (! is_array($parts)) {
+            return false;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = (string) ($parts['host'] ?? '');
+
+        return in_array($scheme, ['http', 'https'], true) && $host !== '';
     }
 }
