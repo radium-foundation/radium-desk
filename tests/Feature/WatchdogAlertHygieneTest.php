@@ -129,7 +129,11 @@ class WatchdogAlertHygieneTest extends TestCase
             'received_at' => now(),
         ]);
 
-        config(['ira.watchdog.bonvoice_hygiene_enabled' => false]);
+        config([
+            'ira.watchdog.bonvoice_failure_threshold' => 1,
+            'ira.watchdog.bonvoice_failure_window_minutes' => 15,
+            'ira.watchdog.bonvoice_hygiene_enabled' => false,
+        ]);
         $this->assertSame(2, ($this->bonvoiceAlerts()[0] ?? null)?->affectedCount);
 
         config(['ira.watchdog.bonvoice_hygiene_enabled' => true]);

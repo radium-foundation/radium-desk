@@ -7,7 +7,7 @@ use Illuminate\Support\Carbon;
 
 class IraOwnerReportFormatter
 {
-    public const TELEGRAM_MAX_LENGTH = 900;
+    public const TELEGRAM_MAX_LENGTH = 3800;
 
     public function __construct(
         private readonly IraBriefingFormatter $briefingFormatter,
@@ -209,11 +209,7 @@ class IraOwnerReportFormatter
                 (int) ($webhooks['bonvoice_processed'] ?? 0),
                 (int) ($webhooks['bonvoice_failed'] ?? 0),
             )),
-            $this->bullet(sprintf(
-                'Queue: %s — %s',
-                (string) ($queue['status'] ?? 'Unknown'),
-                (string) ($queue['detail'] ?? ''),
-            )),
+            $this->queueHealthBullet($queue),
             $this->bullet(sprintf(
                 'Automation: %d run, %d ok, %d failed',
                 (int) ($automation['total'] ?? 0),
@@ -221,7 +217,7 @@ class IraOwnerReportFormatter
                 (int) ($automation['failed'] ?? 0),
             )),
             $this->bullet(sprintf(
-                'Cashfree: %d paid, %d desk, %d missing',
+                'Cashfree today: %d paid, %d desk, %d missing',
                 (int) ($cashfree['successful_payments'] ?? 0),
                 (int) ($cashfree['desk_orders'] ?? 0),
                 (int) ($cashfree['missing_orders'] ?? 0),
@@ -238,14 +234,51 @@ class IraOwnerReportFormatter
                 (int) ($whatsapp['delivered'] ?? 0),
                 (int) ($whatsapp['failed'] ?? 0),
             )),
-            $this->bullet(sprintf(
-                'RadiumBox: %d failed sync, %.1f%% success (24h)',
-                (int) ($radiumbox['failed_syncs'] ?? 0),
-                (float) ($radiumbox['success_rate_24h'] ?? 0),
-            )),
+            $this->bullet($this->radiumBoxHealthLine($radiumbox)),
         ];
 
         return $sections;
+    }
+
+    /**
+     * @param  array<string, mixed>  $queue
+     */
+    private function queueHealthBullet(array $queue): string
+    {
+        if (array_key_exists('actionable_failed', $queue)) {
+            return $this->bullet(sprintf(
+                'Queue: %s (%d failed in %dh · %d archived dead-letter)',
+                (string) ($queue['status'] ?? 'Unknown'),
+                (int) $queue['actionable_failed'],
+                (int) ($queue['window_hours'] ?? 48),
+                (int) ($queue['archived_dead_letter'] ?? 0),
+            ));
+        }
+
+        return $this->bullet(sprintf(
+            'Queue: %s — %s',
+            (string) ($queue['status'] ?? 'Unknown'),
+            (string) ($queue['detail'] ?? ''),
+        ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $radiumbox
+     */
+    private function radiumBoxHealthLine(array $radiumbox): string
+    {
+        $line = sprintf(
+            'RadiumBox: %d failed (24h), %.1f%% success (24h)',
+            (int) ($radiumbox['failed_syncs'] ?? 0),
+            (float) ($radiumbox['success_rate_24h'] ?? 0),
+        );
+
+        $historical = (int) ($radiumbox['historical_failed_syncs'] ?? 0);
+        if ($historical > 0) {
+            $line .= sprintf(' · %d historical', $historical);
+        }
+
+        return $line;
     }
 
     /**

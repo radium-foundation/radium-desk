@@ -81,30 +81,53 @@ class CashfreePaymentIntegrityService
         );
     }
 
-    public function failedSuccessfulPaymentProcessingCount(): int
+    /**
+     * Daily-report window. All-time totals stay on reconciliationScalars().
+     * Missing orders are the actionable paid-without rows received in this window.
+     */
+    public function reconciliationScalarsForWindow(Carbon $start, Carbon $end): CashfreePaymentReconciliationScalars
+    {
+        return new CashfreePaymentReconciliationScalars(
+            successfulCashfreePayments: $this->countDistinctSuccessfulCashfreePayments($start, $end),
+            deskOrders: $this->deskOrderCount($start, $end),
+            missingOrdersCount: $this->paidWithoutDeskOrderCount($start, $end),
+            failedProcessing: $this->failedSuccessfulPaymentProcessingCount($start, $end),
+        );
+    }
+
+    public function failedSuccessfulPaymentProcessingCount(?Carbon $start = null, ?Carbon $end = null): int
     {
         $count = 0;
 
-        CashfreeWebhookLog::query()
+        $query = CashfreeWebhookLog::query()
             ->select(['id', 'request_payload'])
-            ->where('processing_status', CashfreeWebhookLog::STATUS_FAILED)
-            ->chunkById(self::WEBHOOK_READ_CHUNK_SIZE, function (Collection $logs) use (&$count): void {
-                foreach ($logs as $log) {
-                    $payload = $log->request_payload ?? [];
-                    $log->request_payload = [];
+            ->where('processing_status', CashfreeWebhookLog::STATUS_FAILED);
 
-                    if ($this->payloadParser->isSuccessfulPayment($payload)) {
-                        $count++;
-                    }
+        if ($start !== null) {
+            $query->where('received_at', '>=', $start);
+        }
+
+        if ($end !== null) {
+            $query->where('received_at', '<=', $end);
+        }
+
+        $query->chunkById(self::WEBHOOK_READ_CHUNK_SIZE, function (Collection $logs) use (&$count): void {
+            foreach ($logs as $log) {
+                $payload = $log->request_payload ?? [];
+                $log->request_payload = [];
+
+                if ($this->payloadParser->isSuccessfulPayment($payload)) {
+                    $count++;
                 }
-            });
+            }
+        });
 
         return $count;
     }
 
-    public function paidWithoutDeskOrderCount(): int
+    public function paidWithoutDeskOrderCount(?Carbon $start = null, ?Carbon $end = null): int
     {
-        return $this->candidatePaidWithoutDeskOrders()->count();
+        return $this->candidatePaidWithoutDeskOrders($start, $end)->count();
     }
 
     /**
@@ -146,9 +169,9 @@ class CashfreePaymentIntegrityService
      *
      * @return Collection<int, array{log: CashfreeWebhookLog, disposition: CashfreeHistoricalRecoveryDisposition, reason: string}>
      */
-    public function candidatePaidWithoutDeskOrders(): Collection
+    public function candidatePaidWithoutDeskOrders(?Carbon $start = null, ?Carbon $end = null): Collection
     {
-        return $this->missingPaidOrders($this->candidateSuccessfulPaymentLogsByCfPaymentId());
+        return $this->missingPaidOrders($this->candidateSuccessfulPaymentLogsByCfPaymentId($start, $end));
     }
 
     /**
@@ -156,12 +179,12 @@ class CashfreePaymentIntegrityService
      *
      * @return Collection<string, CashfreeWebhookLog>
      */
-    public function candidateSuccessfulPaymentLogsByCfPaymentId(): Collection
+    public function candidateSuccessfulPaymentLogsByCfPaymentId(?Carbon $start = null, ?Carbon $end = null): Collection
     {
         /** @var Collection<string, CashfreeWebhookLog> $byPaymentId */
         $byPaymentId = collect();
 
-        foreach ($this->paidWithoutCandidateWebhookLogs() as $log) {
+        foreach ($this->paidWithoutCandidateWebhookLogs($start, $end) as $log) {
             if (! $this->payloadParser->isSuccessfulPayment($log->request_payload ?? [])) {
                 continue;
             }
@@ -371,7 +394,7 @@ class CashfreePaymentIntegrityService
      * The seen set stores payment ids only. Payload arrays are released with
      * each row, and each page is discarded before the next page is fetched.
      */
-    private function countDistinctSuccessfulCashfreePayments(): int
+    private function countDistinctSuccessfulCashfreePayments(?Carbon $start = null, ?Carbon $end = null): int
     {
         $seen = [];
 
@@ -387,7 +410,7 @@ class CashfreePaymentIntegrityService
             }
 
             $seen[$cfPaymentId] = true;
-        });
+        }, $start, $end);
 
         return count($seen);
     }
@@ -401,7 +424,7 @@ class CashfreePaymentIntegrityService
      *
      * @param  callable(CashfreeWebhookLog): void  $consume
      */
-    private function eachHydratedWebhookLog(callable $consume): void
+    private function eachHydratedWebhookLog(callable $consume, ?Carbon $start = null, ?Carbon $end = null): void
     {
         $cursorReceivedAt = null;
         $cursorId = null;
@@ -412,6 +435,14 @@ class CashfreePaymentIntegrityService
                 ->orderBy('received_at')
                 ->orderBy('id')
                 ->limit(self::WEBHOOK_READ_CHUNK_SIZE);
+
+            if ($start !== null) {
+                $query->where('received_at', '>=', $start);
+            }
+
+            if ($end !== null) {
+                $query->where('received_at', '<=', $end);
+            }
 
             if ($cursorId !== null) {
                 $receivedAt = $cursorReceivedAt;
@@ -448,10 +479,12 @@ class CashfreePaymentIntegrityService
      *
      * @return Collection<int, CashfreeWebhookLog>
      */
-    private function paidWithoutCandidateWebhookLogs(): Collection
+    private function paidWithoutCandidateWebhookLogs(?Carbon $start = null, ?Carbon $end = null): Collection
     {
         $antiJoinIds = CashfreeWebhookLog::query()
             ->whereNotNull('cf_payment_id')
+            ->when($start !== null, fn ($query) => $query->where('received_at', '>=', $start))
+            ->when($end !== null, fn ($query) => $query->where('received_at', '<=', $end))
             ->whereNotExists(function ($query): void {
                 $query->selectRaw('1')
                     ->from('orders')
@@ -461,6 +494,8 @@ class CashfreePaymentIntegrityService
 
         $nullColumnIds = CashfreeWebhookLog::query()
             ->whereNull('cf_payment_id')
+            ->when($start !== null, fn ($query) => $query->where('received_at', '>=', $start))
+            ->when($end !== null, fn ($query) => $query->where('received_at', '<=', $end))
             ->pluck('id');
 
         $candidateIds = $antiJoinIds
@@ -739,9 +774,19 @@ class CashfreePaymentIntegrityService
         ];
     }
 
-    private function deskOrderCount(): int
+    private function deskOrderCount(?Carbon $start = null, ?Carbon $end = null): int
     {
-        return Order::query()->whereNotNull('cashfree_payment_id')->count();
+        $query = Order::query()->whereNotNull('cashfree_payment_id');
+
+        if ($start !== null) {
+            $query->where('created_at', '>=', $start);
+        }
+
+        if ($end !== null) {
+            $query->where('created_at', '<=', $end);
+        }
+
+        return $query->count();
     }
 
     private function resolveCfPaymentId(CashfreeWebhookLog $log): ?string

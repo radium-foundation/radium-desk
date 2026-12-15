@@ -445,6 +445,14 @@ class ProductionWatchdogService
     }
 
     /**
+     * Live Critical Alert. A 24h counter re-paged the owner all day for one
+     * or two webhook blips. Count only the short burst window and require the
+     * configured minimum. Repeat pings are held by WatchdogCriticalAlertGate
+     * for bonvoice_alert_cooldown_minutes.
+     *
+     * watchdog:alert-parity keeps the 24h classification comparison in
+     * parityBonvoiceWebhookFailuresAlert() and does not apply this threshold.
+     *
      * @return list<ProductionCriticalAlert>
      */
     private function bonvoiceAlerts(): array
@@ -453,9 +461,12 @@ class ProductionWatchdogService
             return [];
         }
 
+        $windowMinutes = max(1, (int) config('ira.watchdog.bonvoice_failure_window_minutes', 15));
+        $threshold = max(1, (int) config('ira.watchdog.bonvoice_failure_threshold', 5));
+
         $logs = BonvoiceWebhookLog::query()
             ->where('processing_status', BonvoiceWebhookLog::STATUS_FAILED)
-            ->where('received_at', '>=', now()->subHours(24))
+            ->where('received_at', '>=', now()->subMinutes($windowMinutes))
             ->get();
 
         if ($this->bonvoiceHygieneEnabled()) {
@@ -465,7 +476,7 @@ class ProductionWatchdogService
             $recentFailures = $logs->count();
         }
 
-        if ($recentFailures === 0) {
+        if ($recentFailures < $threshold) {
             return [];
         }
 
@@ -474,8 +485,9 @@ class ProductionWatchdogService
                 key: 'bonvoice:webhook_failures',
                 label: 'BonVoice',
                 message: sprintf(
-                    '%d BonVoice webhook failure(s) in the last 24 hours.',
+                    '%d BonVoice webhook failure(s) in the last %d minutes.',
                     $recentFailures,
+                    $windowMinutes,
                 ),
                 affectedCount: $recentFailures,
             ),

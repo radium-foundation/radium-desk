@@ -1,6 +1,6 @@
 # Watchdog alert hygiene — design (P-26-01 / P-28-27)
 
-**Status:** Implemented (default-OFF flags).  
+**Status:** Implemented (hygiene flags default ON; set the env var false to restore legacy counts).  
 **Scope:** RadiumBox sync failures, queue dead-letter (`failed_jobs`), BonVoice webhook failures.
 
 ## Owner-locked rules
@@ -16,7 +16,7 @@
 | BonVoice | Downgrade verified **NO_CHANNEL** + missing `callID` noise in classifier only. No `ignored_terminal` writes. |
 | Row preservation | No delete/prune/retry/mutation of `orders`, `failed_jobs`, or `bonvoice_webhook_logs` from hygiene paths. |
 
-## Feature flags (code defaults **false**)
+## Feature flags (code defaults **true**; production `.env` can set any of them false)
 
 | Config key | Env |
 | --- | --- |

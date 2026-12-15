@@ -69,6 +69,41 @@ class ProductionEveningHealthCashfreeScalarsTest extends TestCase
         $this->assertSame(1, $summary['failed_processing']);
     }
 
+    public function test_evening_health_cashfree_counts_are_today_not_all_time(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+
+        $oldOrder = Order::query()->create([
+            'order_id' => 'RD-EVENING-OLD-DESK',
+            'cashfree_payment_id' => '7005000099',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+        $oldOrder->forceFill([
+            'created_at' => Carbon::parse('2024-01-01 10:00:00', 'Asia/Kolkata'),
+            'updated_at' => Carbon::parse('2024-01-01 10:00:00', 'Asia/Kolkata'),
+        ])->save();
+        $this->createMatchedLog(
+            '7005000099',
+            'RD-EVENING-OLD-DESK',
+            Carbon::parse('2024-01-01 10:00:00', 'Asia/Kolkata'),
+        );
+        $this->createFailedSuccessLog(
+            '7005000098',
+            'RD-EVENING-OLD-MISSING',
+            Carbon::parse('2024-01-02 10:00:00', 'Asia/Kolkata'),
+        );
+
+        $allTime = app(CashfreeIntegrityReadModel::class)->reconciliationScalars();
+        $today = app(ProductionEveningHealthService::class)->build()['cashfree_reconciliation'];
+
+        $this->assertGreaterThan($today['successful_payments'], $allTime->successfulCashfreePayments);
+        $this->assertGreaterThan($today['missing_orders'], $allTime->missingOrdersCount);
+        $this->assertSame(0, $today['successful_payments']);
+        $this->assertSame(0, $today['desk_orders']);
+        $this->assertSame(0, $today['missing_orders']);
+    }
+
     public function test_evening_health_does_not_invoke_reconcile(): void
     {
         $this->partialMock(CashfreePaymentIntegrityService::class, function (MockInterface $mock): void {

@@ -35,10 +35,14 @@ class GroupLeaderboardFormatterTest extends TestCase
         $this->assertStringNotContainsString('01s', $group);
         $this->assertStringNotContainsString('parse_mode', $group);
         $this->assertStringContainsString('1h 01m 01s', $detail);
-        $this->assertStringContainsString('Manual closed: 0', $detail);
-        $this->assertStringContainsString('Agent-miss: 2 (Overdue appointment 3d: 0, Idle 7d: 0)', $detail);
+        $this->assertStringContainsString('Team: active ', $detail);
+        $this->assertStringContainsString('manual closes 1', $detail);
+        $this->assertStringContainsString('agent-misses 2', $detail);
+        $this->assertStringContainsString('1. Kanchan', $detail);
+        $this->assertStringContainsString('Kanchan — agent-miss 2', $detail);
         $this->assertStringContainsString('System summary', $detail);
         $this->assertStringContainsString('Unassigned missed:', $detail);
+        $this->assertStringNotContainsString('Overdue appointment 3d:', $detail);
     }
 
     public function test_sunday_duty_title_keeps_the_compact_board_and_omits_absence_lines(): void

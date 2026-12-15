@@ -3,6 +3,7 @@
 namespace App\Services\Operations;
 
 use App\Data\Operations\ProductionCriticalAlert;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 
@@ -46,6 +47,7 @@ final class WatchdogCriticalAlertGate
 
             if (isset($activeKeys[$key])) {
                 $remaining[] = $key;
+
                 continue;
             }
 
@@ -66,6 +68,10 @@ final class WatchdogCriticalAlertGate
         $state = $this->readState($alert->key);
         $fingerprint = $alert->fingerprint();
         $severity = $alert->severity();
+
+        if ($this->bonvoiceCooldownActive($alert, is_array($state) ? $state : null)) {
+            return false;
+        }
 
         if (! is_array($state)) {
             return true;
@@ -240,6 +246,38 @@ final class WatchdogCriticalAlertGate
         }
 
         File::put($path, json_encode($payload, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * BonVoice count ticks (5 → 6 → 5) must not send another Telegram inside
+     * the cooldown. Cashfree and every other key keep immediate escalation.
+     * A resolved alert clears this state, so a later return can notify again.
+     *
+     * @param  array<string, mixed>|null  $state
+     */
+    private function bonvoiceCooldownActive(ProductionCriticalAlert $alert, ?array $state): bool
+    {
+        if ($alert->key !== 'bonvoice:webhook_failures' || $state === null) {
+            return false;
+        }
+
+        $cooldownMinutes = max(0, (int) config('ira.watchdog.bonvoice_alert_cooldown_minutes', 60));
+        if ($cooldownMinutes === 0) {
+            return false;
+        }
+
+        $notifiedAt = $state['notified_at'] ?? null;
+        if (! is_string($notifiedAt) || $notifiedAt === '') {
+            return false;
+        }
+
+        try {
+            $notified = Carbon::parse($notifiedAt);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $notified->greaterThan(now()->subMinutes($cooldownMinutes));
     }
 
     private function stateKey(string $alertKey): string

@@ -172,6 +172,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $schedule->command('ira:send-daily-briefing')
             ->dailyAt(config('ira.communication.daily_briefing_time', '08:00'))
+            ->when(fn (): bool => (bool) config('ira.communication.daily_briefing_enabled', false))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/ira-daily-briefing.log'));
 
@@ -199,7 +200,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->appendOutputTo(storage_path('logs/short-attendance-evening-review.log'));
 
         $schedule->command('ira:send-owner-intelligence --period=morning')
-            ->dailyAt(config('ira.communication.owner_morning_report_time', '10:00'))
+            ->dailyAt(config('ira.communication.owner_morning_report_time', '10:15'))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/ira-owner-intelligence.log'));
 
