@@ -1,3 +1,13 @@
+## 4.2.181 — 2026-12-15 — Email signature, inbox attachments, and clickable URLs (P18 / PR #651)
+
+- **P18 (PR #651):** Desk email replies append a Gmail-safe HTML table signature with a hosted Radium logo (`/brand/logo.png`).
+- **P18:** Email Inbox composer accepts up to **3** attachments and **10 MB** total; client and server enforce the same limits.
+- **P18:** Inbox message bodies render URLs as clickable links.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.180** / **`68d33d34b`** (short **`68d33d3`**).
+- Application merge (PR #651): **`d5118a435`** (short **`d5118a4`**).
 ## 4.2.180 — 2026-12-15 — WhatsApp composer rebind and secondary auto-link (P16 / PR #650)
 
 - **P16 (PR #650):** WhatsApp composer controls (quick replies, slash menu, templates, attachments, reply, and internal note) rebind after a sidebar thread swap and after a pane reload. Note submit posts JSON, shows the 422 reason inline and in a toast, and refreshes the thread on success.
