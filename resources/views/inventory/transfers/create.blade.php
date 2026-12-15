@@ -21,7 +21,7 @@
                         <select name="from_branch_id" class="form-select" required>
                             <option value="">Select</option>
                             @foreach($branches as $branch)
-                                <option value="{{ $branch->id }}" @selected(old('from_branch_id') == $branch->id)>{{ $branch->code }} — {{ $branch->name }}</option>
+                                <option value="{{ $branch->id }}" @selected(old('from_branch_id') == $branch->id)>{{ $branch->codeAndNameLabel() }}</option>
                             @endforeach
                         </select>
                         @error('from_branch_id')<div class="text-danger small">{{ $message }}</div>@enderror
@@ -31,7 +31,7 @@
                         <select name="to_branch_id" class="form-select" required>
                             <option value="">Select</option>
                             @foreach($branches as $branch)
-                                <option value="{{ $branch->id }}" @selected(old('to_branch_id') == $branch->id)>{{ $branch->code }} — {{ $branch->name }}</option>
+                                <option value="{{ $branch->id }}" @selected(old('to_branch_id') == $branch->id)>{{ $branch->codeAndNameLabel() }}</option>
                             @endforeach
                         </select>
                         @error('to_branch_id')<div class="text-danger small">{{ $message }}</div>@enderror

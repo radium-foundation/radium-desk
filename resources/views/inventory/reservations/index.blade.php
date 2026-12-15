@@ -29,7 +29,7 @@
                     @forelse($reservations as $reservation)
                         <tr>
                             <td>{{ $reservation->reservation_no }}</td>
-                            <td>{{ $reservation->branch?->code }}</td>
+                            <td>{{ $reservation->branch?->codeLabel() }}</td>
                             <td>{{ $reservation->status->label() }}</td>
                             <td>{{ $reservation->createdBy?->name }}</td>
                             <td>

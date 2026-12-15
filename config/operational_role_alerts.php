@@ -7,10 +7,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Low-stock threshold (serialized SKUs, aggregate per product)
+    | Low-stock alerts (serialized SKUs)
+    | Flat low_stock_threshold is retained for compatibility. Dispatch uses
+    | 7-day cover (lookback average daily sale qty × cover days), Delhi only,
+    | unless the product has a manual reorder_level.
     |--------------------------------------------------------------------------
     */
     'low_stock_threshold' => (int) env('OPERATIONAL_ALERT_LOW_STOCK_THRESHOLD', 10),
+
+    'low_stock_branch_codes' => array_values(array_filter(array_map(
+        static fn (string $code): string => strtoupper(trim($code)),
+        explode(',', (string) env('OPERATIONAL_ALERT_LOW_STOCK_BRANCH_CODES', 'DELHI-RETAIL')),
+    ))),
+
+    'low_stock_cover_days' => (int) env('OPERATIONAL_ALERT_LOW_STOCK_COVER_DAYS', 7),
+
+    'low_stock_lookback_days' => (int) env('OPERATIONAL_ALERT_LOW_STOCK_LOOKBACK_DAYS', 30),
 
     /*
     |--------------------------------------------------------------------------

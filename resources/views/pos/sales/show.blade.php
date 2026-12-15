@@ -86,7 +86,7 @@
                             <div>{{ $sale->customer->gstin ? 'GSTIN '.$sale->customer->gstin : 'No GSTIN on master' }}</div>
                         </div>
                     @endif
-                    <div class="mt-2 small text-muted">{{ $sale->branch?->name }}
+                    <div class="mt-2 small text-muted">{{ $sale->branch?->displayName() }}
                         @if(\App\Support\Inventory\PosSalePaymentState::displaysAsPaymentPending($sale))
                             · Payment pending
                             @if($sale->payment_method)
@@ -157,7 +157,7 @@
                                                 data-sale-serial-id="{{ $assignment->id }}"
                                                 data-serial-number="{{ $assignment->serial?->serial_number }}"
                                                 data-product="{{ $line->catalogLabel() }}"
-                                                data-branch="{{ $sale->branch?->name }}"
+                                                data-branch="{{ $sale->branch?->displayName() }}"
                                             >Swap Serial</button>
                                         @endif
                                     </div>

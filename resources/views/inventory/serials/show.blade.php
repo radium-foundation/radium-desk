@@ -5,7 +5,7 @@
 @section('content')
     <div class="mb-4">
         <h1 class="h3 mb-1">{{ $serial->serial_number }}</h1>
-        <p class="text-muted mb-0">{{ $serial->product?->sku }} · {{ $serial->branch?->name }} · {{ $serial->status->label() }}@if($serial->condition) · {{ $serial->condition->label() }}@endif</p>
+        <p class="text-muted mb-0">{{ $serial->product?->sku }} · {{ $serial->branch?->displayName() }} · {{ $serial->status->label() }}@if($serial->condition) · {{ $serial->condition->label() }}@endif</p>
     </div>
 
     @include('inventory.partials.workspace-nav', ['active' => 'serials'])
@@ -31,7 +31,7 @@
                             <tr>
                                 <td>{{ $movement->occurred_at?->timezone(config('app.timezone'))->format('d M Y H:i') }}</td>
                                 <td>{{ $movement->type->label() }}</td>
-                                <td>{{ $movement->branch?->code }}</td>
+                                <td>{{ $movement->branch?->codeLabel() }}</td>
                                 <td>
                                     @if($movement->fromBranch || $movement->toBranch)
                                         {{ $movement->fromBranch?->code ?? '—' }} → {{ $movement->toBranch?->code ?? '—' }}

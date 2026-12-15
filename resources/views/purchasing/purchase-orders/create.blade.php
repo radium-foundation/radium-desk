@@ -25,7 +25,7 @@
                 <label class="form-label">Receiving branch</label>
                 <select name="branch_id" class="form-select" required>
                     @foreach($branches as $branch)
-                        <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                        <option value="{{ $branch->id }}">{{ $branch->displayName() }}</option>
                     @endforeach
                 </select>
             </div>

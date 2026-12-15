@@ -50,7 +50,7 @@
                         <select name="branch_id" class="form-select">
                             <option value="">Select</option>
                             @foreach($branches as $branch)
-                                <option value="{{ $branch->id }}">{{ $branch->code }} — {{ $branch->name }}</option>
+                                <option value="{{ $branch->id }}">{{ $branch->codeAndNameLabel() }}</option>
                             @endforeach
                         </select>
                     </div>

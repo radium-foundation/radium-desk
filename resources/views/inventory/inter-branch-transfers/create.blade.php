@@ -29,7 +29,7 @@
                             <option value="">Select</option>
                             @foreach($branches as $branch)
                                 <option value="{{ $branch->id }}" @selected(old('from_branch_id') == $branch->id)>
-                                    {{ $branch->code }} — {{ $branch->name }} @if($branch->gstin)({{ $branch->gstin }})@endif
+                                    {{ $branch->codeAndNameLabel() }} @if($branch->gstin)({{ $branch->gstin }})@endif
                                 </option>
                             @endforeach
                         </select>
@@ -41,7 +41,7 @@
                             <option value="">Select</option>
                             @foreach($branches as $branch)
                                 <option value="{{ $branch->id }}" @selected(old('to_branch_id') == $branch->id)>
-                                    {{ $branch->code }} — {{ $branch->name }} @if($branch->gstin)({{ $branch->gstin }})@endif
+                                    {{ $branch->codeAndNameLabel() }} @if($branch->gstin)({{ $branch->gstin }})@endif
                                 </option>
                             @endforeach
                         </select>

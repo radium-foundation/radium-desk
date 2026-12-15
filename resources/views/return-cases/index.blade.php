@@ -41,7 +41,7 @@
                             <td>{{ $case->case_no }}</td>
                             <td>{{ $case->source_kind->label() }}</td>
                             <td>{{ $case->status->label() }}</td>
-                            <td>{{ $case->branch?->name ?? '—' }}</td>
+                            <td>{{ $case->branch?->displayName() ?? '—' }}</td>
                             <td>{{ $case->created_at?->format('d M Y H:i') }}</td>
                             <td>
                                 <a href="{{ route('return-cases.show', $case) }}">View</a>

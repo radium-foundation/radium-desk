@@ -153,7 +153,7 @@
                                         <label class="form-label">Branch</label>
                                         <select name="branch_id" class="form-select" required>
                                             @foreach($branches as $branch)
-                                                <option value="{{ $branch->id }}" @selected((int) ($operatingBranch?->id) === (int) $branch->id)>{{ $branch->code }}</option>
+                                                <option value="{{ $branch->id }}" @selected((int) ($operatingBranch?->id) === (int) $branch->id)>{{ $branch->codeLabel() }}</option>
                                             @endforeach
                                         </select>
                                     </div>
