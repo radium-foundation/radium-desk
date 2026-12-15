@@ -2,6 +2,7 @@
 
 namespace App\Services\Operations;
 
+use App\Data\CashfreeMissingPaidOrderRecord;
 use App\Data\Operations\ProductionCriticalAlert;
 use App\Data\Platform\PlatformHealthSnapshot;
 use App\Enums\AutomationExecutionStatus;
@@ -156,7 +157,10 @@ class ProductionWatchdogService
     private function cashfreeAlerts(): array
     {
         $alerts = [];
-        $missingSample = $this->cashfreeIntegrityReadModel->missingPaidOrderSample(5);
+        // Auto-recovery gets this window before a transient paid-without-order
+        // or failed webhook pages the owner. 0 keeps instant alerting.
+        $graceCutoff = $this->cashfreeGraceCutoff();
+        $missingSample = $this->cashfreeMissingPaidOrderSample($graceCutoff);
         $paidMissing = $missingSample['count'];
 
         if ($paidMissing > 0) {
@@ -172,7 +176,7 @@ class ProductionWatchdogService
             );
         }
 
-        $activeFailed = $this->cashfreeIntegrityReadModel->activeFailedWebhookCount();
+        $activeFailed = $this->cashfreeActionableWebhookFailureCount($graceCutoff);
 
         if ($activeFailed > 0) {
             $alerts[] = new ProductionCriticalAlert(
@@ -192,6 +196,93 @@ class ProductionWatchdogService
         }
 
         return $alerts;
+    }
+
+    private function cashfreeGraceCutoff(): ?Carbon
+    {
+        $graceMinutes = max(0, (int) config('ira.watchdog.cashfree_grace_minutes', 10));
+
+        if ($graceMinutes <= 0) {
+            return null;
+        }
+
+        return now()->subMinutes($graceMinutes);
+    }
+
+    /**
+     * Paid payments newer than the grace cutoff are still inside the auto-recovery window.
+     *
+     * @return array{count: int, order_ids: list<string>}
+     */
+    private function cashfreeMissingPaidOrderSample(?Carbon $graceCutoff): array
+    {
+        if ($graceCutoff === null) {
+            return $this->cashfreeIntegrityReadModel->missingPaidOrderSample(5);
+        }
+
+        $aged = array_values(array_filter(
+            $this->cashfreeIntegrityReadModel->missingPaidOrderRecords(),
+            fn (CashfreeMissingPaidOrderRecord $record): bool => $this->cashfreeTimestampIsPastGrace($record->paidAt, $graceCutoff),
+        ));
+
+        return $this->sampleMissingPaidOrders($aged);
+    }
+
+    /**
+     * Actionable webhook failures newer than the grace cutoff stay silent.
+     */
+    private function cashfreeActionableWebhookFailureCount(?Carbon $graceCutoff): int
+    {
+        if ($graceCutoff === null) {
+            return $this->cashfreeIntegrityReadModel->activeFailedWebhookCount();
+        }
+
+        $count = 0;
+
+        foreach ($this->cashfreeIntegrityReadModel->classifyFailedWebhooks()->records as $record) {
+            if (! $record->category->isActionable()) {
+                continue;
+            }
+
+            if ($this->cashfreeTimestampIsPastGrace($record->failedAt, $graceCutoff)) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    private function cashfreeTimestampIsPastGrace(?Carbon $timestamp, Carbon $graceCutoff): bool
+    {
+        if ($timestamp === null) {
+            return true;
+        }
+
+        return ! $timestamp->greaterThan($graceCutoff);
+    }
+
+    /**
+     * @param  list<CashfreeMissingPaidOrderRecord>  $records
+     * @return array{count: int, order_ids: list<string>}
+     */
+    private function sampleMissingPaidOrders(array $records, int $limit = 5): array
+    {
+        $orderIds = [];
+
+        foreach (array_slice($records, 0, max(0, $limit)) as $record) {
+            $orderId = (string) ($record->orderId ?? $record->cfPaymentId ?? '');
+
+            if ($orderId === '') {
+                continue;
+            }
+
+            $orderIds[] = $orderId;
+        }
+
+        return [
+            'count' => count($records),
+            'order_ids' => $orderIds,
+        ];
     }
 
     /**

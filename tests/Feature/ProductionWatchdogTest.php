@@ -14,6 +14,7 @@ use App\Enums\RadiumBoxEnrichmentSyncStatus;
 use App\Enums\TeamBroadcastAudience;
 use App\Enums\WaitingReason;
 use App\Models\AutomationExecution;
+use App\Models\CashfreeWebhookLog;
 use App\Models\Incident;
 use App\Models\IncidentWaitingState;
 use App\Models\IraNotification;
@@ -27,6 +28,7 @@ use App\Services\Platform\Health\PlatformHealthSnapshotService;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -474,6 +476,216 @@ class ProductionWatchdogTest extends TestCase
         $this->assertSame(1, $this->sentQueueAlertCount());
     }
 
+    public function test_same_tick_cashfree_alerts_send_one_telegram_message(): void
+    {
+        Http::fake([
+            'api.telegram.org/*' => Http::response([
+                'ok' => true,
+                'result' => ['message_id' => 11995],
+            ], 200),
+            'localhost/*' => Http::response('OK', 200),
+        ]);
+
+        config([
+            'ira.watchdog.cashfree_grace_minutes' => 10,
+            'backup.watchdog.enabled' => false,
+            'cashfree.watchdog_commerce_missing_order.enabled' => false,
+        ]);
+
+        $this->createOwnerWithTelegram('811995111');
+        $this->createCashfreePaidWebhookWithoutDeskOrder(
+            'RDS11995',
+            '59000011995',
+            now()->subMinutes(11),
+        );
+
+        $this->artisan('watchdog:send-critical-alerts')->assertSuccessful();
+
+        Http::assertSentCount(1);
+
+        $sent = IraNotification::query()
+            ->where('notification_type', IraNotificationType::CriticalSystemAlert->value)
+            ->where('status', IraNotificationStatus::Sent->value)
+            ->get();
+
+        $this->assertCount(1, $sent);
+
+        $message = (string) $sent->first()->message;
+        $this->assertSame(
+            implode("\n", [
+                '🚨 Critical Alerts (2)',
+                '',
+                '• Cashfree: 1 paid payment(s) have no matching Desk order. (Orders: RDS11995)',
+                '• Cashfree: 1 actionable Cashfree webhook failure(s) require recovery.',
+            ]),
+            $message,
+        );
+        $this->assertLessThanOrEqual(3800, mb_strlen($message));
+    }
+
+    public function test_cashfree_alert_fingerprints_stay_independent_across_ticks(): void
+    {
+        Http::fake([
+            'api.telegram.org/*' => Http::response([
+                'ok' => true,
+                'result' => ['message_id' => 11996],
+            ], 200),
+            'localhost/*' => Http::response('OK', 200),
+        ]);
+
+        config([
+            'ira.watchdog.cashfree_grace_minutes' => 10,
+            'backup.watchdog.enabled' => false,
+            'cashfree.watchdog_commerce_missing_order.enabled' => false,
+        ]);
+
+        $this->createOwnerWithTelegram('811995222');
+        $this->createCashfreePaidWebhookWithoutDeskOrder(
+            'RDS11995',
+            '59000011995',
+            now()->subMinutes(11),
+        );
+
+        $this->artisan('watchdog:send-critical-alerts')->assertSuccessful();
+        $this->artisan('watchdog:send-critical-alerts')->assertSuccessful();
+
+        $this->assertSame(1, $this->sentCriticalAlertCount());
+
+        $this->createCashfreePaidWebhookWithoutDeskOrder(
+            'RDS11996',
+            '59000011996',
+            now()->subMinutes(11),
+            CashfreeWebhookLog::STATUS_RECEIVED,
+        );
+
+        $this->artisan('watchdog:send-critical-alerts')->assertSuccessful();
+
+        $this->assertSame(2, $this->sentCriticalAlertCount());
+        Http::assertSentCount(2);
+
+        $latest = (string) IraNotification::query()->orderByDesc('id')->value('message');
+        $this->assertStringContainsString('🚨 Critical Alert', $latest);
+        $this->assertStringNotContainsString('Critical Alerts (', $latest);
+        $this->assertStringContainsString('2 paid payment(s) have no matching Desk order.', $latest);
+        $this->assertStringNotContainsString('webhook failure', $latest);
+    }
+
+    public function test_cashfree_grace_window_ignores_a_three_minute_old_payment(): void
+    {
+        config([
+            'ira.watchdog.cashfree_grace_minutes' => 10,
+            'backup.watchdog.enabled' => false,
+            'cashfree.watchdog_commerce_missing_order.enabled' => false,
+        ]);
+
+        $this->assertSame(10, (int) config('ira.watchdog.cashfree_grace_minutes'));
+
+        $this->createCashfreePaidWebhookWithoutDeskOrder(
+            'RDS11995',
+            '59000011995',
+            now()->subMinutes(3),
+        );
+
+        $this->assertSame([], $this->cashfreeWatchdogAlertKeys());
+    }
+
+    public function test_cashfree_grace_window_alerts_an_eleven_minute_old_payment(): void
+    {
+        config([
+            'ira.watchdog.cashfree_grace_minutes' => 10,
+            'backup.watchdog.enabled' => false,
+            'cashfree.watchdog_commerce_missing_order.enabled' => false,
+        ]);
+
+        $this->createCashfreePaidWebhookWithoutDeskOrder(
+            'RDS11995',
+            '59000011995',
+            now()->subMinutes(3),
+        );
+        $this->createCashfreePaidWebhookWithoutDeskOrder(
+            'RDS11996',
+            '59000011996',
+            now()->subMinutes(11),
+        );
+
+        $alerts = $this->cashfreeWatchdogAlerts();
+        $missing = $alerts['cashfree:paid_missing_order'] ?? null;
+        $failed = $alerts['cashfree:webhook_failures'] ?? null;
+
+        $this->assertNotNull($missing);
+        $this->assertSame(1, $missing->affectedCount);
+        $this->assertSame(['RDS11996'], $missing->orderIds);
+        $this->assertNotNull($failed);
+        $this->assertSame(1, $failed->affectedCount);
+    }
+
+    public function test_cashfree_grace_zero_alerts_a_recent_payment_immediately(): void
+    {
+        config([
+            'ira.watchdog.cashfree_grace_minutes' => 0,
+            'backup.watchdog.enabled' => false,
+            'cashfree.watchdog_commerce_missing_order.enabled' => false,
+        ]);
+
+        $this->createCashfreePaidWebhookWithoutDeskOrder(
+            'RDS11995',
+            '59000011995',
+            now()->subMinutes(3),
+        );
+
+        $alerts = $this->cashfreeWatchdogAlerts();
+
+        $this->assertSame(1, $alerts['cashfree:paid_missing_order']->affectedCount ?? null);
+        $this->assertSame(['RDS11995'], $alerts['cashfree:paid_missing_order']->orderIds ?? null);
+        $this->assertSame(1, $alerts['cashfree:webhook_failures']->affectedCount ?? null);
+    }
+
+    public function test_bundled_critical_alert_message_stays_within_telegram_limit(): void
+    {
+        Http::fake([
+            'api.telegram.org/*' => Http::response([
+                'ok' => true,
+                'result' => ['message_id' => 11997],
+            ], 200),
+        ]);
+
+        $this->createOwnerWithTelegram('811995333');
+
+        $bundled = [];
+
+        for ($index = 0; $index < 40; $index++) {
+            $bundled[] = [
+                'label' => 'Cashfree',
+                'message' => str_repeat('paid payment missing desk order. ', 12),
+                'affected_count' => 6,
+                'order_ids' => [
+                    'RDS'.$index,
+                    'RDSX'.$index,
+                    'RDSY'.$index,
+                    'RDSZ'.$index,
+                    'RDSW'.$index,
+                    'EXTRA'.$index,
+                ],
+            ];
+        }
+
+        $results = app(IraCommunicationService::class)->dispatch(new IraCommunicationInput(
+            event: IraNotificationType::CriticalSystemAlert,
+            context: [
+                'label' => 'System',
+                'message' => '40 critical alert(s) require attention.',
+                'bundled_alerts' => $bundled,
+                'dedupe_key' => 'watchdog:bundle:test',
+            ],
+        ));
+
+        $this->assertCount(1, $results);
+        $message = $results[0]->message;
+        $this->assertLessThanOrEqual(3800, mb_strlen($message));
+        $this->assertStringStartsWith('🚨 Critical Alerts (40)', $message);
+        $this->assertStringContainsString('more', $message);
+    }
+
     /**
      * @return list<ProductionCriticalAlert>
      */
@@ -616,5 +828,82 @@ class ProductionWatchdogTest extends TestCase
         $owner->assignRole(RolePermissionSeeder::ROLE_SUPERADMIN);
 
         return $owner;
+    }
+
+    private function sentCriticalAlertCount(): int
+    {
+        return IraNotification::query()
+            ->where('notification_type', IraNotificationType::CriticalSystemAlert->value)
+            ->where('status', IraNotificationStatus::Sent->value)
+            ->count();
+    }
+
+    /**
+     * @return array<string, ProductionCriticalAlert>
+     */
+    private function cashfreeWatchdogAlerts(): array
+    {
+        $alerts = [];
+
+        foreach (app(ProductionWatchdogService::class)->collectCriticalAlerts() as $alert) {
+            if (! in_array($alert->key, ['cashfree:paid_missing_order', 'cashfree:webhook_failures'], true)) {
+                continue;
+            }
+
+            $alerts[$alert->key] = $alert;
+        }
+
+        return $alerts;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function cashfreeWatchdogAlertKeys(): array
+    {
+        return array_keys($this->cashfreeWatchdogAlerts());
+    }
+
+    private function createCashfreePaidWebhookWithoutDeskOrder(
+        string $orderId,
+        string $paymentId,
+        Carbon $at,
+        string $status = CashfreeWebhookLog::STATUS_FAILED,
+    ): void {
+        $payload = [
+            'type' => 'PAYMENT_SUCCESS_WEBHOOK',
+            'event_time' => $at->toIso8601String(),
+            'data' => [
+                'order' => [
+                    'order_id' => $orderId,
+                    'order_amount' => 2,
+                    'order_currency' => 'INR',
+                ],
+                'payment' => [
+                    'cf_payment_id' => $paymentId,
+                    'payment_status' => 'SUCCESS',
+                    'payment_amount' => 1,
+                    'payment_currency' => 'INR',
+                    'payment_time' => $at->toIso8601String(),
+                    'payment_group' => 'upi',
+                ],
+                'customer_details' => [
+                    'customer_name' => 'Jane Doe',
+                    'customer_email' => 'test@gmail.com',
+                    'customer_phone' => '9908734801',
+                ],
+            ],
+        ];
+
+        CashfreeWebhookLog::query()->create([
+            'cf_payment_id' => $paymentId,
+            'request_payload' => $payload,
+            'request_headers' => [],
+            'raw_body' => json_encode($payload),
+            'received_at' => $at,
+            'processing_status' => $status,
+            'processing_error' => 'P13 watchdog fixture',
+            'processed_at' => $at,
+        ]);
     }
 }

@@ -132,6 +132,9 @@ return [
         'bonvoice_failure_threshold' => max(1, (int) env('IRA_WATCHDOG_BONVOICE_FAILURE_THRESHOLD', 5)),
         'bonvoice_failure_window_minutes' => max(1, (int) env('IRA_WATCHDOG_BONVOICE_FAILURE_WINDOW_MINUTES', 15)),
         'bonvoice_alert_cooldown_minutes' => max(0, (int) env('IRA_WATCHDOG_BONVOICE_ALERT_COOLDOWN_MINUTES', 60)),
+        // Let cashfree:auto-recover-missing and cashfree:auto-heal-missing-webhooks
+        // clear a transient blip before paging. 0 alerts on the same tick.
+        'cashfree_grace_minutes' => max(0, (int) env('IRA_WATCHDOG_CASHFREE_GRACE_MINUTES', 10)),
         'actionable_hours' => max(1, (int) env('IRA_WATCHDOG_ACTIONABLE_HOURS', 48)),
         'stale_days' => max(1, (int) env('IRA_WATCHDOG_STALE_DAYS', 30)),
     ],

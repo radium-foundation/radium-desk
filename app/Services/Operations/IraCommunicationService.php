@@ -6,6 +6,7 @@ use App\Data\Operations\IraCommunicationInput;
 use App\Data\Operations\IraMorningBriefing;
 use App\Data\Operations\IraOperationalRisk;
 use App\Data\Operations\IraOwnerReportData;
+use App\Data\Operations\ProductionCriticalAlert;
 use App\Data\Operations\SupportAppointmentReminderCandidate;
 use App\Data\Operations\SupportSlotReminderItem;
 use App\Data\Operations\TeamWorkBriefing;
@@ -468,31 +469,70 @@ class IraCommunicationService
         $gate = app(WatchdogCriticalAlertGate::class);
         $alerts = $watchdog->collectCriticalAlerts();
         $gate->syncResolved($alerts);
-        $results = [];
+        $pending = [];
 
         foreach ($alerts as $alert) {
             if (! $gate->shouldNotify($alert)) {
                 continue;
             }
 
-            $delivered = $this->dispatch(new IraCommunicationInput(
-                event: IraNotificationType::CriticalSystemAlert,
-                context: $alert->toContext(),
-            ));
-
-            $sent = array_filter(
-                $delivered,
-                fn ($notification) => $notification->status->value === 'sent',
-            );
-
-            if ($sent !== []) {
-                $gate->markNotified($alert);
-            }
-
-            $results = [...$results, ...$delivered];
+            $pending[] = $alert;
         }
 
-        return $results;
+        if ($pending === []) {
+            return [];
+        }
+
+        $delivered = $this->dispatch(new IraCommunicationInput(
+            event: IraNotificationType::CriticalSystemAlert,
+            context: count($pending) === 1
+                ? $pending[0]->toContext()
+                : $this->bundledCriticalAlertContext($pending),
+        ));
+
+        $sent = array_filter(
+            $delivered,
+            fn ($notification) => $notification->status->value === 'sent',
+        );
+
+        if ($sent !== []) {
+            foreach ($pending as $alert) {
+                $gate->markNotified($alert);
+            }
+        }
+
+        return $delivered;
+    }
+
+    /**
+     * One Telegram message for every alert that passed the gate in this tick.
+     * Fingerprints stay per alert key via WatchdogCriticalAlertGate.
+     *
+     * @param  list<ProductionCriticalAlert>  $alerts
+     * @return array<string, mixed>
+     */
+    private function bundledCriticalAlertContext(array $alerts): array
+    {
+        $keys = array_map(
+            fn (ProductionCriticalAlert $alert): string => $alert->key,
+            $alerts,
+        );
+        sort($keys);
+
+        return [
+            'label' => 'System',
+            'message' => sprintf('%d critical alert(s) require attention.', count($alerts)),
+            'affected_count' => array_sum(array_map(
+                fn (ProductionCriticalAlert $alert): int => $alert->affectedCount,
+                $alerts,
+            )),
+            'order_ids' => [],
+            'dedupe_key' => 'watchdog:bundle:'.implode(',', $keys),
+            'bundled_alerts' => array_map(
+                fn (ProductionCriticalAlert $alert): array => $alert->toContext(),
+                $alerts,
+            ),
+        ];
     }
 
     /**
@@ -1171,6 +1211,12 @@ class IraCommunicationService
      */
     private function formatCriticalSystemAlert(IraCommunicationInput $input): array
     {
+        $bundled = $input->context['bundled_alerts'] ?? null;
+
+        if (is_array($bundled) && count($bundled) >= 2) {
+            return $this->formatBundledCriticalSystemAlerts($bundled);
+        }
+
         $label = (string) ($input->context['label'] ?? 'System');
         $detail = (string) ($input->context['message'] ?? 'Critical system issue detected.');
         $affectedCount = (int) ($input->context['affected_count'] ?? 0);
@@ -1197,6 +1243,104 @@ class IraCommunicationService
         }
 
         return ["{$label} Alert", implode("\n", $lines)];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $alerts
+     * @return array{0: string, 1: string}
+     */
+    private function formatBundledCriticalSystemAlerts(array $alerts): array
+    {
+        $bullets = [];
+
+        foreach ($alerts as $alert) {
+            if (! is_array($alert)) {
+                continue;
+            }
+
+            $bullets[] = $this->criticalAlertBullet($alert);
+        }
+
+        $header = '🚨 Critical Alerts ('.count($alerts).')';
+
+        return ['Critical Alerts', $this->fitCriticalAlertMessage($header, $bullets)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $alert
+     */
+    private function criticalAlertBullet(array $alert): string
+    {
+        $label = (string) ($alert['label'] ?? 'System');
+        $detail = (string) ($alert['message'] ?? 'Critical system issue detected.');
+        $line = "• {$label}: {$detail}";
+        $orderIds = $alert['order_ids'] ?? [];
+
+        if (! is_array($orderIds) || $orderIds === []) {
+            return $line;
+        }
+
+        $visible = array_slice(array_map('strval', $orderIds), 0, 5);
+        $line .= ' (Orders: '.implode(', ', $visible);
+
+        if (count($orderIds) > 5) {
+            $line .= ', +'.(count($orderIds) - 5).' more';
+        }
+
+        return $line.')';
+    }
+
+    /**
+     * @param  list<string>  $bullets
+     */
+    private function fitCriticalAlertMessage(string $header, array $bullets): string
+    {
+        $maxChars = 3800;
+        $render = function (array $lines) use ($header): string {
+            if ($lines === []) {
+                return $header;
+            }
+
+            return $header."\n\n".implode("\n", $lines);
+        };
+
+        $message = $render($bullets);
+
+        if (mb_strlen($message) <= $maxChars) {
+            return $message;
+        }
+
+        $kept = [];
+
+        foreach ($bullets as $bullet) {
+            $candidate = [...$kept, $bullet];
+            $remaining = count($bullets) - count($candidate);
+            $lines = $candidate;
+
+            if ($remaining > 0) {
+                $lines[] = '+'.$remaining.' more';
+            }
+
+            if (mb_strlen($render($lines)) > $maxChars) {
+                break;
+            }
+
+            $kept[] = $bullet;
+        }
+
+        $remaining = count($bullets) - count($kept);
+
+        if ($remaining > 0) {
+            $kept[] = '+'.$remaining.' more';
+        }
+
+        $message = $render($kept);
+
+        if (mb_strlen($message) <= $maxChars) {
+            return $message;
+        }
+
+        return mb_substr($message, 0, $maxChars);
     }
 
     /**

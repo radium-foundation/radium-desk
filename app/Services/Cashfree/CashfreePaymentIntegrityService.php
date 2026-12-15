@@ -131,6 +131,19 @@ class CashfreePaymentIntegrityService
     }
 
     /**
+     * Assessed paid-without rows, including paidAt, for watchdog grace filtering.
+     *
+     * @return list<CashfreeMissingPaidOrderRecord>
+     */
+    public function missingPaidOrderRecords(): array
+    {
+        return $this->candidatePaidWithoutDeskOrders()
+            ->map(fn (array $entry): CashfreeMissingPaidOrderRecord => $this->toMissingRecord($entry))
+            ->values()
+            ->all();
+    }
+
+    /**
      * Single-pass missing paid-order count + sample IDs (avoids reconcile() double scan).
      *
      * Uses the anti-join candidate universe (same as paidWithoutDeskOrderCount).

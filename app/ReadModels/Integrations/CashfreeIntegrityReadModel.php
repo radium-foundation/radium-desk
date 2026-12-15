@@ -3,6 +3,7 @@
 namespace App\ReadModels\Integrations;
 
 use App\Data\CashfreeFailedWebhookClassificationReport;
+use App\Data\CashfreeMissingPaidOrderRecord;
 use App\Data\CashfreePaymentReconciliationScalars;
 use App\Data\Integrations\CashfreeIntegrityMetricsV1;
 use App\Services\Cashfree\CashfreePaymentIntegrityService;
@@ -66,6 +67,14 @@ class CashfreeIntegrityReadModel
     public function reconciliationScalarsForWindow(Carbon $start, Carbon $end): CashfreePaymentReconciliationScalars
     {
         return $this->integrityService->reconciliationScalarsForWindow($start, $end);
+    }
+
+    /**
+     * @return list<CashfreeMissingPaidOrderRecord>
+     */
+    public function missingPaidOrderRecords(): array
+    {
+        return $this->integrityService->missingPaidOrderRecords();
     }
 
     /**
