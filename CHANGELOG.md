@@ -1,3 +1,12 @@
+## 4.2.180 — 2026-12-15 — WhatsApp composer rebind and secondary auto-link (P16 / PR #650)
+
+- **P16 (PR #650):** WhatsApp composer controls (quick replies, slash menu, templates, attachments, reply, and internal note) rebind after a sidebar thread swap and after a pane reload. Note submit posts JSON, shows the 422 reason inline and in a toast, and refreshes the thread on success.
+- **P16:** Secondary auto-link matches `RD` order codes, one alternate 10-digit Indian phone (ignoring the sender), or an unambiguous device serial, then scans the last 10 inbound messages when the latest text has no match. `whatsapp-cloud:backfill-secondary-links --days=7` retro-links recent unlinked, non-suppressed contacts.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.179** / **`c8d4bd82c`** (short **`c8d4bd8`**).
+- Application merge (PR #650): **`c63fe3ec3`** (short **`c63fe3e`**).
 ## 4.2.179 — 2026-12-15 — Watchdog alert bundling, Cashfree grace, wallet alerts, Finance dashboard cleanup (P15 / PRs #648–#649)
 
 - **P13 (PR #648):** Production watchdog bundles same-tick critical alerts into one Telegram message; Cashfree missing-payment integrity uses a **10-minute** grace window before alerting.
