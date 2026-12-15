@@ -365,19 +365,33 @@ class OutgoingEmailReplyService
         $maxCount = max(1, (int) config('inbound_email.inbox.max_attachments', 3));
         $maxBytes = max(1, (int) config('inbound_email.inbox.max_attachment_mb', 10)) * 1024 * 1024;
 
+        $valid = [];
+        foreach ($uploadedFiles as $file) {
+            if ($file instanceof UploadedFile && $file->isValid()) {
+                $valid[] = $file;
+            }
+        }
+
+        if (count($valid) > $maxCount) {
+            throw new RuntimeException('You can attach at most '.$maxCount.' files.');
+        }
+
         $mime = [];
         $stored = [];
+        $totalBytes = 0;
 
-        foreach (array_slice($uploadedFiles, 0, $maxCount) as $file) {
-            if (! $file instanceof UploadedFile || ! $file->isValid()) {
+        foreach ($valid as $file) {
+            $binary = $file->get();
+            if (! is_string($binary)) {
                 continue;
             }
 
-            $binary = $file->get();
-            if (! is_string($binary) || strlen($binary) > $maxBytes) {
-                throw new RuntimeException('Attachment exceeds the maximum size.');
+            $size = strlen($binary);
+            if ($size > $maxBytes || ($totalBytes + $size) > $maxBytes) {
+                throw new RuntimeException('Attachments must be '.$this->maxAttachmentMegabytes().' MB or less combined.');
             }
 
+            $totalBytes += $size;
             $filename = $file->getClientOriginalName() !== ''
                 ? $file->getClientOriginalName()
                 : 'attachment';
@@ -391,11 +405,16 @@ class OutgoingEmailReplyService
             $stored[] = [
                 'filename' => $filename,
                 'mime_type' => $mimeType,
-                'size' => strlen($binary),
+                'size' => $size,
             ];
         }
 
         return [$mime, $stored];
+    }
+
+    private function maxAttachmentMegabytes(): int
+    {
+        return max(1, (int) config('inbound_email.inbox.max_attachment_mb', 10));
     }
 
     private function replyReferencesHeader(IncomingEmailMessage $message): ?string

@@ -102,7 +102,10 @@
                     ])
 
                     @if(in_array($activeThread['bucket'], ['customers', 'others'], true))
-                        <footer class="wa-inbox-composer email-inbox-composer border-top" id="emailInboxComposer">
+                        <footer class="wa-inbox-composer email-inbox-composer border-top"
+                                id="emailInboxComposer"
+                                data-max-attachments="{{ (int) config('inbound_email.inbox.max_attachments', 3) }}"
+                                data-max-attachment-bytes="{{ (int) config('inbound_email.inbox.max_attachment_mb', 10) * 1024 * 1024 }}">
                             <div class="email-inbox-composer-row email-inbox-composer-row--header">
                                 <div class="wa-inbox-composer-tabs" role="group" aria-label="Composer mode">
                                     <button type="button"
@@ -151,6 +154,7 @@
                                                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv,.zip">
                                     </label>
                                     <div id="emailInboxAttachChips" class="d-flex flex-wrap gap-1"></div>
+                                    <p id="emailInboxAttachError" class="email-inbox-attach-error small text-danger mb-0" hidden></p>
                                     @include('inbox.partials.reply-translate-control')
                                     <div class="dropdown">
                                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">/ Templates</button>

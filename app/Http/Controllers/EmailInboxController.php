@@ -2,22 +2,26 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Support\InboxListPartialRenderer;
+use App\Http\Support\InboxReplyTranslateComposer;
 use App\Models\IncomingEmailMessage;
+use App\Models\User;
 use App\Models\ZeptomailOutboundEmail;
+use App\Services\Inbox\InboxLiveBroadcastService;
+use App\Services\IncomingEmail\EmailInboxMessageHtmlService;
 use App\Services\IncomingEmail\EmailInboxService;
 use App\Services\IncomingEmail\EmailInboxZeptomailBodyResolver;
 use App\Services\IncomingEmail\IncomingEmailLiveContentService;
 use App\Services\OutgoingEmail\OutgoingEmailInboxSignatureService;
 use App\Services\OutgoingEmail\OutgoingEmailReplyService;
 use App\Services\OutgoingEmail\OutgoingEmailTemplatePreviewService;
-use App\Http\Support\InboxListPartialRenderer;
-use App\Http\Support\InboxReplyTranslateComposer;
-use App\Services\Inbox\InboxLiveBroadcastService;
-use App\Support\AppDateFormatter;
 use App\Services\Realtime\RealtimeRuntimeConfig;
+use App\Support\AppDateFormatter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -198,23 +202,61 @@ class EmailInboxController extends Controller
     {
         $this->assertAccess();
 
-        $validated = $request->validate([
-            'subject' => ['required', 'string', 'max:998'],
-            'body_html' => ['required', 'string'],
-            'template_key' => ['nullable', 'string', 'max:64'],
-            'attachments' => ['nullable', 'array', 'max:'.(int) config('inbound_email.inbox.max_attachments', 3)],
-            'attachments.*' => ['file', 'max:'.((int) config('inbound_email.inbox.max_attachment_mb', 10) * 1024)],
-        ]);
+        $maxCount = max(1, (int) config('inbound_email.inbox.max_attachments', 3));
+        $maxMegabytes = max(1, (int) config('inbound_email.inbox.max_attachment_mb', 10));
+        $maxKilobytes = $maxMegabytes * 1024;
+        $allowedExtension = function (string $attribute, mixed $value, \Closure $fail): void {
+            if (! $value instanceof UploadedFile) {
+                return;
+            }
+
+            $extension = strtolower($value->getClientOriginalExtension());
+            if (! in_array($extension, ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'csv', 'zip'], true)) {
+                $fail('This file type is not allowed.');
+            }
+        };
+
+        try {
+            $validated = $request->validate([
+                'subject' => ['required', 'string', 'max:998'],
+                'body_html' => ['required', 'string'],
+                'template_key' => ['nullable', 'string', 'max:64'],
+                'attachment' => ['nullable', 'file', 'max:'.$maxKilobytes, $allowedExtension],
+                'attachments' => ['nullable', 'array', 'max:'.$maxCount],
+                'attachments.*' => ['file', 'max:'.$maxKilobytes, $allowedExtension],
+            ], [
+                'attachments.max' => 'You can attach at most '.$maxCount.' files.',
+                'attachments.*.max' => 'Attachments must be '.$maxMegabytes.' MB or less combined.',
+                'attachment.max' => 'Attachments must be '.$maxMegabytes.' MB or less combined.',
+            ]);
+
+            $files = $this->inboxReplyUploads($request);
+            if (count($files) > $maxCount) {
+                throw ValidationException::withMessages([
+                    'attachments' => 'You can attach at most '.$maxCount.' files.',
+                ]);
+            }
+
+            $totalBytes = 0;
+            foreach ($files as $file) {
+                $totalBytes += (int) $file->getSize();
+            }
+            if ($totalBytes > ($maxKilobytes * 1024)) {
+                throw ValidationException::withMessages([
+                    'attachments' => 'Attachments must be '.$maxMegabytes.' MB or less combined.',
+                ]);
+            }
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'errors' => $exception->errors(),
+            ], 422);
+        }
 
         $threadId = $this->inboxService->effectiveThreadId($incomingEmailMessage);
         $thread = $this->inboxService->threadDetail($threadId, $request->user());
         if (! in_array($thread['bucket'], ['customers', 'others'], true)) {
             abort(422, 'Replies are only allowed in Customers and Others tabs.');
-        }
-
-        $files = $request->file('attachments', []);
-        if (! is_array($files)) {
-            $files = [];
         }
 
         $outgoing = $this->replyService->sendForInbox(
@@ -337,7 +379,7 @@ class EmailInboxController extends Controller
         $this->assertAccess();
 
         return response()->json([
-            'html' => app(\App\Services\IncomingEmail\EmailInboxMessageHtmlService::class)
+            'html' => app(EmailInboxMessageHtmlService::class)
                 ->sanitizedHtml($incomingEmailMessage),
         ]);
     }
@@ -521,9 +563,38 @@ class EmailInboxController extends Controller
     }
 
     /**
+     * @return list<UploadedFile>
+     */
+    private function inboxReplyUploads(Request $request): array
+    {
+        $files = [];
+
+        foreach (['attachments', 'attachment'] as $key) {
+            $uploaded = $request->file($key);
+            if ($uploaded instanceof UploadedFile) {
+                $files[] = $uploaded;
+
+                continue;
+            }
+
+            if (! is_array($uploaded)) {
+                continue;
+            }
+
+            foreach ($uploaded as $file) {
+                if ($file instanceof UploadedFile) {
+                    $files[] = $file;
+                }
+            }
+        }
+
+        return $files;
+    }
+
+    /**
      * @return array{inboxSignatureEnabled: bool, inboxSignaturePreview: string}
      */
-    private function signatureComposerViewData(?\App\Models\User $user): array
+    private function signatureComposerViewData(?User $user): array
     {
         return [
             'inboxSignatureEnabled' => $this->inboxSignatureService->enabled(),
