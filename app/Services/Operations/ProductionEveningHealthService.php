@@ -5,6 +5,7 @@ namespace App\Services\Operations;
 use App\Enums\AutomationExecutionStatus;
 use App\Enums\InteraktDeliveryStatus;
 use App\Enums\InteraktMessageDirection;
+use App\Enums\QueueWorkerMode;
 use App\Models\AutomationExecution;
 use App\Models\BonvoiceCallEvent;
 use App\Models\BonvoiceWebhookLog;
@@ -12,6 +13,7 @@ use App\Models\CashfreeWebhookLog;
 use App\Models\InteraktMessage;
 use App\Models\InteraktWebhookLog;
 use App\ReadModels\Integrations\CashfreeIntegrityReadModel;
+use App\ReadModels\Operations\RadiumBoxWatchdogSyncFailureReadModel;
 use App\Support\BonvoiceCallStatuses;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
@@ -22,7 +24,6 @@ class ProductionEveningHealthService
         private readonly ProductionWatchdogService $watchdogService,
         private readonly CashfreeIntegrityReadModel $cashfreeIntegrityReadModel,
         private readonly OperationsIntegrationHealthService $integrationHealthService,
-        private readonly OperationsSystemHealthService $systemHealthService,
         private readonly OperationsRadiumBoxHealthService $radiumBoxHealthService,
     ) {}
 
@@ -35,8 +36,8 @@ class ProductionEveningHealthService
         $rangeStart = $at->copy()->startOfDay();
         $rangeEnd = $at->copy()->endOfDay();
         $uptime = $this->watchdogService->todayUptimeSummary($at);
-        $cashfreeScalars = $this->cashfreeIntegrityReadModel->reconciliationScalars();
-        $radiumBox = $this->radiumBoxHealthService->widget();
+        $cashfreeScalars = $this->cashfreeIntegrityReadModel->reconciliationScalarsForWindow($rangeStart, $rangeEnd);
+        $radiumBox = $this->radiumBoxWindow($at);
 
         return [
             'uptime_percent' => $uptime['uptime_percent'],
@@ -54,11 +55,7 @@ class ProductionEveningHealthService
             ],
             'bonvoice_calls' => $this->bonvoiceCallSummary($rangeStart, $rangeEnd),
             'whatsapp_delivery' => $this->whatsappDeliverySummary($rangeStart, $rangeEnd),
-            'radiumbox' => [
-                'failed_syncs' => (int) ($radiumBox['failed_syncs'] ?? 0),
-                'pending_syncs' => (int) ($radiumBox['pending_syncs'] ?? 0),
-                'success_rate_24h' => (float) ($radiumBox['success_rate_24h'] ?? 0),
-            ],
+            'radiumbox' => $radiumBox,
             'watchdog_hygiene_backlog' => app(WatchdogHygieneMetricsService::class)->snapshot($at),
         ];
     }
@@ -129,22 +126,62 @@ class ProductionEveningHealthService
     }
 
     /**
-     * @return array{status: string, detail: string}
+     * Actionable failures use the dead-letter classifier window (default 48h).
+     * Historical rows stay visible so a permanent archive cannot mark Queue Failed.
+     *
+     * @return array{
+     *     status: string,
+     *     detail: string,
+     *     actionable_failed: int,
+     *     archived_dead_letter: int,
+     *     window_hours: int
+     * }
      */
     private function queueHealthSummary(): array
     {
-        foreach ($this->systemHealthService->components() as $component) {
-            if (($component['key'] ?? '') === 'queue_worker') {
-                return [
-                    'status' => (string) ($component['status_label'] ?? ($component['status'] ?? 'unknown')),
-                    'detail' => (string) ($component['detail'] ?? ''),
-                ];
-            }
-        }
+        $classifier = app(WatchdogDeadLetterClassifier::class);
+        $summary = $classifier->summarize();
+        $actionable = (int) ($summary['actionable_count'] ?? 0);
+        $archived = max(0, (int) ($summary['legacy_total'] ?? 0) - $actionable);
+        $hours = $classifier->actionableHours();
+        $workerActive = QueueWorkerMode::fromConfig()->isActive();
+
+        $status = match (true) {
+            ! $workerActive => 'Disabled',
+            $actionable > 0 => 'Failed',
+            default => 'Healthy',
+        };
 
         return [
-            'status' => 'Unknown',
-            'detail' => 'Queue health unavailable.',
+            'status' => $status,
+            'detail' => sprintf('%d failed in %dh · %d archived dead-letter', $actionable, $hours, $archived),
+            'actionable_failed' => $actionable,
+            'archived_dead_letter' => $archived,
+            'window_hours' => $hours,
+        ];
+    }
+
+    /**
+     * failed_syncs matches the same 24h clock as success_rate_24h.
+     * Older FAILED rows are historical and cannot contradict the 24h rate.
+     *
+     * @return array{
+     *     failed_syncs: int,
+     *     historical_failed_syncs: int,
+     *     pending_syncs: int,
+     *     success_rate_24h: float
+     * }
+     */
+    private function radiumBoxWindow(Carbon $at): array
+    {
+        $widget = $this->radiumBoxHealthService->widget();
+        $window = app(RadiumBoxWatchdogSyncFailureReadModel::class)->failureWindowCounts($at, 24);
+
+        return [
+            'failed_syncs' => (int) ($window['failed_in_window'] ?? 0),
+            'historical_failed_syncs' => (int) ($window['historical_failed'] ?? 0),
+            'pending_syncs' => (int) ($widget['pending_syncs'] ?? 0),
+            'success_rate_24h' => (float) ($widget['success_rate_24h'] ?? 0),
         ];
     }
 

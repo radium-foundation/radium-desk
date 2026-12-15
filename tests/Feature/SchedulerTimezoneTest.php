@@ -65,17 +65,44 @@ class SchedulerTimezoneTest extends TestCase
         }
     }
 
-    public function test_daily_briefing_is_due_at_08_00_ist(): void
+    public function test_daily_briefing_is_due_at_08_00_ist_when_enabled(): void
     {
+        config(['ira.communication.daily_briefing_enabled' => true]);
         Carbon::setTestNow(Carbon::parse('2026-08-21 08:00:00', self::SCHEDULER_TIMEZONE));
 
         $event = $this->findEvent(collect(app(Schedule::class)->events()), 'ira:send-daily-briefing');
 
         $this->assertTrue($event->isDue($this->app));
+        $this->assertTrue($event->filtersPass($this->app));
+    }
+
+    public function test_daily_briefing_is_not_due_when_disabled(): void
+    {
+        config(['ira.communication.daily_briefing_enabled' => false]);
+        Carbon::setTestNow(Carbon::parse('2026-08-21 08:00:00', self::SCHEDULER_TIMEZONE));
+
+        $event = $this->findEvent(collect(app(Schedule::class)->events()), 'ira:send-daily-briefing');
+
+        $this->assertTrue($event->isDue($this->app));
+        $this->assertFalse($event->filtersPass($this->app));
+    }
+
+    public function test_owner_morning_report_defaults_to_10_15_ist(): void
+    {
+        $this->assertSame('10:15', config('ira.communication.owner_morning_report_time'));
+        $this->assertFalse(config('ira.communication.daily_briefing_enabled'));
+
+        $event = $this->findEvent(
+            collect(app(Schedule::class)->events()),
+            'ira:send-owner-intelligence --period=morning',
+        );
+
+        $this->assertSame('15 10 * * *', $event->expression);
     }
 
     public function test_daily_briefing_is_not_due_at_13_30_ist(): void
     {
+        config(['ira.communication.daily_briefing_enabled' => true]);
         Carbon::setTestNow(Carbon::parse('2026-08-21 13:30:00', self::SCHEDULER_TIMEZONE));
 
         $event = $this->findEvent(collect(app(Schedule::class)->events()), 'ira:send-daily-briefing');

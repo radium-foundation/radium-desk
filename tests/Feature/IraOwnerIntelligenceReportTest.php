@@ -2,18 +2,23 @@
 
 namespace Tests\Feature;
 
+use App\Data\Operations\IraOperationalSnapshotData;
 use App\Data\Operations\IraOwnerReportData;
-use App\Enums\IraNotificationStatus;
-use App\Enums\IraNotificationType;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
+use App\Enums\IraNotificationStatus;
+use App\Enums\IraNotificationType;
 use App\Enums\LeaveRequestStatus;
 use App\Enums\TeamAvailabilityStatus;
+use App\Enums\WaitingReason;
+use App\Enums\WorkSessionEndReason;
 use App\Models\Incident;
-use App\Models\IraNotification;
+use App\Models\IncidentWaitingState;
 use App\Models\LeaveRequest;
 use App\Models\Order;
+use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
+use App\Models\WorkSession;
 use App\Services\IncidentReferenceService;
 use App\Services\Operations\IraCommunicationService;
 use App\Services\Operations\IraOwnerIntelligenceService;
@@ -291,7 +296,7 @@ class IraOwnerIntelligenceReportTest extends TestCase
                 'highlights' => [],
                 'bottlenecks' => [],
             ],
-            snapshot: new \App\Data\Operations\IraOperationalSnapshotData(
+            snapshot: new IraOperationalSnapshotData(
                 date: '2026-07-10',
                 operations: ['open_cases' => 45, 'overdue' => 12, 'warning' => 8],
                 team: ['available' => 5, 'leave' => 2],
@@ -302,11 +307,203 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $parts = app(IraOwnerReportFormatter::class)->formatTelegramMessages($report, 'Ravi');
 
         $this->assertNotEmpty($parts);
-        $this->assertGreaterThan(1, count($parts));
+        $this->assertSame(1, count($parts));
+        $this->assertLessThanOrEqual(IraOwnerReportFormatter::TELEGRAM_MAX_LENGTH, strlen($parts[0]));
+        $this->assertSame(3800, IraOwnerReportFormatter::TELEGRAM_MAX_LENGTH);
+    }
 
-        foreach ($parts as $part) {
+    public function test_evening_report_is_one_message_and_still_splits_above_the_limit(): void
+    {
+        $report = new IraOwnerReportData(
+            date: '2026-07-10',
+            period: 'evening',
+            team: [
+                'present' => ['Ada', 'Bea', 'Cara'],
+                'absent' => [],
+                'on_leave' => [],
+                'late_arrivals' => [],
+                'pending_leave_approvals' => 0,
+                'pending_leave_requesters' => [],
+            ],
+            operations: [
+                'open_cases' => 12,
+                'sla_overdue' => 2,
+                'sla_warning' => 1,
+                'overdue_cases' => 2,
+                'escalations_pending' => 0,
+                'unassigned_important' => 0,
+                'waiting_customers' => 0,
+                'cases_created' => 4,
+                'cases_closed' => 3,
+                'escalated_today' => 0,
+                'refunds_pending_approval' => 0,
+                'refunds_pending_execution' => 0,
+                'refunds_submitted_today' => 0,
+            ],
+            previousDay: [
+                'unresolved_carry_forward' => 0,
+                'critical_events' => [],
+            ],
+            attendance: [
+                'on_time_logins' => 7,
+                'late_logins' => 5,
+                'manual_logouts' => 1,
+                'timeout_events' => 0,
+                'extra_working_members' => [],
+                'away_timeout_members' => [],
+            ],
+            people: [
+                'highlights' => [],
+                'bottlenecks' => [],
+            ],
+            snapshot: new IraOperationalSnapshotData(
+                date: '2026-07-10',
+                operations: ['open_cases' => 12],
+                team: ['available' => 0, 'leave' => 0],
+                performance: ['completed_cases' => 0],
+            ),
+            systemHealth: [
+                'uptime_percent' => 100,
+                'downtime_incidents' => 0,
+                'webhook_health' => [],
+                'queue_health' => [
+                    'status' => 'Healthy',
+                    'actionable_failed' => 0,
+                    'archived_dead_letter' => 74,
+                    'window_hours' => 48,
+                ],
+                'automation_executions' => ['total' => 1, 'success' => 1, 'failed' => 0],
+                'cashfree_reconciliation' => [
+                    'successful_payments' => 4,
+                    'desk_orders' => 4,
+                    'missing_orders' => 0,
+                ],
+                'bonvoice_calls' => ['total' => 10, 'inbound' => 6, 'missed' => 1],
+                'whatsapp_delivery' => ['sent' => 2, 'delivered' => 2, 'failed' => 0],
+                'radiumbox' => [
+                    'failed_syncs' => 0,
+                    'historical_failed_syncs' => 27,
+                    'success_rate_24h' => 100,
+                ],
+            ],
+        );
+
+        $parts = app(IraOwnerReportFormatter::class)->formatTelegramMessages($report, 'Ravi');
+        $body = implode("\n", $parts);
+
+        $this->assertCount(1, $parts);
+        $this->assertLessThanOrEqual(3800, strlen($parts[0]));
+        $this->assertStringContainsString('Present today: Ada, Bea, Cara', $body);
+        $this->assertStringContainsString('Queue: Healthy (0 failed in 48h · 74 archived dead-letter)', $body);
+        $this->assertStringContainsString('Cashfree today: 4 paid, 4 desk, 0 missing', $body);
+        $this->assertStringContainsString('RadiumBox: 0 failed (24h), 100.0% success (24h) · 27 historical', $body);
+
+        $overflow = $report;
+        $huge = $overflow->people;
+        $huge['highlights'] = array_map(
+            fn (int $index): array => [
+                'name' => 'Person '.$index,
+                'metric' => str_repeat('closure detail ', 40),
+                'value' => $index,
+            ],
+            range(1, 30),
+        );
+        $overflow = new IraOwnerReportData(
+            date: $report->date,
+            period: 'evening',
+            team: $report->team,
+            operations: $report->operations,
+            previousDay: $report->previousDay,
+            attendance: $report->attendance,
+            people: $huge,
+            snapshot: $report->snapshot,
+            systemHealth: $report->systemHealth,
+        );
+
+        $split = app(IraOwnerReportFormatter::class)->formatTelegramMessages($overflow, 'Ravi');
+        $this->assertGreaterThan(1, count($split));
+        foreach ($split as $part) {
             $this->assertLessThanOrEqual(IraOwnerReportFormatter::TELEGRAM_MAX_LENGTH, strlen($part));
         }
+    }
+
+    public function test_evening_present_today_uses_logins_when_nobody_is_online(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-10 20:00:00', 'Asia/Kolkata'));
+
+        $agent = User::factory()->create([
+            'name' => 'Logged Today',
+            'is_active' => true,
+            'availability_status' => TeamAvailabilityStatus::Offline,
+        ]);
+        $agent->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
+        TeamMemberWorkSchedule::query()->create([
+            'user_id' => $agent->id,
+            'work_start_time' => '09:00:00',
+            'work_end_time' => '18:00:00',
+            'lunch_start_time' => '13:30:00',
+            'lunch_end_time' => '14:00:00',
+            'short_break_count' => 2,
+            'short_break_minutes' => 10,
+            'weekly_off_days' => [Carbon::SUNDAY],
+        ]);
+        WorkSession::query()->create([
+            'user_id' => $agent->id,
+            'work_date' => '2026-07-10',
+            'login_at' => Carbon::parse('2026-07-10 09:05:00', 'Asia/Kolkata'),
+            'logout_at' => Carbon::parse('2026-07-10 18:00:00', 'Asia/Kolkata'),
+            'ended_reason' => WorkSessionEndReason::ManualLogout,
+            'on_time_login' => true,
+            'expected_working_minutes' => 490,
+        ]);
+
+        $morning = app(IraOwnerIntelligenceService::class)->buildMorningReport();
+        $evening = app(IraOwnerIntelligenceService::class)->buildEveningReport();
+        $messages = app(IraOwnerReportFormatter::class)->formatTelegramMessages($evening, 'Ravi');
+
+        $this->assertNotContains('Logged Today', $morning->team['present']);
+        $this->assertContains('Logged Today', $evening->team['present']);
+        $this->assertCount(1, $messages);
+        $this->assertLessThanOrEqual(3800, strlen($messages[0]));
+        $this->assertStringContainsString('Present today: Logged Today', $messages[0]);
+    }
+
+    public function test_open_case_sla_does_not_count_waiting_or_hardware_backlog(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-10 20:00:00', 'Asia/Kolkata'));
+
+        $agent = User::factory()->create(['is_active' => true]);
+        $agent->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
+
+        $open = $this->createIncidentFor($agent, 'RD-OWNER-OPEN');
+        $waiting = $this->createIncidentFor($agent, 'RD-OWNER-WAITING');
+        $hardware = $this->createIncidentFor($agent, 'RDE-OWNER-HARDWARE');
+
+        foreach ([$open, $waiting, $hardware] as $incident) {
+            $incident->forceFill([
+                'created_at' => Carbon::parse('2026-07-01 09:00:00', 'Asia/Kolkata'),
+            ])->save();
+        }
+
+        IncidentWaitingState::query()->create([
+            'incident_id' => $waiting->id,
+            'waiting_reason' => WaitingReason::SerialNumber,
+            'started_at' => Carbon::parse('2026-07-02 09:00:00', 'Asia/Kolkata'),
+            'sla_paused' => false,
+            'created_by' => $agent->id,
+        ]);
+
+        $report = app(IraOwnerIntelligenceService::class)->buildEveningReport();
+
+        $this->assertSame(1, $report->operations['open_cases']);
+        $this->assertSame(1, $report->operations['sla_overdue']);
+        $this->assertSame(1, $report->operations['overdue_cases']);
+        $this->assertLessThanOrEqual($report->operations['open_cases'], $report->operations['sla_overdue']);
+        $this->assertLessThanOrEqual($report->operations['open_cases'], $report->operations['overdue_cases']);
+        $this->assertLessThanOrEqual(
+            $report->operations['open_cases'] - $report->operations['sla_overdue'],
+            $report->operations['sla_warning'],
+        );
     }
 
     private function createOwnerWithTelegram(string $chatId, string $name = 'Owner User'): User

@@ -4,6 +4,7 @@ namespace Tests\Unit\Operations;
 
 use App\Data\Operations\ProductionCriticalAlert;
 use App\Services\Operations\WatchdogCriticalAlertGate;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
@@ -50,6 +51,48 @@ class WatchdogCriticalAlertGateTest extends TestCase
         $this->gate->markNotified($this->queueAlert(['aaa-111', 'bbb-222']));
 
         $this->assertTrue($this->gate->shouldNotify($this->queueAlert(['aaa-111', 'bbb-222', 'ccc-333'])));
+    }
+
+    public function test_bonvoice_count_change_is_suppressed_during_cooldown(): void
+    {
+        config(['ira.watchdog.bonvoice_alert_cooldown_minutes' => 60]);
+
+        $start = Carbon::parse('2026-12-15 09:00:00', 'Asia/Kolkata');
+        Carbon::setTestNow($start);
+
+        $first = $this->bonvoiceAlert(5);
+        $this->gate->markNotified($first);
+
+        $this->assertFalse($this->gate->shouldNotify($this->bonvoiceAlert(6)));
+        $this->assertFalse($this->gate->shouldNotify($this->bonvoiceAlert(5)));
+
+        Carbon::setTestNow($start->copy()->addMinutes(61));
+
+        $this->assertTrue($this->gate->shouldNotify($this->bonvoiceAlert(6)));
+
+        Carbon::setTestNow();
+    }
+
+    public function test_cashfree_severity_increase_is_not_held_by_bonvoice_cooldown(): void
+    {
+        config(['ira.watchdog.bonvoice_alert_cooldown_minutes' => 60]);
+
+        $first = new ProductionCriticalAlert(
+            key: 'cashfree:paid_missing_order',
+            label: 'Cashfree',
+            message: '1 paid payment(s) have no matching Desk order.',
+            affectedCount: 1,
+        );
+        $this->gate->markNotified($first);
+
+        $worse = new ProductionCriticalAlert(
+            key: 'cashfree:paid_missing_order',
+            label: 'Cashfree',
+            message: '2 paid payment(s) have no matching Desk order.',
+            affectedCount: 2,
+        );
+
+        $this->assertTrue($this->gate->shouldNotify($worse));
     }
 
     public function test_severity_increase_sends(): void
@@ -155,6 +198,16 @@ class WatchdogCriticalAlertGateTest extends TestCase
     /**
      * @param  list<string>  $uuids
      */
+    private function bonvoiceAlert(int $count): ProductionCriticalAlert
+    {
+        return new ProductionCriticalAlert(
+            key: 'bonvoice:webhook_failures',
+            label: 'BonVoice',
+            message: sprintf('%d BonVoice webhook failure(s) in the last 15 minutes.', $count),
+            affectedCount: $count,
+        );
+    }
+
     private function queueAlert(array $uuids): ProductionCriticalAlert
     {
         $sorted = $uuids;

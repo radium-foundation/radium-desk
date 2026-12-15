@@ -6,6 +6,7 @@ use App\Data\CashfreeFailedWebhookClassificationReport;
 use App\Data\CashfreePaymentReconciliationScalars;
 use App\Data\Integrations\CashfreeIntegrityMetricsV1;
 use App\Services\Cashfree\CashfreePaymentIntegrityService;
+use Illuminate\Support\Carbon;
 
 /**
  * Read-only projection over CashfreePaymentIntegrityService.
@@ -60,6 +61,11 @@ class CashfreeIntegrityReadModel
     public function reconciliationScalars(): CashfreePaymentReconciliationScalars
     {
         return $this->integrityService->reconciliationScalars();
+    }
+
+    public function reconciliationScalarsForWindow(Carbon $start, Carbon $end): CashfreePaymentReconciliationScalars
+    {
+        return $this->integrityService->reconciliationScalarsForWindow($start, $end);
     }
 
     /**

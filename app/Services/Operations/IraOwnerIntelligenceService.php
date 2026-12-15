@@ -13,6 +13,7 @@ use App\Enums\OperationQueue;
 use App\Enums\OperationsKpiProfile;
 use App\Enums\PerformancePeriod;
 use App\Enums\RefundStatus;
+use App\Enums\ServiceCaseSlaStatus;
 use App\Models\AuditLog;
 use App\Models\Incident;
 use App\Models\LeaveRequest;
@@ -136,7 +137,13 @@ class IraOwnerIntelligenceService
      */
     private function buildEveningTeamSection(Carbon $at): array
     {
-        return $this->buildMorningTeamSection($at);
+        $team = $this->buildMorningTeamSection($at);
+        // Morning "Present" is who is online now. At 20:00 that list is empty
+        // even when the day had on-time and late logins. Evening lists everyone
+        // who actually logged in today.
+        $team['present'] = $this->loggedInTodayNames($at);
+
+        return $team;
     }
 
     /**
@@ -160,17 +167,17 @@ class IraOwnerIntelligenceService
     {
         $operations = $briefing->snapshot->operations;
         $dashboard = DashboardSnapshot::load();
-        $slaCounts = $this->caseQueueReadModel->slaCounts($at);
+        $openSla = $this->openCaseSla($dashboard, $at);
         $refunds = $this->buildRefundSummarySection($at);
         $unassignedImportant = $this->unassignedImportantCount($dashboard);
         unset($dashboard);
         $this->releaseDashboardModels();
 
         return [
-            'open_cases' => (int) ($operations['open_cases'] ?? $this->caseQueueReadModel->openCount()),
-            'sla_overdue' => (int) ($operations['overdue'] ?? $slaCounts['service_overdue_cases'] ?? 0),
-            'sla_warning' => (int) ($operations['warning'] ?? $slaCounts['service_warning_cases'] ?? 0),
-            'overdue_cases' => (int) ($operations['total_overdue_cases'] ?? $slaCounts['overdue_cases'] ?? 0),
+            'open_cases' => $openSla['open_cases'],
+            'sla_overdue' => $openSla['sla_overdue'],
+            'sla_warning' => $openSla['sla_warning'],
+            'overdue_cases' => $openSla['overdue_cases'],
             'escalations_pending' => $this->pendingEscalationCount(),
             // Same queue membership as DashboardSnapshot::incidentsForQueue (H4-6C).
             'unassigned_important' => $unassignedImportant,
@@ -204,21 +211,20 @@ class IraOwnerIntelligenceService
     private function buildEveningOperationsSection(Carbon $at): array
     {
         $dashboard = DashboardSnapshot::load();
-        $slaCounts = $this->caseQueueReadModel->slaCounts($at);
+        $openSla = $this->openCaseSla($dashboard, $at);
         $rangeStart = $at->copy()->startOfDay();
         $rangeEnd = $at->copy()->endOfDay();
         $refunds = $this->buildRefundSummarySection($at);
         $unassignedImportant = $this->unassignedImportantCount($dashboard);
         $waitingCustomers = $this->caseQueueReadModel->queueCount(OperationQueue::WaitingCustomer);
-        $openCases = $this->caseQueueReadModel->openCount();
         unset($dashboard);
         $this->releaseDashboardModels();
 
         return [
-            'open_cases' => $openCases,
-            'sla_overdue' => (int) ($slaCounts['service_overdue_cases'] ?? 0),
-            'sla_warning' => (int) ($slaCounts['service_warning_cases'] ?? 0),
-            'overdue_cases' => (int) ($slaCounts['overdue_cases'] ?? 0),
+            'open_cases' => $openSla['open_cases'],
+            'sla_overdue' => $openSla['sla_overdue'],
+            'sla_warning' => $openSla['sla_warning'],
+            'overdue_cases' => $openSla['overdue_cases'],
             'escalations_pending' => $this->pendingEscalationCount(),
             // Same queue membership as DashboardSnapshot::incidentsForQueue (H4-6C).
             'unassigned_important' => $unassignedImportant,
@@ -457,6 +463,75 @@ class IraOwnerIntelligenceService
     /**
      * @return list<string>
      */
+    /**
+     * Distinct staff with an attendance login today. Not "online right now".
+     *
+     * @return list<string>
+     */
+    private function loggedInTodayNames(Carbon $at): array
+    {
+        $names = [];
+
+        foreach ($this->attendanceRegisterService->resolveTrackedDaysOnDate(workDate: $at, referenceAt: $at) as $day) {
+            $loggedIn = $day->first_login_at !== null || (int) $day->session_count > 0;
+            if (! $loggedIn) {
+                continue;
+            }
+
+            $name = trim((string) ($day->user?->name ?? ''));
+            if ($name === '') {
+                continue;
+            }
+
+            $names[$name] = $name;
+        }
+
+        $sorted = array_values($names);
+        sort($sorted);
+
+        return $sorted;
+    }
+
+    /**
+     * SLA figures for Owner Intelligence use the same open-case universe as
+     * open_cases (action required + scheduled + attention). Waiting-customer
+     * and hardware backlog stay out, so overdue cannot exceed open cases.
+     *
+     * @return array{open_cases: int, sla_overdue: int, sla_warning: int, overdue_cases: int}
+     */
+    private function openCaseSla(DashboardSnapshot $dashboard, Carbon $at): array
+    {
+        $openCases = $dashboard->openCount();
+        $overdue = 0;
+        $warning = 0;
+
+        foreach ($dashboard->openIncidents() as $incident) {
+            $status = $incident->slaStatus($at);
+
+            if ($status === ServiceCaseSlaStatus::Overdue) {
+                $overdue++;
+            } elseif ($status === ServiceCaseSlaStatus::Warning) {
+                $warning++;
+            }
+        }
+
+        if ($overdue > $openCases) {
+            $overdue = $openCases;
+        }
+
+        $warningRoom = max(0, $openCases - $overdue);
+        if ($warning > $warningRoom) {
+            $warning = $warningRoom;
+        }
+
+        return [
+            'open_cases' => $openCases,
+            'sla_overdue' => $overdue,
+            'sla_warning' => $warning,
+            'overdue_cases' => $overdue,
+        ];
+    }
+
     private function lateArrivalNames(Carbon $at): array
     {
         return $this->attendanceRegisterService

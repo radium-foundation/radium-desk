@@ -95,6 +95,52 @@ final class RadiumBoxWatchdogSyncFailureReadModel
     }
 
     /**
+     * FAILED rows whose recency falls inside the same clock window as the 24h success rate.
+     *
+     * @return array{failed_in_window: int, historical_failed: int, legacy_failed_count: int}
+     */
+    public function failureWindowCounts(?Carbon $at = null, int $hours = 24): array
+    {
+        $at ??= now();
+        $hours = max(1, $hours);
+
+        if (! Order::supportsRadiumBoxSyncTracking()) {
+            return [
+                'failed_in_window' => 0,
+                'historical_failed' => 0,
+                'legacy_failed_count' => 0,
+            ];
+        }
+
+        $cutoff = $at->copy()->subHours($hours);
+        $rows = Order::query()
+            ->where('radiumbox_sync_status', RadiumBoxEnrichmentSyncStatus::Failed)
+            ->get(['id', 'order_id', 'created_at', 'radiumbox_last_sync_at']);
+
+        $inWindow = 0;
+
+        foreach ($rows as $order) {
+            $recency = $this->classifier->resolveRecencyInstant(
+                $order->radiumbox_last_sync_at,
+                $order->created_at,
+                $at,
+            );
+
+            if ($recency !== null && $recency->greaterThanOrEqualTo($cutoff)) {
+                $inWindow++;
+            }
+        }
+
+        $legacy = $rows->count();
+
+        return [
+            'failed_in_window' => $inWindow,
+            'historical_failed' => max(0, $legacy - $inWindow),
+            'legacy_failed_count' => $legacy,
+        ];
+    }
+
+    /**
      * @return array<string, int|list<string>|string>
      */
     private function emptySummary(): array

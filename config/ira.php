@@ -90,8 +90,13 @@ return [
 
     'communication' => [
         'cooldown_minutes' => (int) env('IRA_NOTIFICATION_COOLDOWN_MINUTES', 60),
+        // Off by default: the 08:00 brief duplicates Owner Intelligence and
+        // reports "Working Now: 0" before the shift starts. The command stays
+        // callable; set IRA_DAILY_BRIEFING_ENABLED=true to schedule it again.
+        'daily_briefing_enabled' => (bool) env('IRA_DAILY_BRIEFING_ENABLED', false),
         'daily_briefing_time' => env('IRA_DAILY_BRIEFING_TIME', '08:00'),
-        'owner_morning_report_time' => env('IRA_OWNER_MORNING_REPORT_TIME', '10:00'),
+        // 10:15 so 10:00 shift logins are in Present / Late / Absent.
+        'owner_morning_report_time' => env('IRA_OWNER_MORNING_REPORT_TIME', '10:15'),
         'owner_evening_report_time' => env('IRA_OWNER_EVENING_REPORT_TIME', '20:00'),
         'quiet_hours' => [
             'enabled' => true,
@@ -119,9 +124,14 @@ return [
         'automation_failure_threshold' => max(1, (int) env('IRA_WATCHDOG_AUTOMATION_FAILURE_THRESHOLD', 3)),
         'interakt_failure_threshold' => max(1, (int) env('IRA_WATCHDOG_INTERAKT_FAILURE_THRESHOLD', 3)),
         'radiumbox_min_success_rate' => (float) env('IRA_WATCHDOG_RADIUMBOX_MIN_SUCCESS_RATE', 80),
-        'radiumbox_hygiene_enabled' => (bool) env('IRA_WATCHDOG_RADIUMBOX_HYGIENE_ENABLED', false),
-        'dead_letter_hygiene_enabled' => (bool) env('IRA_WATCHDOG_DEAD_LETTER_HYGIENE_ENABLED', false),
-        'bonvoice_hygiene_enabled' => (bool) env('IRA_WATCHDOG_BONVOICE_HYGIENE_ENABLED', false),
+        'radiumbox_hygiene_enabled' => (bool) env('IRA_WATCHDOG_RADIUMBOX_HYGIENE_ENABLED', true),
+        'dead_letter_hygiene_enabled' => (bool) env('IRA_WATCHDOG_DEAD_LETTER_HYGIENE_ENABLED', true),
+        'bonvoice_hygiene_enabled' => (bool) env('IRA_WATCHDOG_BONVOICE_HYGIENE_ENABLED', true),
+        // BonVoice Critical Alerts: a short burst, not a 24h counter that
+        // re-pages the owner every time one webhook blip ticks the total.
+        'bonvoice_failure_threshold' => max(1, (int) env('IRA_WATCHDOG_BONVOICE_FAILURE_THRESHOLD', 5)),
+        'bonvoice_failure_window_minutes' => max(1, (int) env('IRA_WATCHDOG_BONVOICE_FAILURE_WINDOW_MINUTES', 15)),
+        'bonvoice_alert_cooldown_minutes' => max(0, (int) env('IRA_WATCHDOG_BONVOICE_ALERT_COOLDOWN_MINUTES', 60)),
         'actionable_hours' => max(1, (int) env('IRA_WATCHDOG_ACTIONABLE_HOURS', 48)),
         'stale_days' => max(1, (int) env('IRA_WATCHDOG_STALE_DAYS', 30)),
     ],

@@ -455,11 +455,16 @@ class AgentPerformanceTelegramTest extends TestCase
 
         $this->assertStringContainsString('1. Ada', $detail);
         $this->assertStringContainsString('2. Bea', $detail);
-        $this->assertStringContainsString('Overdue appointment 3d: 0', $detail);
-        $this->assertStringContainsString('Idle 7d: 1', $detail);
-        $this->assertStringContainsString('Auto-logouts (15m):', $detail);
+        $this->assertStringContainsString('Bea — agent-miss 1', $detail);
+        $this->assertStringNotContainsString('Overdue appointment 3d:', $detail);
         $this->assertStringContainsString('Unassigned missed: 0', $detail);
         $this->assertStringContainsString('Customer-inactive auto-closes: 1', $detail);
+
+        config(['agent_performance_telegram.owner_compact_mode' => false]);
+        $full = app(AgentPerformanceSuperAdminFormatter::class)->render($report);
+        $this->assertStringContainsString('Overdue appointment 3d: 0', $full);
+        $this->assertStringContainsString('Idle 7d: 1', $full);
+        $this->assertStringContainsString('Auto-logouts (15m):', $full);
         $this->assertLessThanOrEqual(4096, mb_strlen($group));
         $this->assertLessThanOrEqual(4096, mb_strlen($detail));
     }

@@ -114,8 +114,9 @@ class TeamTelegramBroadcastTest extends TestCase
         $detail = app(AgentPerformanceSuperAdminFormatter::class)->render($report);
         $this->assertStringContainsString('1. Narrow', $detail);
         $this->assertStringContainsString('Active 2h 00m', $detail);
+        $this->assertStringContainsString('Team: active ', $detail);
         $this->assertStringContainsString('System summary', $detail);
-        $this->assertStringContainsString('Away', $detail);
+        $this->assertStringNotContainsString('Auto-logouts (15m):', $detail);
     }
 
     public function test_call_champion_reuses_team_activity_metrics_inside_the_daily_window(): void

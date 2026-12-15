@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Data\Operations\IraCommunicationInput;
+use App\Data\Operations\ProductionCriticalAlert;
 use App\Enums\AutomationExecutionStatus;
 use App\Enums\AutomationPolicyActionType;
 use App\Enums\IncidentSource;
@@ -22,10 +23,12 @@ use App\Services\IncidentReferenceService;
 use App\Services\Operations\IraCommunicationService;
 use App\Services\Operations\ProductionWatchdogService;
 use App\Services\Operations\TeamTelegramBroadcastService;
+use App\Services\Platform\Health\PlatformHealthSnapshotService;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -45,6 +48,9 @@ class ProductionWatchdogTest extends TestCase
             'ira.communication.cooldown_minutes' => 60,
             'ira.watchdog.automation_failure_threshold' => 2,
             'app.url' => 'http://localhost',
+            // These cases lock the legacy dead-letter identity (every uuid).
+            // Production default is hygiene on; the off path stays explicit.
+            'ira.watchdog.dead_letter_hygiene_enabled' => false,
         ]);
 
         $this->enableTelegramNotifications();
@@ -332,10 +338,10 @@ class ProductionWatchdogTest extends TestCase
         $this->insertFailedJob('aaaaaaaa-1111-1111-1111-111111111111');
         $this->insertFailedJob('bbbbbbbb-2222-2222-2222-222222222222');
 
-        app(\App\Services\Platform\Health\PlatformHealthSnapshotService::class)->probe();
+        app(PlatformHealthSnapshotService::class)->probe();
         $snapshotAlert = $this->queueDeadLetterAlerts()[0] ?? null;
 
-        Cache::forget(\App\Services\Platform\Health\PlatformHealthSnapshotService::CACHE_KEY);
+        Cache::forget(PlatformHealthSnapshotService::CACHE_KEY);
         $legacyAlert = $this->queueDeadLetterAlerts()[0] ?? null;
 
         $this->assertNotNull($snapshotAlert);
@@ -420,7 +426,7 @@ class ProductionWatchdogTest extends TestCase
         $this->artisan('watchdog:send-critical-alerts')->assertSuccessful();
         $this->assertSame(1, $this->sentQueueAlertCount());
 
-        \Illuminate\Support\Facades\DB::table('failed_jobs')->delete();
+        DB::table('failed_jobs')->delete();
 
         $this->assertSame([], $this->queueDeadLetterAlerts());
         $this->artisan('watchdog:send-critical-alerts')->assertSuccessful();
@@ -449,7 +455,7 @@ class ProductionWatchdogTest extends TestCase
         $this->artisan('watchdog:send-critical-alerts')->assertSuccessful();
         $this->assertSame(1, $this->sentQueueAlertCount());
 
-        $snapshot = app(\App\Services\Platform\Health\PlatformHealthSnapshotService::class)->probe();
+        $snapshot = app(PlatformHealthSnapshotService::class)->probe();
         $payload = $snapshot->toArray();
         foreach ($payload['components'] as &$component) {
             if (($component['key'] ?? '') !== 'queue') {
@@ -461,7 +467,7 @@ class ProductionWatchdogTest extends TestCase
             $component['metrics']['failed_jobs'] = 0;
         }
         unset($component);
-        Cache::put(\App\Services\Platform\Health\PlatformHealthSnapshotService::CACHE_KEY, $payload, now()->addMinutes(5));
+        Cache::put(PlatformHealthSnapshotService::CACHE_KEY, $payload, now()->addMinutes(5));
 
         $this->assertCount(1, $this->queueDeadLetterAlerts());
         $this->artisan('watchdog:send-critical-alerts')->assertSuccessful();
@@ -469,7 +475,7 @@ class ProductionWatchdogTest extends TestCase
     }
 
     /**
-     * @return list<\App\Data\Operations\ProductionCriticalAlert>
+     * @return list<ProductionCriticalAlert>
      */
     private function queueDeadLetterAlerts(): array
     {
@@ -490,7 +496,7 @@ class ProductionWatchdogTest extends TestCase
 
     private function insertFailedJob(string $uuid): void
     {
-        \Illuminate\Support\Facades\DB::table('failed_jobs')->insert([
+        DB::table('failed_jobs')->insert([
             'uuid' => $uuid,
             'connection' => 'database',
             'queue' => 'critical',
