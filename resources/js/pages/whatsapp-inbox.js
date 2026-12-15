@@ -1,6 +1,7 @@
 import { initCustomer360Drawer } from '../customer-360-drawer';
 import { initWhatsAppInboxLive } from '../whatsapp-inbox-live';
 import { initInboxThreadSwap } from '../inbox-thread-swap';
+import { initWaComposerControls } from '../whatsapp-inbox-composer';
 import {
     initInboxInboundHindiTranslate,
     initInboxReplyTranslate,
@@ -545,6 +546,9 @@ const bindWhatsAppInboxRightPane = (pageRoot) => {
     initWaWindowCountdown(pageRoot);
     initWaCustomer360Button(pageRoot);
     initWaComposerTabs(pageRoot);
+    initWaComposerControls(pageRoot, {
+        onNoteSaved: () => reloadWaInboxPane(pageRoot),
+    });
     initInboxReplyTranslate(pageRoot);
     rehydrateInboxInboundTranslations(pageRoot);
 };

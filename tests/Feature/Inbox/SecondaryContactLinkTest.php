@@ -14,6 +14,7 @@ use App\Services\IncomingEmail\EmailInboxService;
 use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\DisablesRequestForgeryProtection;
 use Tests\TestCase;
@@ -198,6 +199,156 @@ class SecondaryContactLinkTest extends TestCase
         $this->assertNotFalse($unlinkMarker);
         $this->assertNotFalse($vcardMarker);
         $this->assertLessThan($vcardMarker, $unlinkMarker);
+    }
+
+    public function test_rd_order_code_auto_links_when_it_is_unique_and_exists(): void
+    {
+        Order::factory()->create([
+            'order_id' => 'RD120045',
+            'customer_phone' => '7000001111',
+        ]);
+
+        $message = $this->inboundWhatsApp('919100200300', 'wamid.RD', 'Please check RD120045', '9100200300');
+
+        $this->assertTrue(app(SecondaryContactLinkService::class)->tryAutoLinkWhatsAppFromMessage($message));
+        $this->assertSame('RD120045', WhatsAppCloudContact::query()->where('wa_id', '919100200300')->value('linked_order_id'));
+    }
+
+    public function test_alternate_ten_digit_phone_links_latest_order_and_ignores_sender_number(): void
+    {
+        Order::factory()->create([
+            'order_id' => 'RDS50001',
+            'customer_phone' => '8888777766',
+        ]);
+        Order::factory()->create([
+            'order_id' => 'RDS50002',
+            'customer_phone' => '8888777766',
+        ]);
+
+        $message = $this->inboundWhatsApp(
+            '919111000222',
+            'wamid.PHONE',
+            'My number is 9111000222. Customer phone 88887 77766.',
+            '9111000222',
+        );
+
+        $this->assertTrue(app(SecondaryContactLinkService::class)->tryAutoLinkWhatsAppFromMessage($message));
+        $this->assertSame('RDS50002', WhatsAppCloudContact::query()->where('wa_id', '919111000222')->value('linked_order_id'));
+    }
+
+    public function test_unambiguous_serial_links_and_shared_serial_across_customers_does_not(): void
+    {
+        Order::factory()->create([
+            'order_id' => 'RDS61001',
+            'customer_phone' => '7000002222',
+            'serial_number' => 'B47C11929',
+        ]);
+
+        $unique = $this->inboundWhatsApp('919222000333', 'wamid.SERIAL', 'Device serial B47C11929 is dead', '9222000333');
+        $this->assertTrue(app(SecondaryContactLinkService::class)->tryAutoLinkWhatsAppFromMessage($unique));
+        $this->assertSame('RDS61001', WhatsAppCloudContact::query()->where('wa_id', '919222000333')->value('linked_order_id'));
+
+        Order::factory()->create([
+            'order_id' => 'RDS61002',
+            'customer_phone' => '7000003333',
+            'serial_number' => 'SHARED99',
+        ]);
+        Order::factory()->create([
+            'order_id' => 'RDS61003',
+            'customer_phone' => '7000004444',
+            'serial_number' => 'SHARED99',
+        ]);
+
+        $ambiguous = $this->inboundWhatsApp('919333000444', 'wamid.SERIAL2', 'Serial SHARED99 please', '9333000444');
+        $this->assertFalse(app(SecondaryContactLinkService::class)->tryAutoLinkWhatsAppFromMessage($ambiguous));
+        $this->assertNull(WhatsAppCloudContact::query()->where('wa_id', '919333000444')->value('linked_order_id'));
+    }
+
+    public function test_recent_inbound_messages_are_scanned_when_the_current_message_has_no_match(): void
+    {
+        Order::factory()->create([
+            'order_id' => 'RDS44001',
+            'customer_phone' => '7000005555',
+        ]);
+        Order::factory()->create([
+            'order_id' => 'RD88001',
+            'customer_phone' => '7000006666',
+        ]);
+
+        $waId = '919444000555';
+        $this->inboundWhatsApp($waId, 'wamid.OLDCODE', 'Earlier I sent RDS44001', '9444000555');
+        $current = $this->inboundWhatsApp($waId, 'wamid.NEW', 'ok thanks', '9444000555');
+
+        $this->assertTrue(app(SecondaryContactLinkService::class)->tryAutoLinkWhatsAppFromMessage($current));
+        $this->assertSame('RDS44001', WhatsAppCloudContact::query()->where('wa_id', $waId)->value('linked_order_id'));
+
+        $winnerWa = '919555000666';
+        $this->inboundWhatsApp($winnerWa, 'wamid.OLDER', 'RDS44001 from before', '9555000666');
+        $winner = $this->inboundWhatsApp($winnerWa, 'wamid.NEWER', 'Use RD88001 now', '9555000666');
+
+        $this->assertTrue(app(SecondaryContactLinkService::class)->tryAutoLinkWhatsAppFromMessage($winner));
+        $this->assertSame('RD88001', WhatsAppCloudContact::query()->where('wa_id', $winnerWa)->value('linked_order_id'));
+    }
+
+    public function test_backfill_secondary_links_dry_run_does_not_write_and_execute_links_recent_contacts(): void
+    {
+        Order::factory()->create([
+            'order_id' => 'RDS10761',
+            'customer_phone' => '7000007777',
+        ]);
+        Order::factory()->create([
+            'order_id' => 'RDS10888',
+            'customer_phone' => '7000008888',
+        ]);
+
+        $this->inboundWhatsApp('918596912551', 'wamid.CSC', 'sanakerjang csc centre RDS10761', '8596912551');
+
+        WhatsAppCloudContact::query()->create([
+            'wa_id' => '919777000888',
+            'customer_phone' => '9777000888',
+            'is_spam' => false,
+            'auto_link_suppressed' => true,
+        ]);
+        $this->inboundWhatsApp('919777000888', 'wamid.SUP', 'RDS10888', '9777000888');
+
+        $stale = $this->inboundWhatsApp('919666000777', 'wamid.STALE', 'RDS10888', '9666000777');
+        $stale->forceFill([
+            'created_at' => Carbon::now()->subDays(10),
+            'updated_at' => Carbon::now()->subDays(10),
+        ])->save();
+
+        $this->artisan('whatsapp-cloud:backfill-secondary-links', [
+            '--days' => 7,
+            '--dry-run' => true,
+        ])->assertSuccessful()
+            ->expectsOutputToContain('918596912551 => RDS10761')
+            ->expectsOutputToContain('would link 1 of');
+
+        $this->assertNull(WhatsAppCloudContact::query()->where('wa_id', '918596912551')->value('linked_order_id'));
+
+        $this->artisan('whatsapp-cloud:backfill-secondary-links', [
+            '--days' => 7,
+        ])->assertSuccessful()
+            ->expectsOutputToContain('918596912551 => RDS10761')
+            ->expectsOutputToContain('Linked 1 of');
+
+        $this->assertSame('RDS10761', WhatsAppCloudContact::query()->where('wa_id', '918596912551')->value('linked_order_id'));
+        $this->assertNull(WhatsAppCloudContact::query()->where('wa_id', '919777000888')->value('linked_order_id'));
+        $this->assertNull(WhatsAppCloudContact::query()->where('wa_id', '919666000777')->value('linked_order_id'));
+    }
+
+    private function inboundWhatsApp(string $waId, string $wamid, string $body, string $customerPhone): WhatsAppCloudMessage
+    {
+        return WhatsAppCloudMessage::query()->create([
+            'wamid' => $wamid,
+            'phone_number_id' => '100',
+            'wa_id' => $waId,
+            'customer_phone' => $customerPhone,
+            'direction' => 'inbound',
+            'message_type' => 'text',
+            'body' => $body,
+            'media_status' => 'none',
+        ]);
     }
 
     private function createEmailMessage(string $threadId, string $fromEmail, string $subject): IncomingEmailMessage
