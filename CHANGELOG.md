@@ -1,3 +1,13 @@
+## 4.2.182 — 2026-12-15 — Delhi velocity low-stock alerts, Delhi display name, ACPL toast link (P25 / PR #652)
+
+- **P25 (PR #652):** Low-stock operational alerts for serialized SKUs at **Delhi** (`DELHI-RETAIL`) use **7-day cover** from the last **30 days** of `sale` inventory movements (POS + hardware fulfilment), with optional per-SKU `reorder_level` override; zero-sales SKUs alert only at **0**. Other branches do not receive these alerts.
+- **P25:** User-facing branch label is **Delhi** (migration renames `inventory_branches.name`; `code` stays **`DELHI-RETAIL`**).
+- **P25:** ACPL Wallet Low / ACPL Sync Failed toast **Open** links go to the Desk dashboard (not the raw wallet JSON endpoint); Startek ACPL lookup/renewal failures log the exception message.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` — `2026_12_15_210000_add_inventory_product_reorder_level_and_rename_delhi_branch` (nullable `inventory_products.reorder_level` + Delhi branch display name).
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** when still `<24h` and valid; otherwise capture a fresh verified dump before deploy (one additive migration).
+- Rollback target: **v4.2.181** / **`1c54129d9`** (short **`1c54129`**).
+- Application merge (PR #652): **`bd56b0134`** (short **`bd56b01`**).
 ## 4.2.181 — 2026-12-15 — Email signature, inbox attachments, and clickable URLs (P18 / PR #651)
 
 - **P18 (PR #651):** Desk email replies append a Gmail-safe HTML table signature with a hosted Radium logo (`/brand/logo.png`).
