@@ -91,6 +91,24 @@ final class ShiprocketWalletBalanceReadService
         return $this->presentationFromFailure($result);
     }
 
+    /**
+     * Live balance for ops monitors. Does not read or write the operator cache,
+     * and never returns a stale last-known figure.
+     */
+    public function readLiveBalance(): ShiprocketWalletBalanceResult
+    {
+        if (! $this->providerConfigured()) {
+            return new ShiprocketWalletBalanceResult(
+                provider: (string) config('shipping.provider', 'shiprocket'),
+                status: 'unavailable',
+                error: 'Shiprocket wallet balance is not configured.',
+                failureKind: 'disabled',
+            );
+        }
+
+        return $this->gateway->getWalletBalance();
+    }
+
     public function ttlSeconds(): int
     {
         return max(60, (int) config('shipping.wallet_balance_ttl_seconds', 900));

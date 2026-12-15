@@ -7,21 +7,22 @@ use App\Enums\CashBookExpenseCategory;
 use App\Enums\CashBookIncomeSource;
 use App\Enums\FinanceExpenseStatus;
 use App\Enums\FinanceJournalSourceType;
-use App\Models\FinanceAccount;
-use App\Models\FinanceJournal;
-use App\Models\FinanceJournalLine;
-use Database\Seeders\FinanceChartOfAccountsSeeder;
 use App\Enums\RefundStatus;
 use App\Models\CashBookEntry;
 use App\Models\CustomerPayment;
+use App\Models\FinanceAccount;
+use App\Models\FinanceBankAccount;
 use App\Models\FinanceExpense;
 use App\Models\FinanceExpenseCategory;
+use App\Models\FinanceJournal;
+use App\Models\FinanceJournalLine;
 use App\Models\FinancePaymentMethod;
 use App\Models\InventoryCustomer;
 use App\Models\Order;
 use App\Models\RefundRequest;
 use App\Models\User;
 use App\Services\Finance\FinanceDashboardKpiService;
+use Database\Seeders\FinanceChartOfAccountsSeeder;
 use Database\Seeders\FinanceMasterDataSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -84,7 +85,7 @@ class FinanceDashboardLiveKpiTest extends TestCase
 
         $category = FinanceExpenseCategory::query()->where('name', 'Office')->firstOrFail();
         $method = FinancePaymentMethod::query()->where('name', 'Cash')->firstOrFail();
-        $bank = \App\Models\FinanceBankAccount::query()->create([
+        $bank = FinanceBankAccount::query()->create([
             'bank_name' => 'HDFC',
             'account_name' => 'Ops',
             'last_four' => '1111',
@@ -151,6 +152,9 @@ class FinanceDashboardLiveKpiTest extends TestCase
             ->assertSee('+ Bank/UPI Expense')
             ->assertSee(route('finance.expenses.create'), false)
             ->assertSee(route('cash-book.index'), false)
+            ->assertDontSee('startek-acpl-panel', false)
+            ->assertDontSee('Device Activation (Phase 2)', false)
+            ->assertDontSee('RD Service Renewal (Phase 3)', false)
             ->assertDontSee('Values are placeholders until ledger posting ships')
             ->assertDontSee('Finance dashboard widgets are static placeholders')
             ->assertDontSee('Cash in Hand')

@@ -169,6 +169,36 @@ class ShiprocketWalletBalanceReadServiceTest extends TestCase
         $this->assertSame(0, $this->gateway->walletBalanceCalls);
     }
 
+    public function test_read_live_balance_ignores_stale_cache_and_reports_provider_failures(): void
+    {
+        $service = app(ShiprocketWalletBalanceReadService::class);
+        $operator = $this->hardwareOperator();
+
+        $this->gateway->walletBalanceAmount = '2500.00';
+        $service->presentFor($operator);
+        $this->assertSame(1, $this->gateway->walletBalanceCalls);
+
+        $this->gateway->walletBalanceAmount = '412.50';
+        $live = $service->readLiveBalance();
+
+        $this->assertSame('available', $live->status);
+        $this->assertSame('412.50', $live->balanceAmount);
+        $this->assertSame(2, $this->gateway->walletBalanceCalls);
+
+        $this->gateway->mode = 'retryable';
+        $failed = $service->readLiveBalance();
+
+        $this->assertSame('failed', $failed->status);
+        $this->assertNull($failed->balanceAmount);
+
+        config(['shipping.enabled' => false]);
+        $disabled = $service->readLiveBalance();
+
+        $this->assertSame('unavailable', $disabled->status);
+        $this->assertSame('disabled', $disabled->failureKind);
+        $this->assertSame(3, $this->gateway->walletBalanceCalls);
+    }
+
     public function test_unconfigured_provider_returns_unknown_without_gateway_call(): void
     {
         config(['shipping.enabled' => false]);

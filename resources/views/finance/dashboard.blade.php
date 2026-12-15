@@ -23,8 +23,6 @@
 
     @include('finance.partials.workspace-nav', ['active' => 'dashboard'])
 
-    @include('finance.partials.startek-acpl-panel')
-
     @php
         $kpiMeta = [
             'cash_book_balance' => [
