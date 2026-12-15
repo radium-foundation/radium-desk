@@ -1,3 +1,13 @@
+## 4.2.178 — 2026-12-15 — Ira Telegram cleanup and evening metric fixes (P8 / PR #647)
+
+- **P8 (PR #647):** BonVoice critical alerts require 5 failures in 15 minutes with a 60-minute cooldown; watchdog BonVoice, dead-letter, and RadiumBox hygiene are on by default. Cashfree missing-payment alerts still fire immediately.
+- **P8:** Owner daily briefing is off by default; morning Owner Intelligence runs at **10:15**; the 20:00 brief is one Telegram message with consistent Present, SLA, Cashfree, queue, and RadiumBox windows.
+- **P8:** Private owner agent-performance DM is compact (team line, top 3, missed/auto-logout only).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.177** / **`010663a98`** (short **`010663a`**).
+- Application merge (PR #647): **`6809d27b7`** (short **`6809d27`**).
 ## 4.2.177 — 2026-12-14 — Startek expired RD renewal from Dashboard OEM icon (P23 / PR #646)
 
 - **P23 (PR #646):** Startek ACPL Step 3 success (`REFRENCE NO`) is recognized reliably so renewals are not marked failed because of Chrome script noise on the confirm page.
