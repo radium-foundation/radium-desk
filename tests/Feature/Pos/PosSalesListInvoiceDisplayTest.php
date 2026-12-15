@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Pos;
 
+use App\Enums\InventorySaleStatus;
 use App\Models\InventoryBranch;
 use App\Models\InventoryProduct;
 use App\Models\InventorySale;
@@ -77,7 +78,7 @@ class PosSalesListInvoiceDisplayTest extends TestCase
             ->assertSee($secondStatutory, false)
             ->assertSee('Buyer One', false)
             ->assertSee('Buyer Two', false)
-            ->assertSee('DELHI-RETAIL', false)
+            ->assertSee('Delhi', false)
             ->assertSee('Completed', false)
             ->assertDontSee($first->invoice_number, false)
             ->assertDontSee($second->invoice_number, false);
@@ -116,7 +117,7 @@ class PosSalesListInvoiceDisplayTest extends TestCase
             'sale_no' => 'POS-NO-STAT',
             'invoice_number' => 'INV-DELHI-RETAIL-2026-00999',
             'branch_id' => $this->branch->id,
-            'status' => \App\Enums\InventorySaleStatus::Completed,
+            'status' => InventorySaleStatus::Completed,
             'subtotal' => 100,
             'discount' => 0,
             'tax' => 18,

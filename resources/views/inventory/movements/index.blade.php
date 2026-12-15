@@ -27,7 +27,7 @@
             <select name="branch_id" class="form-select">
                 <option value="">All branches</option>
                 @foreach($branches as $branch)
-                    <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branch->name }}</option>
+                    <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branch->displayName() }}</option>
                 @endforeach
             </select>
         </div>
@@ -63,7 +63,7 @@
                                     —
                                 @endif
                             </td>
-                            <td>{{ $movement->branch?->code }}</td>
+                            <td>{{ $movement->branch?->codeLabel() }}</td>
                             <td>{{ $movement->qty }}</td>
                             <td>{{ $movement->actor?->name ?? '—' }}</td>
                         </tr>

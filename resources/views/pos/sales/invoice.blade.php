@@ -22,8 +22,8 @@
         <p>Statutory GST invoice: {{ $sale->statutoryInvoice->invoice_number }}</p>
     @endif
     <p>
-        <strong>{{ $sale->branch?->name }}</strong><br>
-        Branch {{ $sale->branch?->code }}
+        <strong>{{ $sale->branch?->displayName() }}</strong><br>
+        Branch {{ $sale->branch?->codeLabel() }}
         @if($sale->branch?->gstin)<br>GSTIN {{ $sale->branch->gstin }}@endif
     </p>
     <p>

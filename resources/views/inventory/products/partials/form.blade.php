@@ -37,6 +37,12 @@
         <input type="number" step="0.01" min="0" name="unit_price" class="form-control" required value="{{ old('unit_price', $product?->unit_price ?? 0) }}">
     </div>
     <div class="col-md-3">
+        <label class="form-label">Reorder level</label>
+        <input type="number" step="1" min="0" max="100000" name="reorder_level" class="form-control" value="{{ old('reorder_level', $product?->reorder_level) }}">
+        @error('reorder_level')<div class="text-danger small">{{ $message }}</div>@enderror
+        <div class="form-text">Optional. Overrides 7-day sales velocity for Delhi low-stock alerts. Leave blank to calculate from the last 30 days.</div>
+    </div>
+    <div class="col-md-3">
         <label class="form-label">Device model (optional)</label>
         <select name="device_model_id" class="form-select">
             <option value="">None</option>

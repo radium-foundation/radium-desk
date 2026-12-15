@@ -2,14 +2,20 @@
 
 namespace Tests\Feature\Notifications;
 
+use App\Enums\CashBookEntryStatus;
+use App\Enums\CashBookEntryType;
+use App\Enums\CashBookExpenseCategory;
+use App\Enums\CommerceOrderStatus;
 use App\Enums\OperationalAlertType;
+use App\Enums\ShipmentStatus;
 use App\Enums\ShiprocketTrackNormalized;
+use App\Enums\StatutoryInvoiceChannel;
+use App\Models\CashBookEntry;
+use App\Models\CommerceOrder;
 use App\Models\InventoryBranch;
 use App\Models\InventoryProduct;
-use App\Enums\ShipmentStatus;
 use App\Models\Shipment;
 use App\Models\User;
-use Illuminate\Support\Str;
 use App\Notifications\OperationalAcplNotification;
 use App\Notifications\OperationalCashEntryNotification;
 use App\Notifications\OperationalLowStockNotification;
@@ -22,6 +28,7 @@ use Database\Seeders\FinanceMasterDataSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -34,7 +41,9 @@ class OperationalRoleAlertsTest extends TestCase
         parent::setUp();
 
         config([
-            'operational_role_alerts.low_stock_threshold' => 10,
+            'operational_role_alerts.low_stock_branch_codes' => ['DELHI-RETAIL'],
+            'operational_role_alerts.low_stock_cover_days' => 7,
+            'operational_role_alerts.low_stock_lookback_days' => 30,
             'operational_role_alerts.acpl_wallet_low_threshold' => 5000,
         ]);
 
@@ -85,15 +94,15 @@ class OperationalRoleAlertsTest extends TestCase
 
         Cache::flush();
 
-        $entry = \App\Models\CashBookEntry::query()->create([
+        $entry = CashBookEntry::query()->create([
             'entry_no' => 'CB-TEST-1',
-            'type' => \App\Enums\CashBookEntryType::Expense->value,
+            'type' => CashBookEntryType::Expense->value,
             'amount' => '2500.00',
-            'category' => \App\Enums\CashBookExpenseCategory::Miscellaneous->value,
+            'category' => CashBookExpenseCategory::Miscellaneous->value,
             'remark' => 'Needs approval',
             'entry_date' => now()->toDateString(),
             'created_by' => $submitter->id,
-            'status' => \App\Enums\CashBookEntryStatus::PendingApproval->value,
+            'status' => CashBookEntryStatus::PendingApproval->value,
         ]);
 
         app(OperationalAlertHooks::class)->cashEntryPendingApproval($entry, $submitter);
@@ -207,8 +216,8 @@ class OperationalRoleAlertsTest extends TestCase
     private function branch(): InventoryBranch
     {
         return InventoryBranch::query()->create([
-            'code' => 'OPS-BR',
-            'name' => 'Ops Branch',
+            'code' => 'DELHI-RETAIL',
+            'name' => 'Delhi Retail',
             'is_active' => true,
         ]);
     }
@@ -222,20 +231,21 @@ class OperationalRoleAlertsTest extends TestCase
             'unit_price' => 1000,
             'is_active' => true,
             'is_serialized' => true,
+            'reorder_level' => 10,
         ]);
     }
 
     private function shipment(string $awb): Shipment
     {
         $sourceId = 'ops-'.$awb;
-        $commerce = \App\Models\CommerceOrder::query()->create([
+        $commerce = CommerceOrder::query()->create([
             'order_no' => 'CO-'.$sourceId,
-            'channel' => \App\Enums\StatutoryInvoiceChannel::RadiumBoxCom,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
             'source_type' => 'commerce_order',
             'source_id' => $sourceId,
             'idempotency_key' => 'ops:test:'.$awb,
             'payload_hash' => hash('sha256', $awb),
-            'status' => \App\Enums\CommerceOrderStatus::InvoicePending,
+            'status' => CommerceOrderStatus::InvoicePending,
             'invoice_eligible' => true,
             'payment_status' => 'paid',
             'currency' => 'INR',

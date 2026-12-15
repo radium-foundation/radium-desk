@@ -65,7 +65,7 @@
                     <dt class="col-5 col-sm-3">Source</dt>
                     <dd class="col-7 col-sm-9">{{ $case->source_kind->label() }}</dd>
                     <dt class="col-5 col-sm-3">Branch</dt>
-                    <dd class="col-7 col-sm-9">{{ $case->branch?->name ?? 'Central / unassigned' }}</dd>
+                    <dd class="col-7 col-sm-9">{{ $case->branch?->displayName() ?? 'Central / unassigned' }}</dd>
                     <dt class="col-5 col-sm-3">POS sale</dt>
                     <dd class="col-7 col-sm-9">{{ $case->inventory_sale_id ?? '—' }}</dd>
                     <dt class="col-5 col-sm-3">Order</dt>

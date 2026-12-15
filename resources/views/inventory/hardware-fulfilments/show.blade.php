@@ -18,8 +18,8 @@
     }
     $stateValue = $fulfilment->state?->value ?? 'unknown';
     $stateLabel = strtoupper(str_replace('_', ' ', $stateValue));
-    $allocatedBranch = $derivedBranch?->code
-        ?? $allocated->first()?->inventorySerial?->branch?->code;
+    $allocatedBranchModel = $derivedBranch ?? $allocated->first()?->inventorySerial?->branch;
+    $allocatedBranch = $allocatedBranchModel?->codeLabel();
     $canViewInvoice = $canViewInvoice ?? false;
     $invoiceShowUrl = $invoiceShowUrl ?? null;
     $invoicePdfUrl = $invoicePdfUrl ?? null;
@@ -1007,6 +1007,15 @@
                     .replace(/"/g, '&quot;');
             }
 
+            function branchLabel(code) {
+                const value = String(code || '');
+                if (value.toUpperCase() === 'DELHI-RETAIL') {
+                    return 'Delhi';
+                }
+
+                return value;
+            }
+
             function lineCard(itemId) {
                 return document.querySelector('[data-item-id="' + itemId + '"]');
             }
@@ -1016,7 +1025,7 @@
                     return '<li class="small mb-1">'
                         + escapeHtml(row.serial_number)
                         + ' · '
-                        + escapeHtml(row.branch_code || 'unknown branch')
+                        + escapeHtml(branchLabel(row.branch_code) || 'unknown branch')
                         + '<input type="hidden" name="serials[' + picker.itemId + '][]" value="'
                         + escapeHtml(row.serial_number)
                         + '"></li>';
@@ -1074,7 +1083,7 @@
                         return '<dt>Product</dt><dd>' + escapeHtml(product) + '</dd>'
                             + '<dt>SKU</dt><dd>' + escapeHtml(sku) + '</dd>'
                             + '<dt>Serial</dt><dd>' + escapeHtml(row.serial_number) + '</dd>'
-                            + '<dt>Physical branch</dt><dd>' + escapeHtml(row.branch_code || '') + '</dd>'
+                            + '<dt>Physical branch</dt><dd>' + escapeHtml(branchLabel(row.branch_code)) + '</dd>'
                             + '<dt>Quantity</dt><dd>1</dd>';
                     }).join('');
                 }).join('');
@@ -1095,7 +1104,7 @@
                     button.type = 'button';
                     button.className = 'hf-alloc-serial' + (selected ? ' is-selected' : '');
                     button.innerHTML = '<span><strong>' + escapeHtml(row.serial_number) + '</strong></span>'
-                        + '<small>' + escapeHtml(row.branch_code || '') + '</small>';
+                        + '<small>' + escapeHtml(branchLabel(row.branch_code)) + '</small>';
                     button.addEventListener('click', function () {
                         if (selected) {
                             picker.chosen = picker.chosen.filter(function (item) {

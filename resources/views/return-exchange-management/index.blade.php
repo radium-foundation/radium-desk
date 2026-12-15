@@ -79,7 +79,7 @@
                                     <span class="badge bg-warning text-dark">{{ $pendingApprovals }} approval(s)</span>
                                 @endif
                             </td>
-                            <td>{{ $case->branch?->name ?? '—' }}</td>
+                            <td>{{ $case->branch?->displayName() ?? '—' }}</td>
                             <td>{{ $case->updated_at?->format('d M Y H:i') }}</td>
                             <td><a href="{{ route('return-exchange-management.show', $case) }}">Manage</a></td>
                         </tr>

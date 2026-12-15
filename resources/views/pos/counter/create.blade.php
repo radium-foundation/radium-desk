@@ -22,7 +22,7 @@
                     @disabled($branches->count() === 1)
                 >
                     @foreach($branches as $branch)
-                        <option value="{{ $branch->id }}" @selected((int) ($operatingBranch?->id) === (int) $branch->id)>{{ $branch->code }} — {{ $branch->name }}</option>
+                        <option value="{{ $branch->id }}" @selected((int) ($operatingBranch?->id) === (int) $branch->id)>{{ $branch->codeAndNameLabel() }}</option>
                     @endforeach
                 </select>
             </form>

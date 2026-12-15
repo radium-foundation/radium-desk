@@ -44,7 +44,7 @@
                                     <a href="{{ route('pos.sales.show', $sale) }}">{{ $sale->sale_no }}</a>
                                     <div class="small text-muted">Receipt {{ $sale->invoice_number }}</div>
                                 </td>
-                                <td>{{ $sale->branch?->code }}</td>
+                                <td>{{ $sale->branch?->codeLabel() }}</td>
                                 <td>{{ $sale->displayBuyerName() }}</td>
                                 <td>{{ $sale->place_of_supply_state ?: '—' }}</td>
                                 <td class="small">
@@ -93,7 +93,7 @@
                             <tr>
                                 <td><a href="{{ route('service-pos.orders.show', $serviceOrder) }}">{{ $serviceOrder->order_number }}</a></td>
                                 <td>{{ $serviceOrder->buyer_name }}</td>
-                                <td>{{ $serviceOrder->branch?->code }}</td>
+                                <td>{{ $serviceOrder->branch?->codeLabel() }}</td>
                                 <td>₹{{ number_format((float) $serviceOrder->total, 2) }}</td>
                                 <td class="text-end">
                                     @if($canIssue)

@@ -13,13 +13,15 @@ use App\Notifications\OperationalCashEntryNotification;
 use App\Notifications\OperationalChannelIngestRejectedNotification;
 use App\Notifications\OperationalLowStockNotification;
 use App\Notifications\OperationalShiprocketExceptionNotification;
-use Illuminate\Support\Facades\DB;
+use App\Services\Inventory\InventoryLowStockThresholdService;
 use Closure;
+use Illuminate\Support\Facades\DB;
 
 class OperationalAlertHooks
 {
     public function __construct(
         private readonly OperationalAlertDispatcher $dispatcher,
+        private readonly InventoryLowStockThresholdService $lowStockThresholds,
     ) {}
 
     public function lowStockAfterDeduction(
@@ -32,15 +34,16 @@ class OperationalAlertHooks
             return;
         }
 
-        $threshold = (int) config('operational_role_alerts.low_stock_threshold', 10);
-        if ($availableQty > $threshold) {
+        $decision = $this->lowStockThresholds->resolve($product, $branch);
+        if (! $decision['eligible'] || $availableQty > $decision['threshold']) {
             return;
         }
 
         $state = $availableQty <= 0 ? 'out_of_stock' : 'low';
         $dedupeKey = 'low_stock:'.$product->id.':'.$state;
+        $message = $this->lowStockMessage($branch, $availableQty, $decision);
 
-        $this->afterCommitOrNow(function () use ($product, $branch, $availableQty, $dedupeKey, $actorUserId, $threshold): void {
+        $this->afterCommitOrNow(function () use ($product, $availableQty, $dedupeKey, $actorUserId, $message): void {
             $title = $availableQty <= 0
                 ? 'Out of Stock: '.$product->sku
                 : 'Low Stock: '.$product->sku;
@@ -49,7 +52,7 @@ class OperationalAlertHooks
                 OperationalAlertType::LowStock,
                 new OperationalLowStockNotification(
                     title: $title,
-                    message: $branch->code.' has '.$availableQty.' left (threshold '.$threshold.').',
+                    message: $message,
                     actionUrl: route('inventory.stock.index', ['q' => $product->sku]),
                     dedupeKey: $dedupeKey,
                     priority: $availableQty <= 0 ? 'high' : 'normal',
@@ -107,7 +110,7 @@ class OperationalAlertHooks
             new OperationalAcplNotification(
                 title: 'ACPL Wallet Low',
                 message: 'Available credit ₹'.number_format($balance, 2).' is below ₹'.number_format($threshold, 2).'.',
-                actionUrl: route('oem.startek.wallet'),
+                actionUrl: route('dashboard'),
                 dedupeKey: $dedupeKey,
                 kind: 'wallet_low',
             ),
@@ -125,7 +128,7 @@ class OperationalAlertHooks
             new OperationalAcplNotification(
                 title: 'ACPL Sync Failed',
                 message: $detail,
-                actionUrl: route('oem.startek.wallet'),
+                actionUrl: route('dashboard'),
                 dedupeKey: $dedupeKey,
                 kind: 'api_error',
             ),
@@ -181,6 +184,23 @@ class OperationalAlertHooks
                 $actor->id,
             );
         });
+    }
+
+    /**
+     * @param  array{threshold: int, source: string, cover_days: int}  $decision
+     */
+    private function lowStockMessage(InventoryBranch $branch, int $availableQty, array $decision): string
+    {
+        $label = $branch->displayName();
+        if ($availableQty <= 0) {
+            return $label.' is out of stock ('.$availableQty.' left).';
+        }
+
+        if ($decision['source'] === 'manual') {
+            return $label.' has '.$availableQty.' left (reorder level '.$decision['threshold'].').';
+        }
+
+        return $label.' has '.$availableQty.' left ('.$decision['cover_days'].'-day cover: '.$decision['threshold'].').';
     }
 
     private function truncateOperationalSummary(string $message, int $max = 200): string

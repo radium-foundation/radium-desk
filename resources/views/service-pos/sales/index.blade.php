@@ -23,7 +23,7 @@
             <select name="branch_id" class="form-select">
                 <option value="">All branches</option>
                 @foreach($branches as $branch)
-                    <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branch->name }}</option>
+                    <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branch->displayName() }}</option>
                 @endforeach
             </select>
         </div>
@@ -74,7 +74,7 @@
                                 @endif
                             </td>
                             <td>{{ $order->buyer_name }} · {{ $order->buyer_phone }}</td>
-                            <td>{{ $order->branch?->code }}</td>
+                            <td>{{ $order->branch?->codeLabel() }}</td>
                             <td>{{ number_format((float) $order->total, 2) }}</td>
                             <td>{{ $order->status->label() }}</td>
                             <td>{{ $order->payment_status->label() }}</td>

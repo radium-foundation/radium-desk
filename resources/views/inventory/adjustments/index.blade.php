@@ -29,7 +29,7 @@
                     @forelse($adjustments as $adjustment)
                         <tr>
                             <td>{{ $adjustment->adjustment_no }}</td>
-                            <td>{{ $adjustment->branch?->code }}</td>
+                            <td>{{ $adjustment->branch?->codeLabel() }}</td>
                             <td>{{ $adjustment->reason->label() }}</td>
                             <td>{{ $adjustment->createdBy?->name }}</td>
                             <td>{{ $adjustment->created_at?->timezone(config('app.timezone'))->format('d M Y H:i') }}</td>

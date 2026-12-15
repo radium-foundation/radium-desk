@@ -16,6 +16,7 @@ use App\Support\CashBook\CashBookAccess;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -45,6 +46,7 @@ final class StartekAcplController extends Controller
                 'message' => $exception->getMessage(),
             ], 503);
         } catch (\Throwable $exception) {
+            $this->logAcplFailure('lookup', $exception);
             app(OperationalAlertHooks::class)->acplApiFailure('lookup', 'Startek ACPL lookup failed.');
 
             return response()->json([
@@ -279,7 +281,8 @@ final class StartekAcplController extends Controller
             ], 503);
         } catch (ValidationException|InvalidArgumentException $exception) {
             throw $exception;
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
+            $this->logAcplFailure('renew_preview', $exception, 'error');
             try {
                 app(OperationalAlertHooks::class)->acplApiFailure('renew_preview', 'Startek ACPL renewal preview failed.');
             } catch (\Throwable) {
@@ -355,7 +358,8 @@ final class StartekAcplController extends Controller
             ], 422);
         } catch (ValidationException $exception) {
             throw $exception;
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
+            $this->logAcplFailure('renew', $exception, 'error');
             try {
                 app(OperationalAlertHooks::class)->acplApiFailure('renew', 'Startek ACPL RD service renewal failed.');
             } catch (\Throwable) {
@@ -484,6 +488,15 @@ final class StartekAcplController extends Controller
             'dry_run' => $outcome['dry_run'] ?? null,
             'renewal_allowed' => $outcome['renewal_allowed'] ?? null,
         ];
+    }
+
+    private function logAcplFailure(string $operation, \Throwable $exception, string $level = 'warning'): void
+    {
+        $message = StartekLogRedactor::redactString($exception->getMessage());
+        Log::log($level, 'Startek ACPL '.$operation.' failed: '.$message, [
+            'operation' => $operation,
+            'exception' => $exception::class,
+        ]);
     }
 
     private function canLookup(Request $request): bool

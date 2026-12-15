@@ -79,7 +79,7 @@
                     <dt class="col-sm-3">Vendor</dt>
                     <dd class="col-sm-9">{{ $purchaseOrder->vendor->business_name }}</dd>
                     <dt class="col-sm-3">Receiving branch</dt>
-                    <dd class="col-sm-9">{{ $purchaseOrder->branch->name }}</dd>
+                    <dd class="col-sm-9">{{ $purchaseOrder->branch->displayName() }}</dd>
                     <dt class="col-sm-3">PO date</dt>
                     <dd class="col-sm-9">{{ $purchaseOrder->po_date->format('Y-m-d') }}</dd>
                     <dt class="col-sm-3">Expected delivery</dt>

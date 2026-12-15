@@ -27,7 +27,7 @@
                         <div>{{ $intent->customer_phone }}</div>
                     </div>
                     <div class="small text-muted mt-2">TR {{ $intent->tr }}</div>
-                    <div class="small text-muted">{{ $intent->branch?->code }} · {{ $intent->created_at?->timezone(config('app.timezone'))->format('d M Y H:i') }}</div>
+                    <div class="small text-muted">{{ $intent->branch?->codeLabel() }} · {{ $intent->created_at?->timezone(config('app.timezone'))->format('d M Y H:i') }}</div>
                     @if($intent->status !== \App\Enums\PosPaymentIntentStatus::Pending)
                         <div class="mt-3">Status: {{ $intent->status->label() }}</div>
                         @if($intent->sale)

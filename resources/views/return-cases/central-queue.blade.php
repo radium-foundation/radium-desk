@@ -41,7 +41,7 @@
                         <option value="">All branches</option>
                         @foreach ($branches as $branch)
                             <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>
-                                {{ $branch->name }}
+                                {{ $branch->displayName() }}
                             </option>
                         @endforeach
                     </select>
@@ -111,7 +111,7 @@
                         </div>
                         <dl class="row mb-2">
                             <dt class="col-5 col-sm-3">Branch</dt>
-                            <dd class="col-7 col-sm-9">{{ $case->branch?->name ?? 'Central / unassigned' }}</dd>
+                            <dd class="col-7 col-sm-9">{{ $case->branch?->displayName() ?? 'Central / unassigned' }}</dd>
                             <dt class="col-5 col-sm-3">Submitted</dt>
                             <dd class="col-7 col-sm-9">{{ $case->created_at?->format('d M Y H:i') }}
                                 <span class="text-muted">({{ $case->created_at?->diffForHumans() }})</span>

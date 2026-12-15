@@ -27,7 +27,7 @@
                     @forelse($branches as $branch)
                         <tr>
                             <td>{{ $branch->code }}</td>
-                            <td>{{ $branch->name }}</td>
+                            <td>{{ $branch->displayName() }}</td>
                             <td>{{ $branch->gstin ?: '—' }}</td>
                             <td>{{ $branch->is_active ? 'Yes' : 'No' }}</td>
                             <td><a href="{{ route('inventory.branches.edit', $branch) }}">Edit</a></td>

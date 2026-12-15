@@ -22,7 +22,7 @@
                         <select name="branch_id" id="branch_id" class="form-select" required>
                             <option value="">Select branch</option>
                             @foreach($branches as $branch)
-                                <option value="{{ $branch->id }}" @selected(old('branch_id') == $branch->id)>{{ $branch->code }} — {{ $branch->name }}</option>
+                                <option value="{{ $branch->id }}" @selected(old('branch_id') == $branch->id)>{{ $branch->codeAndNameLabel() }}</option>
                             @endforeach
                         </select>
                         @error('branch_id')<div class="text-danger small">{{ $message }}</div>@enderror

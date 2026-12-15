@@ -436,7 +436,7 @@
                         <select id="hf-filter-branch" name="branch_id" class="form-select">
                             <option value="">All branches</option>
                             @foreach($branches as $branch)
-                                <option value="{{ $branch->id }}" @selected((string) $filters['branch_id'] === (string) $branch->id)>{{ $branch->code }}</option>
+                                <option value="{{ $branch->id }}" @selected((string) $filters['branch_id'] === (string) $branch->id)>{{ $branch->codeLabel() }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -479,7 +479,7 @@
                                 <td class="fw-semibold">{{ $fulfilment->source_id }}</td>
                                 <td>{{ $fulfilment->commerceOrder?->order_no ?? '—' }}</td>
                                 <td>{{ strtoupper(str_replace('_', ' ', $fulfilment->state?->value ?? '')) }}</td>
-                                <td>{{ $fulfilment->fulfilmentBranch?->code ?? 'Unset' }}</td>
+                                <td>{{ $fulfilment->fulfilmentBranch?->codeLabel() ?? 'Unset' }}</td>
                                 <td>
                                     @if($fulfilment->awb)
                                         AWB {{ $fulfilment->awb }}

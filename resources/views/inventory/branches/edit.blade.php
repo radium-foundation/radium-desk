@@ -1,10 +1,10 @@
 @extends('layouts.app')
 
-@section('title', 'Edit '.$branch->code)
+@section('title', 'Edit '.$branch->displayName())
 
 @section('content')
     <div class="mb-4">
-        <h1 class="h3 mb-1">Edit {{ $branch->name }}</h1>
+        <h1 class="h3 mb-1">Edit {{ $branch->displayName() }}</h1>
     </div>
     @include('inventory.partials.workspace-nav', ['active' => 'branches'])
     <div class="card border-0 shadow-sm">

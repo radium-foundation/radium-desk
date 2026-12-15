@@ -121,7 +121,11 @@ class ProductController extends Controller
         }
 
         $uqc = is_string($request->input('uqc')) ? strtoupper(trim($request->input('uqc'))) : '';
-        $request->merge(['uqc' => $uqc === '' ? null : $uqc]);
+        $merge = ['uqc' => $uqc === '' ? null : $uqc];
+        if ($request->exists('reorder_level') && ($request->input('reorder_level') === '' || $request->input('reorder_level') === null)) {
+            $merge['reorder_level'] = null;
+        }
+        $request->merge($merge);
 
         $data = $request->validate([
             'sku' => ['required', 'string', 'max:64', $unique],
@@ -130,6 +134,7 @@ class ProductController extends Controller
             'uqc' => ['nullable', 'string', Rule::in(EInvoiceUqcMapper::codes())],
             'gst_percentage' => ['required', 'numeric', 'min:0', 'max:100'],
             'unit_price' => ['required', 'numeric', 'min:0'],
+            'reorder_level' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'device_model_id' => ['nullable', 'exists:device_models,id'],
             'is_serialized' => ['sometimes', 'boolean'],
             'tracks_batch' => ['sometimes', 'boolean'],

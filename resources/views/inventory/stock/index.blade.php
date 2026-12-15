@@ -49,7 +49,7 @@
             <select id="stock-branch" name="branch_id" class="form-select" onchange="this.form.requestSubmit()">
                 <option value="">All branches</option>
                 @foreach($branches as $branch)
-                    <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branch->name }}</option>
+                    <option value="{{ $branch->id }}" @selected((string) ($filters['branch_id'] ?? '') === (string) $branch->id)>{{ $branch->displayName() }}</option>
                 @endforeach
             </select>
         </div>
@@ -97,7 +97,7 @@
                             <td>{{ $balance->product?->sku ?? '—' }}</td>
                             <td>{{ $balance->product?->name ?? '—' }}</td>
                             <td>{{ $balance->variant?->name ?? '—' }}</td>
-                            <td>{{ $balance->branch?->name }}</td>
+                            <td>{{ $balance->branch?->displayName() }}</td>
                             @php($available = (int) $balance->available_qty)
                             <td @class([
                                 'text-end',

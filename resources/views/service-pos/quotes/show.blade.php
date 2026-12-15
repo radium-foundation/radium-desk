@@ -25,7 +25,7 @@
         <div class="card-body">
             <div class="row">
                 <div class="col-md-6"><strong>Customer:</strong> {{ $quote->buyer_name }} ({{ $quote->buyer_phone }})</div>
-                <div class="col-md-6"><strong>Branch:</strong> {{ $quote->branch?->code }}</div>
+                <div class="col-md-6"><strong>Branch:</strong> {{ $quote->branch?->codeLabel() }}</div>
                 <div class="col-md-6"><strong>Billing state:</strong> {{ $quote->billing_state }}</div>
                 <div class="col-md-6"><strong>Status:</strong> {{ $quote->status->label() }}</div>
             </div>
