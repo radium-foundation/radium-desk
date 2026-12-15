@@ -327,6 +327,15 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/team-no-login-telegram.log'));
 
+        // Hourly at :00 from 09:00 through 20:00 IST. One mutex, separate from
+        // the role-based ACPL hook that still fires on a live wallet read.
+        $schedule->command('operations:check-low-wallet-balances')
+            ->cron('0 9-20 * * *')
+            ->timezone('Asia/Kolkata')
+            ->when(fn (): bool => (bool) config('wallet_alerts.enabled', true))
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/wallet-low-balance-alerts.log'));
+
         // Refresh mapped radiumbox_com snapshots inside the 1800s stale window.
         // :02/:12/:22/:32/:42/:52 avoids the :00 pack. One missed tick still
         // leaves about 20 minutes before fail-closed enforcement.
