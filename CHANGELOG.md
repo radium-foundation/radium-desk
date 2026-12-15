@@ -1,3 +1,12 @@
+## 4.2.179 — 2026-12-15 — Watchdog alert bundling, Cashfree grace, wallet alerts, Finance dashboard cleanup (P15 / PRs #648–#649)
+
+- **P13 (PR #648):** Production watchdog bundles same-tick critical alerts into one Telegram message; Cashfree missing-payment integrity uses a **10-minute** grace window before alerting.
+- **P12 (PR #649):** Finance dashboard drops Startek ACPL panel clutter; Shipra receives low-wallet email alerts when ACPL falls below **₹20,000** or Shiprocket below **₹500** (12-hour cooldown, hourly check 09:00–20:00 IST).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`<24h`, 0 migrations); **no new dump**.
+- Rollback target: **v4.2.178** / **`c8b4c2c83`** (short **`c8b4c2c`**).
+- Application merges: PR #648 **`b6311f012`**, PR #649 **`95b98f72d`**.
 ## 4.2.178 — 2026-12-15 — Ira Telegram cleanup and evening metric fixes (P8 / PR #647)
 
 - **P8 (PR #647):** BonVoice critical alerts require 5 failures in 15 minutes with a 60-minute cooldown; watchdog BonVoice, dead-letter, and RadiumBox hygiene are on by default. Cashfree missing-payment alerts still fire immediately.
