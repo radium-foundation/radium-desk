@@ -105,6 +105,9 @@ class CashfreeIntegrityReadModelTest extends TestCase
         $health = app(OperationsCashfreeHealthService::class)->widget(useCache: false);
         $card = collect(app(OperationsIntegrationHealthService::class)->cards())->firstWhere('key', 'cashfree');
         $reliability = app(CashfreeWebhookReliabilityMetrics::class)->snapshot();
+        // This seed is a fresh failure. Grace 0 keeps watchdog counts aligned with
+        // the raw integrity KPIs; the default 10-minute window is covered elsewhere.
+        config(['ira.watchdog.cashfree_grace_minutes' => 0]);
         $alerts = app(ProductionWatchdogService::class)->collectCriticalAlerts();
         $paidAlert = collect($alerts)->firstWhere('key', 'cashfree:paid_missing_order');
         $failedAlert = collect($alerts)->firstWhere('key', 'cashfree:webhook_failures');
