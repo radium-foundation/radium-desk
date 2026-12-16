@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\Automation\CustomerWaitingLifecycleService;
 use App\Services\Notifications\NotificationAuditTrailService;
 use App\Services\Notifications\NotificationDeliverySummaryFormatter;
+use App\Services\Workforce\AutoLeaveCaseRedistributionService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Collection;
 
@@ -156,9 +157,12 @@ class ServiceCaseActivityTimelineService
                     occurredAt: $occurredAt,
                     type: ServiceCaseTimelineEntry::TYPE_ASSIGNMENT,
                     actor: $actor,
-                    title: ($auditLog->new_values['reason'] ?? null) === ServiceCaseAssignmentEligibilityService::AUTOMATIC_REASSIGNMENT_REASON
+                    title: ($auditLog->new_values['reason'] ?? null) === AutoLeaveCaseRedistributionService::REASON
+                        && is_string($auditLog->new_values['timeline_summary'] ?? null)
+                        ? (string) $auditLog->new_values['timeline_summary']
+                        : (($auditLog->new_values['reason'] ?? null) === ServiceCaseAssignmentEligibilityService::AUTOMATIC_REASSIGNMENT_REASON
                         ? 'Automatically reassigned to Shift Admin'
-                        : 'Reassigned to '.$this->assigneeFirstName($auditLog->new_values['assigned_to_user_id'] ?? null, $incident),
+                        : 'Reassigned to '.$this->assigneeFirstName($auditLog->new_values['assigned_to_user_id'] ?? null, $incident)),
                     body: ($auditLog->new_values['reason'] ?? null) === SupportAppointmentBookingWorkflowService::ASSIGNMENT_REASON
                         ? SupportAppointmentBookingWorkflowService::ASSIGNMENT_REASON
                         : (($auditLog->new_values['reason'] ?? null) === ServiceCaseAssignmentEligibilityService::AUTOMATIC_REASSIGNMENT_REASON

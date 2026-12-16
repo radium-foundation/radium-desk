@@ -14,5 +14,6 @@ readonly class WorkforceMember360Header
         public ?string $teamLabel,
         public ?string $joiningDateLabel,
         public bool $hasPhoto,
+        public ?string $repeatAbsenceLabel = null,
     ) {}
 }

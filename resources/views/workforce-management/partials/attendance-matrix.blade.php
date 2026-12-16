@@ -3,6 +3,7 @@
     use App\Enums\AttendanceMatrixCellKind;
 
     $todayKey = now('Asia/Kolkata')->toDateString();
+    $autoLeaveRepeatCounts = $autoLeaveRepeatCounts ?? [];
 @endphp
 
 <div class="attendance-matrix-scroll" data-attendance-matrix>
@@ -71,6 +72,12 @@
                             <span class="attendance-matrix-employee__avatar" aria-hidden="true">{{ $initials !== '' ? $initials : '?' }}</span>
                             <span class="attendance-matrix-employee__text">
                                 <span class="attendance-matrix-employee__name text-truncate" title="{{ $member->name }}">{{ $member->name }}</span>
+                                @php
+                                    $repeatLabel = \App\Services\Workforce\AutoLeaveRepeatAbsence::label((int) ($autoLeaveRepeatCounts[$member->userId] ?? 0));
+                                @endphp
+                                @if($repeatLabel)
+                                    <span class="d-block small text-secondary text-truncate" data-repeat-unplanned-absence>{{ $repeatLabel }}</span>
+                                @endif
                                 @if($member->roleLabel)
                                     <span class="attendance-matrix-employee__role text-truncate">{{ $member->roleLabel }}</span>
                                 @endif

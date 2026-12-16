@@ -10,6 +10,8 @@ use App\Services\AutomationIdentityService;
 use App\Services\Operations\OperationsQueueClassifier;
 use App\Services\Operations\WorkCalendarService;
 use App\Services\ServiceCaseAssignmentService;
+use App\Services\Workforce\AutoLeaveAssignmentGuard;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -30,6 +32,7 @@ class ReadyQueueAdminAssignmentService
     public function __construct(
         private readonly ServiceCaseAssignmentService $assignmentService,
         private readonly WorkCalendarService $workCalendarService,
+        private readonly AutoLeaveAssignmentGuard $autoLeaveAssignmentGuard,
         private readonly AuditLogService $auditLogService,
         private readonly AutomationIdentityService $automationIdentity,
         private readonly OperationsQueueClassifier $queueClassifier,
@@ -181,12 +184,17 @@ class ReadyQueueAdminAssignmentService
             return null;
         }
 
-        if (! $assignee->hasRole(\Database\Seeders\RolePermissionSeeder::ROLE_ADMIN)) {
+        if (! $assignee->hasRole(RolePermissionSeeder::ROLE_ADMIN)) {
             return null;
         }
 
         // Approved leave including half-day covering today — no presence checks.
         if ($this->workCalendarService->hasApprovedLeave($assignee, $at)) {
+            return null;
+        }
+
+        // Active unreversed Auto Leave for this IST day. Same skip, no presence check.
+        if ($this->autoLeaveAssignmentGuard->blocks($assignee, $at)) {
             return null;
         }
 
