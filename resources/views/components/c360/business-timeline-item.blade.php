@@ -50,23 +50,24 @@
          data-timeline-milestone-id="{{ $item->id }}"
          @if($item->unifiedPresentation) data-timeline-unified-email-reopen @endif
          data-timeline-filter="{{ implode(',', $item->filterTags) }}">
-    <div class="c360-timeline-line__row">
-        <div class="c360-timeline-line__main">
-            <time class="c360-timeline-line__date"
-                  datetime="{{ $item->occurredAt->toIso8601String() }}"
-                  title="{{ AppDateFormatter::timelineDatetime($item->occurredAt) }}">{{ $item->occurredAt->timezone(\App\Support\AppDateFormatter::timezone())->format('d M') }}</time>
-            <span class="c360-timeline-line__label fw-medium text-dark">{{ $lineLabel }}</span>
-            @if(trim($item->title) !== '' && ! str_contains($lineLabel, trim($item->title)))
-                <span class="visually-hidden">{{ $item->title }}</span>
-            @endif
-            @if($inlineDetail !== '')
-                <span class="c360-timeline-line__detail">— {{ $inlineDetail }}</span>
-            @endif
-        </div>
-        @if($showRaw)
-            <details class="c360-timeline-line__raw c360-business-timeline-item-raw" data-timeline-raw-details>
-                <summary class="c360-raw-control">Raw{{ $item->rawCount > 1 ? ' ('.$item->rawCount.')' : '' }}</summary>
-                <div class="c360-timeline-line__payload c360-business-timeline-item-raw-list" role="list">
+    @if($showRaw)
+        <details class="c360-timeline-line__details c360-business-timeline-item-raw" data-timeline-raw-details>
+            <summary class="c360-timeline-line__row">
+                <div class="c360-timeline-line__main">
+                    <time class="c360-timeline-line__date"
+                          datetime="{{ $item->occurredAt->toIso8601String() }}"
+                          title="{{ AppDateFormatter::timelineDatetime($item->occurredAt) }}">{{ $item->occurredAt->timezone(\App\Support\AppDateFormatter::timezone())->format('d M') }}</time>
+                    <span class="c360-timeline-line__label fw-medium text-dark">{{ $lineLabel }}</span>
+                    @if(trim($item->title) !== '' && ! str_contains($lineLabel, trim($item->title)))
+                        <span class="visually-hidden">{{ $item->title }}</span>
+                    @endif
+                    @if($inlineDetail !== '')
+                        <span class="c360-timeline-line__detail">— {{ $inlineDetail }}</span>
+                    @endif
+                </div>
+                <span class="c360-raw-control">Details{{ $item->rawCount > 1 ? ' ('.$item->rawCount.')' : '' }}</span>
+            </summary>
+            <div class="c360-timeline-line__payload c360-business-timeline-item-raw-list" role="list">
                     @if(filled($item->summary))
                         <p class="c360-business-timeline-item-summary">{{ $item->summary }}</p>
                     @endif
@@ -100,10 +101,21 @@
                     @foreach($item->rawEvents as $event)
                         <x-c360.activity-item :event="$event" :nestedRaw="true" />
                     @endforeach
-                </div>
-            </details>
-        @endif
-    </div>
+            </div>
+        </details>
+    @else
+        <div class="c360-timeline-line__row">
+            <div class="c360-timeline-line__main">
+                <time class="c360-timeline-line__date"
+                      datetime="{{ $item->occurredAt->toIso8601String() }}"
+                      title="{{ AppDateFormatter::timelineDatetime($item->occurredAt) }}">{{ $item->occurredAt->timezone(\App\Support\AppDateFormatter::timezone())->format('d M') }}</time>
+                <span class="c360-timeline-line__label fw-medium text-dark">{{ $lineLabel }}</span>
+                @if($inlineDetail !== '')
+                    <span class="c360-timeline-line__detail">— {{ $inlineDetail }}</span>
+                @endif
+            </div>
+        </div>
+    @endif
 </article>
 @else
 <article class="c360-business-timeline-item"
@@ -200,7 +212,7 @@
 
             @if(! $item->unifiedPresentation && $item->rawEvents !== [])
                 <details class="c360-business-timeline-item-raw" data-timeline-raw-details>
-                    <summary class="c360-raw-control">Raw{{ $item->rawCount > 1 ? ' ('.$item->rawCount.')' : '' }}</summary>
+                    <summary class="c360-raw-control">Details{{ $item->rawCount > 1 ? ' ('.$item->rawCount.')' : '' }}</summary>
                     <div class="c360-business-timeline-item-raw-list" role="list">
                         @foreach($item->rawEvents as $event)
                             <x-c360.activity-item :event="$event" :nestedRaw="true" />

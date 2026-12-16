@@ -26935,6 +26935,38 @@ body.wa-inbox-lightbox-open { overflow: hidden; }
     position: relative;
 }
 
+.c360-timeline-compact .c360-timeline-line__details {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.c360-timeline-compact .c360-timeline-line__details > summary.c360-timeline-line__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.35rem;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    list-style: none;
+    cursor: pointer;
+}
+
+.c360-timeline-compact .c360-timeline-line__details > summary.c360-timeline-line__row::-webkit-details-marker {
+    display: none;
+}
+
+.c360-timeline-compact .c360-timeline-line__details > .c360-timeline-line__payload,
+.c360-timeline-compact .c360-timeline-line__details > .c360-business-timeline-item-raw-list {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin-top: 0.35rem;
+}
+
 .c360-timeline-compact .c360-timeline-line__raw {
     display: block;
     position: static;

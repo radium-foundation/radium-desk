@@ -152,17 +152,34 @@ class RadiumBoxSyncTimelineEventMapper
                 detail: (string) ($auditLog->new_values['serial_number'] ?? ''),
                 filterTags: ['synchronization'],
             ),
-            'device-model.assigned' => new TimelineEvent(
-                type: TimelineEventType::Synchronization,
-                occurredAt: $auditLog->created_at,
-                title: 'Device model updated',
-                actor: $this->resolveActor($auditLog->user),
-                dedupeKey: "device-model-assigned:{$auditLog->id}",
-                detail: (string) ($auditLog->new_values['device_model'] ?? ''),
-                filterTags: ['synchronization'],
-            ),
+            'device-model.assigned' => $this->deviceModelUpdatedEvent($auditLog),
             default => null,
         };
+    }
+
+    private function deviceModelUpdatedEvent(AuditLog $auditLog): TimelineEvent
+    {
+        $actor = $this->resolveActor($auditLog->user);
+        $previous = trim((string) ($auditLog->old_values['device_model'] ?? ''));
+        $current = trim((string) ($auditLog->new_values['device_model'] ?? ''));
+        $change = ($previous !== '' && $current !== '' && strcasecmp($previous, $current) !== 0)
+            ? $previous.' → '.$current
+            : ($current !== '' ? $current : $previous);
+
+        return new TimelineEvent(
+            type: TimelineEventType::Synchronization,
+            occurredAt: $auditLog->created_at,
+            title: 'Device model updated',
+            actor: $actor,
+            dedupeKey: "device-model-assigned:{$auditLog->id}",
+            summary: $change !== '' ? $change : null,
+            contextLine: trim($actor->displayName.($change !== '' ? ' · '.$change : '')),
+            summaryFields: array_values(array_filter([
+                $change !== '' ? ['label' => 'Device model', 'value' => $change] : null,
+                ['label' => 'Actor', 'value' => $actor->displayName],
+            ])),
+            filterTags: ['synchronization', 'system'],
+        );
     }
 
     private function systemActor(): TimelineActor

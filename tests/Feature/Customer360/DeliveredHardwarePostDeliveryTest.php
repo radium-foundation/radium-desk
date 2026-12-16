@@ -38,9 +38,9 @@ use App\Services\Shipping\Data\ParsedShipmentTrackFields;
 use App\Services\Shipping\Data\ShiprocketTrackResult;
 use App\Services\Shipping\ShipmentProviderTrackPersister;
 use App\Support\AppDateFormatter;
-use Illuminate\Support\Carbon;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
@@ -208,7 +208,8 @@ class DeliveredHardwarePostDeliveryTest extends TestCase
         $this->assertStringContainsString('— 2528I069611', $panel);
         $this->assertStringContainsString('— ₹2,998.00 · UPI', $panel);
         $this->assertStringContainsString('c360-raw-control', $panel);
-        $this->assertStringContainsString('>Raw<', $panel);
+        $this->assertStringContainsString('>Details<', $panel);
+        $this->assertStringNotContainsString('>Raw<', $panel);
         $this->assertStringContainsString('Show all', $panel);
         $this->assertStringContainsString('c360-timeline-line--overflow', $panel);
         $this->assertStringContainsString('Messages &amp; Calls', $panel);
@@ -224,12 +225,13 @@ class DeliveredHardwarePostDeliveryTest extends TestCase
         $this->assertStringContainsString('data-c360-timeline-collapse', $classic);
         $this->assertStringContainsString('c360-timeline-line__row', $classic);
         $this->assertStringContainsString('05 Dec', $classic);
-        $this->assertStringContainsString('>Raw<', $classic);
+        $this->assertStringContainsString('>Details<', $classic);
+        $this->assertStringNotContainsString('>Raw<', $classic);
         $this->assertStringContainsString('Show all', $classic);
 
         $css = (string) file_get_contents(resource_path('css/app.css'));
         $this->assertStringContainsString('font-size: 0.78rem', $css);
-        $this->assertStringContainsString('padding: 6px 0', $css);
+        $this->assertStringContainsString('padding: 3px 0', $css);
         $this->assertStringContainsString('border-bottom: 1px solid #f1f5f9', $css);
         $this->assertStringContainsString('min-width: 46px', $css);
         $this->assertStringContainsString('font-size: 11.5px', $css);

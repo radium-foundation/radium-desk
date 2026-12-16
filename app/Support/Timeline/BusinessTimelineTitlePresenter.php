@@ -50,6 +50,10 @@ final class BusinessTimelineTitlePresenter
             ];
         }
 
+        if (! ($isCluster && $count > 1) && $this->presentsOnItsOwnRow($primary)) {
+            return $this->ownRowPresentation($primary);
+        }
+
         if ($isCluster && $count > 1) {
             return [
                 'title' => $this->clusterTitle($type, $count, $events),
@@ -96,6 +100,77 @@ final class BusinessTimelineTitlePresenter
             BusinessMilestoneType::EngineerAssignment => 'Latest: '.$this->cleanTitle($latest->title),
             default => $this->cleanTitle($latest->title),
         };
+    }
+
+    private function presentsOnItsOwnRow(TimelineEvent $event): bool
+    {
+        if (str_contains($event->dedupeKey, 'service-reference:')
+            || str_contains(strtolower($event->title), 'service reference')) {
+            return true;
+        }
+
+        return str_contains($event->dedupeKey, 'device-model-assigned:')
+            || str_contains(strtolower($event->title), 'device model updated');
+    }
+
+    /**
+     * @return array{title: string, summary: string}
+     */
+    private function ownRowPresentation(TimelineEvent $event): array
+    {
+        if (str_contains($event->dedupeKey, 'device-model-assigned:')
+            || str_contains(strtolower($event->title), 'device model updated')) {
+            return [
+                'title' => $this->actorPrefixedTitle($event, 'Device model updated'),
+                'summary' => $this->arrowOrValue($event),
+            ];
+        }
+
+        $title = strtolower($event->title);
+        $action = str_contains($title, 'assign') && ! str_contains($title, 'update') && ! str_contains($title, 'correct')
+            ? 'Service Reference assigned'
+            : 'Service Reference updated';
+
+        return [
+            'title' => $this->actorPrefixedTitle($event, $action),
+            'summary' => $this->arrowOrValue($event),
+        ];
+    }
+
+    private function arrowOrValue(TimelineEvent $event): string
+    {
+        foreach ([$event->summary, $event->detail, $event->contextLine] as $candidate) {
+            $candidate = trim((string) $candidate);
+            if ($candidate === '' || ! str_contains($candidate, '→')) {
+                continue;
+            }
+
+            $parts = preg_split('/\s·\s/u', $candidate) ?: [$candidate];
+            $last = trim((string) end($parts));
+
+            return str_contains($last, '→') ? $last : $candidate;
+        }
+
+        foreach ($event->summaryFields as $field) {
+            $label = strtolower((string) ($field['label'] ?? ''));
+            $value = trim((string) ($field['value'] ?? ''));
+            if ($value === '' || str_contains($label, 'actor')) {
+                continue;
+            }
+
+            if (str_contains($value, '→') || str_contains($label, 'service reference') || str_contains($label, 'device model')) {
+                return $value;
+            }
+        }
+
+        $summary = trim((string) ($event->summary ?: $event->detail ?: ''));
+        if ($summary === '') {
+            return '';
+        }
+
+        $parts = preg_split('/\s·\s/u', $summary) ?: [$summary];
+
+        return trim((string) end($parts));
     }
 
     private function singleTitle(BusinessMilestoneType $type, TimelineEvent $event): string
