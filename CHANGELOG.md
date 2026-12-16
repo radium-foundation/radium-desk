@@ -1,3 +1,13 @@
+## 4.2.187 — 2026-12-16 — WhatsApp Inbox N+1 query fix and index-friendly order lookup (P18 / P19 (2026-12-16))
+
+- **P18 (PR #665):** `/whatsapp-inbox` batch-loads secondary-linked order desk metadata and eager-loads `assignee.roles` in `classifyThreads()` to eliminate hundreds of per-thread SQL queries.
+- **P18 (PR #665):** Secondary-contact order resolution uses index-friendly `order_id` equality and a single shared `customer_phone` lookup (no `UPPER(TRIM(order_id))` full-table scan).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261216T094454Z`** (`cloud_uploaded`, `artifacts_verified=true`, code-only, **0** migrations / **0** prod DB writes, `<24h`).
+- Rollback target: **v4.2.186** / **`b9fb3140d`** (short **`b9fb3140`**).
+- Application merge (PR #665 squash): **`4c27d85f5`** (short **`4c27d85`**).
+
 ## 4.2.186 — 2026-12-16 — Protect Admin Ready Queue from WhatsApp reply takeover (P13 / P15 (2026-12-16))
 
 - **P13 (PR #663 / RDS13243):** Admin Ready Queue cases awaiting a Service Reference are no longer reassigned to support agents on automatic WhatsApp reply, inbound, or call sync.
