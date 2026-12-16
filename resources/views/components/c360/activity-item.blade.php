@@ -79,19 +79,20 @@
              data-timeline-filter="{{ implode(',', $event->clientFilterTags()) }}"
          @endif>
     @if($useCompactLine)
-        <div class="c360-timeline-line__row">
-            <div class="c360-timeline-line__main">
-                <time class="c360-timeline-line__date"
-                      datetime="{{ $event->occurredAt->toIso8601String() }}"
-                      title="{{ $event->exactTimestamp() }}">{{ $event->occurredAt->timezone(\App\Support\AppDateFormatter::timezone())->format('d M') }}</time>
-                <span class="c360-timeline-line__label fw-medium text-dark">{{ $lineLabel }}</span>
-                @if($inlineDetail !== '')
-                    <span class="c360-timeline-line__detail">— {{ $inlineDetail }}</span>
-                @endif
-            </div>
-            <details class="c360-timeline-line__raw">
-                <summary class="c360-raw-control">Raw</summary>
-                <div class="c360-timeline-line__payload">
+        <details class="c360-timeline-line__details">
+            <summary class="c360-timeline-line__row">
+                <div class="c360-timeline-line__main">
+                    <time class="c360-timeline-line__date"
+                          datetime="{{ $event->occurredAt->toIso8601String() }}"
+                          title="{{ $event->exactTimestamp() }}">{{ $event->occurredAt->timezone(\App\Support\AppDateFormatter::timezone())->format('d M') }}</time>
+                    <span class="c360-timeline-line__label fw-medium text-dark">{{ $lineLabel }}</span>
+                    @if($inlineDetail !== '')
+                        <span class="c360-timeline-line__detail">— {{ $inlineDetail }}</span>
+                    @endif
+                </div>
+                <span class="c360-raw-control">Details</span>
+            </summary>
+            <div class="c360-timeline-line__payload">
     @endif
     @if($isCommunicationRow)
         <details class="c360-comm-collapse" data-c360-comm-collapse>
@@ -256,8 +257,7 @@
         </details>
     @endif
     @if($useCompactLine)
-                </div>
-            </details>
-        </div>
+            </div>
+        </details>
     @endif
 </article>

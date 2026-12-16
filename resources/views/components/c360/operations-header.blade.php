@@ -119,6 +119,12 @@
         default => null,
     };
 
+    if ($caseIsClosed) {
+        $attentionLabel = null;
+        $attentionIcon = null;
+        $attentionTone = null;
+    }
+
     $whatsappTooltip = $waUnrepliedCount > 0
         ? 'WhatsApp ('.$waUnrepliedCount.' unreplied)'
         : 'WhatsApp';

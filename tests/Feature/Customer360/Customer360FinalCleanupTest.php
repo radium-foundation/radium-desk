@@ -194,8 +194,9 @@ class Customer360FinalCleanupTest extends TestCase
         $single = view('components.c360.business-timeline-item', [
             'item' => $this->timelineItem('One raw', [$this->timelineEvent('audit:1', 'First raw event')]),
         ])->render();
-        $this->assertStringContainsString('>Raw<', $single);
-        $this->assertStringNotContainsString('Raw (', $single);
+        $this->assertStringContainsString('>Details<', $single);
+        $this->assertStringNotContainsString('Details (', $single);
+        $this->assertStringNotContainsString('>Raw<', $single);
         $this->assertStringContainsString('First raw event', $single);
         $this->assertStringContainsString('data-timeline-raw-details', $single);
 
@@ -205,7 +206,8 @@ class Customer360FinalCleanupTest extends TestCase
                 $this->timelineEvent('audit:2', 'Second raw event'),
             ], 2),
         ])->render();
-        $this->assertStringContainsString('Raw (2)', $multiple);
+        $this->assertStringContainsString('Details (2)', $multiple);
+        $this->assertStringNotContainsString('Raw (2)', $multiple);
         $this->assertStringContainsString('Second raw event', $multiple);
         $this->assertStringNotContainsString('Show Raw Events', $multiple);
     }

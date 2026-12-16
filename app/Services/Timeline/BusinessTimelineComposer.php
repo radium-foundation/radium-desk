@@ -86,6 +86,8 @@ class BusinessTimelineComposer
         $events = $this->collapseSerialPairs($events);
         $events = $this->collapseAppointmentNotifications($events);
         $events = $this->collapseClosureDuplicates($events);
+        $events = $this->collapseMirroredAuditDuplicates($events);
+        $events = $this->collapseNearIdenticalServiceReferences($events);
 
         return $events->values();
     }
@@ -227,6 +229,17 @@ class BusinessTimelineComposer
             ->values();
     }
 
+    private function presentsOnItsOwnRow(BusinessTimelineItem $item): bool
+    {
+        foreach ($item->rawEvents as $event) {
+            if ($this->isServiceReferenceTimelineEvent($event) || $this->isDeviceModelUpdatedEvent($event)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function shouldExcludeFromSystemUpdateClustering(BusinessTimelineItem $item): bool
     {
         foreach ($item->rawEvents as $event) {
@@ -244,7 +257,12 @@ class BusinessTimelineComposer
             return true;
         }
 
-        if (str_starts_with($event->dedupeKey, 'service-reference:')) {
+        if (str_starts_with($event->dedupeKey, 'service-reference:')
+            || str_contains($event->dedupeKey, 'service-reference:')) {
+            return true;
+        }
+
+        if ($this->isServiceReferenceTimelineEvent($event) || $this->isDeviceModelUpdatedEvent($event)) {
             return true;
         }
 
@@ -268,6 +286,211 @@ class BusinessTimelineComposer
         $type = $this->classifier->classify($event);
 
         return ! in_array($type, [BusinessMilestoneType::SystemUpdate], true);
+    }
+
+    /**
+     * Order activity and the dedicated timeline source both emit the same audit row.
+     * Keep the dedicated source so the row stays one event instead of a system-update cluster.
+     *
+     * @param  Collection<int, TimelineEvent>  $events
+     * @return Collection<int, TimelineEvent>
+     */
+    private function collapseMirroredAuditDuplicates(Collection $events): Collection
+    {
+        $events = $this->dropMirroredAudits(
+            $events,
+            primaryPattern: '/service-reference:(?:assigned|corrected):(\d+)/',
+            acceptsMirror: fn (TimelineEvent $event): bool => $this->isServiceReferenceTimelineEvent($event),
+        );
+
+        return $this->dropMirroredAudits(
+            $events,
+            primaryPattern: '/device-model-assigned:(\d+)/',
+            acceptsMirror: fn (TimelineEvent $event): bool => str_contains(strtolower($event->title), 'device model'),
+        );
+    }
+
+    /**
+     * @param  Collection<int, TimelineEvent>  $events
+     * @param  callable(TimelineEvent): bool  $acceptsMirror
+     * @return Collection<int, TimelineEvent>
+     */
+    private function dropMirroredAudits(Collection $events, string $primaryPattern, callable $acceptsMirror): Collection
+    {
+        $primaryIds = [];
+
+        foreach ($events as $event) {
+            if (preg_match($primaryPattern, $event->dedupeKey, $matches) === 1) {
+                $primaryIds[$matches[1]] = true;
+            }
+        }
+
+        if ($primaryIds === []) {
+            return $events;
+        }
+
+        return $events
+            ->reject(function (TimelineEvent $event) use ($primaryIds, $acceptsMirror): bool {
+                if (! $acceptsMirror($event)) {
+                    return false;
+                }
+
+                if (preg_match('/(?:^|:)audit:(\d+)$/', $event->dedupeKey, $matches) !== 1) {
+                    return false;
+                }
+
+                return isset($primaryIds[$matches[1]]);
+            })
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, TimelineEvent>  $events
+     * @return Collection<int, TimelineEvent>
+     */
+    private function collapseNearIdenticalServiceReferences(Collection $events): Collection
+    {
+        $indexed = $events->values();
+        $drop = [];
+        /** @var list<int> $kept */
+        $kept = [];
+
+        foreach ($indexed as $index => $event) {
+            if (! $this->isServiceReferenceTimelineEvent($event)) {
+                continue;
+            }
+
+            $matched = null;
+            foreach ($kept as $keptIndex) {
+                if ($this->serviceReferencesMatch($event, $indexed[$keptIndex])) {
+                    $matched = $keptIndex;
+                    break;
+                }
+            }
+
+            if ($matched === null) {
+                $kept[] = $index;
+
+                continue;
+            }
+
+            $winner = $this->serviceReferenceScore($event) > $this->serviceReferenceScore($indexed[$matched])
+                ? $index
+                : $matched;
+            $loser = $winner === $index ? $matched : $index;
+            $drop[] = $loser;
+            $kept = array_values(array_filter(
+                $kept,
+                fn (int $keptIndex): bool => $keptIndex !== $matched,
+            ));
+            $kept[] = $winner;
+        }
+
+        if ($drop === []) {
+            return $events;
+        }
+
+        return $indexed
+            ->reject(fn (TimelineEvent $event, int $index): bool => in_array($index, $drop, true))
+            ->values();
+    }
+
+    private function isServiceReferenceTimelineEvent(TimelineEvent $event): bool
+    {
+        if (str_contains($event->dedupeKey, 'service-reference:')) {
+            return true;
+        }
+
+        return str_contains(strtolower($event->title), 'service reference');
+    }
+
+    private function isDeviceModelUpdatedEvent(TimelineEvent $event): bool
+    {
+        if (str_contains($event->dedupeKey, 'device-model-assigned:')) {
+            return true;
+        }
+
+        return str_contains(strtolower($event->title), 'device model updated');
+    }
+
+    private function serviceReferencesMatch(TimelineEvent $left, TimelineEvent $right): bool
+    {
+        if ($this->serviceReferenceKind($left) !== $this->serviceReferenceKind($right)) {
+            return false;
+        }
+
+        if (abs($left->occurredAt->diffInSeconds($right->occurredAt)) > 5) {
+            return false;
+        }
+
+        $leftTarget = $this->serviceReferenceTarget($left);
+        $rightTarget = $this->serviceReferenceTarget($right);
+
+        return $leftTarget !== '' && $leftTarget === $rightTarget;
+    }
+
+    private function serviceReferenceKind(TimelineEvent $event): string
+    {
+        $title = strtolower($event->title);
+
+        if (str_contains($title, 'assign') && ! str_contains($title, 'update') && ! str_contains($title, 'correct')) {
+            return 'assigned';
+        }
+
+        return 'updated';
+    }
+
+    private function serviceReferenceTarget(TimelineEvent $event): string
+    {
+        $blob = trim(implode(' ', array_filter([
+            $event->summary,
+            $event->detail,
+            $event->contextLine,
+        ])));
+
+        if (preg_match('/→\s*(\S+)/u', $blob, $matches) === 1) {
+            return strtolower(rtrim($matches[1], '.,'));
+        }
+
+        foreach ($event->summaryFields as $field) {
+            $label = strtolower((string) ($field['label'] ?? ''));
+            $value = trim((string) ($field['value'] ?? ''));
+            if ($value === '' || str_contains($label, 'actor')) {
+                continue;
+            }
+
+            if (preg_match('/→\s*(\S+)/u', $value, $matches) === 1) {
+                return strtolower(rtrim($matches[1], '.,'));
+            }
+
+            if (str_contains($label, 'service reference')) {
+                return strtolower($value);
+            }
+        }
+
+        return '';
+    }
+
+    private function serviceReferenceScore(TimelineEvent $event): int
+    {
+        $score = 0;
+        $blob = trim(implode(' ', array_filter([
+            $event->summary,
+            $event->detail,
+            $event->contextLine,
+        ])));
+
+        if (str_contains($blob, '→')) {
+            $score += 8;
+        }
+
+        if (str_contains($event->dedupeKey, 'service-reference:')) {
+            $score += 4;
+        }
+
+        $score += min(3, (int) floor(strlen(trim($event->actor->displayName)) / 4));
+
+        return $score;
     }
 
     private function collapseAppointmentNotifications(Collection $events): Collection
@@ -508,6 +731,10 @@ class BusinessTimelineComposer
     private function canClusterWith(BusinessTimelineItem $a, BusinessTimelineItem $b): bool
     {
         if ($a->type !== $b->type || ! $a->type->allowsClustering()) {
+            return false;
+        }
+
+        if ($this->presentsOnItsOwnRow($a) || $this->presentsOnItsOwnRow($b)) {
             return false;
         }
 

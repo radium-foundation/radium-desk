@@ -403,9 +403,16 @@ class CorrectOrderTransactionTest extends TestCase
         $this->assertStringContainsString('Dileep', $html);
         $this->assertMatchesRegularExpression('/data-timeline-filter="[^"]*system[^"]*"/', $html);
 
-        $matching = $timeline['timeline']->items()
-            ->first(fn ($item): bool => str_contains($item->title, 'Service Reference updated'));
+        $matchingRows = $timeline['timeline']->items()
+            ->filter(fn ($item): bool => str_contains($item->title, 'Service Reference updated'));
+        $this->assertCount(1, $matchingRows);
+        $matching = $matchingRows->first();
         $this->assertNotNull($matching);
+        $this->assertFalse($matching->isCluster);
+        $this->assertSame(1, $matching->rawCount);
+        $this->assertStringContainsString('Dileep', $matching->title);
+        $this->assertStringContainsString('TXN-ORIGINAL → 3588811', (string) $matching->summary);
+        $this->assertStringNotContainsString('system updates', strtolower($matching->title));
         $this->assertTrue($matching->matchesFilter('all'));
         $this->assertTrue($matching->matchesFilter('system'));
 

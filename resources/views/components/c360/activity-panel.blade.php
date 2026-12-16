@@ -56,7 +56,7 @@
         <div class="c360-activity-panel-header">
             <h3 class="c360-activity-panel-heading">{{ $heading }}</h3>
             <p class="c360-activity-panel-subtitle mb-0">
-                {{ $isBusiness ? 'Business milestones in chronological order. Expand any row for raw events.' : 'Complete operational history in one chronological feed.' }}
+                {{ $isBusiness ? 'Business milestones in chronological order. Expand any row for details.' : 'Complete operational history in one chronological feed.' }}
             </p>
         </div>
     @endif
