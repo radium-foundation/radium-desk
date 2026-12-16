@@ -1,3 +1,13 @@
+## 4.2.183 — 2026-12-16 — Service Reference correction audit trail + Ready Queue current device model search (P4 / P5 / P7 (2026-12-16))
+
+- **P4 (`RDS3659`):** Whitelisted Service Reference corrections on completed orders update **`transaction_assigned_by`**, show **Updated by** on the dashboard completion tooltip, and record Activity Log + Customer 360 Timeline events. Timeline rows use **11.5px** typography with an unclipped **Raw** action in normal flex flow.
+- **P5 (`RDS12779`):** Ready Queue / dashboard search matches the **current linked device model** via lean snapshot **`operator.dashboard.snapshot:v3`** (loads `device_model_id` and model name); superseded **`orders.product_name`** values no longer match after a model update. Snapshot **`v2`** is forgotten on write.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261214T104932Z`** (`cloud_uploaded`, code-only, **0** migrations / **0** prod DB writes).
+- Rollback target: **v4.2.182** / **`667187255`** (short **`6671872`**).
+- Application commits: P4 **`1843aa725`** (short **`1843aa7`**); P5 port **`8b0f8eea0`** (short **`8b0f8ee`**, cherry-pick of **`ad5e86ce9`**).
+
 ## 4.2.182 — 2026-12-15 — Delhi velocity low-stock alerts, Delhi display name, ACPL toast link (P25 / PR #652)
 
 - **P25 (PR #652):** Low-stock operational alerts for serialized SKUs at **Delhi** (`DELHI-RETAIL`) use **7-day cover** from the last **30 days** of `sale` inventory movements (POS + hardware fulfilment), with optional per-SKU `reorder_level` override; zero-sales SKUs alert only at **0**. Other branches do not receive these alerts.
