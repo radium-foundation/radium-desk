@@ -13,6 +13,7 @@ use App\Services\IncidentReferenceService;
 use App\Services\IncomingEmail\IncomingEmailWorkspaceReadState;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class Customer360HeaderIconsTest extends TestCase
@@ -218,6 +219,67 @@ class Customer360HeaderIconsTest extends TestCase
 
         $this->assertStringContainsString('c360-stitch-priority-flag', $html);
         $this->assertStringContainsString('title="Email (2 unreplied)"', $html);
+    }
+
+    public function test_closed_case_hides_needs_attention_while_open_cases_keep_it(): void
+    {
+        [$agent, $closed] = $this->serviceIncident(
+            status: IncidentStatus::Closed,
+            highPriority: false,
+        );
+
+        $openOrder = Order::query()->create([
+            'order_id' => 'RD-P9-HEADER-OPEN',
+            'serial_number' => 'SN-P9-OPEN',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'customer_name' => 'Header Icons Buyer',
+            'customer_phone' => '9876543211',
+            'customer_email' => 'header-icons@example.com',
+            'status' => 'active',
+            'created_by' => $agent->id,
+        ]);
+
+        $open = Incident::query()->create([
+            'order_id' => $openOrder->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Still open',
+            'description' => 'Open sibling case.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $agent->id,
+            'updated_by' => $agent->id,
+            'assigned_to_user_id' => $agent->id,
+            'high_priority' => false,
+        ]);
+
+        $this->assertFalse(Schema::hasColumn('incidents', 'needs_attention'));
+
+        $closedHtml = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $closed))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('aria-label="Needs Attention"', $closedHtml);
+        $this->assertStringNotContainsString('c360-stitch-attention-icon--attention', $closedHtml);
+
+        $openHtml = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $open))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('aria-label="Needs Attention"', $openHtml);
+        $this->assertStringContainsString('c360-stitch-attention-icon--attention', $openHtml);
+
+        $closed->update(['status' => IncidentStatus::Open->value]);
+
+        $reopenedHtml = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $closed->fresh()))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('aria-label="Needs Attention"', $reopenedHtml);
     }
 
     public function test_whatsapp_header_icon_links_directly_to_inbox_when_cloud_enabled_without_prior_chat(): void

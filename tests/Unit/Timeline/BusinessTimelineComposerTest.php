@@ -251,6 +251,103 @@ class BusinessTimelineComposerTest extends TestCase
         $this->assertNotContains('Device Model Assigned.', $titles);
     }
 
+    public function test_duplicate_service_reference_updates_stay_one_top_level_row(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-16 11:00:00', 'Asia/Kolkata'));
+        $at = Carbon::parse('2026-12-16 10:48:00', 'Asia/Kolkata');
+
+        $events = collect([
+            new TimelineEvent(
+                type: TimelineEventType::AuditEvent,
+                occurredAt: $at,
+                title: 'Service Reference updated',
+                actor: new TimelineActor('Dileep Sen'),
+                dedupeKey: 'service-reference:corrected:42',
+                summary: 'AW-1 → AW-2',
+                contextLine: 'Dileep Sen · AW-1 → AW-2',
+            ),
+            new TimelineEvent(
+                type: TimelineEventType::AuditEvent,
+                occurredAt: $at,
+                title: 'Service Reference updated',
+                actor: new TimelineActor('Dileep'),
+                dedupeKey: 'audit:42',
+                summary: 'AW-1 → AW-2',
+            ),
+            new TimelineEvent(
+                type: TimelineEventType::AuditEvent,
+                occurredAt: $at->copy()->subMinutes(5),
+                title: 'Transaction ID added',
+                actor: new TimelineActor('IRA'),
+                dedupeKey: 'audit:99',
+            ),
+        ]);
+
+        $viewModel = app(BusinessTimelineComposer::class)->compose($events);
+        $service = $viewModel->items()->filter(
+            fn ($item): bool => str_contains($item->title, 'Service Reference updated'),
+        );
+
+        $this->assertCount(1, $service);
+        $row = $service->first();
+        $this->assertNotNull($row);
+        $this->assertFalse($row->isCluster);
+        $this->assertSame(1, $row->rawCount);
+        $this->assertStringContainsString('Dileep Sen', $row->title);
+        $this->assertStringContainsString('AW-1 → AW-2', $row->summary);
+        $this->assertTrue($row->occurredAt->equalTo($at));
+        $this->assertFalse($viewModel->items()->contains(
+            fn ($item): bool => str_contains(strtolower($item->title), '2 system updates'),
+        ));
+    }
+
+    public function test_device_model_updated_is_its_own_timeline_row(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-16 11:10:00', 'Asia/Kolkata'));
+        $at = Carbon::parse('2026-12-16 11:05:00', 'Asia/Kolkata');
+
+        $events = collect([
+            new TimelineEvent(
+                type: TimelineEventType::Synchronization,
+                occurredAt: $at,
+                title: 'Device model updated',
+                actor: new TimelineActor('Dileep'),
+                dedupeKey: 'device-model-assigned:77',
+                summary: 'MFS 110 → MIS 100',
+            ),
+            new TimelineEvent(
+                type: TimelineEventType::AuditEvent,
+                occurredAt: $at,
+                title: 'Device Model Assigned',
+                actor: new TimelineActor('Dileep'),
+                dedupeKey: 'audit:77',
+                summary: 'MIS 100',
+            ),
+            new TimelineEvent(
+                type: TimelineEventType::AuditEvent,
+                occurredAt: $at->copy()->subMinute(),
+                title: 'Transaction ID added',
+                actor: new TimelineActor('IRA'),
+                dedupeKey: 'audit:78',
+            ),
+        ]);
+
+        $viewModel = app(BusinessTimelineComposer::class)->compose($events);
+        $device = $viewModel->items()->first(
+            fn ($item): bool => str_contains($item->title, 'Device model updated'),
+        );
+
+        $this->assertNotNull($device);
+        $this->assertFalse($device->isCluster);
+        $this->assertSame(1, $device->rawCount);
+        $this->assertStringContainsString('Dileep', $device->title);
+        $this->assertStringContainsString('MFS 110 → MIS 100', $device->summary);
+        $this->assertTrue($device->occurredAt->equalTo($at));
+        $this->assertFalse($viewModel->items()->contains(
+            fn ($item): bool => str_contains(strtolower($item->title), 'system updates'),
+        ));
+    }
+
     private function whatsApp(int $index, Carbon $at, string $title = 'whatsapp_template_sent', string $summary = 'Reminder'): TimelineEvent
     {
         return new TimelineEvent(
