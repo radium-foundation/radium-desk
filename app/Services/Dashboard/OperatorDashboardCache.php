@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Cache;
  */
 class OperatorDashboardCache
 {
-    public const SNAPSHOT_CACHE_KEY = 'operator.dashboard.snapshot:v2';
+    public const SNAPSHOT_CACHE_KEY = 'operator.dashboard.snapshot:v3';
 
     public const SLOW_SCALARS_CACHE_KEY = 'operator.dashboard.slow_scalars:v1';
 
@@ -79,6 +79,7 @@ class OperatorDashboardCache
     {
         Cache::forget(self::SNAPSHOT_CACHE_KEY);
         Cache::forget('operator.dashboard.snapshot:v1');
+        Cache::forget('operator.dashboard.snapshot:v2');
     }
 
     public function forgetSlowScalars(): void
@@ -230,6 +231,7 @@ class OperatorDashboardCache
             );
 
             Cache::forget('operator.dashboard.snapshot:v1');
+            Cache::forget('operator.dashboard.snapshot:v2');
         } catch (\Throwable $exception) {
             report(new \RuntimeException(
                 'Dashboard snapshot cache write failed: '.$exception->getMessage(),

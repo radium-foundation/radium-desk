@@ -51,6 +51,7 @@ class DashboardClassificationIndex
             ->select([
                 'id',
                 'order_record_id',
+                'reference_no',
                 'status',
                 'assigned_to_user_id',
                 'assignment_origin',
@@ -66,10 +67,19 @@ class DashboardClassificationIndex
                         'order_id',
                         'serial_number',
                         'customer_name',
+                        'customer_email',
+                        'customer_phone',
                         'product_name',
                         'device_model',
+                        'device_model_id',
                         'transaction_id',
                         'status',
+                    ]);
+                },
+                'order.deviceModel' => static function ($query): void {
+                    $query->select([
+                        'id',
+                        'name',
                     ]);
                 },
                 'order.refundRequests' => static function ($query): void {
