@@ -5,8 +5,12 @@ namespace App\Http\Controllers\Purchasing;
 use App\Http\Controllers\Controller;
 use App\Models\Vendor;
 use App\Services\Purchasing\VendorService;
+use App\Services\StatutoryInvoice\StatutoryFinancialYear;
+use App\Services\StatutoryInvoice\Whitebooks\Data\PublicGstLookupResult;
+use App\Services\StatutoryInvoice\Whitebooks\WhitebooksPublicGstClient;
 use App\Support\Purchasing\PurchasingAccess;
 use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -87,6 +91,60 @@ class VendorController extends Controller
         return view('purchasing.vendors.show', ['vendor' => $vendor]);
     }
 
+    public function gstFilingStatus(Request $request, Vendor $vendor, WhitebooksPublicGstClient $lookup): JsonResponse
+    {
+        $fy = trim((string) $request->input('fy', ''));
+        if ($fy === '') {
+            $fy = $this->currentPublicGstFinancialYear();
+        }
+
+        if (! WhitebooksPublicGstClient::isPublicFinancialYear($fy)) {
+            return $this->publicGstJson(PublicGstLookupResult::failure(
+                'invalid_fy',
+                'Financial year must look like 2026-27.',
+            ));
+        }
+
+        $gstin = trim((string) ($vendor->gstin ?? ''));
+        if ($gstin === '') {
+            return $this->publicGstJson(PublicGstLookupResult::failure(
+                'invalid_gstin',
+                'This vendor has no GSTIN to check.',
+            ));
+        }
+
+        $taxpayer = $lookup->searchTaxpayer($gstin);
+        if (! $taxpayer->ok) {
+            return $this->publicGstJson($taxpayer);
+        }
+
+        $returns = $lookup->trackReturns($gstin, $fy);
+
+        return response()->json([
+            'ok' => true,
+            'code' => 'ok',
+            'message' => $returns->ok
+                ? 'GST registration and filing status loaded.'
+                : 'GST registration loaded. Filing status could not be loaded.',
+            'data' => [
+                'taxpayer' => $taxpayer->data,
+                'returns' => $returns->ok ? $returns->data : null,
+                'returns_error' => $returns->ok ? null : [
+                    'code' => $returns->code,
+                    'message' => $returns->message,
+                ],
+            ],
+        ]);
+    }
+
+    public function gstinsByPan(Request $request, WhitebooksPublicGstClient $lookup): JsonResponse
+    {
+        $pan = strtoupper(preg_replace('/\s+/', '', trim((string) $request->input('pan', ''))) ?? '');
+        $fy = trim((string) $request->input('fy', ''));
+
+        return $this->publicGstJson($lookup->searchByPan($pan, $fy === '' ? null : $fy));
+    }
+
     public function edit(Vendor $vendor): View
     {
         abort_unless(PurchasingAccess::allowsPermission(auth()->user(), RolePermissionSeeder::PERMISSION_PURCHASE_VENDOR_MANAGE), 403);
@@ -126,5 +184,25 @@ class VendorController extends Controller
         $this->vendors->setActive($vendor, ! $vendor->is_active, auth()->user());
 
         return back()->with('status', $vendor->is_active ? 'Vendor deactivated.' : 'Vendor activated.');
+    }
+
+    private function publicGstJson(PublicGstLookupResult $result): JsonResponse
+    {
+        return response()->json($result->toArray(), match ($result->code) {
+            'ok' => 200,
+            'invalid_gstin', 'invalid_pan', 'invalid_fy' => 422,
+            'rate_limited' => 429,
+            'timeout' => 504,
+            'not_found' => 404,
+            'malformed' => 502,
+            default => 503,
+        });
+    }
+
+    private function currentPublicGstFinancialYear(): string
+    {
+        $fy = StatutoryFinancialYear::containing(now('Asia/Kolkata'));
+
+        return sprintf('%d-%02d', $fy->startYear, ($fy->startYear + 1) % 100);
     }
 }

@@ -802,8 +802,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('vendors', [PurchasingVendorController::class, 'index'])->name('vendors.index');
         Route::get('vendors/create', [PurchasingVendorController::class, 'create'])->name('vendors.create');
         Route::get('vendors/search', [PurchasingVendorController::class, 'search'])->name('vendors.search');
+        Route::post('vendors/gstin-by-pan', [PurchasingVendorController::class, 'gstinsByPan'])->name('vendors.gstin-by-pan');
         Route::post('vendors', [PurchasingVendorController::class, 'store'])->name('vendors.store');
         Route::get('vendors/{vendor}', [PurchasingVendorController::class, 'show'])->name('vendors.show');
+        Route::post('vendors/{vendor}/gst-filing-status', [PurchasingVendorController::class, 'gstFilingStatus'])->name('vendors.gst-filing-status');
         Route::get('vendors/{vendor}/edit', [PurchasingVendorController::class, 'edit'])->name('vendors.edit');
         Route::put('vendors/{vendor}', [PurchasingVendorController::class, 'update'])->name('vendors.update');
         Route::post('vendors/{vendor}/toggle', [PurchasingVendorController::class, 'toggle'])->name('vendors.toggle');

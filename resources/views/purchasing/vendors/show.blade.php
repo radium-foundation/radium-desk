@@ -45,4 +45,6 @@
             <dt class="col-sm-3">Notes</dt><dd class="col-sm-9">{{ $vendor->notes ?? '—' }}</dd>
         </dl>
     </div>
+
+    @include('purchasing.vendors.partials.gst-intelligence')
 @endsection
