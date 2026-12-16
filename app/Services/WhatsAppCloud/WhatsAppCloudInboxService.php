@@ -17,6 +17,7 @@ use App\Services\Inbox\CustomerLastInteractedAgentResolver;
 use App\Services\Inbox\InboxAcknowledgmentDetector;
 use App\Services\Inbox\SecondaryContactLinkService;
 use App\Services\Operations\BusinessHoursSlaCalculator;
+use App\Services\Operations\OperationsQueueClassifier;
 use App\Services\Operations\WorkCalendarService;
 use App\Services\ServiceCaseAssignmentService;
 use App\Support\BonvoiceCallStatuses;
@@ -40,6 +41,13 @@ class WhatsAppCloudInboxService
 
     private const INBOX_SLA_DELAYED_MINUTES = 10;
 
+    /**
+     * Shown when the WhatsApp Inbox owner dropdown tries to take a case that is
+     * still in the Admin Ready Queue. Automatic reply, inbound, and call sync
+     * skip reassignment quietly so the message itself still sends.
+     */
+    public const ADMIN_READY_QUEUE_OWNERSHIP_MESSAGE = 'This case is in the Admin Ready Queue awaiting a Service Reference. Place a Business Hold or Refund, or reassign it from the Case Workspace.';
+
     /** @var list<string> */
     private const PRIORITY_TEMPLATE_NAMES = [
         'driver_guides',
@@ -61,6 +69,7 @@ class WhatsAppCloudInboxService
         private readonly BonvoiceAgentResolver $bonvoiceAgentResolver,
         private readonly CustomerLastInteractedAgentResolver $customerLastInteractedAgentResolver,
         private readonly ServiceCaseAssignmentService $serviceCaseAssignmentService,
+        private readonly OperationsQueueClassifier $operationsQueueClassifier,
         private readonly InboxAcknowledgmentDetector $inboxAcknowledgmentDetector,
     ) {}
 
@@ -2117,6 +2126,10 @@ class WhatsAppCloudInboxService
             return;
         }
 
+        if ($this->isProtectedAdminReadyQueueIncident($incident)) {
+            return;
+        }
+
         if ($incident->assigned_to_user_id !== null
             && (int) $incident->assigned_to_user_id === (int) $assignee->id) {
             return;
@@ -2127,6 +2140,35 @@ class WhatsAppCloudInboxService
         } catch (Throwable) {
             // Non-fatal: inbox auto-assignment must not block ingestion or replies.
         }
+    }
+
+    /**
+     * Admin Ready Queue cases wait on a Ready Queue Admin for the Service Reference.
+     * Automatic WhatsApp reply, inbound, and answered-call owner sync must not
+     * replace that owner with Manual support ownership, which hides the case
+     * from the Admin Ready Queue. A support-owned case is not protected, so a
+     * normal inbox transfer still runs. Explicit reassignment stays on the
+     * Case Workspace (and on Business Hold / Refund).
+     */
+    public function isProtectedAdminReadyQueueIncident(Incident $incident): bool
+    {
+        $incident->loadMissing(['order', 'assignee.roles']);
+
+        $order = $incident->order;
+        if ($order === null || $order->isTransactionLocked()) {
+            return false;
+        }
+
+        if ($incident->assigned_to_user_id !== null
+            && $this->isInboxSupportOwner($incident->assignee)) {
+            return false;
+        }
+
+        if (! $this->operationsQueueClassifier->isReadyForReferenceEntry($incident)) {
+            return false;
+        }
+
+        return $this->serviceCaseAssignmentService->isVisibleInAdminReadyQueue($incident);
     }
 
     private function isWhatsAppInboxThreadUnassigned(string $waId, ?string $customerPhone): bool

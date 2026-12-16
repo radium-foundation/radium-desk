@@ -376,6 +376,12 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         try {
+            if ($this->inboxService->isProtectedAdminReadyQueueIncident($incident)) {
+                throw ValidationException::withMessages([
+                    'assigned_to_user_id' => WhatsAppCloudInboxService::ADMIN_READY_QUEUE_OWNERSHIP_MESSAGE,
+                ]);
+            }
+
             if (($validated['assigned_to_user_id'] ?? null) === null) {
                 $this->serviceCaseAssignmentService->clearAssigneeForPendingSmartAssignment(
                     $incident,
