@@ -1,3 +1,13 @@
+## 4.2.186 — 2026-12-16 — Protect Admin Ready Queue from WhatsApp reply takeover (P13 / P15 (2026-12-16))
+
+- **P13 (PR #663 / RDS13243):** Admin Ready Queue cases awaiting a Service Reference are no longer reassigned to support agents on automatic WhatsApp reply, inbound, or call sync.
+- **P13 (PR #663):** The WhatsApp inbox owner dropdown directs agents to Business Hold, Refund, or Case Workspace instead of taking those Ready Queue cases.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261216T094454Z`** (`cloud_uploaded`, code-only, **0** migrations / **0** prod DB writes, `<24h`).
+- Rollback target: **v4.2.185** / **`b3d312d14`** (short **`b3d312d1`**).
+- Application merge (PR #663 squash): **`b4a29b54a`** (short **`b4a29b5`**).
+
 ## 4.2.185 — 2026-12-16 — Auto Leave selective reassignment and next-day absence explanation (P11 / P12 (2026-12-16))
 
 - **P11 (PR #661):** Auto-assignment skips agents with an active unreversed **Auto Leave** incident for today (IST), the same way approved leave already does.
