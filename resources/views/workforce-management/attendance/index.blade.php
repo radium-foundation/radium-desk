@@ -56,16 +56,43 @@
                                     <tr>
                                         <th scope="col">Employee</th>
                                         <th scope="col">Date</th>
-                                        <th scope="col">Reason (optional)</th>
+                                        <th scope="col">Explanation</th>
+                                        <th scope="col">Informed manager</th>
                                         <th scope="col" class="text-end">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($autoLeaveRows as $autoLeave)
                                         <tr>
-                                            <td>{{ $autoLeave->user?->name }}</td>
+                                            <td>
+                                                {{ $autoLeave->user?->name }}
+                                                @php
+                                                    $repeatLabel = \App\Services\Workforce\AutoLeaveRepeatAbsence::label((int) ($autoLeaveRepeatCounts[$autoLeave->user_id] ?? 0));
+                                                @endphp
+                                                @if($repeatLabel)
+                                                    <div class="small text-secondary" data-repeat-unplanned-absence>{{ $repeatLabel }}</div>
+                                                @endif
+                                            </td>
                                             <td>{{ $autoLeave->work_date->format('j M Y') }}</td>
-                                            <td colspan="2">
+                                            <td>
+                                                @if($autoLeave->explanation_submitted_at)
+                                                    <div>{{ \App\Enums\AutoLeaveExplanationCategory::tryFrom((string) $autoLeave->explanation_category)?->label() }}</div>
+                                                    <div class="small text-muted">{{ \Illuminate\Support\Str::limit((string) $autoLeave->explanation_text, 80) }}</div>
+                                                @else
+                                                    <span class="text-muted">Pending</span>
+                                                @endif
+                                            </td>
+                                            <td>
+                                                @if($autoLeave->explanation_submitted_at)
+                                                    {{ $autoLeave->informed_manager ? 'Yes' : 'No' }}
+                                                    @if($autoLeave->informed_manager && $autoLeave->informed_manager_name)
+                                                        <span class="text-muted">· {{ $autoLeave->informed_manager_name }}</span>
+                                                    @endif
+                                                @else
+                                                    <span class="text-muted">—</span>
+                                                @endif
+                                            </td>
+                                            <td class="text-end">
                                                 <form
                                                     method="POST"
                                                     action="{{ route('workforce-management.attendance.auto-leave-present') }}"
@@ -261,7 +288,10 @@
             </div>
 
             <div class="wm-matrix-panel__body">
-                @include('workforce-management.partials.attendance-matrix', ['report' => $report])
+                @include('workforce-management.partials.attendance-matrix', [
+                    'report' => $report,
+                    'autoLeaveRepeatCounts' => $autoLeaveRepeatCounts ?? [],
+                ])
             </div>
         </div>
 

@@ -158,6 +158,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserTelegramSettingsController;
 use App\Http\Controllers\WhatsAppAutoReplyRuleController;
 use App\Http\Controllers\WhatsAppCloudInboxController;
+use App\Http\Controllers\Workforce\AutoLeaveExplanationController;
 use App\Http\Controllers\Workforce\EmployeeSalaryController;
 use App\Http\Controllers\Workforce\LateLoginUnblockController;
 use App\Http\Controllers\Workforce\MonthlyAttendanceController;
@@ -198,6 +199,11 @@ Route::get('provider/statutory-invoice-pdf/{invoice}', StatutoryInvoiceProviderP
     ->name('statutory-invoices.provider-pdf');
 
 Route::middleware(['auth', 'active'])->group(function () {
+    Route::get('workforce/absence-explanation', [AutoLeaveExplanationController::class, 'show'])
+        ->name('workforce.absence-explanation');
+    Route::post('workforce/absence-explanation', [AutoLeaveExplanationController::class, 'store'])
+        ->name('workforce.absence-explanation.store');
+
     Route::prefix('driver-management/radiumbox')
         ->name('driver-management.radiumbox.')
         ->middleware('permission:'.RolePermissionSeeder::PERMISSION_DRIVERS_MANAGE_RADIUMBOX)

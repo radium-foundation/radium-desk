@@ -11,9 +11,11 @@ use App\Models\WorkforceAutoLeaveIncident;
 use App\Models\WorkSession;
 use App\Services\Operations\AgentPerformance\AgentPerformanceWindow;
 use App\Services\Operations\WorkCalendarService;
+use App\Services\Workforce\AutoLeaveCaseRedistributionService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Records one Auto Leave incident per person per IST date and mirrors it onto
@@ -349,7 +351,9 @@ final class ShiftNoLoginAutoLeaveRecorder
 
     public function ensureMarked(int $userId, string $workDate, string $shift, int $graceMinutes, int $priorIncidents): void
     {
-        DB::transaction(function () use ($userId, $workDate, $shift, $graceMinutes, $priorIncidents): void {
+        $created = false;
+
+        DB::transaction(function () use ($userId, $workDate, $shift, $graceMinutes, $priorIncidents, &$created): void {
             $existing = WorkforceAutoLeaveIncident::query()
                 ->where('user_id', $userId)
                 ->whereDate('work_date', $workDate)
@@ -379,8 +383,23 @@ final class ShiftNoLoginAutoLeaveRecorder
                 return;
             }
 
+            $created = true;
             $this->applyAutoLeaveStatus($userId, $workDate);
         });
+
+        if (! $created) {
+            return;
+        }
+
+        try {
+            app(AutoLeaveCaseRedistributionService::class)->redistribute($userId);
+        } catch (\Throwable $exception) {
+            Log::error('workforce.auto_leave.redistribute_failed', [
+                'user_id' => $userId,
+                'work_date' => $workDate,
+                'message' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function applyAutoLeaveStatus(int $userId, string $workDate): void

@@ -13,6 +13,7 @@ use App\Http\Middleware\EnsurePreShipmentCancellationEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsSuperadmin;
 use App\Http\Middleware\MarkSessionStatusProbe;
+use App\Http\Middleware\RequirePendingAutoLeaveExplanation;
 use App\Http\Middleware\SetAuthenticatedHtmlCacheControl;
 use App\Http\Middleware\ThrottleHardwareDashboardRows;
 use App\Http\Middleware\TrackTeamMemberActivity;
@@ -56,6 +57,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', EnforceHumanInactivityTimeout::class);
         $middleware->appendToGroup('web', TrackTeamMemberActivity::class);
         $middleware->appendToGroup('web', SetAuthenticatedHtmlCacheControl::class);
+        $middleware->appendToGroup('web', RequirePendingAutoLeaveExplanation::class);
     })
     ->withSchedule(function (Schedule $schedule): void {
         // Must stay first (no withoutOverlapping). Hostinger cron flock FDs are

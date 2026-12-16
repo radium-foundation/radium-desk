@@ -10,6 +10,7 @@ use App\Services\Operations\AgentPerformance\StaffDisplayNames;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\Operations\WorkCalendarService;
 use App\Services\Telegram\TelegramBotService;
+use App\Services\Workforce\AutoLeaveRepeatAbsence;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -303,8 +304,19 @@ final class ShiftNoLoginTelegramService
             static fn (array $person): array => ['id' => $person['id'], 'name' => $person['name']],
             $people,
         ));
+        $ids = array_map(static fn (array $person): int => $person['id'], $people);
+        $monthCounts = AutoLeaveRepeatAbsence::unreversedCountsForMonth($workDate, $ids);
+        $alreadyToday = AutoLeaveRepeatAbsence::unreversedUserIdsOnDate($workDate, $ids);
         $lines = array_map(
-            fn (array $person): string => $this->personLine($person, $labels[$person['id']] ?? $person['name']),
+            function (array $person) use ($labels, $monthCounts, $alreadyToday): string {
+                $count = $monthCounts[$person['id']] ?? 0;
+
+                if (! isset($alreadyToday[$person['id']])) {
+                    $count++;
+                }
+
+                return $this->personLine($person, $labels[$person['id']] ?? $person['name'], $count);
+            },
             $people,
         );
         sort($lines);
@@ -315,13 +327,20 @@ final class ShiftNoLoginTelegramService
     /**
      * @param  array{id: int, name: string, shift: string, grace: int, prior: int}  $person
      */
-    private function personLine(array $person, string $label): string
+    private function personLine(array $person, string $label, int $monthCount = 0): string
     {
         $detail = $this->autoLeave->usesLateLoginLimit($person['prior'], $person['grace'])
             ? 'late-login limit, '.$person['grace'].' min'
             : $person['grace'].' min';
 
-        return '• '.$label.' — Marked Auto Leave due to non-login ('.$detail.')';
+        $line = '• '.$label.' — Marked Auto Leave due to non-login ('.$detail.')';
+        $repeat = AutoLeaveRepeatAbsence::label($monthCount);
+
+        if ($repeat !== null) {
+            $line .= ' · '.$repeat;
+        }
+
+        return $line;
     }
 
     /**

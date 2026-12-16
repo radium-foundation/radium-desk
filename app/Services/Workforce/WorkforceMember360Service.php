@@ -13,10 +13,12 @@ use App\Data\Workforce\WorkforceMember360Profile;
 use App\Data\Workforce\WorkforceMember360TimelineDay;
 use App\Data\Workforce\WorkforceMember360Trends;
 use App\Enums\AttendanceMatrixCellKind;
+use App\Enums\AutoLeaveExplanationCategory;
 use App\Enums\LeaveDuration;
 use App\Enums\LeaveRequestStatus;
 use App\Models\LeaveRequest;
 use App\Models\User;
+use App\Models\WorkforceAutoLeaveIncident;
 use App\Services\Operations\OperationsRoleService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -42,9 +44,9 @@ class WorkforceMember360Service
         $normalizedFocus = $this->normalizeFocusedDay($focusedDay, $month, $memberRow);
 
         return new WorkforceMember360Profile(
-            header: $this->buildHeader($user),
+            header: $this->buildHeader($user, $month),
             attendance: $this->buildAttendanceSummary($memberRow, $month),
-            leave: $this->buildLeaveSection($user),
+            leave: $this->buildLeaveSection($user, $month),
             timeline: $this->buildTimeline($memberRow, $normalizedFocus),
             trends: $this->buildTrends($memberRow),
             actions: $this->buildActions($user, $month),
@@ -138,7 +140,7 @@ class WorkforceMember360Service
         return $series;
     }
 
-    private function buildHeader(User $user): WorkforceMember360Header
+    private function buildHeader(User $user, Carbon $month): WorkforceMember360Header
     {
         return new WorkforceMember360Header(
             userId: $user->id,
@@ -150,6 +152,9 @@ class WorkforceMember360Service
             teamLabel: null,
             joiningDateLabel: null,
             hasPhoto: false,
+            repeatAbsenceLabel: AutoLeaveRepeatAbsence::label(
+                AutoLeaveRepeatAbsence::unreversedCount($user->id, $month),
+            ),
         );
     }
 
@@ -185,7 +190,7 @@ class WorkforceMember360Service
         );
     }
 
-    private function buildLeaveSection(User $user): WorkforceMember360LeaveSection
+    private function buildLeaveSection(User $user, Carbon $month): WorkforceMember360LeaveSection
     {
         $today = now()->copy()->startOfDay();
 
@@ -208,7 +213,38 @@ class WorkforceMember360Service
             balanceNote: 'Leave balance is not configured yet.',
             upcoming: $this->mapLeaveItems($upcoming),
             history: $this->mapLeaveItems($history),
+            autoLeaveExplanations: $this->autoLeaveExplanations($user, $month),
+            repeatAbsenceLabel: AutoLeaveRepeatAbsence::label(
+                AutoLeaveRepeatAbsence::unreversedCount($user->id, $month),
+            ),
         );
+    }
+
+    /**
+     * @return list<array{date: string, category: string, text: string, informed: string}>
+     */
+    private function autoLeaveExplanations(User $user, Carbon $month): array
+    {
+        return WorkforceAutoLeaveIncident::query()
+            ->where('user_id', $user->id)
+            ->whereNotNull('explanation_submitted_at')
+            ->whereDate('work_date', '>=', $month->copy()->startOfMonth()->toDateString())
+            ->whereDate('work_date', '<=', $month->copy()->endOfMonth()->toDateString())
+            ->orderBy('work_date')
+            ->get()
+            ->map(function (WorkforceAutoLeaveIncident $incident): array {
+                $category = AutoLeaveExplanationCategory::tryFrom((string) $incident->explanation_category);
+
+                return [
+                    'date' => $incident->work_date?->format('j M Y') ?? '',
+                    'category' => $category?->label() ?? (string) $incident->explanation_category,
+                    'text' => (string) $incident->explanation_text,
+                    'informed' => $incident->informed_manager
+                        ? 'Yes'.($incident->informed_manager_name ? ' · '.$incident->informed_manager_name : '')
+                        : 'No',
+                ];
+            })
+            ->all();
     }
 
     /**

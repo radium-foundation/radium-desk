@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\WorkforceAutoLeaveIncident;
 use App\Services\Operations\LateLoginGateService;
 use App\Services\Workforce\AutoLeavePresentOverrideService;
+use App\Services\Workforce\AutoLeaveRepeatAbsence;
 use App\Services\Workforce\DailyWorkforceEngine;
 use App\Services\Workforce\PayrollMonthLockService;
 use App\Services\Workforce\ShortAttendance\ShortAttendanceReviewService;
@@ -52,6 +53,7 @@ class MonthlyAttendanceController extends Controller
             'canManagePayrollLock' => $user?->hasRole(RolePermissionSeeder::ROLE_SUPERADMIN) ?? false,
             'canOverrideAutoLeave' => $canOverrideAutoLeave,
             'autoLeaveRows' => $canOverrideAutoLeave ? $this->openAutoLeaveRows($month) : collect(),
+            'autoLeaveRepeatCounts' => AutoLeaveRepeatAbsence::unreversedCountsForMonth($month),
             'shortAttendanceTodayPendingCount' => $this->resolveShortAttendanceTodayPendingCount($user),
             'showShortAttendanceMorningReminder' => $this->shortAttendanceReviewService->canView($user)
                 && $this->shortAttendanceReviewService->hasYesterdayPendingReminder(),

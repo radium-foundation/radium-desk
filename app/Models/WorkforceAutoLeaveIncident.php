@@ -21,6 +21,11 @@ class WorkforceAutoLeaveIncident extends Model
         'reversed_at',
         'reversed_by_user_id',
         'reversal_reason',
+        'explanation_category',
+        'explanation_text',
+        'informed_manager',
+        'informed_manager_name',
+        'explanation_submitted_at',
     ];
 
     protected function casts(): array
@@ -32,6 +37,8 @@ class WorkforceAutoLeaveIncident extends Model
             'marked_at' => 'datetime',
             'reversed_at' => 'datetime',
             'reversed_by_user_id' => 'integer',
+            'informed_manager' => 'boolean',
+            'explanation_submitted_at' => 'datetime',
         ];
     }
 

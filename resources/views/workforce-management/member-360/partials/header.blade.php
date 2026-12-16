@@ -10,6 +10,9 @@
         <div class="wm360-header__text">
             <div class="wm360-header__name-row">
                 <h2 class="wm360-header__name">{{ $header->name }}</h2>
+                @if($header->repeatAbsenceLabel)
+                    <span class="badge rounded-pill text-bg-light border text-secondary fw-normal" data-repeat-unplanned-absence>{{ $header->repeatAbsenceLabel }}</span>
+                @endif
                 <span @class([
                     'wm360-status-badge',
                     'wm360-status-badge--active' => $header->isActive,

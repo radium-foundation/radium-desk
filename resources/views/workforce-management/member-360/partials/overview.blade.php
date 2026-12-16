@@ -86,6 +86,23 @@
             <p class="wm360-empty">No leave history.</p>
         @endforelse
     </div>
+
+    @if($profile->leave->repeatAbsenceLabel)
+        <p class="small text-secondary mb-2" data-repeat-unplanned-absence>{{ $profile->leave->repeatAbsenceLabel }}</p>
+    @endif
+
+    <div class="wm360-subsection">
+        <h4 class="wm360-subsection__title">Auto Leave explanations</h4>
+        @forelse($profile->leave->autoLeaveExplanations as $explanation)
+            <div class="wm360-leave-row">
+                <span class="wm360-leave-row__dates">{{ $explanation['date'] }}</span>
+                <span class="wm360-leave-row__status">{{ $explanation['category'] }} · Informed manager {{ $explanation['informed'] }}</span>
+                <span class="wm360-leave-row__reason">{{ \Illuminate\Support\Str::limit($explanation['text'], 120) }}</span>
+            </div>
+        @empty
+            <p class="wm360-empty">No submitted Auto Leave explanations this month.</p>
+        @endforelse
+    </div>
 </section>
 
 <section class="wm360-section" id="wm360-timeline" aria-labelledby="wm360-timeline-heading">

@@ -73,6 +73,42 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Auto Leave case redistribution
+    |--------------------------------------------------------------------------
+    |
+    | When a new Auto Leave incident is recorded, open Action-Required cases and
+    | today's scheduled appointments can move to another logged-in agent.
+    | Waiting Customer, Business Hold, and closed work are never moved.
+    | Default off until operations enables it.
+    |
+    */
+    'auto_leave_reassign' => [
+        'enabled' => (bool) env('WORKFORCE_AUTO_LEAVE_REASSIGN_ENABLED', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Next-day Auto Leave explanation gate
+    |--------------------------------------------------------------------------
+    |
+    | Staff with an unexplained, unreversed Auto Leave before today (IST) are
+    | sent to a single explanation screen. starts_at is required: incidents
+    | before that date, and the gate itself when the date is empty, stay quiet
+    | so historical rows do not ambush anyone. Super Admin is bypassed unless
+    | the role list is changed.
+    |
+    */
+    'auto_leave_explanation' => [
+        'enabled' => (bool) env('WORKFORCE_AUTO_LEAVE_EXPLANATION_ENABLED', false),
+        'starts_at' => env('WORKFORCE_AUTO_LEAVE_EXPLANATION_STARTS_AT'),
+        'bypass_roles' => array_values(array_filter(array_map(
+            static fn (string $role): string => trim($role),
+            explode(',', (string) env('WORKFORCE_AUTO_LEAVE_EXPLANATION_BYPASS_ROLES', 'superadmin')),
+        ))),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Short Attendance daily review (Phase 2.1)
     |--------------------------------------------------------------------------
     |

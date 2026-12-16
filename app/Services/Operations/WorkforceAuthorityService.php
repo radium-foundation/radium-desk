@@ -5,6 +5,7 @@ namespace App\Services\Operations;
 use App\Enums\PresenceStatus;
 use App\Enums\TeamAvailabilityStatus;
 use App\Models\User;
+use App\Services\Workforce\AutoLeaveAssignmentGuard;
 use Illuminate\Support\Carbon;
 
 class WorkforceAuthorityService
@@ -17,6 +18,7 @@ class WorkforceAuthorityService
         private readonly TeamAvailabilityService $availabilityService,
         private readonly PresenceEngineService $presenceEngine,
         private readonly OperationsRoleService $roleService,
+        private readonly AutoLeaveAssignmentGuard $autoLeaveAssignmentGuard,
     ) {}
 
     public function calendarAllows(User $user, ?Carbon $at = null): bool
@@ -40,7 +42,7 @@ class WorkforceAuthorityService
 
     public function effectiveAvailability(User $user, ?Carbon $at = null): TeamAvailabilityStatus
     {
-        if ($this->isOnApprovedLeave($user, $at)) {
+        if ($this->isOnApprovedLeave($user, $at) || $this->autoLeaveAssignmentGuard->blocks($user, $at)) {
             return TeamAvailabilityStatus::Offline;
         }
 
@@ -91,6 +93,10 @@ class WorkforceAuthorityService
             $reasons[] = 'approved_leave';
         }
 
+        if ($this->autoLeaveAssignmentGuard->blocks($user, $at)) {
+            $reasons[] = 'auto_leave';
+        }
+
         if (! $this->isPresent($user, $at)) {
             $reasons[] = 'not_present';
         }
@@ -128,13 +134,14 @@ class WorkforceAuthorityService
         // Compute shared calendar/presence/availability inputs once for this snapshot.
         $calendarAllows = $this->calendarAllows($user, $at);
         $onApprovedLeave = $this->isOnApprovedLeave($user, $at);
+        $onAutoLeave = $this->autoLeaveAssignmentGuard->blocks($user, $at);
         $isPresent = $this->isPresent($user, $at);
         $storedAvailability = $this->availabilityService->statusFor($user);
         $availabilitySnapshot = $this->availabilityService->snapshotFor($user);
         $workCalendar = $this->workCalendarService->todayStatusFor($user, $at);
         $presence = $this->presenceEngine->snapshotFor($user, $at);
 
-        if ($onApprovedLeave || ! $calendarAllows || ! $isPresent) {
+        if ($onApprovedLeave || $onAutoLeave || ! $calendarAllows || ! $isPresent) {
             $effectiveAvailability = TeamAvailabilityStatus::Offline;
         } else {
             $effectiveAvailability = $storedAvailability;
@@ -153,6 +160,10 @@ class WorkforceAuthorityService
 
         if ($onApprovedLeave) {
             $blockReasons[] = 'approved_leave';
+        }
+
+        if ($onAutoLeave) {
+            $blockReasons[] = 'auto_leave';
         }
 
         if (! $isPresent) {

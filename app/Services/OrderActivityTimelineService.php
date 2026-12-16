@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\RefundRequest;
 use App\Models\Remark;
 use App\Models\User;
+use App\Services\Workforce\AutoLeaveCaseRedistributionService;
 use Illuminate\Support\Collection;
 
 class OrderActivityTimelineService
@@ -359,9 +360,12 @@ class OrderActivityTimelineService
                     ),
                 'service_case.reassigned' => new OrderTimelineEntry(
                     occurredAt: $occurredAt,
-                    title: ($auditLog->new_values['reason'] ?? null) === ServiceCaseAssignmentEligibilityService::AUTOMATIC_REASSIGNMENT_REASON
+                    title: ($auditLog->new_values['reason'] ?? null) === AutoLeaveCaseRedistributionService::REASON
+                        && is_string($auditLog->new_values['timeline_summary'] ?? null)
+                        ? (string) $auditLog->new_values['timeline_summary']
+                        : (($auditLog->new_values['reason'] ?? null) === ServiceCaseAssignmentEligibilityService::AUTOMATIC_REASSIGNMENT_REASON
                         ? 'Automatically reassigned after successful validation.'
-                        : 'Reassigned to '.$this->assigneeFirstName($auditLog->new_values['assigned_to_user_id'] ?? null, $incident, $assigneeUsers),
+                        : 'Reassigned to '.$this->assigneeFirstName($auditLog->new_values['assigned_to_user_id'] ?? null, $incident, $assigneeUsers)),
                     detail: $incident?->reference_no,
                     actor: $actor,
                     dedupeKey: "audit:{$auditLog->id}",
