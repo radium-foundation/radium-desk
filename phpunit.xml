@@ -58,6 +58,7 @@
         <env name="CHANNEL_INGEST_SECRET_RADIUMSIGN_COM" value="" force="true"/>
         <env name="CHANNEL_INGEST_SECRET_FUTURE" value="" force="true"/>
         <env name="CHANNEL_INGEST_CUTOVER_APPROVED" value="false" force="true"/>
+        <env name="STATUTORY_PUBLIC_GST_LOOKUP_ENABLED" value="false" force="true"/>
         <env name="STATUTORY_EINVOICE_PROVIDER" value="none" force="true"/>
         <env name="STATUTORY_EINVOICE_WORKER_MAY_MINT" value="false" force="true"/>
         <env name="STATUTORY_EINVOICE_ISSUANCE_POLICY" value="hardware_only" force="true"/>
