@@ -681,10 +681,14 @@ class OrderTransactionService
         }
 
         $normalizedNote = filled($note) ? trim($note) : null;
+        $order->loadMissing('transactionAssigner');
+        $previousAssignedBy = $order->transaction_assigned_by;
+        $previousAssignerName = $order->transactionAssigner?->firstName();
 
-        $freshOrder = DB::transaction(function () use ($order, $newTransactionId, $normalizedNote, $actor, $oldTransactionId): Order {
+        $freshOrder = DB::transaction(function () use ($order, $newTransactionId, $normalizedNote, $actor, $oldTransactionId, $previousAssignedBy, $previousAssignerName): Order {
             $order->update([
                 'transaction_id' => $newTransactionId,
+                'transaction_assigned_by' => $actor->id,
                 'updated_by' => $actor->id,
             ]);
 
@@ -692,6 +696,8 @@ class OrderTransactionService
 
             $newValues = [
                 'transaction_id' => $newTransactionId,
+                'transaction_assigned_by' => $actor->id,
+                'updated_by_name' => $actor->firstName(),
             ];
 
             if ($normalizedNote !== null) {
@@ -704,6 +710,9 @@ class OrderTransactionService
                 auditable: $freshOrder,
                 oldValues: [
                     'transaction_id' => $oldTransactionId,
+                    'transaction_assigned_by' => $previousAssignedBy,
+                    'assigned_by_name' => $previousAssignerName,
+                    'completed_at' => $order->completed_at?->toIso8601String(),
                 ],
                 newValues: $newValues,
             );

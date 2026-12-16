@@ -26,6 +26,7 @@ use App\Listeners\Finance\PostOrderPaidJournal;
 use App\Listeners\Finance\PostPosSaleJournal;
 use App\Listeners\Finance\PostRefundCompletedJournal;
 use App\Listeners\HardwareFulfilment\CorrelateHardwareCashfreePayment;
+use App\Listeners\LogDeskOutgoingZeptomailMailListener;
 use App\Listeners\LogScheduledTaskTiming;
 use App\Listeners\Operations\DispatchIraSmartAssignmentNotification;
 use App\Listeners\RadiumBox\ConfirmRadiumBoxPaymentOnOrderPaid;
@@ -35,6 +36,7 @@ use App\Models\Order;
 use App\Models\SettingProduct;
 use App\Models\SettingSource;
 use App\Models\SystemSetting;
+use App\Models\Todo;
 use App\Models\User;
 use App\Policies\DashboardPolicy;
 use App\Policies\IraMemoryPolicy;
@@ -79,6 +81,7 @@ use App\Services\HardwareFulfilment\HardwareSkuMapService;
 use App\Services\HardwareFulfilment\HardwareStuckOrdersSnapshotRefresher;
 use App\Services\HardwareFulfilment\HardwareStuckOrdersSnapshotStore;
 use App\Services\HardwareFulfilment\NullBoxFulfilmentCallbackGateway;
+use App\Services\IncomingEmail\EmailInboxService;
 use App\Services\Interakt\InteraktTemplateConfigurationValidator;
 use App\Services\MissingSerial\MissingSerialAutomationService;
 use App\Services\Notifications\Channels\DesktopChannel;
@@ -130,10 +133,12 @@ use App\Services\Timeline\Sources\OutgoingEmailTimelineEventSource;
 use App\Services\Timeline\Sources\ProductReviewRequestTimelineEventSource;
 use App\Services\Timeline\Sources\RadiumBoxSyncTimelineEventSource;
 use App\Services\Timeline\Sources\ServiceCaseLifecycleTimelineEventSource;
+use App\Services\Timeline\Sources\ServiceReferenceTimelineEventSource;
 use App\Services\Timeline\Sources\StatutoryInvoiceShareTimelineEventSource;
 use App\Services\Timeline\Sources\WhatsAppTemplateDispatchTimelineSource;
 use App\Services\Timeline\Sources\WhatsAppTimelineEventSource;
 use App\Services\VersionService;
+use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use App\Services\Workforce\Contribution\ConfigContributionPolicy;
 use App\Services\Workforce\Contribution\ContributionEngine;
 use App\Services\Workforce\Contribution\Signals\ActiveDurationSignalCollector;
@@ -161,15 +166,17 @@ use App\Support\Administration\PlatformConfigurationAccess;
 use App\Support\Dashboard\Contracts\DashboardAttentionScoreCalculator;
 use App\Support\Dashboard\NullDashboardAttentionScoreCalculator;
 use App\Support\HardwareFulfilment\HardwareFulfilmentLinkIndex;
+use App\Support\Notifications\NotificationBellPreview;
+use App\Support\Notifications\NotificationCategoryMapper;
+use App\Support\Todos\TodoNavbarBadgeCounts;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskSkipped;
 use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Pagination\Paginator;
-use App\Listeners\LogDeskOutgoingZeptomailMailListener;
-use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
@@ -197,6 +204,7 @@ class AppServiceProvider extends ServiceProvider
                 new ClassTimelineSourceFactory($app, RadiumBoxSyncTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, AppointmentTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, ServiceCaseLifecycleTimelineEventSource::class),
+                new ClassTimelineSourceFactory($app, ServiceReferenceTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, BonVoiceCallTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, IncomingEmailTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, OutgoingEmailTimelineEventSource::class),
@@ -458,13 +466,13 @@ class AppServiceProvider extends ServiceProvider
             } else {
                 $view->with(
                     'whatsappSidebarNeedsReplyDot',
-                    app(\App\Services\WhatsAppCloud\WhatsAppCloudInboxService::class)->sidebarShowsNeedsReplyDot(),
+                    app(WhatsAppCloudInboxService::class)->sidebarShowsNeedsReplyDot(),
                 );
             }
 
             $view->with(
                 'emailSidebarNeedsReplyDot',
-                app(\App\Services\IncomingEmail\EmailInboxService::class)->sidebarShowsNeedsReplyDot(),
+                app(EmailInboxService::class)->sidebarShowsNeedsReplyDot(),
             );
         });
 
@@ -476,8 +484,8 @@ class AppServiceProvider extends ServiceProvider
             }
 
             $unreadCount = $user->unreadNotifications()->count();
-            $todoNavbarBadgeCounts = $user->can('viewAny', \App\Models\Todo::class)
-                ? \App\Support\Todos\TodoNavbarBadgeCounts::forUser($user)
+            $todoNavbarBadgeCounts = $user->can('viewAny', Todo::class)
+                ? TodoNavbarBadgeCounts::forUser($user)
                 : ['open_count' => 0, 'overdue_count' => 0];
 
             $view->with([
@@ -489,8 +497,8 @@ class AppServiceProvider extends ServiceProvider
                     $unreadCount > 99 => '99+',
                     default => (string) $unreadCount,
                 },
-                'latestNotifications' => \App\Support\Notifications\NotificationBellPreview::latestForUser($user),
-                'categoryMapper' => new \App\Support\Notifications\NotificationCategoryMapper(),
+                'latestNotifications' => NotificationBellPreview::latestForUser($user),
+                'categoryMapper' => new NotificationCategoryMapper,
             ]);
         });
 

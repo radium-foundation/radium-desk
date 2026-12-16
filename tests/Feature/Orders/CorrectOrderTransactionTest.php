@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Orders;
 
+use App\Data\Operations\IraMorningBriefing;
+use App\Data\Operations\IraOperationalSnapshotData;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use App\Jobs\SendServiceReferenceDriverGuideJob;
@@ -10,11 +12,13 @@ use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
 use App\Notifications\TransactionCompletedNotification;
+use App\Services\Customer360Service;
 use App\Services\IncidentReferenceService;
-use App\Data\Operations\IraMorningBriefing;
-use App\Data\Operations\IraOperationalSnapshotData;
 use App\Services\Operations\AwOrderDailyCountService;
 use App\Services\Operations\IraBriefingFormatter;
+use App\Services\OrderActivityTimelineService;
+use App\Services\OrderTransactionService;
+use App\Services\ServiceCaseActivityTimelineService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -181,7 +185,7 @@ class CorrectOrderTransactionTest extends TestCase
 
         $this->expectException(ValidationException::class);
 
-        app(\App\Services\OrderTransactionService::class)->correctTransactionId(
+        app(OrderTransactionService::class)->correctTransactionId(
             order: $order,
             newTransactionId: 'TXN-OLD-001',
             note: null,
@@ -195,7 +199,7 @@ class CorrectOrderTransactionTest extends TestCase
 
         $this->expectException(ValidationException::class);
 
-        app(\App\Services\OrderTransactionService::class)->correctTransactionId(
+        app(OrderTransactionService::class)->correctTransactionId(
             order: $order,
             newTransactionId: '',
             note: null,
@@ -314,5 +318,100 @@ class CorrectOrderTransactionTest extends TestCase
 
         Queue::assertNotPushed(SendServiceReferenceDriverGuideJob::class);
         Notification::assertNotSentTo($admin, TransactionCompletedNotification::class);
+    }
+
+    public function test_correcting_a_completed_reference_updates_actor_tooltip_activity_and_timeline(): void
+    {
+        Queue::fake();
+        Notification::fake();
+
+        $original = User::factory()->create([
+            'name' => 'Shipra Singh',
+            'first_name' => 'Shipra',
+        ]);
+        $original->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $editor = User::factory()->create([
+            'name' => 'Dileep Kumar',
+            'first_name' => 'Dileep',
+        ]);
+        $editor->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $completedAt = Carbon::parse('2026-12-02 18:42:00', 'Asia/Kolkata');
+        Carbon::setTestNow(Carbon::parse('2026-12-16 12:15:00', 'Asia/Kolkata'));
+
+        $order = Order::query()->create([
+            'order_id' => 'RDS3659',
+            'serial_number' => 'SN-RDS3659',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'transaction_id' => 'TXN-ORIGINAL',
+            'completed_at' => $completedAt,
+            'status' => 'active',
+            'transaction_assigned_by' => $original->id,
+            'created_by' => $original->id,
+            'updated_by' => $original->id,
+        ]);
+
+        $incident = Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Already whitelisted',
+            'description' => 'Locked order.',
+            'status' => IncidentStatus::Closed->value,
+            'created_by' => $original->id,
+            'updated_by' => $original->id,
+        ]);
+
+        $this->actingAs($editor)->patchJson(route('orders.transaction.correct', $order), [
+            'transaction_id' => '3588811',
+            'note' => 'Re-processed RD',
+        ])->assertOk();
+
+        $order->refresh()->load(['transactionAssigner', 'latestServiceReferenceCorrection.user']);
+
+        $this->assertSame('3588811', $order->transaction_id);
+        $this->assertSame($editor->id, $order->transaction_assigned_by);
+        $this->assertTrue($completedAt->eq($order->completed_at));
+        $this->assertSame(IncidentStatus::Closed, $incident->fresh()->status);
+
+        $tooltip = $order->transactionAssignTooltipHtml();
+        $this->assertStringContainsString('Assigned by Shipra', $tooltip);
+        $this->assertStringContainsString('Updated by Dileep', $tooltip);
+        $this->assertStringContainsString('3588811', $tooltip);
+        $this->assertStringContainsString('02 Dec 2026, 06:42 PM', $tooltip);
+        $this->assertStringContainsString('16 Dec 2026, 12:15 PM', $tooltip);
+        $this->assertStringContainsString('Updated by Dileep', $order->transactionAssignAriaLabel());
+
+        $activity = app(OrderActivityTimelineService::class)->forOrder($order);
+        $activityEntry = $activity->first(fn ($entry): bool => $entry->title === 'Service Reference updated');
+        $this->assertNotNull($activityEntry);
+        $this->assertSame('TXN-ORIGINAL → 3588811', $activityEntry->detail);
+        $this->assertStringContainsString('Dileep', $activityEntry->actor->displayName);
+
+        $caseActivity = app(ServiceCaseActivityTimelineService::class)->forIncident($incident->fresh());
+        $caseEntry = $caseActivity->first(fn ($entry): bool => $entry->title === 'Service Reference updated');
+        $this->assertNotNull($caseEntry);
+        $this->assertSame('TXN-ORIGINAL → 3588811', $caseEntry->body);
+
+        $timeline = app(Customer360Service::class)->timelineTabPayload($incident->fresh());
+        $html = $timeline['html'];
+        $this->assertStringContainsString('Service Reference updated', $html);
+        $this->assertStringContainsString('TXN-ORIGINAL → 3588811', $html);
+        $this->assertStringContainsString('Dileep', $html);
+        $this->assertMatchesRegularExpression('/data-timeline-filter="[^"]*system[^"]*"/', $html);
+
+        $matching = $timeline['timeline']->items()
+            ->first(fn ($item): bool => str_contains($item->title, 'Service Reference updated'));
+        $this->assertNotNull($matching);
+        $this->assertTrue($matching->matchesFilter('all'));
+        $this->assertTrue($matching->matchesFilter('system'));
+
+        Queue::assertNothingPushed();
+        Notification::assertNothingSent();
+
+        Carbon::setTestNow();
     }
 }

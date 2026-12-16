@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use App\Jobs\ProcessAssignReferenceBatchFollowUpJob;
 use App\Models\AuditLog;
@@ -69,6 +70,12 @@ class OrderTransactionTest extends TestCase
             'auditable_type' => $order->getMorphClass(),
             'auditable_id' => $order->id,
         ]);
+
+        $order->load('transactionAssigner');
+        $tooltip = $order->transactionAssignTooltipHtml();
+        $this->assertStringContainsString('Assigned by', $tooltip);
+        $this->assertStringNotContainsString('Updated by', $tooltip);
+        $this->assertStringContainsString('TXN-12345', $tooltip);
     }
 
     public function test_assigning_transaction_id_closes_active_service_case(): void
@@ -91,7 +98,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $order->id,
             'reference_no' => 'SC-TXN-CLOSE',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'Activation pending',
             'description' => 'Awaiting transaction ID.',
             'status' => IncidentStatus::InProgress->value,
@@ -133,7 +140,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $order->id,
             'reference_no' => 'SC-TXN-M1',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'First active case',
             'description' => 'First.',
             'status' => IncidentStatus::Open->value,
@@ -144,7 +151,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $order->id,
             'reference_no' => 'SC-TXN-M2',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Email,
+            'source' => IncidentSource::Email,
             'title' => 'Second active case',
             'description' => 'Second.',
             'status' => IncidentStatus::InProgress->value,
@@ -155,7 +162,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $order->id,
             'reference_no' => 'SC-TXN-M3',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'Prior closed case',
             'description' => 'Already closed.',
             'status' => IncidentStatus::Closed->value,
@@ -198,7 +205,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $order->id,
             'reference_no' => 'SC-TXN-RESOLVED',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'Resolved before activation',
             'description' => 'Agent resolved pending admin completion.',
             'status' => IncidentStatus::Resolved->value,
@@ -240,7 +247,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $order->id,
             'reference_no' => 'SC-AJAX-1',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'AJAX assign',
             'description' => 'AJAX assign.',
             'status' => 'open',
@@ -332,7 +339,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $targetOrder->id,
             'reference_no' => 'SC05662',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'Inline shared reference',
             'description' => 'Inline shared reference.',
             'status' => 'open',
@@ -369,7 +376,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $order->id,
             'reference_no' => 'SC-INLINE-IDEMPOTENT',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'Inline idempotent retry',
             'description' => 'Inline idempotent retry.',
             'status' => 'open',
@@ -421,7 +428,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $order->id,
             'reference_no' => 'SC-INLINE-UNUSED',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'Inline unused reference',
             'description' => 'Inline unused reference.',
             'status' => 'open',
@@ -460,7 +467,7 @@ class OrderTransactionTest extends TestCase
                 'order_id' => $order->id,
                 'reference_no' => "SC-BULK-{$index}",
                 'category' => 'General',
-                'source' => \App\Enums\IncidentSource::Call,
+                'source' => IncidentSource::Call,
                 'title' => "Bulk case {$index}",
                 'description' => "Bulk case {$index}.",
                 'status' => 'open',
@@ -483,7 +490,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $alreadyCompletedOrder->id,
             'reference_no' => 'SC-BULK-DONE',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Email,
+            'source' => IncidentSource::Email,
             'title' => 'Already completed',
             'description' => 'Already completed.',
             'status' => 'open',
@@ -547,7 +554,7 @@ class OrderTransactionTest extends TestCase
                 'order_id' => $order->id,
                 'reference_no' => 'SC-BULK-SHARE-'.($index + 1),
                 'category' => 'General',
-                'source' => \App\Enums\IncidentSource::Call,
+                'source' => IncidentSource::Call,
                 'title' => 'Bulk share case '.($index + 1),
                 'description' => 'Bulk share case '.($index + 1).'.',
                 'status' => 'open',
@@ -595,7 +602,7 @@ class OrderTransactionTest extends TestCase
                 'order_id' => $order->id,
                 'reference_no' => 'SC-BULK-LATER-'.($index + 1),
                 'category' => 'General',
-                'source' => \App\Enums\IncidentSource::Call,
+                'source' => IncidentSource::Call,
                 'title' => 'Bulk later case '.($index + 1),
                 'description' => 'Bulk later case '.($index + 1).'.',
                 'status' => 'open',
@@ -625,7 +632,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $unrelatedOrder->id,
             'reference_no' => 'SC-BULK-LATER-9',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'Unrelated later case',
             'description' => 'Unrelated later case.',
             'status' => 'open',
@@ -724,7 +731,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $firstOrder->id,
             'reference_no' => 'SC-BULK-DUP-1',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'Bulk duplicate guard 1',
             'description' => 'Bulk duplicate guard 1.',
             'status' => 'open',
@@ -735,7 +742,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $secondOrder->id,
             'reference_no' => 'SC-BULK-DUP-2',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'Bulk duplicate guard 2',
             'description' => 'Bulk duplicate guard 2.',
             'status' => 'open',
@@ -772,7 +779,7 @@ class OrderTransactionTest extends TestCase
             'order_id' => $order->id,
             'reference_no' => 'SC-BULK-AGENT',
             'category' => 'General',
-            'source' => \App\Enums\IncidentSource::Call,
+            'source' => IncidentSource::Call,
             'title' => 'Agent bulk',
             'description' => 'Agent bulk.',
             'status' => 'open',
@@ -912,7 +919,7 @@ class OrderTransactionTest extends TestCase
             'user_id' => $superadmin->id,
         ]);
 
-        $identityAuditLog = \App\Models\AuditLog::query()
+        $identityAuditLog = AuditLog::query()
             ->where('event', 'order.identity.corrected')
             ->where('auditable_id', $order->id)
             ->latest('id')
@@ -922,7 +929,7 @@ class OrderTransactionTest extends TestCase
         $this->assertSame('9393478', $identityAuditLog->new_values['serial_number']);
         $this->assertNotNull($identityAuditLog->created_at);
 
-        $auditLog = \App\Models\AuditLog::query()
+        $auditLog = AuditLog::query()
             ->where('event', 'order.updated')
             ->where('auditable_id', $order->id)
             ->latest('id')

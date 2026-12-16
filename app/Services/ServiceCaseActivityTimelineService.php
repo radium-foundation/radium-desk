@@ -6,8 +6,8 @@ use App\Data\NotificationDispatchResult;
 use App\Data\NotificationResult;
 use App\Data\ServiceCaseTimelineEntry;
 use App\Data\TimelineActor;
-use App\Enums\NotificationChannelType;
 use App\Enums\IncidentStatus;
+use App\Enums\NotificationChannelType;
 use App\Models\AuditLog;
 use App\Models\Incident;
 use App\Models\Order;
@@ -78,7 +78,12 @@ class ServiceCaseActivityTimelineService
                 })->orWhere(function ($orderQuery) use ($incident) {
                     $orderQuery->where('auditable_type', (new Order)->getMorphClass())
                         ->where('auditable_id', $incident->order_id)
-                        ->whereIn('event', ['serial.corrected_by_ira', 'legacy_order.imported']);
+                        ->whereIn('event', [
+                            'serial.corrected_by_ira',
+                            'legacy_order.imported',
+                            'transaction.assigned',
+                            'service_reference.corrected',
+                        ]);
                 })->orWhere(function ($remarkQuery) use ($incident) {
                     $remarkQuery->where('auditable_type', (new Remark)->getMorphClass())
                         ->where('event', 'deleted')
@@ -318,6 +323,36 @@ class ServiceCaseActivityTimelineService
                 ),
                 default => null,
             };
+        }
+
+        if ($auditLog->auditable_type === (new Order)->getMorphClass()
+            && $auditLog->event === 'transaction.assigned') {
+            return new ServiceCaseTimelineEntry(
+                occurredAt: $occurredAt,
+                type: ServiceCaseTimelineEntry::TYPE_STATUS,
+                actor: $actor,
+                title: 'Service Reference assigned',
+                body: (string) ($auditLog->new_values['transaction_id'] ?? ''),
+                remark: null,
+                dedupeKey: "audit:{$auditLog->id}",
+            );
+        }
+
+        if ($auditLog->auditable_type === (new Order)->getMorphClass()
+            && $auditLog->event === 'service_reference.corrected') {
+            return new ServiceCaseTimelineEntry(
+                occurredAt: $occurredAt,
+                type: ServiceCaseTimelineEntry::TYPE_STATUS,
+                actor: $actor,
+                title: 'Service Reference updated',
+                body: sprintf(
+                    '%s → %s',
+                    (string) ($auditLog->old_values['transaction_id'] ?? '—'),
+                    (string) ($auditLog->new_values['transaction_id'] ?? '—'),
+                ),
+                remark: null,
+                dedupeKey: "audit:{$auditLog->id}",
+            );
         }
 
         if ($auditLog->auditable_type === (new Order)->getMorphClass()

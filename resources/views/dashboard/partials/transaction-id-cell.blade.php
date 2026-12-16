@@ -35,7 +35,7 @@
               data-bs-toggle="tooltip"
               data-dashboard-tooltip
               data-bs-placement="top"
-              aria-label="Service reference {{ $order->transaction_id }}, assigned by {{ $order->transactionAssigner?->firstName() ?? 'unknown user' }}, completed {{ display_app_datetime($order->completed_at) ?? 'unknown time' }}">
+              aria-label="{{ $order->transactionAssignAriaLabel() }}">
             <i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i>
         </span>
         <template class="dashboard-tooltip-template">

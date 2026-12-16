@@ -26869,29 +26869,32 @@ body.wa-inbox-lightbox-open { overflow: hidden; }
 }
 
 .c360-timeline-compact .c360-timeline-line,
-.c360-stitch-card[data-c360-stitch-card="activity"] .c360-timeline-line.c360-business-timeline-item {
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-timeline-line.c360-business-timeline-item,
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-timeline-line.c360-activity-item {
     display: block;
     align-items: stretch;
     justify-content: flex-start;
     gap: 0;
     margin: 0;
-    padding: 6px 0;
+    padding: 3px 0;
     border: 0;
     border-top: 0;
     border-bottom: 1px solid #f1f5f9;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
-    font-size: 0.78rem;
-    line-height: 1.35;
+    font-size: 11.5px;
+    line-height: 1.3;
+    overflow: visible;
 }
 
 .c360-timeline-compact .c360-timeline-line__row {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.35rem;
     min-width: 0;
+    max-width: 100%;
 }
 
 .c360-timeline-compact .c360-timeline-line__main {
@@ -26899,8 +26902,9 @@ body.wa-inbox-lightbox-open { overflow: hidden; }
     align-items: baseline;
     gap: 0.35rem;
     min-width: 0;
-    flex: 1 1 auto;
-    padding-right: 2.75rem;
+    flex: 1 1 0%;
+    padding-right: 0;
+    overflow: hidden;
 }
 
 .c360-timeline-compact .c360-timeline-line__date {
@@ -26933,19 +26937,23 @@ body.wa-inbox-lightbox-open { overflow: hidden; }
 
 .c360-timeline-compact .c360-timeline-line__raw {
     display: block;
+    position: static;
     flex: 0 0 auto;
 }
 
 .c360-timeline-compact .c360-timeline-line .c360-timeline-line__raw,
 .c360-timeline-compact .c360-timeline-line .c360-business-timeline-item-raw {
     display: block;
+    position: static;
+    flex: 0 0 auto;
 }
 
 .c360-timeline-compact .c360-timeline-line__raw > summary,
-.c360-timeline-compact .c360-raw-control {
-    position: absolute;
-    top: 6px;
-    right: 0;
+.c360-timeline-compact .c360-timeline-line .c360-raw-control {
+    position: static;
+    top: auto;
+    right: auto;
+    display: inline-block;
     margin: 0;
     padding: 0;
     border: 0;
@@ -26953,9 +26961,11 @@ body.wa-inbox-lightbox-open { overflow: hidden; }
     color: #64748b;
     font-size: 11px;
     font-weight: 500;
-    line-height: 1.35;
+    line-height: 1.3;
     list-style: none;
     cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
 }
 
 .c360-timeline-compact .c360-timeline-line__raw > summary::-webkit-details-marker,

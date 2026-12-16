@@ -178,6 +178,19 @@ class OrderActivityTimelineService
                         dedupeKey: "audit:{$auditLog->id}",
                     ),
                 ]),
+                'service_reference.corrected' => collect([
+                    new OrderTimelineEntry(
+                        occurredAt: $occurredAt,
+                        title: 'Service Reference updated',
+                        detail: sprintf(
+                            '%s → %s',
+                            (string) ($auditLog->old_values['transaction_id'] ?? '—'),
+                            (string) ($auditLog->new_values['transaction_id'] ?? '—'),
+                        ),
+                        actor: $this->automationIdentity->resolve($auditLog->user),
+                        dedupeKey: "audit:{$auditLog->id}",
+                    ),
+                ]),
                 'serial.assigned' => collect([
                     new OrderTimelineEntry(
                         occurredAt: $occurredAt,
