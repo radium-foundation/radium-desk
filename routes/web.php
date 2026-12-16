@@ -49,6 +49,7 @@ use App\Http\Controllers\Finance\DashboardController as FinanceDashboardControll
 use App\Http\Controllers\Finance\DashboardDrilldownController as FinanceDashboardDrilldownController;
 use App\Http\Controllers\Finance\ExpenseCategoryController;
 use App\Http\Controllers\Finance\ExpenseController as FinanceExpenseController;
+use App\Http\Controllers\Finance\GstComplianceController;
 use App\Http\Controllers\Finance\HistoricalInvoiceController;
 use App\Http\Controllers\Finance\LegacyCashController;
 use App\Http\Controllers\Finance\PaymentMethodController;
@@ -722,6 +723,15 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('customer-ledger/export', [CustomerLedgerController::class, 'export'])->name('customer-ledger.export');
         Route::get('customer-ledger', [CustomerLedgerController::class, 'index'])->name('customer-ledger.index');
         Route::get('receivables', [ReceivablesController::class, 'index'])->name('receivables.index');
+        Route::get('gst-compliance', [GstComplianceController::class, 'index'])->name('gst-compliance.index');
+        Route::post('gst-compliance/otp', [GstComplianceController::class, 'requestOtp'])->name('gst-compliance.otp');
+        Route::post('gst-compliance/otp/verify', [GstComplianceController::class, 'verifyOtp'])->name('gst-compliance.otp.verify');
+        Route::get('gst-compliance/notices', [GstComplianceController::class, 'notices'])->name('gst-compliance.notices');
+        Route::get('gst-compliance/notices/{refId}', [GstComplianceController::class, 'notice'])
+            ->where('refId', '[A-Za-z0-9_-]{1,64}')
+            ->name('gst-compliance.notices.show');
+        Route::get('gst-compliance/balances', [GstComplianceController::class, 'balances'])->name('gst-compliance.balances');
+        Route::get('gst-compliance/gstr2b', [GstComplianceController::class, 'gstr2b'])->name('gst-compliance.gstr2b');
         Route::get('expenses', [FinanceExpenseController::class, 'index'])->name('expenses.index');
         Route::get('expenses/create', [FinanceExpenseController::class, 'create'])->name('expenses.create');
         Route::post('expenses', [FinanceExpenseController::class, 'store'])->name('expenses.store');

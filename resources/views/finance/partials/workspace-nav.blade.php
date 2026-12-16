@@ -78,6 +78,11 @@
             'url' => route('finance.reports.ca-monthly.index'),
             'visible' => FinanceAccess::allowsInvoices($user),
         ],
+        'gst_compliance' => [
+            'label' => 'GST Compliance',
+            'url' => route('finance.gst-compliance.index'),
+            'visible' => FinanceAccess::allowsGstCompliance($user),
+        ],
         'invoices' => [
             'label' => 'Statutory invoices',
             'url' => route('finance.invoices.index'),
@@ -109,6 +114,7 @@
         'vendor_payments',
         'preship_cancellations',
         'ca_monthly_report',
+        'gst_compliance',
         'invoices',
         'historical',
         'issue',
