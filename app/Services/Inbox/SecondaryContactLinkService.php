@@ -10,6 +10,7 @@ use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\WhatsAppCloud\WhatsAppCloudCustomerPhoneMatcher;
 use App\Support\Customer360\Customer360IncidentResolver;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class SecondaryContactLinkService
@@ -37,7 +38,7 @@ class SecondaryContactLinkService
         }
 
         $order = Order::query()
-            ->whereRaw('UPPER(TRIM(order_id)) = ?', [$normalized])
+            ->where('order_id', $normalized)
             ->first();
 
         if ($order === null) {
@@ -275,6 +276,81 @@ class SecondaryContactLinkService
     }
 
     /**
+     * Desk list metadata (customer name + reference) for many secondary-linked contacts in constant queries.
+     *
+     * @param  Collection<string, WhatsAppCloudContact>  $contactsByWaId
+     * @return array<string, array{customer_name: ?string, reference: ?string}>
+     */
+    public function batchDeskListMetaForWhatsAppContacts(Collection $contactsByWaId): array
+    {
+        if ($contactsByWaId->isEmpty()) {
+            return [];
+        }
+
+        $normalizedOrderIds = $contactsByWaId
+            ->map(static fn (WhatsAppCloudContact $contact): string => strtoupper(trim((string) $contact->linked_order_id)))
+            ->filter(static fn (string $id): bool => $id !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        /** @var Collection<string, Order> $ordersByNormalizedId */
+        $ordersByNormalizedId = $normalizedOrderIds === []
+            ? collect()
+            : Order::query()
+                ->whereIn('order_id', $normalizedOrderIds)
+                ->get(['id', 'order_id', 'customer_name'])
+                ->keyBy(static fn (Order $order): string => strtoupper((string) $order->order_id));
+
+        $incidentIds = $contactsByWaId
+            ->pluck('linked_incident_id')
+            ->filter(static fn ($id): bool => $id !== null)
+            ->map(static fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        /** @var Collection<int, Incident> $incidentsById */
+        $incidentsById = $incidentIds === []
+            ? collect()
+            : Incident::query()
+                ->with('order:id,order_id,customer_name')
+                ->whereIn('id', $incidentIds)
+                ->get()
+                ->keyBy('id');
+
+        $result = [];
+        foreach ($contactsByWaId as $waId => $contact) {
+            $linkedOrderId = (string) $contact->linked_order_id;
+            $normalized = strtoupper(trim($linkedOrderId));
+            $order = $normalized !== '' ? $ordersByNormalizedId->get($normalized) : null;
+
+            $incident = $contact->linked_incident_id !== null
+                ? $incidentsById->get((int) $contact->linked_incident_id)
+                : null;
+            if ($order === null && $incident?->order !== null) {
+                $order = $incident->order;
+            }
+
+            if ($order === null) {
+                $result[$waId] = [
+                    'customer_name' => null,
+                    'reference' => $linkedOrderId,
+                ];
+
+                continue;
+            }
+
+            $result[$waId] = [
+                'customer_name' => $order->customer_name,
+                'reference' => $order->order_id,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * @return array{
      *     customer_360_url: ?string,
      *     incident_id: ?int,
@@ -309,7 +385,7 @@ class SecondaryContactLinkService
     private function deskContextFromLinkFields(string $linkedOrderId, ?int $linkedIncidentId): array
     {
         $order = Order::query()
-            ->whereRaw('UPPER(TRIM(order_id)) = ?', [strtoupper(trim($linkedOrderId))])
+            ->where('order_id', strtoupper(trim($linkedOrderId)))
             ->first();
 
         $incident = $linkedIncidentId !== null

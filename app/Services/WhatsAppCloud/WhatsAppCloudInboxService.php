@@ -434,10 +434,15 @@ class WhatsAppCloudInboxService
         }
         $allPhones = array_values(array_unique($allPhones));
 
+        /** @var Collection<int, Order> $ordersMatchingPhones */
+        $ordersMatchingPhones = collect();
         $matchedPhoneSet = [];
         if ($allPhones !== []) {
-            $matchedPhoneSet = Order::query()
+            $ordersMatchingPhones = Order::query()
                 ->whereIn('customer_phone', $allPhones)
+                ->get(['id', 'customer_phone', 'customer_name', 'order_id']);
+
+            $matchedPhoneSet = $ordersMatchingPhones
                 ->pluck('customer_phone')
                 ->unique()
                 ->flip()
@@ -453,7 +458,7 @@ class WhatsAppCloudInboxService
                 ->whereHas('order', static function (Builder $query) use ($phones): void {
                     $query->whereIn('customer_phone', $phones);
                 })
-                ->with(['order:id,customer_phone,customer_name,order_id', 'assignee'])
+                ->with(['order:id,customer_phone,customer_name,order_id', 'assignee.roles'])
                 ->orderByDesc('id')
                 ->get();
 
@@ -477,12 +482,7 @@ class WhatsAppCloudInboxService
                 }
             }
 
-            $orders = Order::query()
-                ->whereIn('customer_phone', $phones)
-                ->orderByDesc('id')
-                ->get(['id', 'customer_phone', 'customer_name', 'order_id']);
-
-            foreach ($orders as $order) {
+            foreach ($ordersMatchingPhones->sortByDesc('id') as $order) {
                 $phone = (string) $order->customer_phone;
                 if (isset($deskByPhone[$phone])) {
                     continue;
@@ -508,6 +508,7 @@ class WhatsAppCloudInboxService
             ->keyBy('wa_id');
 
         $secondaryLinkService = app(SecondaryContactLinkService::class);
+        $secondaryDeskByWaId = $secondaryLinkService->batchDeskListMetaForWhatsAppContacts($secondaryLinkedContacts);
 
         $bucketByWaId = [];
         $deskByWaId = [];
@@ -532,15 +533,9 @@ class WhatsAppCloudInboxService
                 }
             }
 
-            if (! $isCustomer && $secondaryLinkedContacts->has($waId)) {
+            if (! $isCustomer && isset($secondaryDeskByWaId[$waId])) {
                 $isCustomer = true;
-                $linkedDesk = $secondaryLinkService->deskContextFromWhatsAppContact($secondaryLinkedContacts->get($waId));
-                if ($linkedDesk !== null) {
-                    $deskMeta = [
-                        'customer_name' => $linkedDesk['customer_name'],
-                        'reference' => $linkedDesk['order_id'],
-                    ];
-                }
+                $deskMeta = $secondaryDeskByWaId[$waId];
             }
 
             if (! isset($waIdsWithInbound[$waId])) {

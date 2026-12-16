@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Inbox;
 
-use App\Enums\IntakeChannel;
+use App\Enums\IncidentSource;
+use App\Enums\IncidentStatus;
 use App\Enums\IncomingEmailMessageStatus;
+use App\Enums\IntakeChannel;
+use App\Models\Incident;
 use App\Models\IncomingEmailMessage;
 use App\Models\Order;
 use App\Models\User;
@@ -15,6 +18,7 @@ use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\DisablesRequestForgeryProtection;
 use Tests\TestCase;
@@ -288,6 +292,77 @@ class SecondaryContactLinkTest extends TestCase
 
         $this->assertTrue(app(SecondaryContactLinkService::class)->tryAutoLinkWhatsAppFromMessage($winner));
         $this->assertSame('RD88001', WhatsAppCloudContact::query()->where('wa_id', $winnerWa)->value('linked_order_id'));
+    }
+
+    public function test_threads_query_count_stays_bounded_with_many_secondary_links_and_phone_matched_customers(): void
+    {
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $linkService = app(SecondaryContactLinkService::class);
+        $inbox = app(WhatsAppCloudInboxService::class);
+
+        for ($i = 1; $i <= 12; $i++) {
+            $orderCode = sprintf('RDS8%04d', $i);
+            Order::factory()->create([
+                'order_id' => $orderCode,
+                'customer_name' => 'Secondary Customer '.$i,
+                'customer_phone' => sprintf('810000%04d', $i),
+            ]);
+
+            $waId = '9198000'.str_pad((string) $i, 5, '0', STR_PAD_LEFT);
+            $linkService->linkWhatsAppContact($waId, $orderCode, $agent->id);
+            $this->inboundWhatsApp($waId, 'wamid.SEC'.$i, 'Ping '.$orderCode, '98000'.str_pad((string) $i, 5, '0', STR_PAD_LEFT));
+        }
+
+        for ($i = 1; $i <= 4; $i++) {
+            $order = Order::factory()->create([
+                'order_id' => sprintf('RDS9%04d', $i),
+                'customer_name' => 'Registered Customer '.$i,
+                'customer_phone' => sprintf('720000%04d', $i),
+            ]);
+
+            Incident::query()->create([
+                'order_id' => $order->id,
+                'reference_no' => 'SC-SEC-'.$i,
+                'category' => 'General',
+                'source' => IncidentSource::Call,
+                'title' => 'Registered',
+                'description' => 'Registered',
+                'status' => IncidentStatus::Open,
+                'created_by' => $agent->id,
+                'updated_by' => $agent->id,
+                'assigned_to_user_id' => $agent->id,
+            ]);
+
+            $waId = '9197000'.str_pad((string) $i, 5, '0', STR_PAD_LEFT);
+            $this->inboundWhatsApp(
+                $waId,
+                'wamid.REG'.$i,
+                'Hello registered '.$i,
+                sprintf('720000%04d', $i),
+            );
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $payload = $inbox->threads(needsReplyOnly: false);
+
+        $queryCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $this->assertLessThan(65, $queryCount, 'Expected bounded inbox queries, got '.$queryCount);
+        $this->assertSame(16, array_sum($payload['tab_counts']));
+        $this->assertSame(16, $payload['tab_counts']['customers']);
+        $this->assertSame(0, $payload['tab_counts']['unknown']);
+
+        $secondaryWaId = '919800000001';
+        $thread = collect($payload['threads'])->firstWhere('wa_id', $secondaryWaId);
+        $this->assertIsArray($thread);
+        $this->assertSame('Secondary Customer 1', $thread['desk_customer_name']);
+        $this->assertSame('RDS80001', $thread['desk_reference']);
+        $this->assertSame('customers', $thread['bucket']);
     }
 
     public function test_backfill_secondary_links_dry_run_does_not_write_and_execute_links_recent_contacts(): void
