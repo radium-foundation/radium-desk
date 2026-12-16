@@ -1,3 +1,15 @@
+## 4.2.185 — 2026-12-16 — Auto Leave selective reassignment and next-day absence explanation (P11 / P12 (2026-12-16))
+
+- **P11 (PR #661):** Auto-assignment skips agents with an active unreversed **Auto Leave** incident for today (IST), the same way approved leave already does.
+- **P11 (PR #661):** When **Auto Leave** is recorded, selective auto-reassignment moves **Open** / **Action Required** service cases and **today's scheduled appointments** to another logged-in eligible agent, with a system note **`Auto-reassigned from <Absent Agent> (Auto Leave) -> <New Agent>`**. **Waiting Customer**, **Business Hold**, **Closed/Resolved** cases, future appointments, and assignee clears are untouched.
+- **P11 (PR #661):** Mandatory next-day absence explanation at **`/workforce/absence-explanation`** for staff with an unexplained prior-day Auto Leave (when enabled). Submitting the explanation does not reverse the incident or make the day payable.
+- **P11 (PR #661):** **Repeat Unplanned Absence (Nx)** badge when an agent has two or more unreversed Auto Leave days in the same IST calendar month — shown on Workforce 360, Monthly Attendance, and Manager/HR Telegram alerts.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` (additive nullable explanation columns on `workforce_auto_leave_incidents`: **`2026_12_16_142500_add_explanation_columns_to_workforce_auto_leave_incidents`**). **Fresh verified DB backup required** before deploy; do not reuse a code-only backup from **v4.2.184**.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Production flags (Owner-approved on deploy):** set **`WORKFORCE_AUTO_LEAVE_REASSIGN_ENABLED=true`**, **`WORKFORCE_AUTO_LEAVE_EXPLANATION_ENABLED=true`**, and **`WORKFORCE_AUTO_LEAVE_EXPLANATION_STARTS_AT=2026-12-16`**; rebuild config/route/view caches and restart **`radium-desk-queue-worker`**. Reassignment and the explanation gate default **off** in code until these are set. No payment, wallet, statutory invoicing, or payroll payable-day changes.
+- Rollback target: **v4.2.184** / **`3275b0cfd`** (short **`3275b0c`**).
+- Application merge (PR #661 squash): **`33cf5b7bf`** (short **`33cf5b7`**).
+
 ## 4.2.184 — 2026-12-16 — Timeline UX, closed Needs Attention, and read-only WhiteBooks GST (P9 / P8 (2026-12-16))
 
 - **P9 (PR #659):** Customer 360 timeline deduplicates Service Reference events (one row per correction with actor and old → new), surfaces **Device model updated** as its own top-level row, renames the expander to **Details**, and uses full-width expanded layout.
