@@ -36,6 +36,15 @@ final class FinanceAccess
         return self::allowsPermission($user, RolePermissionSeeder::PERMISSION_FINANCE_INVOICES_VIEW);
     }
 
+    public static function allowsGstCompliance(?User $user): bool
+    {
+        if (! (bool) config('statutory_invoices.gst_compliance_cockpit.enabled', false)) {
+            return false;
+        }
+
+        return self::allowsInvoices($user);
+    }
+
     public static function allowsInvoiceIssue(?User $user): bool
     {
         return self::allowsPermission($user, RolePermissionSeeder::PERMISSION_FINANCE_INVOICES_ISSUE);

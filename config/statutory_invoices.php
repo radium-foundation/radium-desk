@@ -138,6 +138,23 @@ return [
     ],
 
     /*
+    | Zero-OTP public GST lookup (taxpayer search, PAN-to-GSTIN, return track).
+    | Default off. Uses the e-invoice GSP client id, secret, and email.
+    | Does not call IRN, OTP, or e-way bill endpoints.
+    */
+    'public_gst_lookup' => [
+        'enabled' => filter_var(env('STATUTORY_PUBLIC_GST_LOOKUP_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+    ],
+
+    /*
+    | Read-only GST compliance cockpit: OTP session, notices, ledger balances, GSTR-2B.
+    | Default off. Does not file returns, write IMS, or call e-way bill APIs.
+    */
+    'gst_compliance_cockpit' => [
+        'enabled' => filter_var(env('STATUTORY_GST_COMPLIANCE_COCKPIT_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+    ],
+
+    /*
     | POS retail customer shipping (header shipping_amount on statutory invoices).
     |
     | Fail-closed by default. Either:

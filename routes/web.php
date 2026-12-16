@@ -49,6 +49,7 @@ use App\Http\Controllers\Finance\DashboardController as FinanceDashboardControll
 use App\Http\Controllers\Finance\DashboardDrilldownController as FinanceDashboardDrilldownController;
 use App\Http\Controllers\Finance\ExpenseCategoryController;
 use App\Http\Controllers\Finance\ExpenseController as FinanceExpenseController;
+use App\Http\Controllers\Finance\GstComplianceController;
 use App\Http\Controllers\Finance\HistoricalInvoiceController;
 use App\Http\Controllers\Finance\LegacyCashController;
 use App\Http\Controllers\Finance\PaymentMethodController;
@@ -722,6 +723,15 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('customer-ledger/export', [CustomerLedgerController::class, 'export'])->name('customer-ledger.export');
         Route::get('customer-ledger', [CustomerLedgerController::class, 'index'])->name('customer-ledger.index');
         Route::get('receivables', [ReceivablesController::class, 'index'])->name('receivables.index');
+        Route::get('gst-compliance', [GstComplianceController::class, 'index'])->name('gst-compliance.index');
+        Route::post('gst-compliance/otp', [GstComplianceController::class, 'requestOtp'])->name('gst-compliance.otp');
+        Route::post('gst-compliance/otp/verify', [GstComplianceController::class, 'verifyOtp'])->name('gst-compliance.otp.verify');
+        Route::get('gst-compliance/notices', [GstComplianceController::class, 'notices'])->name('gst-compliance.notices');
+        Route::get('gst-compliance/notices/{refId}', [GstComplianceController::class, 'notice'])
+            ->where('refId', '[A-Za-z0-9_-]{1,64}')
+            ->name('gst-compliance.notices.show');
+        Route::get('gst-compliance/balances', [GstComplianceController::class, 'balances'])->name('gst-compliance.balances');
+        Route::get('gst-compliance/gstr2b', [GstComplianceController::class, 'gstr2b'])->name('gst-compliance.gstr2b');
         Route::get('expenses', [FinanceExpenseController::class, 'index'])->name('expenses.index');
         Route::get('expenses/create', [FinanceExpenseController::class, 'create'])->name('expenses.create');
         Route::post('expenses', [FinanceExpenseController::class, 'store'])->name('expenses.store');
@@ -802,8 +812,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('vendors', [PurchasingVendorController::class, 'index'])->name('vendors.index');
         Route::get('vendors/create', [PurchasingVendorController::class, 'create'])->name('vendors.create');
         Route::get('vendors/search', [PurchasingVendorController::class, 'search'])->name('vendors.search');
+        Route::post('vendors/gstin-by-pan', [PurchasingVendorController::class, 'gstinsByPan'])->name('vendors.gstin-by-pan');
         Route::post('vendors', [PurchasingVendorController::class, 'store'])->name('vendors.store');
         Route::get('vendors/{vendor}', [PurchasingVendorController::class, 'show'])->name('vendors.show');
+        Route::post('vendors/{vendor}/gst-filing-status', [PurchasingVendorController::class, 'gstFilingStatus'])->name('vendors.gst-filing-status');
         Route::get('vendors/{vendor}/edit', [PurchasingVendorController::class, 'edit'])->name('vendors.edit');
         Route::put('vendors/{vendor}', [PurchasingVendorController::class, 'update'])->name('vendors.update');
         Route::post('vendors/{vendor}/toggle', [PurchasingVendorController::class, 'toggle'])->name('vendors.toggle');
