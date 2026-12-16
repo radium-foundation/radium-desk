@@ -244,6 +244,10 @@ class BusinessTimelineComposer
             return true;
         }
 
+        if (str_starts_with($event->dedupeKey, 'service-reference:')) {
+            return true;
+        }
+
         if (in_array($event->type, [
             TimelineEventType::ServiceCaseClosed,
             TimelineEventType::Assignment,

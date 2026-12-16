@@ -168,7 +168,7 @@ return [
             ],
             'service_reference' => [
                 'label' => 'Service reference assignment / driver guide',
-                'exact_events' => ['service_reference.assigned', 'service_reference.driver_guide_sent'],
+                'exact_events' => ['service_reference.assigned', 'service_reference.corrected', 'service_reference.driver_guide_sent'],
             ],
             'transaction' => [
                 'label' => 'Transaction assignment events',

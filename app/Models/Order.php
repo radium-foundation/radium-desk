@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
@@ -468,17 +469,89 @@ class Order extends Model
 
     public function transactionAssignTooltipHtml(): string
     {
+        return collect($this->transactionAssignTooltipLines())
+            ->map(fn (string $line): string => e($line))
+            ->implode('<br>');
+    }
+
+    public function transactionAssignAriaLabel(): string
+    {
+        $parts = array_values(array_filter(
+            $this->transactionAssignTooltipLines(),
+            fn (string $line): bool => trim($line) !== '',
+        ));
+
+        return implode(', ', $parts);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function transactionAssignTooltipLines(): array
+    {
+        $correction = $this->latestServiceReferenceCorrectionRecord();
         $lines = [
             'Service Reference',
             $this->transaction_id ?: '—',
             '',
-            'Assigned by '.($this->transactionAssigner?->firstName() ?? '—'),
-            AppDateFormatter::datetime($this->completed_at) ?? '—',
         ];
 
-        return collect($lines)
-            ->map(fn (string $line): string => e($line))
-            ->implode('<br>');
+        if ($correction === null) {
+            $lines[] = 'Assigned by '.($this->transactionAssigner?->firstName() ?? '—');
+            $lines[] = AppDateFormatter::datetime($this->completed_at) ?? '—';
+
+            return $lines;
+        }
+
+        $assignedBy = trim((string) ($correction->old_values['assigned_by_name'] ?? ''));
+
+        if ($assignedBy === '' && (int) $this->transaction_assigned_by !== (int) $correction->user_id) {
+            $assignedBy = trim((string) ($this->transactionAssigner?->firstName() ?? ''));
+        }
+
+        if ($assignedBy !== '') {
+            $lines[] = 'Assigned by '.$assignedBy;
+        } else {
+            $lines[] = 'Completed';
+        }
+
+        $lines[] = AppDateFormatter::datetime($this->completed_at) ?? '—';
+        $lines[] = '';
+
+        $updatedBy = trim((string) ($correction->user?->firstName() ?? ''));
+
+        if ($updatedBy === '') {
+            $updatedBy = trim((string) ($correction->new_values['updated_by_name'] ?? ''));
+        }
+
+        $lines[] = 'Updated by '.($updatedBy !== '' ? $updatedBy : '—');
+        $lines[] = AppDateFormatter::datetime($correction->created_at) ?? '—';
+
+        return $lines;
+    }
+
+    public function latestServiceReferenceCorrection(): HasOne
+    {
+        return $this->hasOne(AuditLog::class, 'auditable_id')
+            ->ofMany(
+                ['id' => 'max'],
+                function ($query): void {
+                    $query->where('auditable_type', $this->getMorphClass())
+                        ->where('event', 'service_reference.corrected');
+                },
+            );
+    }
+
+    private function latestServiceReferenceCorrectionRecord(): ?AuditLog
+    {
+        if (! $this->relationLoaded('latestServiceReferenceCorrection')) {
+            $this->load('latestServiceReferenceCorrection.user');
+        } elseif ($this->latestServiceReferenceCorrection !== null
+            && ! $this->latestServiceReferenceCorrection->relationLoaded('user')) {
+            $this->latestServiceReferenceCorrection->load('user');
+        }
+
+        return $this->latestServiceReferenceCorrection;
     }
 
     public function creator(): BelongsTo

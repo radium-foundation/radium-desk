@@ -25,6 +25,7 @@ use App\Services\HardwareFulfilment\HardwareStuckOrdersSnapshotStore;
 use App\Services\IncomingEmail\IncomingEmailIntakeCounterService;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentSyncStore;
+use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use App\Support\Dashboard\DashboardIncidentSortComparator;
 use App\Support\Dashboard\RecentActivityPresenter;
 use App\Support\Dashboard\ScheduledAppointmentRowBadgePresenter;
@@ -246,7 +247,7 @@ class DashboardService
             ->dashboardWidgetForPage($user);
 
         if (config('whatsapp_cloud.enabled')) {
-            $stats['whatsapp_inbox_widget'] = app(\App\Services\WhatsAppCloud\WhatsAppCloudInboxService::class)
+            $stats['whatsapp_inbox_widget'] = app(WhatsAppCloudInboxService::class)
                 ->dashboardWidget();
         }
 
@@ -477,7 +478,7 @@ class DashboardService
         }
 
         $incidents = Incident::query()
-            ->with(['order.transactionAssigner', 'order.legacyImporter', 'order.refundRequests', 'refundRequests', 'creator', 'assignee'])
+            ->with(['order.transactionAssigner', 'order.latestServiceReferenceCorrection.user', 'order.legacyImporter', 'order.refundRequests', 'refundRequests', 'creator', 'assignee'])
             ->whereIn('id', $incidentIds)
             ->get()
             ->keyBy('id');
@@ -690,6 +691,7 @@ class DashboardService
             ->with([
                 'order.deviceModel',
                 'order.transactionAssigner',
+                'order.latestServiceReferenceCorrection.user',
                 'order.legacyImporter',
                 'order.refundRequests.requester',
                 'order.refundRequests.reviewer',
