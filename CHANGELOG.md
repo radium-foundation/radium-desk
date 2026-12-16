@@ -1,3 +1,16 @@
+## 4.2.184 — 2026-12-16 — Timeline UX, closed Needs Attention, and read-only WhiteBooks GST (P9 / P8 (2026-12-16))
+
+- **P9 (PR #659):** Customer 360 timeline deduplicates Service Reference events (one row per correction with actor and old → new), surfaces **Device model updated** as its own top-level row, renames the expander to **Details**, and uses full-width expanded layout.
+- **P9 (PR #659):** Closed and resolved service cases no longer show the derived orange **Needs Attention** icon in the workspace header; open cases and reopen keep it.
+- **P8 (PR #658):** Read-only **Vendor GST & Filing Status** and **PAN → GSTIN** lookup on **`/purchasing/vendors/{vendor}`** via WhiteBooks public APIs (`STATUTORY_PUBLIC_GST_LOOKUP_ENABLED`).
+- **P8 (PR #658):** Read-only **GST Compliance Cockpit** at **`/finance/gst-compliance`** — notices, cash/ITC/liability balances, and GSTR-2B supplier summary via GSTN OTP for Mumbai and Delhi (`STATUTORY_GST_COMPLIANCE_COCKPIT_ENABLED`).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Production flags (Owner-approved on deploy):** set **`STATUTORY_PUBLIC_GST_LOOKUP_ENABLED=true`** and **`STATUTORY_GST_COMPLIANCE_COCKPIT_ENABLED=true`**; leave existing e-Invoice GSP credentials unchanged.
+- Reuse verified DB backup **`20261215T203003Z`** (`cloud_uploaded`, code-only, **0** migrations / **0** prod DB writes).
+- Rollback target: **v4.2.183** / **`1d897b7d5`** (short **`1d897b7`**).
+- Application merges: P9 **`de2f61a3a`** (short **`de2f61a`**); P8 **`ddea793d4`** (short **`ddea793`**).
+
 ## 4.2.183 — 2026-12-16 — Service Reference correction audit trail + Ready Queue current device model search (P4 / P5 / P7 (2026-12-16))
 
 - **P4 (`RDS3659`):** Whitelisted Service Reference corrections on completed orders update **`transaction_assigned_by`**, show **Updated by** on the dashboard completion tooltip, and record Activity Log + Customer 360 Timeline events. Timeline rows use **11.5px** typography with an unclipped **Raw** action in normal flex flow.
