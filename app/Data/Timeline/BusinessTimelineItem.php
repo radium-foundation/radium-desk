@@ -5,6 +5,8 @@ namespace App\Data\Timeline;
 use App\Data\TimelineEvent;
 use App\Enums\BusinessMilestoneType;
 use App\Support\AppDateFormatter;
+use App\Support\Timeline\ExternalCustomerCommunicationPresenter;
+use App\Support\Timeline\TimelineCommunicationTitleMapper;
 use Illuminate\Support\Carbon;
 
 readonly class BusinessTimelineItem
@@ -131,5 +133,159 @@ readonly class BusinessTimelineItem
         }
 
         return AppDateFormatter::format($this->occurredAt, 'd M') ?? $this->occurredAt->format('d M');
+    }
+
+    /**
+     * Compact row label. Repeated WhatsApp wording becomes a short message count.
+     *
+     * @return array{label: string, icon: ?string}
+     */
+    public function compactPresentation(): array
+    {
+        $label = trim($this->title);
+        if ($this->isCommunication()) {
+            $summaryLine = trim($this->communicationSummaryLine());
+            if ($summaryLine !== '') {
+                $label = $summaryLine;
+            }
+        }
+
+        if (! $this->usesWhatsappMessageSummary($label)) {
+            return ['label' => $label, 'icon' => null];
+        }
+
+        return [
+            'label' => $this->whatsappMessageSummary(),
+            'icon' => 'bi-whatsapp',
+        ];
+    }
+
+    /**
+     * Summary shown above an expanded card. Null when the card already shows it.
+     */
+    public function expandedSummary(): ?string
+    {
+        $summary = trim($this->summary);
+        if ($summary === '' || $this->rawEvents === []) {
+            return $summary === '' ? null : $summary;
+        }
+
+        foreach ($this->rawEvents as $event) {
+            $bits = array_values(array_filter([
+                trim($event->title),
+                trim((string) $event->summary),
+                trim((string) $event->contextLine),
+                trim((string) $event->detail),
+            ], fn (string $bit): bool => $bit !== ''));
+
+            foreach ($event->summaryFields as $field) {
+                $value = trim((string) ($field['value'] ?? ''));
+                if ($value !== '') {
+                    $bits[] = $value;
+                }
+            }
+
+            foreach ($bits as $bit) {
+                if ($bit === $summary || (mb_strlen($summary) >= 8 && str_contains($bit, $summary))) {
+                    return null;
+                }
+            }
+        }
+
+        return $summary;
+    }
+
+    private function usesWhatsappMessageSummary(string $label): bool
+    {
+        if ($this->type !== BusinessMilestoneType::OutboundWhatsApp) {
+            return false;
+        }
+
+        $primaryKey = (string) ($this->rawEvents[0]->dedupeKey ?? '');
+        if (str_starts_with($primaryKey, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX)) {
+            return false;
+        }
+
+        $lower = strtolower($label);
+        if (substr_count($lower, 'whatsapp') >= 2) {
+            return true;
+        }
+
+        return preg_match('/\d+\s+whatsapp|whatsapp template|sent whatsapp/', $lower) === 1;
+    }
+
+    private function whatsappMessageSummary(): string
+    {
+        $count = max(1, $this->rawCount);
+        $noun = $count === 1 ? 'message' : 'messages';
+        $purpose = $this->whatsappPurpose();
+
+        return $purpose === '' ? $count.' '.$noun : $count.' '.$noun.' — '.$purpose;
+    }
+
+    private function whatsappPurpose(): string
+    {
+        foreach ($this->rawEvents as $event) {
+            foreach ($event->summaryFields as $field) {
+                $label = strtolower((string) ($field['label'] ?? ''));
+                if (str_contains($label, 'key')) {
+                    continue;
+                }
+
+                if (! str_contains($label, 'template') && ! str_contains($label, 'subject') && $label !== 'purpose') {
+                    continue;
+                }
+
+                $human = $this->humanWhatsappPurpose((string) ($field['value'] ?? ''));
+                if ($human !== '') {
+                    return $human;
+                }
+            }
+
+            foreach ([$event->title, (string) $event->summary] as $candidate) {
+                $human = $this->humanWhatsappPurpose($candidate);
+                if ($human !== '') {
+                    return $human;
+                }
+            }
+        }
+
+        $summary = trim($this->summary);
+        if (str_starts_with($summary, 'Latest: ')) {
+            $summary = trim(substr($summary, strlen('Latest: ')));
+        }
+
+        return $this->humanWhatsappPurpose($summary);
+    }
+
+    private function humanWhatsappPurpose(string $value): string
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return '';
+        }
+
+        $lower = strtolower($value);
+        if (in_array($lower, [
+            'whatsapp',
+            'whatsapp template sent',
+            'sent whatsapp',
+            'whatsapp_template_sent',
+        ], true)) {
+            return '';
+        }
+
+        if (str_starts_with($lower, 'sent by ') || str_starts_with($lower, 'latest:')) {
+            return '';
+        }
+
+        if (preg_match('/^[a-z0-9_]+$/', $value) === 1) {
+            $mapped = TimelineCommunicationTitleMapper::titleFor($value);
+            $fallback = ucfirst(str_replace('_', ' ', $value)).' Sent';
+
+            return $mapped === $fallback ? '' : $mapped;
+        }
+
+        return $value;
     }
 }

@@ -5,11 +5,14 @@ namespace Tests\Feature\Customer360;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use App\Enums\OutgoingEmailMessageStatus;
+use App\Enums\WhatsAppTemplateDispatchStatus;
+use App\Enums\WhatsAppTemplateTriggerSource;
 use App\Models\ExternalCustomerCommunication;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\OutgoingEmailMessage;
 use App\Models\User;
+use App\Models\WhatsAppTemplateDispatch;
 use App\Services\Customer360\Customer360RecentCommunicationService;
 use App\Services\IncidentReferenceService;
 use App\Services\IncomingEmail\IncomingEmailConversationService;
@@ -148,12 +151,13 @@ class Customer360ConversationPolishTest extends TestCase
             ->assertOk()
             ->json('html');
 
-        $this->assertStringContainsString('data-c360-comm-collapse', $timeline);
+        $this->assertStringContainsString('data-timeline-raw-details', $timeline);
         $this->assertStringContainsString('Order Confirmation', $timeline);
         $this->assertStringContainsString('aria-label="Search timeline"', $timeline);
         $this->assertStringContainsString('bi-search', $timeline);
         $this->assertMatchesRegularExpression('/id="c360-timeline-search"[^>]*hidden/', $timeline);
-        $this->assertDoesNotMatchRegularExpression('/<details class="c360-comm-collapse"[^>]*\bopen\b/', $timeline);
+        $this->assertStringNotContainsString('data-c360-comm-collapse', $timeline);
+        $this->assertDoesNotMatchRegularExpression('/<details class="c360-timeline-line__details[^"]*"[^>]*\bopen\b/', $timeline);
     }
 
     public function test_empty_recent_conversations_use_one_muted_line(): void
@@ -199,6 +203,101 @@ class Customer360ConversationPolishTest extends TestCase
         );
         $this->assertStringNotContainsString('source of truth', $panel);
         $this->assertStringNotContainsString('WhatsApp conversations continue in Interakt', $panel);
+    }
+
+    public function test_recent_conversation_rows_keep_the_icon_and_drop_the_channel_prefix(): void
+    {
+        $html = view('customer-360.partials.conversation-feed', [
+            'conversationFeed' => [
+                'entries' => [
+                    [
+                        'channel' => 'Email',
+                        'purpose' => 'Invoice attached',
+                        'preview' => 'Invoice attached',
+                        'time_short' => '12:01 PM',
+                        'status' => 'delivered',
+                        'attribution' => null,
+                    ],
+                    [
+                        'channel' => 'Note',
+                        'preview' => 'Called the customer back',
+                        'time_short' => '11:40 AM',
+                        'attribution' => 'Gaurav',
+                    ],
+                    [
+                        'channel' => 'WhatsApp',
+                        'purpose' => 'Driver Installation Guide Sent',
+                        'preview' => 'Driver Installation Guide Sent',
+                        'time_short' => '12:00 PM',
+                        'status' => 'sent',
+                        'attribution' => null,
+                    ],
+                ],
+                'preview_limit' => 4,
+            ],
+            'healthCard' => [
+                'last_whatsapp' => ['status' => 'not_sent'],
+                'last_email' => ['status' => 'not_sent'],
+            ],
+        ])->render();
+
+        $this->assertStringNotContainsString('Email ·', $html);
+        $this->assertStringNotContainsString('Note ·', $html);
+        $this->assertStringNotContainsString('WhatsApp ·', $html);
+        $this->assertStringContainsString('aria-label="Email"', $html);
+        $this->assertStringContainsString('title="Email"', $html);
+        $this->assertStringContainsString('aria-label="Note"', $html);
+        $this->assertStringContainsString('aria-label="WhatsApp"', $html);
+        $this->assertStringContainsString('Invoice attached', $html);
+        $this->assertStringContainsString('Delivered', $html);
+        $this->assertStringContainsString('Driver Installation Guide Sent', $html);
+        $this->assertStringContainsString('Called the customer back', $html);
+    }
+
+    public function test_recent_whatsapp_template_send_appears_beside_emails_and_notes(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-16 12:05:00', 'Asia/Kolkata'));
+        [$agent, $order, $incident] = $this->createCase('RDS-WA-GUIDE');
+
+        WhatsAppTemplateDispatch::query()->create([
+            'incident_id' => $incident->id,
+            'order_id' => $order->id,
+            'template_key' => 'driver_installation_guide',
+            'template_name' => 'driver_installation_guide',
+            'template_display_name' => 'Driver Installation Guide Sent',
+            'template_purpose' => 'Driver installation',
+            'trigger_source' => WhatsAppTemplateTriggerSource::Manual,
+            'status' => WhatsAppTemplateDispatchStatus::Sent,
+            'customer_phone' => '9876543210',
+            'dispatched_at' => Carbon::parse('2026-12-16 12:00:00', 'Asia/Kolkata'),
+        ]);
+
+        $feed = app(Customer360ConversationFeedPresenter::class)->forIncident($incident->fresh(['order']), $agent);
+        $whatsapp = collect($feed['entries'])->first(
+            fn (array $entry): bool => ($entry['channel'] ?? '') === 'WhatsApp'
+                && str_contains((string) ($entry['preview'] ?? ''), 'Driver Installation Guide Sent'),
+        );
+
+        $this->assertNotNull($whatsapp);
+        $this->assertSame('sent', $whatsapp['status']);
+        $this->assertSame('12:00 PM', $whatsapp['time_short']);
+
+        $html = view('customer-360.partials.conversation-feed', [
+            'conversationFeed' => $feed,
+            'healthCard' => [
+                'last_whatsapp' => [
+                    'status' => 'sent',
+                    'last_sent_label' => '16 Dec, 12:00 PM',
+                ],
+                'last_email' => ['status' => 'not_sent'],
+            ],
+        ])->render();
+
+        $this->assertStringContainsString('data-c360-feed-status="whatsapp"', $html);
+        $this->assertStringContainsString('16 Dec, 12:00 PM', $html);
+        $this->assertStringContainsString('Driver Installation Guide Sent', $html);
+        $this->assertStringContainsString('aria-label="WhatsApp"', $html);
+        $this->assertStringNotContainsString('WhatsApp · Driver Installation Guide Sent', $html);
     }
 
     /**

@@ -11,6 +11,13 @@
     use App\Support\Timeline\TimelineActorPresenter;
 
     $isNestedRaw = (bool) $nestedRaw;
+    $displayTitle = trim($event->title);
+    $displayTitleLower = strtolower($displayTitle);
+    if (str_contains($displayTitleLower, 'transaction id')) {
+        $displayTitle = str_contains($displayTitleLower, 'update') || str_contains($displayTitleLower, 'correct')
+            ? 'Service Reference updated'
+            : 'Service Reference assigned';
+    }
     $isInternalNote = $event->type === TimelineEventType::InternalNote;
     $isIncomingEmail = str_starts_with($event->dedupeKey, 'incoming_email:');
     $isOutgoingEmail = str_starts_with($event->dedupeKey, 'outgoing_email:');
@@ -55,7 +62,7 @@
             default => null,
         };
     }
-    $lineLabel = $isCommunicationRow && $communicationLine !== '' ? $communicationLine : trim($event->title);
+    $lineLabel = $isCommunicationRow && $communicationLine !== '' ? $communicationLine : $displayTitle;
     $inlineDetail = trim((string) ($event->contextLine ?: $event->summary ?: ''));
     if ($inlineDetail === '' || $inlineDetail === $lineLabel || str_contains($lineLabel, $inlineDetail)) {
         $inlineDetail = '';
@@ -106,12 +113,14 @@
             </summary>
             <div class="c360-comm-collapse-body">
     @endif
-    <div class="c360-activity-item-indicator" aria-hidden="true"></div>
+    @if(! $isNestedRaw)
+        <div class="c360-activity-item-indicator" aria-hidden="true"></div>
+    @endif
 
     <div class="c360-activity-item-body">
         <div class="c360-activity-item-header">
             <div class="c360-activity-item-title-row">
-                <h5 class="c360-activity-item-title">{{ $event->title }}</h5>
+                <h5 class="c360-activity-item-title">{{ $displayTitle }}</h5>
                 @if($event->statusLabel)
                     <span @class([
                         'timeline-status-chip',

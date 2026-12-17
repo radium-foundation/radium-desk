@@ -57,6 +57,15 @@
                 'Note' => 'bi-sticky',
                 default => 'bi-chat-dots',
             };
+            $iconOnlyChannel = in_array($channel, ['Email', 'Note', 'WhatsApp'], true);
+            $statusPill = match ($status) {
+                'sent' => 'Sent',
+                'delivered' => 'Delivered',
+                'opened' => 'Opened',
+                'failed' => 'Failed',
+                'bounced' => 'Bounced',
+                default => null,
+            };
             $details = is_array($entry['details'] ?? null) ? $entry['details'] : [];
             $preview = (string) ($entry['preview'] ?? '');
             $inbound = $attribution === 'Customer';
@@ -67,14 +76,23 @@
                  @if($index >= $previewLimit) data-c360-v2-feed-extra hidden @endif>
             <details class="c360-feed-comm" data-c360-feed-comm>
                 <summary class="c360-feed-comm-summary">
-                    <i class="bi {{ $icon }}" aria-hidden="true"></i>
+                    <i class="bi {{ $icon }}"
+                       @if($iconOnlyChannel)
+                           role="img"
+                           title="{{ $channel }}"
+                           aria-label="{{ $channel }}"
+                       @else
+                           aria-hidden="true"
+                       @endif></i>
                     <span class="c360-feed-comm-line">
-                        {{ $channel }}
+                        @if(! $iconOnlyChannel)
+                            {{ $channel }}
+                        @endif
                         @if($summaryPurpose !== '')
-                            · {{ $summaryPurpose }}
+                            @if(! $iconOnlyChannel) · @endif{{ $summaryPurpose }}
                         @endif
                         @if($source !== '')
-                            ·
+                            @if(! $iconOnlyChannel || $summaryPurpose !== '') · @endif
                             @if($attribution !== null)
                                 <span data-c360-v2-feed-attribution>{{ $source }}</span>
                             @else
@@ -82,13 +100,11 @@
                             @endif
                         @endif
                         @if($time !== '')
-                            · {{ $time }}
+                            @if(! $iconOnlyChannel || $summaryPurpose !== '' || $source !== '') · @endif{{ $time }}
                         @endif
                     </span>
-                    @if($status === 'sent')
-                        <span class="c360-feed-comm-pill">Sent</span>
-                    @elseif($status === 'failed')
-                        <span class="c360-feed-comm-pill is-failed">Failed</span>
+                    @if($statusPill !== null)
+                        <span @class(['c360-feed-comm-pill', 'is-failed' => in_array($statusPill, ['Failed', 'Bounced'], true)])>{{ $statusPill }}</span>
                     @endif
                     <i class="bi bi-chevron-down c360-feed-comm-chevron" aria-hidden="true"></i>
                 </summary>
