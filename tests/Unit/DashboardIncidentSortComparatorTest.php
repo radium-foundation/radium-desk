@@ -30,6 +30,30 @@ class DashboardIncidentSortComparatorTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_ready_queue_pins_high_priority_within_same_sla_band(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-07-19 12:00:00'));
+
+        $user = User::factory()->create();
+        $user->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $createdAt = now()->subHours(3);
+
+        $highPriority = $this->createPendingIncident($user, 'RD-HP-PIN', highPriority: true, createdAt: $createdAt);
+        $normal = $this->createPendingIncident($user, 'RD-NORMAL-PIN', highPriority: false, createdAt: $createdAt);
+
+        $comparator = new DashboardIncidentSortComparator(new NullDashboardAttentionScoreCalculator());
+
+        $sorted = $comparator
+            ->sort(collect([$normal, $highPriority]), filter: 'pending_admin')
+            ->values();
+
+        $this->assertSame(
+            [$highPriority->id, $normal->id],
+            $sorted->pluck('id')->all(),
+        );
+    }
+
     public function test_sorts_by_dashboard_rank_then_created_at(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-07-19 12:00:00'));

@@ -181,6 +181,44 @@ describe('live dashboard polling modes', () => {
         expect(isPollingActive()).toBe(false);
     });
 
+    it('runs an immediate catch-up poll when the tab was hidden longer than fifteen seconds', async () => {
+        const pageRoot = document.getElementById('dashboard-page');
+        const refreshDashboard = vi.fn().mockResolvedValue(undefined);
+        const reconcileReadyQueueMembership = vi.fn().mockResolvedValue(null);
+        let visibilityState = 'visible';
+
+        configureDashboardPolling({
+            refreshDashboard,
+            reconcileReadyQueueMembership,
+            getWorkspaceSession: () => ({
+                isActive: () => false,
+                onIdle: vi.fn(),
+            }),
+        });
+
+        Object.defineProperty(document, 'visibilityState', {
+            configurable: true,
+            get: () => visibilityState,
+        });
+
+        startHeartbeatPolling(pageRoot);
+
+        visibilityState = 'hidden';
+        document.dispatchEvent(new Event('visibilitychange'));
+
+        await vi.advanceTimersByTimeAsync(16_000);
+
+        reconcileReadyQueueMembership.mockClear();
+
+        visibilityState = 'visible';
+        document.dispatchEvent(new Event('visibilitychange'));
+
+        await Promise.resolve();
+
+        expect(reconcileReadyQueueMembership).toHaveBeenCalledTimes(1);
+        expect(reconcileReadyQueueMembership.mock.calls[0][1]).toBe('poll_heartbeat');
+    });
+
     it('does not leave a heartbeat timer running after startHeartbeatPolling', async () => {
         const pageRoot = document.getElementById('dashboard-page');
 

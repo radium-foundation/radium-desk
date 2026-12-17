@@ -1,3 +1,20 @@
+## 4.2.191 — Unreleased — Ready Queue model-aware search, high-priority pin, tab-focus catch-up (P22)
+
+- **P22:** Ready Queue quick search resolves known device model shorthands in the existing search box and matches **only** the case’s current `displayDeviceModelName()` (fixes `mfs 110` vs `MIS 100` and `MIS` vs customer *Mishra* on `MSO E3`).
+- **P22:** Admin Ready Queue (`pending_admin`) pins `high_priority` cases above normal cases while preserving existing SLA / attention tie-break order within each group.
+- **P22:** Dashboard live polling triggers an immediate catch-up refresh when the tab returns visible after **>15s** hidden (before resuming the heartbeat interval).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+
+## 4.2.190 — 2026-12-17 — Finance Radium Money customer search and Maker-Checker manual credit (PR #672)
+
+- **PR #672:** Finance **Radium Money** at **`/finance/radium-money`** — customer search and **Maker-Checker** manual credit workflow with `cash_balance` and `source_system = radiumbox.com`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261216T203006Z`** (`cloud_uploaded`, `artifacts_verified=true`, code-only, **0** migrations / **0** prod DB writes, `<24h`).
+- Rollback target: **v4.2.189** / **`63067bb72`** (short **`63067bb`**).
+- Application merge (PR #672 squash): **`a70d4b0f9`** (short **`a70d4b0`**).
+
 ## 4.2.189 — 2026-12-17 — Customer 360 Radium Money wallet ledger and tab polish (P11–P12 / PR #671)
 
 - **P11 (PR #671):** Customer 360 **Radium Money** stitch toggle, wallet ledger tab, and compact wallet history read path (verified-customer identity gates, enquiry resolution, authority-gap warnings).
