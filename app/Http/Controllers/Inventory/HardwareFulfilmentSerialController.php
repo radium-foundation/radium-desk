@@ -61,7 +61,9 @@ use App\Services\HardwareFulfilment\HardwareShipmentEligibility;
 use App\Services\HardwareFulfilment\HardwareShipmentOperationalVisibilityBuilder;
 use App\Services\HardwareFulfilment\HardwareShipmentOrchestrationService;
 use App\Services\HardwareFulfilment\HardwareShipmentService;
+use App\Services\CustomerCorrection\CustomerCorrectionEligibilityService;
 use App\Services\Operations\OperationsRoleService;
+use App\Services\StatutoryInvoice\BuyerGstin;
 use App\Support\HardwareFulfilment\HardwareFulfilmentAccess;
 use App\Support\HardwareFulfilment\HardwareReturnSerialReleaseAccess;
 use App\Support\Inventory\InventoryBranchScope;
@@ -506,6 +508,15 @@ class HardwareFulfilmentSerialController extends Controller
             }
         }
 
+        $incidentId = $this->incidentIdFor($fulfilment);
+        $fulfilment->loadMissing('commerceOrder');
+        $storedBuyerGstin = $fulfilment->commerceOrder?->buyer_gstin;
+        $storedBuyerGstin = is_string($storedBuyerGstin) ? trim($storedBuyerGstin) : '';
+        $buyerGstinInvalid = $storedBuyerGstin !== '' && ! BuyerGstin::isValid($storedBuyerGstin);
+        $buyerGstin = $storedBuyerGstin === ''
+            ? null
+            : ($buyerGstinInvalid ? $storedBuyerGstin : BuyerGstin::normalize($storedBuyerGstin));
+
         return view('inventory.hardware-fulfilments.fragments.action-dialog', [
             'fulfilment' => $fulfilment,
             'row' => $row,
@@ -517,7 +528,10 @@ class HardwareFulfilmentSerialController extends Controller
                 && app(HardwarePhysicalStockCommitment::class)->isQuantityOnlyOrder($fulfilment->commerceOrder),
             'searchUrl' => route('inventory.hardware-fulfilments.serials.search', $fulfilment),
             'showUrl' => route('inventory.hardware-fulfilments.show', $fulfilment),
-            'incidentId' => $this->incidentIdFor($fulfilment),
+            'incidentId' => $incidentId,
+            'buyerGstin' => $buyerGstin,
+            'buyerGstinInvalid' => $buyerGstinInvalid,
+            'correctCustomerDetailsUrl' => $this->correctCustomerDetailsUrl($request, $incidentId),
             'prepError' => $prepError,
         ]);
     }
@@ -936,6 +950,29 @@ class HardwareFulfilmentSerialController extends Controller
                 ? route('inventory.hardware-fulfilments.action-dialog', $fulfilment)
                 : null,
             'manifest_url' => $ready->manifestUrl,
+        ]);
+    }
+
+    private function correctCustomerDetailsUrl(Request $request, ?int $incidentId): ?string
+    {
+        if ($incidentId === null || $request->user() === null) {
+            return null;
+        }
+
+        $incident = Incident::query()->find($incidentId);
+        if ($incident === null) {
+            return null;
+        }
+
+        if (! app(CustomerCorrectionEligibilityService::class)->canShowAction($incident, $request->user())) {
+            return null;
+        }
+
+        return route('incidents.components.show', [
+            'incident' => $incident,
+            'component' => 'correct-customer-details',
+            'context' => 'dashboard',
+            'focus' => 'gstin',
         ]);
     }
 

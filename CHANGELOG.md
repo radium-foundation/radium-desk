@@ -1,3 +1,7 @@
+## Unreleased
+
+- **P25:** Correct Customer Details can fix or clear an invalid hardware Buyer GSTIN before invoicing, and Issue Invoice opens that correction when the GSTIN is invalid.
+
 ## 4.2.191 — Unreleased — Ready Queue model-aware search, high-priority pin, tab-focus catch-up (P22)
 
 - **P22:** Ready Queue quick search resolves known device model shorthands in the existing search box and matches **only** the case’s current `displayDeviceModelName()` (fixes `mfs 110` vs `MIS 100` and `MIS` vs customer *Mishra* on `MSO E3`).

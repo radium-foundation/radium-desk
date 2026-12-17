@@ -1,4 +1,8 @@
 import * as bootstrap from 'bootstrap';
+import { initCorrectCustomerDetailsDialog } from './workspace/correct-customer-details-dialog';
+import { WORKSPACE_LOADING_HTML } from './workspace/busy-state';
+import { setActiveWorkspaceContext } from './workspace/context';
+import { initWorkspaceDialogShell } from './workspace/dialog-shell';
 import { csrfToken, workspaceFetch, workspaceFetchHeaders } from './workspace/http';
 
 export const SERIAL_ALLOCATE_MESSAGES = {
@@ -839,11 +843,69 @@ export const openDialog = async (url) => {
     return root;
 };
 
+export const openLinkedWorkspaceModal = async (url) => {
+    const host = modalHost();
+    const content = modalContent();
+    if (!host || !content || !url) {
+        return;
+    }
+
+    host.classList.remove('workspace-modal--compact', 'workspace-modal--action');
+
+    let parsedUrl = null;
+    try {
+        parsedUrl = new URL(url, window.location.origin);
+    } catch {
+        parsedUrl = null;
+    }
+
+    const incidentMatch = String(url).match(/\/incidents\/(\d+)\//);
+    if (incidentMatch) {
+        host.dataset.workspaceIncidentId = incidentMatch[1];
+    }
+
+    const context = parsedUrl?.searchParams.get('context');
+    if (context) {
+        setActiveWorkspaceContext(host, context);
+    }
+
+    content.innerHTML = WORKSPACE_LOADING_HTML;
+    bootstrap.Modal.getOrCreateInstance(host).show();
+
+    const response = await workspaceFetch(url, {
+        headers: workspaceFetchHeaders('text/html'),
+    });
+    if (!response.ok) {
+        content.innerHTML = '<div class="p-4 text-danger small" role="alert">Unable to open Correct Customer Details.</div>';
+        return;
+    }
+
+    content.innerHTML = await response.text();
+    initCorrectCustomerDetailsDialog(content);
+    initWorkspaceDialogShell(host, content);
+};
+
 export const initHardwareActionDialog = (options = {}) => {
     showToast = options.showToast ?? showToast;
     bindMeasuredParcelForms(document);
     bindExternalCourierForm(document);
     initHardwareSerialSummaries();
+
+    document.addEventListener('click', (event) => {
+        const workspaceTrigger = event.target.closest('[data-hardware-open-workspace-modal]');
+        if (!workspaceTrigger) {
+            return;
+        }
+
+        const workspaceUrl = workspaceTrigger.getAttribute('data-hardware-open-workspace-modal');
+        if (!workspaceUrl) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        void openLinkedWorkspaceModal(workspaceUrl);
+    });
 
     document.addEventListener('click', (event) => {
         const trigger = event.target.closest('[data-hardware-action-dialog]');

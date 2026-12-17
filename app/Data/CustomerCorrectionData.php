@@ -9,5 +9,7 @@ readonly class CustomerCorrectionData
         public ?string $customerPhone,
         public ?string $customerEmail,
         public ?string $reason,
+        public bool $buyerGstinProvided = false,
+        public ?string $buyerGstin = null,
     ) {}
 }
