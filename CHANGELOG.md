@@ -1,6 +1,11 @@
-## Unreleased
+## 4.2.192 — 2026-12-17 — Hardware buyer GSTIN correction and Issue Invoice bridge (P25 / PR #675)
 
-- **P25:** Correct Customer Details can fix or clear an invalid hardware Buyer GSTIN before invoicing, and Issue Invoice opens that correction when the GSTIN is invalid.
+- **P25 (PR #675):** **Correct Customer Details** can fix or clear an invalid hardware **Buyer GSTIN** before invoicing (strict GSTIN check digit + audit trail); **Issue Invoice** opens that correction when the GSTIN is invalid.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`<24h`** (`cloud_uploaded`, code-only, **0** migrations / **0** prod DB writes).
+- Rollback target: **v4.2.191** / **`c1283414c`** (short **`c128341`**).
+- Application merge (PR #675 squash): **`fed47b93f`** (short **`fed47b9`**).
 
 ## 4.2.191 — Unreleased — Ready Queue model-aware search, high-priority pin, tab-focus catch-up (P22)
 
