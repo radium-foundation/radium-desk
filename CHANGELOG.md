@@ -1,3 +1,13 @@
+## 4.2.189 — 2026-12-17 — Customer 360 Radium Money wallet ledger and tab polish (P11–P12 / PR #671)
+
+- **P11 (PR #671):** Customer 360 **Radium Money** stitch toggle, wallet ledger tab, and compact wallet history read path (verified-customer identity gates, enquiry resolution, authority-gap warnings).
+- **P12 (PR #671):** Wallet tab visual hierarchy — slim meta strip, filters hidden for short ledgers, two-line transaction rows, calmer **Details** disclosure (`wallet-tab.blade.php`, `app.css`, drawer wallet hooks preserved).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261216T203006Z`** (`cloud_uploaded`, `artifacts_verified=true`, code-only, **0** migrations / **0** prod DB writes, `<24h`).
+- Rollback target: **v4.2.188** / **`db04d95ca`** (short **`db04d95`**).
+- Application merge (PR #671 squash): **`63067bb72`** (short **`63067bb`**).
+
 ## 4.2.188 — 2026-12-17 — Customer 360 compact polish, Ready Queue serial badge cleanup, Morpho 1→I autocorrect (P5 / PR #667, PR #668)
 
 - **P3 (PR #667):** Compact Customer 360 conversation feed and business timeline rows (denser typography, trimmed metadata, timeline title presenter polish).
