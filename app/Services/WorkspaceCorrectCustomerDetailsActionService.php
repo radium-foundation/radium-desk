@@ -10,6 +10,7 @@ use App\Data\Workspace\WorkspaceRequestContext;
 use App\Models\Incident;
 use App\Models\User;
 use App\Services\CustomerCorrection\CustomerCorrectionEligibilityService;
+use App\Services\StatutoryInvoice\BuyerGstin;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -50,6 +51,14 @@ class WorkspaceCorrectCustomerDetailsActionService
         }
 
         try {
+            $buyerGstinProvided = array_key_exists('buyer_gstin', $payload) || ! empty($payload['clear_buyer_gstin']);
+            $buyerGstin = null;
+            if ($buyerGstinProvided) {
+                $buyerGstin = ! empty($payload['clear_buyer_gstin'])
+                    ? null
+                    : BuyerGstin::normalize(is_string($payload['buyer_gstin'] ?? null) ? $payload['buyer_gstin'] : null);
+            }
+
             $this->correctionService->apply(
                 $order,
                 new CustomerCorrectionData(
@@ -57,6 +66,8 @@ class WorkspaceCorrectCustomerDetailsActionService
                     customerPhone: $this->nullableString($payload['customer_phone'] ?? null),
                     customerEmail: $this->nullableString($payload['customer_email'] ?? null),
                     reason: trim((string) ($payload['reason'] ?? '')),
+                    buyerGstinProvided: $buyerGstinProvided,
+                    buyerGstin: $buyerGstin,
                 ),
                 $actor,
             );

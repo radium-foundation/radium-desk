@@ -8,12 +8,21 @@
     'canCorrectDeviceModel' => false,
     'canCorrectDeviceIdentity' => false,
     'variant' => 'sidebar',
+    'hardwareProductSummary' => null,
+    'hardwareAllocatedSerials' => [],
 ])
 
 @php
-    $serialNumber = filled($order?->serial_number) ? trim((string) $order->serial_number) : null;
+    $allocatedSerials = collect($hardwareAllocatedSerials ?? [])
+        ->map(fn ($serial) => trim((string) $serial))
+        ->filter()
+        ->values();
+    $serialNumber = $allocatedSerials->isNotEmpty()
+        ? $allocatedSerials->implode(', ')
+        : (filled($order?->serial_number) ? trim((string) $order->serial_number) : null);
     $orderId = $order?->order_id;
-    $productName = $order?->displayDeviceModelName();
+    $hardwareProduct = is_string($hardwareProductSummary ?? null) ? trim($hardwareProductSummary) : '';
+    $productName = $hardwareProduct !== '' ? $hardwareProduct : $order?->displayDeviceModelName();
     $orderDate = $order?->displayOrderDate();
     $lastUpdated = $order?->updated_at;
     $lastUpdatedBy = $order?->updater?->name;

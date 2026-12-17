@@ -13,10 +13,14 @@ use App\Enums\ServiceCaseCloseReasonForClosing;
 use App\Enums\ServiceCaseCloseResolutionType;
 use App\Enums\WaitingReason;
 use App\Enums\WhatsAppTemplate;
+use App\Enums\StatutoryInvoiceSourceType;
 use App\Enums\WorkspaceActionType;
 use App\Enums\WorkspaceComponent;
+use App\Models\CommerceOrder;
+use App\Models\HardwareFulfilment;
 use App\Models\Incident;
 use App\Models\Order;
+use App\Models\StatutoryInvoice;
 use App\Models\RefundRequest;
 use App\Models\Remark;
 use App\Models\User;
@@ -38,6 +42,7 @@ use App\Services\Notifications\NotificationChannelAvailabilityService;
 use App\Services\SerialCorrection\SerialCorrectionEligibilityService;
 use App\Services\SerialValidation\SerialInsightService;
 use App\Services\SerialValidation\SerialValidationService;
+use App\Services\StatutoryInvoice\BuyerGstin;
 use Illuminate\Auth\Access\AuthorizationException;
 
 class WorkspaceComponentService
@@ -449,6 +454,10 @@ class WorkspaceComponentService
 
         $incident->loadMissing('order');
         $order = $incident->order;
+        $commerceOrder = $this->linkedCommerceOrder($order);
+        $invoiceIssued = $commerceOrder !== null && $this->commerceOrderHasIssuedStatutoryInvoice($commerceOrder);
+        $buyerGstin = BuyerGstin::normalize(is_string($commerceOrder?->buyer_gstin) ? $commerceOrder->buyer_gstin : null);
+        $hardware = $this->hardwareCorrectionSidebar($order, $commerceOrder);
 
         return [
             'workspaceActionUrl' => route('incidents.workspace.correct-customer-details', $incident),
@@ -456,6 +465,14 @@ class WorkspaceComponentService
             'customerName' => $order?->customer_name,
             'customerPhone' => $order?->customer_phone,
             'customerEmail' => $order?->customer_email,
+            'hasCommerceOrder' => $commerceOrder !== null,
+            'buyerGstin' => $buyerGstin,
+            'buyerGstinInvalid' => $buyerGstin !== null && $buyerGstin !== '' && ! BuyerGstin::isValid($buyerGstin),
+            'canEditBuyerGstin' => $commerceOrder !== null && ! $invoiceIssued,
+            'buyerGstinLockedReason' => $invoiceIssued ? 'Locked — GST invoice already issued.' : null,
+            'focusBuyerGstin' => request()->query('focus') === 'gstin',
+            'hardwareProductSummary' => $hardware['product'],
+            'hardwareAllocatedSerials' => $hardware['serials'],
             'canCorrectSerialNumber' => $order !== null
                 && auth()->user() !== null
                 && $this->serialCorrectionEligibilityService->canShowAction($incident, auth()->user()),
@@ -465,6 +482,109 @@ class WorkspaceComponentService
             'canCorrectDeviceIdentity' => $order !== null
                 && auth()->user() !== null
                 && $this->identityCorrectionEligibilityEvaluator->canCorrectDeviceIdentity($incident, auth()->user()),
+        ];
+    }
+
+    private function linkedCommerceOrder(?Order $order): ?CommerceOrder
+    {
+        if ($order === null) {
+            return null;
+        }
+
+        return CommerceOrder::query()
+            ->where(function ($query) use ($order): void {
+                $query->where('support_order_id', $order->id);
+
+                if (filled($order->order_id)) {
+                    $query->orWhere('source_id', $order->order_id);
+                }
+            })
+            ->orderByRaw('case when support_order_id = ? then 0 else 1 end', [$order->id])
+            ->first();
+    }
+
+    private function commerceOrderHasIssuedStatutoryInvoice(CommerceOrder $commerceOrder): bool
+    {
+        if ($commerceOrder->statutory_invoice_id !== null) {
+            return true;
+        }
+
+        return StatutoryInvoice::query()
+            ->where('channel', $commerceOrder->channel)
+            ->where('source_type', StatutoryInvoiceSourceType::CommerceOrder->value)
+            ->where('source_id', $commerceOrder->source_id)
+            ->exists();
+    }
+
+    /**
+     * @return array{product: ?string, serials: list<string>}
+     */
+    private function hardwareCorrectionSidebar(?Order $order, ?CommerceOrder $commerceOrder): array
+    {
+        $empty = ['product' => null, 'serials' => []];
+
+        if ($order === null && $commerceOrder === null) {
+            return $empty;
+        }
+
+        $fulfilment = HardwareFulfilment::query()
+            ->with(['serials', 'commerceOrder.items'])
+            ->where(function ($query) use ($order, $commerceOrder): void {
+                $applied = false;
+
+                if ($order !== null) {
+                    $query->where('support_order_id', $order->id);
+                    $applied = true;
+
+                    if (filled($order->order_id)) {
+                        $query->orWhere('source_id', $order->order_id);
+                    }
+                }
+
+                if ($commerceOrder !== null) {
+                    if ($applied) {
+                        $query->orWhere('commerce_order_id', $commerceOrder->id);
+                    } else {
+                        $query->where('commerce_order_id', $commerceOrder->id);
+                    }
+                }
+            })
+            ->first();
+
+        if ($fulfilment === null) {
+            return $empty;
+        }
+
+        $items = $fulfilment->commerceOrder?->items;
+        if ($items === null || $items->isEmpty()) {
+            $commerceOrder?->loadMissing('items');
+            $items = $commerceOrder?->items;
+        }
+
+        $product = collect($items)->map(function ($item): string {
+            $label = trim((string) ($item->description ?? ''));
+            if ($label === '') {
+                $label = trim((string) ($item->sku ?? ''));
+            }
+            if ($label === '') {
+                return '';
+            }
+
+            $qty = (int) $item->qty;
+
+            return $qty > 1 ? $label.' · Qty '.$qty : $label;
+        })->filter()->implode(', ');
+
+        $serials = $fulfilment->serials
+            ->map(fn ($serial): string => strtoupper(trim((string) $serial->serial_number)))
+            ->filter(fn (string $serial): bool => $serial !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        return [
+            'product' => $product !== '' ? $product : null,
+            'serials' => $serials,
         ];
     }
 
