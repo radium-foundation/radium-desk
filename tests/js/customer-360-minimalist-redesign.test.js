@@ -28,7 +28,9 @@ describe('customer 360 minimalist markup', () => {
         expect(wallet).not.toContain('Central Wallet');
         expect(wallet).not.toContain('Central Wallet</p>');
         expect(wallet).not.toContain('One customer wallet');
+        expect(wallet).toContain('c360-wallet-kicker');
         expect(wallet).toContain('c360-wallet-id__value');
+        expect(wallet).not.toContain('c360-wallet-balance');
         expect(wallet).not.toContain('<code>{{ $wallet[\'masked_id\'] }}</code>');
         expect(wallet).toContain('$reservedAmount > 0');
         expect(wallet).toContain('$showWalletFilters');
@@ -104,7 +106,7 @@ describe('customer 360 wallet summary', () => {
                     ok: true,
                     status: 200,
                     json: async () => ({
-                        html: '<div data-wallet-ledger-root><p class="c360-wallet-balance">₹0.00</p></div>',
+                        html: '<div data-wallet-ledger-root><header class="c360-wallet-head"><p class="c360-wallet-meta"><span class="c360-wallet-kicker">Radium Money</span></p></header></div>',
                     }),
                 };
             }

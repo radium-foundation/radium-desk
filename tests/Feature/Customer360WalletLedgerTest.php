@@ -59,10 +59,12 @@ class Customer360WalletLedgerTest extends TestCase
 
         $html = $this->walletHtml($agent, $incident);
 
-        $this->assertStringNotContainsString('c360-wallet-kicker', $html);
+        $this->assertStringContainsString('c360-wallet-kicker', $html);
+        $this->assertStringContainsString('Radium Money', $html);
+        $this->assertStringNotContainsString('c360-wallet-balance', $html);
         $this->assertStringNotContainsString('One customer wallet', $html);
         $this->assertStringNotContainsString('Active reservations', $html);
-        $this->assertStringContainsString('₹399.00', $html);
+        $this->assertStringContainsString('+₹499.00', $html);
         $this->assertStringNotContainsString('<code>', $html);
         $this->assertStringContainsString('····90c5', $html);
         $this->assertStringNotContainsString(self::CWID, $html);
@@ -79,10 +81,14 @@ class Customer360WalletLedgerTest extends TestCase
         $this->assertStringContainsString('rdservice.in', $html);
         $this->assertStringContainsString('rdservice.net', $html);
         $this->assertStringContainsString('Reverses #58', $html);
-        $this->assertStringContainsString('credit', $html);
-        $this->assertStringContainsString('debit', $html);
-        $this->assertStringContainsString('reversal', $html);
+        $this->assertStringContainsString('data-entry-type="credit"', $html);
+        $this->assertStringContainsString('data-entry-type="debit"', $html);
+        $this->assertStringContainsString('data-entry-type="reversal"', $html);
+        $this->assertStringContainsString('>Credit<', $html);
+        $this->assertStringContainsString('>Debit<', $html);
+        $this->assertStringContainsString('>Reversal<', $html);
         $this->assertStringContainsString('users_wallet:2540', $html);
+        $this->assertStringNotContainsString('data-wallet-ledger-filter-form', $html);
     }
 
     public function test_wallet_tab_explains_authority_gap_without_inflating_balance(): void
@@ -114,7 +120,7 @@ class Customer360WalletLedgerTest extends TestCase
         $this->assertStringContainsString($reference, $html);
         $this->assertStringContainsString('original website\'s wallet', $html);
         $this->assertStringContainsString('Do not issue another credit', $html);
-        $this->assertStringContainsString('<p class="c360-wallet-balance">₹0.00</p>', $html);
+        $this->assertStringNotContainsString('c360-wallet-balance', $html);
     }
 
     public function test_browser_supplied_cwid_cannot_open_another_wallet(): void
@@ -139,7 +145,7 @@ class Customer360WalletLedgerTest extends TestCase
             'customer_email' => 'other-customer@example.com',
         ]);
 
-        $this->assertStringContainsString('₹399.00', $html);
+        $this->assertStringContainsString('+₹499.00', $html);
         $this->assertStringContainsString('RN172', $html);
         $this->assertStringNotContainsString('OTHER-WALLET-SECRET', $html);
         $this->assertStringNotContainsString($otherCwid, $html);
@@ -199,7 +205,7 @@ class Customer360WalletLedgerTest extends TestCase
 
         $html = $this->walletHtml($agent, $incident);
 
-        $this->assertStringContainsString('₹0.00', $html);
+        $this->assertStringNotContainsString('c360-wallet-balance', $html);
         $this->assertStringContainsString('No wallet transactions yet.', $html);
         $this->assertStringNotContainsString('No Central Wallet transactions recorded yet', $html);
         $this->assertStringNotContainsString('another website', $html);
@@ -292,7 +298,7 @@ class Customer360WalletLedgerTest extends TestCase
 
         $html = $this->walletHtml($agent, $incident);
 
-        $this->assertStringContainsString('<p class="c360-wallet-balance">₹0.00</p>', $html);
+        $this->assertStringNotContainsString('c360-wallet-balance', $html);
         $this->assertStringContainsString('REF-67395', $html);
         $this->assertStringContainsString('597.00', $html);
         $this->assertStringContainsString('Refund reconciliation required', $html);
@@ -436,7 +442,7 @@ class Customer360WalletLedgerTest extends TestCase
 
         $html = $this->walletHtml($agent, $incident->fresh());
 
-        $this->assertStringContainsString('₹399.00', $html);
+        $this->assertStringContainsString('+₹499.00', $html);
         $this->assertStringContainsString('····90c5', $html);
         $this->assertStringContainsString('RN172', $html);
         $this->assertStringNotContainsString(self::CWID, $html);
@@ -451,7 +457,7 @@ class Customer360WalletLedgerTest extends TestCase
 
         $html = $this->walletHtml($agent, $incident->fresh());
 
-        $this->assertStringContainsString('₹399.00', $html);
+        $this->assertStringContainsString('+₹499.00', $html);
         $this->assertStringContainsString('····90c5', $html);
         $this->assertStringNotContainsString(self::CWID, $html);
     }
@@ -517,9 +523,10 @@ class Customer360WalletLedgerTest extends TestCase
 
         $html = $this->walletHtml($agent, $incident);
 
-        $this->assertStringContainsString('₹6.00', $html);
-        $this->assertStringContainsString('Active reservations', $html);
+        $this->assertStringContainsString('+₹10.00', $html);
+        $this->assertStringContainsString('Reserved ₹', $html);
         $this->assertStringContainsString('₹4.00', $html);
+        $this->assertStringNotContainsString('c360-wallet-balance', $html);
     }
 
     public function test_operations_admin_and_superadmin_keep_wallet_access(): void
@@ -534,7 +541,7 @@ class Customer360WalletLedgerTest extends TestCase
             RolePermissionSeeder::ROLE_SUPERADMIN,
         ] as $role) {
             $html = $this->walletHtml($this->userWithRole($role), $incident);
-            $this->assertStringContainsString('₹399.00', $html);
+            $this->assertStringContainsString('+₹499.00', $html);
             $this->assertStringContainsString('RN172', $html);
         }
     }
@@ -599,8 +606,8 @@ class Customer360WalletLedgerTest extends TestCase
             ->assertSee('data-wallet-tab-url', false);
 
         $html = $this->walletHtml($specialist, $incident);
-        $this->assertStringContainsString('c360-wallet-balance', $html);
-        $this->assertStringContainsString('₹399.00', $html);
+        $this->assertStringNotContainsString('c360-wallet-balance', $html);
+        $this->assertStringContainsString('+₹499.00', $html);
         $this->assertStringNotContainsString('One customer wallet', $html);
     }
 
@@ -649,8 +656,9 @@ class Customer360WalletLedgerTest extends TestCase
         $this->assertStringContainsString('b288a7b9…4822', $html);
         $this->assertStringContainsString('data-copy-value="'.$sourceReference.'"', $html);
         $this->assertStringContainsString('data-copy-value="'.$correlationId.'"', $html);
-        $this->assertStringContainsString('INR', $html);
+        $this->assertStringNotContainsString('<dt>Currency</dt>', $html);
         $this->assertStringContainsString('rdservice.net', $html);
+        $this->assertStringContainsString('<dt>Business ref</dt>', $html);
         $this->assertStringContainsString('02 Oct 2026, 22:51', $html);
         $this->assertStringNotContainsString('<table', $html);
         $this->assertStringContainsString('.c360-wallet-line', $css);
@@ -791,7 +799,8 @@ class Customer360WalletLedgerTest extends TestCase
 
         $html = $this->walletHtml($agent, $incident);
 
-        $this->assertStringContainsString('<p class="c360-wallet-balance">₹125.00</p>', $html);
+        $this->assertStringNotContainsString('c360-wallet-balance', $html);
+        $this->assertStringContainsString('+₹125.00', $html);
         $this->assertStringContainsString('ENQ-RADIUM-MONEY', $html);
         $this->assertStringNotContainsString('so Radium Money is not shown', $html);
         $this->assertStringNotContainsString('temporarily unavailable', $html);
