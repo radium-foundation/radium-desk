@@ -65,13 +65,17 @@ readonly class SerialValidationResult
         );
     }
 
-    public static function warning(string $normalizedSerial, string $product, string $reason): self
-    {
+    public static function warning(
+        string $normalizedSerial,
+        string $product,
+        string $reason,
+        bool $corrected = false,
+    ): self {
         return new self(
             status: SerialValidationStatus::Warning,
             severity: SerialValidationSeverity::Warning,
             normalizedSerial: $normalizedSerial,
-            corrected: false,
+            corrected: $corrected,
             requiresRadiumBoxVerification: true,
             reason: $reason,
             product: $product,

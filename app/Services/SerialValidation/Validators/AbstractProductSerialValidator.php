@@ -21,12 +21,13 @@ abstract class AbstractProductSerialValidator implements ProductSerialValidator
         );
     }
 
-    protected function warning(string $normalizedSerial, string $reason): SerialValidationResult
+    protected function warning(string $normalizedSerial, string $reason, bool $corrected = false): SerialValidationResult
     {
         return SerialValidationResult::warning(
             normalizedSerial: $normalizedSerial,
             product: $this->product(),
             reason: $reason,
+            corrected: $corrected,
         );
     }
 

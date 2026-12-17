@@ -185,6 +185,40 @@ class DashboardServiceCasesTest extends TestCase
             ->assertSee('data-bs-title', false);
     }
 
+    public function test_ready_queue_valid_serial_omits_green_checkmark_and_keeps_exception_badges(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $this->createAdminOpenCase(
+            $admin,
+            'RD-MSO-VALID-SERIAL',
+            serialNumber: '2439I036064',
+            deviceModel: 'MSO E3',
+        );
+        $this->createAdminOpenCase(
+            $admin,
+            'RD-FM-WARN-SERIAL',
+            serialNumber: 'B47C11929',
+            deviceModel: 'Access FM220 L1',
+        );
+
+        $html = $this->actingAs($admin)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('2439I036064')
+            ->assertSee('B47C11929')
+            ->getContent();
+
+        $this->assertStringContainsString('serial-number-ready', $html);
+        $this->assertStringContainsString('copyable-identifier', $html);
+        $this->assertStringContainsString('oem-warranty-check-trigger', $html);
+        $this->assertStringContainsString('bi-box-arrow-up-right', $html);
+        $this->assertStringContainsString('serial-validation-indicator--warning', $html);
+        $this->assertStringNotContainsString('serial-validation-indicator--pass', $html);
+        $this->assertStringNotContainsString('aria-label="Serial verified:', $html);
+    }
+
     public function test_dashboard_grid_rows_open_customer360_via_click(): void
     {
         $agent = User::factory()->create();
