@@ -27,6 +27,7 @@ use App\Services\Operations\OperationsRoleService;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentSyncStore;
 use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use App\Support\Dashboard\DashboardIncidentSortComparator;
+use App\Support\Dashboard\DashboardServiceCaseModelQuickSearch;
 use App\Support\Dashboard\RecentActivityPresenter;
 use App\Support\Dashboard\ScheduledAppointmentRowBadgePresenter;
 use Database\Seeders\RolePermissionSeeder;
@@ -571,6 +572,12 @@ class DashboardService
 
         if ($tokens === []) {
             return true;
+        }
+
+        $modelQuickSearch = app(DashboardServiceCaseModelQuickSearch::class);
+
+        if ($modelQuickSearch->isModelScopedQuery($query)) {
+            return $modelQuickSearch->incidentMatchesModelScope($incident, $query);
         }
 
         $searchText = $this->serviceCaseSearchText($incident);

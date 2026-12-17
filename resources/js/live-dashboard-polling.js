@@ -14,6 +14,7 @@ export const POLL_MODE_HEARTBEAT = 'heartbeat';
 const DEFAULT_HEARTBEAT_MS = 60_000;
 const DEFAULT_HEARTBEAT_SLOW_MS = 5 * 60_000;
 const DEFAULT_USER_IDLE_MS = 5 * 60_000;
+const TAB_VISIBILITY_CATCH_UP_MS = 15_000;
 
 let pollTimeoutId = null;
 let pollingActive = false;
@@ -30,8 +31,13 @@ let pollWorkspaceReleaseHandler = null;
 let refreshDashboardFn = null;
 let reconcileReadyQueueMembershipFn = null;
 let getWorkspaceSessionFn = null;
+let pollTickInFlight = false;
+let tabHiddenAt = null;
 
 const runPollTick = async (activePageRoot, mode) => {
+    pollTickInFlight = true;
+
+    try {
     if (mode === POLL_MODE_LEGACY) {
         if (typeof refreshDashboardFn === 'function') {
             await refreshDashboardFn(activePageRoot, `poll_${mode}`);
@@ -49,6 +55,26 @@ const runPollTick = async (activePageRoot, mode) => {
     if (typeof refreshDashboardFn === 'function') {
         await refreshDashboardFn(activePageRoot, `poll_${mode}`, { kpisOnly: true });
     }
+    } finally {
+        pollTickInFlight = false;
+    }
+};
+
+const triggerVisibilityCatchUp = async (pageRoot, hiddenForMs) => {
+    if (
+        hiddenForMs < TAB_VISIBILITY_CATCH_UP_MS
+        || ! pollingActive
+        || pollPageRoot === null
+        || pollTickInFlight
+    ) {
+        return;
+    }
+
+    if (typeof refreshDashboardFn !== 'function' && typeof reconcileReadyQueueMembershipFn !== 'function') {
+        return;
+    }
+
+    await runPollTick(pageRoot, pollMode);
 };
 
 const heartbeatPollJitterMs = (intervalMs) => {
@@ -166,6 +192,14 @@ const bindPollingIntervalListeners = (pageRoot) => {
     }
 
     pollVisibilityHandler = () => {
+        if (document.visibilityState === 'hidden') {
+            tabHiddenAt = Date.now();
+        } else if (document.visibilityState === 'visible') {
+            const hiddenForMs = tabHiddenAt !== null ? Date.now() - tabHiddenAt : 0;
+            tabHiddenAt = null;
+            void triggerVisibilityCatchUp(pageRoot, hiddenForMs);
+        }
+
         reschedulePollingInterval(pageRoot);
     };
 
@@ -374,6 +408,7 @@ export const destroyPolling = () => {
     }
 
     pollWorkspaceReleaseHandler = null;
+    tabHiddenAt = null;
 };
 
 export const isPollingActive = () => pollingActive;

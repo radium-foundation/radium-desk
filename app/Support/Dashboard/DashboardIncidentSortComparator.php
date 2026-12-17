@@ -31,6 +31,7 @@ final class DashboardIncidentSortComparator
                 $left,
                 $right,
                 $prioritizeRecentAssignments,
+                $filter,
                 $now,
             ))
             ->values();
@@ -40,9 +41,18 @@ final class DashboardIncidentSortComparator
         Incident $left,
         Incident $right,
         bool $prioritizeRecentAssignments = false,
+        ?string $filter = null,
         ?Carbon $now = null,
     ): int {
         $now ??= now();
+
+        if ($filter === 'pending_admin') {
+            $highPriorityComparison = ($right->high_priority ? 1 : 0) <=> ($left->high_priority ? 1 : 0);
+
+            if ($highPriorityComparison !== 0) {
+                return $highPriorityComparison;
+            }
+        }
 
         if ($prioritizeRecentAssignments) {
             $updatedComparison = ($right->updated_at?->timestamp ?? 0) <=> ($left->updated_at?->timestamp ?? 0);
