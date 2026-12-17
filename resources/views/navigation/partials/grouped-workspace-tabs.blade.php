@@ -43,6 +43,9 @@
                         href="{{ $tab['url'] }}"
                         @if($active === $key) aria-current="page" @endif
                     >
+                        @if(! empty($tab['icon']))
+                            <x-dynamic-component :component="$tab['icon']" class="me-1" width="14" height="14" style="vertical-align: -0.15em;" />
+                        @endif
                         {{ $tab['label'] }}
                     </a>
                 </li>
@@ -66,6 +69,9 @@
                                     href="{{ $tab['url'] }}"
                                     @if($active === $key) aria-current="page" @endif
                                 >
+                                    @if(! empty($tab['icon']))
+                                        <x-dynamic-component :component="$tab['icon']" class="me-1" width="14" height="14" style="vertical-align: -0.15em;" />
+                                    @endif
                                     {{ $tab['label'] }}
                                 </a>
                             </li>
