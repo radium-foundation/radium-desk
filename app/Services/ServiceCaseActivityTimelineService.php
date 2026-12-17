@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\Automation\CustomerWaitingLifecycleService;
 use App\Services\Notifications\NotificationAuditTrailService;
 use App\Services\Notifications\NotificationDeliverySummaryFormatter;
+use App\Services\SerialValidation\MorphoFifthCharacterSerialCorrector;
 use App\Services\Workforce\AutoLeaveCaseRedistributionService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Collection;
@@ -27,6 +28,7 @@ class ServiceCaseActivityTimelineService
     public function __construct(
         private readonly AutomationIdentityService $automationIdentity,
         private readonly NotificationDeliverySummaryFormatter $deliverySummaryFormatter,
+        private readonly MorphoFifthCharacterSerialCorrector $morphoFifthCharacterSerialCorrector,
     ) {}
 
     public function forIncident(Incident $incident): Collection
@@ -361,16 +363,17 @@ class ServiceCaseActivityTimelineService
 
         if ($auditLog->auditable_type === (new Order)->getMorphClass()
             && $auditLog->event === 'serial.corrected_by_ira') {
+            $presentation = $this->morphoFifthCharacterSerialCorrector->timelinePresentation(
+                $auditLog->old_values,
+                $auditLog->new_values,
+            );
+
             return new ServiceCaseTimelineEntry(
                 occurredAt: $occurredAt,
                 type: ServiceCaseTimelineEntry::TYPE_STATUS,
                 actor: $this->automationIdentity->automationActor(),
-                title: 'Corrected by IRA',
-                body: sprintf(
-                    '%s → %s',
-                    (string) ($auditLog->old_values['serial_number'] ?? '—'),
-                    (string) ($auditLog->new_values['serial_number'] ?? '—'),
-                ),
+                title: $presentation['title'],
+                body: $presentation['detail'],
                 remark: null,
                 dedupeKey: "audit:{$auditLog->id}",
             );

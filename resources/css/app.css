@@ -2734,20 +2734,26 @@ a.dashboard-hardware-pagination__btn:focus {
 }
 
 .dashboard-cases-table thead th.case-serial-cell {
-    width: 6.75rem;
-    min-width: 6.75rem;
-    max-width: 7.25rem;
+    width: 10.75rem;
+    min-width: 10.75rem;
+    max-width: none;
+    padding-right: 1rem;
 }
 
 .dashboard-cases-table td.case-serial-cell {
     color: #868e96;
-    width: 6.75rem;
-    min-width: 6.75rem;
-    max-width: 7.25rem;
+    width: 10.75rem;
+    min-width: 10.75rem;
+    max-width: none;
+    padding-right: 1rem;
     white-space: nowrap;
     vertical-align: middle;
     position: relative;
     overflow: visible;
+}
+
+.dashboard-cases-table td.case-serial-cell .serial-number-ready {
+    gap: 0.5rem;
 }
 
 .dashboard-cases-table td.case-serial-cell .dashboard-u-serial-value {

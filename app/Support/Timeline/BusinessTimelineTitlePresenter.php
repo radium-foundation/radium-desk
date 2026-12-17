@@ -22,6 +22,15 @@ final class BusinessTimelineTitlePresenter
             return ['title' => $type->label().'.', 'summary' => ''];
         }
 
+        if (! ($isCluster && $count > 1) && strcasecmp(trim($primary->title), 'Serial auto-corrected') === 0) {
+            $summary = trim((string) ($primary->summary ?: $primary->detail ?: ''));
+
+            return [
+                'title' => 'Serial auto-corrected',
+                'summary' => $summary,
+            ];
+        }
+
         if (str_starts_with($primary->dedupeKey, ExternalCustomerCommunicationPresenter::DEDUPE_PREFIX)) {
             return [
                 'title' => trim($primary->title),

@@ -12,7 +12,9 @@ use App\Models\Order;
 use App\Models\RefundRequest;
 use App\Models\Remark;
 use App\Models\User;
+use App\Services\SerialValidation\MorphoFifthCharacterSerialCorrector;
 use App\Services\Workforce\AutoLeaveCaseRedistributionService;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class OrderActivityTimelineService
@@ -49,6 +51,7 @@ class OrderActivityTimelineService
 
     public function __construct(
         private readonly AutomationIdentityService $automationIdentity,
+        private readonly MorphoFifthCharacterSerialCorrector $morphoFifthCharacterSerialCorrector,
     ) {}
 
     public function forOrder(Order $order, ?int $limit = null): Collection
@@ -212,17 +215,7 @@ class OrderActivityTimelineService
                     ),
                 ]),
                 'serial.corrected_by_ira' => collect([
-                    new OrderTimelineEntry(
-                        occurredAt: $occurredAt,
-                        title: 'Corrected by IRA',
-                        detail: sprintf(
-                            '%s → %s',
-                            (string) ($auditLog->old_values['serial_number'] ?? '—'),
-                            (string) ($auditLog->new_values['serial_number'] ?? '—'),
-                        ),
-                        actor: $this->automationIdentity->automationActor(),
-                        dedupeKey: "audit:{$auditLog->id}",
-                    ),
+                    $this->iraSerialCorrectionEntry($auditLog, $occurredAt),
                 ]),
                 'order.identity.corrected' => collect([
                     new OrderTimelineEntry(
@@ -500,6 +493,22 @@ class OrderActivityTimelineService
         }
 
         return $incident?->assignee?->firstName() ?? 'Admin';
+    }
+
+    private function iraSerialCorrectionEntry(AuditLog $auditLog, Carbon $occurredAt): OrderTimelineEntry
+    {
+        $presentation = $this->morphoFifthCharacterSerialCorrector->timelinePresentation(
+            $auditLog->old_values,
+            $auditLog->new_values,
+        );
+
+        return new OrderTimelineEntry(
+            occurredAt: $occurredAt,
+            title: $presentation['title'],
+            detail: $presentation['detail'],
+            actor: $this->automationIdentity->automationActor(),
+            dedupeKey: "audit:{$auditLog->id}",
+        );
     }
 
     /**

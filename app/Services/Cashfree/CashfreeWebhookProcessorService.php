@@ -19,6 +19,7 @@ use App\Services\IncidentReferenceService;
 use App\Services\Inquiry\InquiryOrderLinkService;
 use App\Services\OrderIdentityLifecycleService;
 use App\Services\RadiumBox\RadiumBoxOrderSearchResponseMapper;
+use App\Services\SerialValidation\SerialValidationService;
 use App\Support\CashfreeRdServiceInMerchantOrderId;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -59,6 +60,7 @@ class CashfreeWebhookProcessorService
         private readonly AuditLogService $auditLogService,
         private readonly RadiumBoxOrderSearchResponseMapper $fieldNormalizer,
         private readonly OrderIdentityLifecycleService $identityLifecycle,
+        private readonly SerialValidationService $serialValidationService,
         private readonly CashfreeOrderCentralCustomerBindingService $cashfreeOrderCentralCustomerBindingService,
         private readonly CashfreeWebhookStageTiming $stageTiming,
     ) {}
@@ -661,7 +663,8 @@ class CashfreeWebhookProcessorService
      * @return array{
      *     order: Order,
      *     imported_fields: array<string, mixed>,
-     *     invalid_tags: list<array{tag: string, reason: string, raw: string|null, normalized: string|null}>
+     *     invalid_tags: list<array{tag: string, reason: string, raw: string|null, normalized: string|null}>,
+     *     morpho_serial_correction: array{original: string, corrected: string}|null
      * }
      */
     private function createOrder(array $payload, string $cfPaymentId, User $systemUser): array
@@ -700,10 +703,22 @@ class CashfreeWebhookProcessorService
             'updated_by' => $systemUser->id,
         ]);
 
+        $correction = $identity['morpho_serial_correction'] ?? null;
+
+        if (is_array($correction)) {
+            $this->serialValidationService->recordIraCorrection(
+                order: $order,
+                originalSerial: $correction['original'],
+                correctedSerial: $correction['corrected'],
+                actor: $systemUser,
+            );
+        }
+
         return [
             'order' => $order,
             'imported_fields' => $identity['imported_fields'],
             'invalid_tags' => $identity['invalid_tags'],
+            'morpho_serial_correction' => is_array($correction) ? $correction : null,
         ];
     }
 
@@ -715,7 +730,8 @@ class CashfreeWebhookProcessorService
      * @return array{
      *     attributes: array<string, mixed>,
      *     imported_fields: array<string, mixed>,
-     *     invalid_tags: list<array{tag: string, reason: string, raw: string|null, normalized: string|null}>
+     *     invalid_tags: list<array{tag: string, reason: string, raw: string|null, normalized: string|null}>,
+     *     morpho_serial_correction: array{original: string, corrected: string}|null
      * }
      */
     private function resolveOrderTagIdentity(array $payload, User $systemUser): array
@@ -723,6 +739,7 @@ class CashfreeWebhookProcessorService
         $attributes = [];
         $importedFields = [];
         $invalidTags = [];
+        $morphoSerialCorrection = null;
 
         $rawProductName = $this->payloadParser->orderTagProductName($payload);
 
@@ -788,6 +805,20 @@ class CashfreeWebhookProcessorService
                     raw: $rawSerial,
                 );
             } else {
+                $productName = is_string($attributes['product_name'] ?? null)
+                    ? $attributes['product_name']
+                    : null;
+                $correctedSerial = $this->serialValidationService->morphoFifthCharacterCorrection(
+                    $serialNumber,
+                    $productName,
+                );
+
+                $originalSerial = $serialNumber;
+
+                if ($correctedSerial !== null) {
+                    $serialNumber = $correctedSerial;
+                }
+
                 $existingOwner = Order::query()
                     ->where('serial_number', $serialNumber)
                     ->first(['id', 'order_id', 'serial_number']);
@@ -807,6 +838,13 @@ class CashfreeWebhookProcessorService
                         normalized: $serialNumber,
                     );
                 } else {
+                    if ($correctedSerial !== null) {
+                        $morphoSerialCorrection = [
+                            'original' => $originalSerial,
+                            'corrected' => $correctedSerial,
+                        ];
+                    }
+
                     $attributes['serial_number'] = $serialNumber;
                     $attributes['serial_entered_at'] = now();
                     $attributes['serial_entered_by_user_id'] = $systemUser->id;
@@ -819,6 +857,7 @@ class CashfreeWebhookProcessorService
             'attributes' => $attributes,
             'imported_fields' => $importedFields,
             'invalid_tags' => $invalidTags,
+            'morpho_serial_correction' => $morphoSerialCorrection,
         ];
     }
 

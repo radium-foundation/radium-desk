@@ -40,7 +40,11 @@ return [
         ],
         'MSO E3' => [
             'Morpho MSO1300 E3',
+            'Morpho MSO 1300',
+            'Morpho MSO1300',
             'MSO1300 E3',
+            'MSO 1300',
+            'MSO1300',
             'MSO E3',
         ],
     ],

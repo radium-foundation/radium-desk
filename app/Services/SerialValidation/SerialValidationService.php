@@ -25,6 +25,7 @@ class SerialValidationService
         private readonly AuditLogService $auditLogService,
         private readonly SerialPlaceholderService $placeholderService,
         private readonly CanonicalProductResolver $canonicalProductResolver,
+        private readonly MorphoFifthCharacterSerialCorrector $morphoFifthCharacterSerialCorrector,
         Mfs110SerialValidator $mfs110SerialValidator,
         Mis100SerialValidator $mis100SerialValidator,
         MsoE3SerialValidator $msoE3SerialValidator,
@@ -131,8 +132,26 @@ class SerialValidationService
         return $result;
     }
 
+    public function morphoFifthCharacterCorrection(string $serial, ?string $product): ?string
+    {
+        return $this->morphoFifthCharacterSerialCorrector->correctedSerial($serial, $product);
+    }
+
     public function recordIraCorrection(Order $order, string $originalSerial, string $correctedSerial, User $actor): void
     {
+        $originalSerial = strtoupper(trim($originalSerial));
+        $correctedSerial = strtoupper(trim($correctedSerial));
+        $morphoNote = $this->morphoFifthCharacterSerialCorrector->timelineNote($originalSerial, $correctedSerial);
+        $newValues = [
+            'serial_number' => $correctedSerial,
+            'original_serial' => $originalSerial,
+            'note' => $morphoNote ?? 'Corrected by IRA',
+        ];
+
+        if ($morphoNote !== null) {
+            $newValues['correction'] = MorphoFifthCharacterSerialCorrector::AUDIT_CORRECTION;
+        }
+
         $this->auditLogService->log(
             userId: $this->resolveAutomationUserId($actor),
             event: 'serial.corrected_by_ira',
@@ -140,10 +159,7 @@ class SerialValidationService
             oldValues: [
                 'serial_number' => $originalSerial,
             ],
-            newValues: [
-                'serial_number' => $correctedSerial,
-                'note' => 'Corrected by IRA',
-            ],
+            newValues: $newValues,
         );
     }
 

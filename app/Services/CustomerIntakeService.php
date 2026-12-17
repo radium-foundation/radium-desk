@@ -188,6 +188,8 @@ class CustomerIntakeService
         ?string $email = null,
     ): Incident {
         $normalizedSerial = null;
+        $originalSerial = null;
+        $validation = null;
 
         if ($intent->requiresSerial()) {
             if ($serialNumber === null || trim($serialNumber) === '') {
@@ -223,7 +225,7 @@ class CustomerIntakeService
         $inquiryOrderId = Order::inquiryOrderIdFromReference($reference);
         $customerEmail = is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
 
-        return DB::transaction(function () use ($user, $intent, $source, $customerName, $phone, $customerEmail, $normalizedSerial, $product, $notes, $highPriority, $assignOnCreate, $reference, $inquiryOrderId): Incident {
+        return DB::transaction(function () use ($user, $intent, $source, $customerName, $phone, $customerEmail, $normalizedSerial, $originalSerial, $validation, $product, $notes, $highPriority, $assignOnCreate, $reference, $inquiryOrderId): Incident {
             $order = Order::query()->create([
                 'order_id' => $inquiryOrderId,
                 'customer_name' => $customerName,
@@ -236,6 +238,15 @@ class CustomerIntakeService
                 'created_by' => $user->id,
                 'updated_by' => $user->id,
             ]);
+
+            if ($validation?->corrected === true && $originalSerial !== null && $normalizedSerial !== null) {
+                $this->serialValidationService->recordIraCorrection(
+                    order: $order,
+                    originalSerial: $originalSerial,
+                    correctedSerial: $normalizedSerial,
+                    actor: $user,
+                );
+            }
 
             $incident = $this->quickServiceRequestService->createForOrder(
                 user: $user,

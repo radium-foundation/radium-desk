@@ -34,7 +34,7 @@
     @if($isInquiry)
         —
     @elseif($isLocked && $order?->serial_number)
-        <div class="d-flex align-items-center gap-1">
+        <div class="d-flex align-items-center serial-number-ready">
             <x-copyable-identifier
                 :value="$order->serial_number"
                 class="serial-display-value dashboard-u-serial-value"

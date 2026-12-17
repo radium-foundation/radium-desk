@@ -14,15 +14,7 @@
 
 @if($validation)
     @if($compact)
-        @if($validation->severity === SerialValidationSeverity::Pass)
-            <span class="serial-validation-indicator serial-validation-indicator--pass"
-                  data-bs-toggle="tooltip"
-                  data-bs-placement="top"
-                  data-bs-title="{{ $validation->reason ?? 'Serial verified' }}"
-                  aria-label="Serial verified: {{ $validation->reason ?? 'Serial verified' }}">
-                <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
-            </span>
-        @elseif($validation->severity === SerialValidationSeverity::Warning)
+        @if($validation->severity === SerialValidationSeverity::Warning)
             <span class="serial-validation-indicator serial-validation-indicator--warning"
                   data-bs-toggle="tooltip"
                   data-bs-placement="top"

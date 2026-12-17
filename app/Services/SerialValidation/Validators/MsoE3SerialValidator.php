@@ -3,9 +3,14 @@
 namespace App\Services\SerialValidation\Validators;
 
 use App\Data\SerialValidationResult;
+use App\Services\SerialValidation\MorphoFifthCharacterSerialCorrector;
 
 class MsoE3SerialValidator extends AbstractProductSerialValidator
 {
+    public function __construct(
+        private readonly MorphoFifthCharacterSerialCorrector $fifthCharacterCorrector,
+    ) {}
+
     /** @var list<string> */
     private const REJECTED_PREFIXES = ['17', '18', '19', '21', '22'];
 
@@ -20,6 +25,13 @@ class MsoE3SerialValidator extends AbstractProductSerialValidator
     public function validate(string $serial): SerialValidationResult
     {
         $normalized = $this->normalize($serial);
+        $corrected = false;
+        $rewritten = $this->fifthCharacterCorrector->correctedSerial($normalized, $this->product());
+
+        if ($rewritten !== null) {
+            $normalized = $rewritten;
+            $corrected = true;
+        }
 
         if ($normalized === '') {
             return $this->invalid($normalized, 'Serial number is required.');
@@ -37,6 +49,7 @@ class MsoE3SerialValidator extends AbstractProductSerialValidator
                 return $this->warning(
                     $normalized,
                     'MSO E3 serial numbers with prefix '.$prefix.' need review.',
+                    corrected: $corrected,
                 );
             }
         }
@@ -68,7 +81,6 @@ class MsoE3SerialValidator extends AbstractProductSerialValidator
             );
         }
 
-        $corrected = false;
         $correctedFifthCharacter = $fifthCharacter;
 
         if (in_array($fifthCharacter, ['L', '1'], true)) {
