@@ -30,6 +30,12 @@
             $lineLabel = $summaryLine;
         }
     }
+    $compactIcon = null;
+    if ($compact) {
+        $compactPresentation = $item->compactPresentation();
+        $lineLabel = $compactPresentation['label'];
+        $compactIcon = $compactPresentation['icon'];
+    }
     if ($inlineDetail !== '' && ($inlineDetail === $lineLabel || str_contains($lineLabel, $inlineDetail))) {
         $inlineDetail = '';
     }
@@ -57,6 +63,9 @@
                     <time class="c360-timeline-line__date"
                           datetime="{{ $item->occurredAt->toIso8601String() }}"
                           title="{{ AppDateFormatter::timelineDatetime($item->occurredAt) }}">{{ $item->occurredAt->timezone(\App\Support\AppDateFormatter::timezone())->format('d M') }}</time>
+                    @if($compactIcon)
+                        <i class="bi {{ $compactIcon }} c360-timeline-line__icon" title="WhatsApp" aria-label="WhatsApp"></i>
+                    @endif
                     <span class="c360-timeline-line__label fw-medium text-dark">{{ $lineLabel }}</span>
                     @if(trim($item->title) !== '' && ! str_contains($lineLabel, trim($item->title)))
                         <span class="visually-hidden">{{ $item->title }}</span>
@@ -68,8 +77,8 @@
                 <span class="c360-raw-control">Details{{ $item->rawCount > 1 ? ' ('.$item->rawCount.')' : '' }}</span>
             </summary>
             <div class="c360-timeline-line__payload c360-business-timeline-item-raw-list" role="list">
-                    @if(filled($item->summary))
-                        <p class="c360-business-timeline-item-summary">{{ $item->summary }}</p>
+                    @if(filled($item->expandedSummary()))
+                        <p class="c360-business-timeline-item-summary">{{ $item->expandedSummary() }}</p>
                     @endif
                     @if($item->actionBadges !== [])
                         <ul class="c360-business-timeline-item-badges" aria-label="Actions taken">
@@ -109,6 +118,9 @@
                 <time class="c360-timeline-line__date"
                       datetime="{{ $item->occurredAt->toIso8601String() }}"
                       title="{{ AppDateFormatter::timelineDatetime($item->occurredAt) }}">{{ $item->occurredAt->timezone(\App\Support\AppDateFormatter::timezone())->format('d M') }}</time>
+                @if($compactIcon)
+                    <i class="bi {{ $compactIcon }} c360-timeline-line__icon" title="WhatsApp" aria-label="WhatsApp"></i>
+                @endif
                 <span class="c360-timeline-line__label fw-medium text-dark">{{ $lineLabel }}</span>
                 @if($inlineDetail !== '')
                     <span class="c360-timeline-line__detail">— {{ $inlineDetail }}</span>

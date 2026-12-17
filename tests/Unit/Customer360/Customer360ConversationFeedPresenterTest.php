@@ -75,4 +75,40 @@ class Customer360ConversationFeedPresenterTest extends TestCase
         $this->assertStringNotContainsString('{{1}}', $feed['entries'][0]['preview']);
         $this->assertNull($feed['entries'][0]['attribution']);
     }
+
+    public function test_matching_email_and_zeptomail_delivery_collapse_to_one_status_pill(): void
+    {
+        $presenter = new Customer360ConversationFeedPresenter(
+            $this->createMock(IncomingEmailConversationService::class),
+            null,
+            $this->createMock(WhatsAppCloudCustomerPhoneMatcher::class),
+        );
+
+        $feed = $presenter->present([
+            [
+                'channel' => 'Email',
+                'occurred_at' => '2026-12-16T12:00:00+05:30',
+                'preview' => 'Invoice attached',
+                'purpose' => 'Invoice attached',
+                'attribution' => null,
+                'view_url' => null,
+            ],
+            [
+                'channel' => 'Email',
+                'occurred_at' => '2026-12-16T12:00:40+05:30',
+                'preview' => 'Invoice attached',
+                'purpose' => 'Invoice attached',
+                'status' => 'delivered',
+                'delivery_record' => true,
+                'attribution' => null,
+                'view_url' => null,
+            ],
+        ]);
+
+        $this->assertCount(1, $feed['entries']);
+        $this->assertSame('Email', $feed['entries'][0]['channel']);
+        $this->assertSame('Invoice attached', $feed['entries'][0]['preview']);
+        $this->assertSame('delivered', $feed['entries'][0]['status']);
+        $this->assertArrayNotHasKey('delivery_record', $feed['entries'][0]);
+    }
 }

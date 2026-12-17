@@ -5,17 +5,20 @@ namespace App\Support\Customer360;
 use App\Enums\ExternalCustomerCommunicationChannel;
 use App\Enums\ExternalCustomerCommunicationStatus;
 use App\Enums\InteraktMessageDirection;
+use App\Enums\WhatsAppTemplateDispatchStatus;
 use App\Models\ExternalCustomerCommunication;
 use App\Models\Incident;
 use App\Models\InteraktMessage;
 use App\Models\Remark;
 use App\Models\User;
 use App\Models\WhatsAppCloudMessage;
+use App\Models\WhatsAppTemplateDispatch;
 use App\Models\ZeptomailOutboundEmail;
-use App\Services\WhatsAppCloud\WhatsAppCloudCustomerPhoneMatcher;
 use App\Services\IncomingEmail\IncomingEmailConversationService;
 use App\Services\Integrations\ExternalCustomerCommunicationDeskDuplicateMatcher;
+use App\Services\WhatsAppCloud\WhatsAppCloudCustomerPhoneMatcher;
 use App\Support\AppDateFormatter;
+use App\Support\Timeline\TimelineCommunicationTitleMapper;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 
@@ -45,6 +48,12 @@ final class Customer360ConversationFeedPresenter
             $entries[] = $entry;
         }
 
+        foreach ($this->whatsappDispatchEntries($incident) as $entry) {
+            $entries[] = $entry;
+        }
+
+        $entries = $this->dedupeWhatsappDispatches($entries);
+
         if ($user instanceof User) {
             foreach ($this->emailEntries($incident, $user) as $entry) {
                 $entries[] = $entry;
@@ -71,6 +80,8 @@ final class Customer360ConversationFeedPresenter
      */
     public function present(array $entries): array
     {
+        $entries = $this->mergeEmailDeliveryRecords($entries);
+
         usort($entries, function (array $left, array $right): int {
             $leftAt = (string) ($left['occurred_at'] ?? '');
             $rightAt = (string) ($right['occurred_at'] ?? '');
@@ -173,9 +184,6 @@ final class Customer360ConversationFeedPresenter
     /**
      * @return list<array<string, mixed>>
      */
-    /**
-     * @return list<array<string, mixed>>
-     */
     private function zeptomailEmailEntries(Incident $incident): array
     {
         return ZeptomailOutboundEmail::query()
@@ -191,14 +199,16 @@ final class Customer360ConversationFeedPresenter
             ->get()
             ->map(function (ZeptomailOutboundEmail $mail): array {
                 $subject = trim((string) ($mail->subject ?? ''));
-                $preview = trim($subject.' · ZeptoMail · '.$mail->statusLabel());
                 $entry = $this->entry(
                     channel: 'Email',
                     occurredAt: $mail->sent_at ?? $mail->created_at,
-                    preview: $preview,
+                    preview: $subject !== '' ? $subject : 'Email',
                     attribution: null,
                     viewUrl: null,
                 );
+                $entry['purpose'] = $subject !== '' ? $subject : 'Email';
+                $entry['status'] = $this->zeptomailStatus($mail);
+                $entry['delivery_record'] = true;
                 if ($mail->isBounce()) {
                     $entry['email_bounced'] = true;
                 }
@@ -210,6 +220,262 @@ final class Customer360ConversationFeedPresenter
             ->all();
     }
 
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function whatsappDispatchEntries(Incident $incident): array
+    {
+        return WhatsAppTemplateDispatch::query()
+            ->where(function ($query) use ($incident): void {
+                $query->where('incident_id', $incident->id);
+                if ($incident->order_id !== null) {
+                    $query->orWhere('order_id', $incident->order_id);
+                }
+            })
+            ->whereIn('status', [
+                WhatsAppTemplateDispatchStatus::Sent,
+                WhatsAppTemplateDispatchStatus::Failed,
+            ])
+            ->orderByDesc('dispatched_at')
+            ->orderByDesc('id')
+            ->limit(8)
+            ->get()
+            ->map(function (WhatsAppTemplateDispatch $dispatch): array {
+                $purpose = $this->whatsappDispatchPurpose($dispatch);
+                $entry = $this->entry(
+                    channel: 'WhatsApp',
+                    occurredAt: $dispatch->dispatched_at ?? $dispatch->created_at,
+                    preview: $purpose,
+                    attribution: null,
+                    viewUrl: null,
+                );
+                $entry['purpose'] = $purpose;
+                $entry['status'] = $dispatch->status === WhatsAppTemplateDispatchStatus::Failed ? 'failed' : 'sent';
+                $entry['whatsapp_dispatch'] = true;
+
+                return $entry;
+            })
+            ->filter(fn (array $entry): bool => $entry['occurred_at'] !== null)
+            ->values()
+            ->all();
+    }
+
+    private function whatsappDispatchPurpose(WhatsAppTemplateDispatch $dispatch): string
+    {
+        $display = trim((string) $dispatch->template_display_name);
+        if ($display !== '') {
+            return $display;
+        }
+
+        $key = trim((string) $dispatch->template_key);
+        if ($key !== '') {
+            return TimelineCommunicationTitleMapper::titleFor($key);
+        }
+
+        $name = trim((string) $dispatch->template_name);
+
+        return $name !== '' ? $name : 'WhatsApp message';
+    }
+
+    /**
+     * Header status comes from template dispatches. Keep that send in the rows
+     * unless a WhatsApp message with the same subject is already listed.
+     *
+     * @param  list<array<string, mixed>>  $entries
+     * @return list<array<string, mixed>>
+     */
+    private function dedupeWhatsappDispatches(array $entries): array
+    {
+        $messages = array_values(array_filter(
+            $entries,
+            fn (array $entry): bool => ($entry['channel'] ?? '') === 'WhatsApp'
+                && ($entry['whatsapp_dispatch'] ?? false) !== true,
+        ));
+
+        $kept = [];
+        foreach ($entries as $entry) {
+            if (($entry['whatsapp_dispatch'] ?? false) !== true) {
+                $kept[] = $entry;
+
+                continue;
+            }
+
+            if ($this->whatsappDispatchAlreadyShown($messages, $entry)) {
+                continue;
+            }
+
+            $kept[] = $entry;
+        }
+
+        return $kept;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $messages
+     * @param  array<string, mixed>  $dispatch
+     */
+    private function whatsappDispatchAlreadyShown(array $messages, array $dispatch): bool
+    {
+        $purpose = trim((string) ($dispatch['purpose'] ?? $dispatch['preview'] ?? ''));
+        $dispatchAt = $this->timestamp($dispatch['occurred_at'] ?? null);
+        if ($purpose === '' || $dispatchAt === null) {
+            return false;
+        }
+
+        foreach ($messages as $message) {
+            $messageAt = $this->timestamp($message['occurred_at'] ?? null);
+            if ($messageAt === null || abs($messageAt - $dispatchAt) > 300) {
+                continue;
+            }
+
+            $preview = trim((string) ($message['preview'] ?? ''));
+            $messagePurpose = trim((string) ($message['purpose'] ?? ''));
+            if ($this->sameWhatsappSubject($purpose, $preview) || $this->sameWhatsappSubject($purpose, $messagePurpose)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function sameWhatsappSubject(string $left, string $right): bool
+    {
+        $normalize = function (string $value): string {
+            $value = strtolower(str_replace(['_', '-'], ' ', $value));
+            $value = preg_replace('/\bsent\b/', '', $value) ?? $value;
+
+            return trim(preg_replace('/\s+/', ' ', $value) ?? $value);
+        };
+
+        $left = $normalize($left);
+        $right = $normalize($right);
+        if ($left === '' || $right === '') {
+            return false;
+        }
+
+        return $left === $right || str_contains($left, $right) || str_contains($right, $left);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $entries
+     * @return list<array<string, mixed>>
+     */
+    private function mergeEmailDeliveryRecords(array $entries): array
+    {
+        $content = [];
+        $deliveries = [];
+        foreach ($entries as $entry) {
+            if (($entry['delivery_record'] ?? false) === true) {
+                $deliveries[] = $entry;
+
+                continue;
+            }
+
+            $content[] = $entry;
+        }
+
+        foreach ($deliveries as $delivery) {
+            $index = $this->matchingEmailIndex($content, $delivery);
+            if ($index === null) {
+                $content[] = $delivery;
+
+                continue;
+            }
+
+            $content[$index]['status'] = $delivery['status'] ?? ($content[$index]['status'] ?? null);
+            if (($delivery['email_bounced'] ?? false) === true) {
+                $content[$index]['email_bounced'] = true;
+            }
+        }
+
+        return $content;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $entries
+     * @param  array<string, mixed>  $delivery
+     */
+    private function matchingEmailIndex(array $entries, array $delivery): ?int
+    {
+        $subject = $this->emailSubjectKey($delivery);
+        $deliveryAt = $this->timestamp($delivery['occurred_at'] ?? null);
+        if ($subject === '' || $deliveryAt === null) {
+            return null;
+        }
+
+        $best = null;
+        $bestDelta = null;
+        foreach ($entries as $index => $entry) {
+            if (($entry['channel'] ?? '') !== 'Email') {
+                continue;
+            }
+
+            if ($this->emailSubjectKey($entry) !== $subject) {
+                continue;
+            }
+
+            $at = $this->timestamp($entry['occurred_at'] ?? null);
+            if ($at === null) {
+                continue;
+            }
+
+            $delta = abs($at - $deliveryAt);
+            if ($delta > 300) {
+                continue;
+            }
+
+            if ($bestDelta === null || $delta < $bestDelta) {
+                $best = $index;
+                $bestDelta = $delta;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * @param  array<string, mixed>  $entry
+     */
+    private function emailSubjectKey(array $entry): string
+    {
+        $subject = trim((string) ($entry['purpose'] ?? ''));
+        if ($subject === '') {
+            $subject = trim((string) ($entry['preview'] ?? ''));
+        }
+
+        $subject = preg_replace('/\s*·\s*ZeptoMail\s*·.*$/i', '', $subject) ?? $subject;
+        $subject = strtolower(trim($subject));
+
+        return preg_replace('/\s+/', ' ', $subject) ?? $subject;
+    }
+
+    private function timestamp(mixed $value): ?int
+    {
+        if ($value instanceof \DateTimeInterface) {
+            return $value->getTimestamp();
+        }
+
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        $timestamp = strtotime($value);
+
+        return $timestamp === false ? null : $timestamp;
+    }
+
+    private function zeptomailStatus(ZeptomailOutboundEmail $mail): string
+    {
+        return match ($mail->event_status) {
+            ZeptomailOutboundEmail::STATUS_DELIVERED => 'delivered',
+            ZeptomailOutboundEmail::STATUS_OPENED => 'opened',
+            ZeptomailOutboundEmail::STATUS_SOFT_BOUNCE,
+            ZeptomailOutboundEmail::STATUS_HARD_BOUNCE => 'bounced',
+            ZeptomailOutboundEmail::STATUS_FAILED => 'failed',
+            default => 'sent',
+        };
+    }
+
     private function emailEntries(Incident $incident, User $user): array
     {
         $thread = $this->emailConversations->threadForIncident($incident, $user, ['limit' => 8]);
@@ -218,6 +484,10 @@ final class Customer360ConversationFeedPresenter
 
         foreach ($messages as $message) {
             if (! is_array($message)) {
+                continue;
+            }
+
+            if (($message['direction'] ?? '') === 'zeptomail') {
                 continue;
             }
 

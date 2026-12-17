@@ -401,7 +401,10 @@ class BusinessTimelineComposer
             return true;
         }
 
-        return str_contains(strtolower($event->title), 'service reference');
+        $title = strtolower($event->title);
+
+        return str_contains($title, 'service reference')
+            || str_contains($title, 'transaction id');
     }
 
     private function isDeviceModelUpdatedEvent(TimelineEvent $event): bool
@@ -433,7 +436,11 @@ class BusinessTimelineComposer
     {
         $title = strtolower($event->title);
 
-        if (str_contains($title, 'assign') && ! str_contains($title, 'update') && ! str_contains($title, 'correct')) {
+        if (str_contains($title, 'update') || str_contains($title, 'correct')) {
+            return 'updated';
+        }
+
+        if (str_contains($title, 'assign') || str_contains($title, 'transaction id')) {
             return 'assigned';
         }
 
@@ -463,9 +470,14 @@ class BusinessTimelineComposer
                 return strtolower(rtrim($matches[1], '.,'));
             }
 
-            if (str_contains($label, 'service reference')) {
+            if (str_contains($label, 'service reference') || str_contains($label, 'transaction id')) {
                 return strtolower($value);
             }
+        }
+
+        $bare = trim((string) ($event->summary ?: $event->detail ?: ''));
+        if ($bare !== '' && ! str_contains($bare, '·')) {
+            return strtolower($bare);
         }
 
         return '';
