@@ -4,19 +4,27 @@ namespace App\Services\Wallet;
 
 use App\CentralWallet\Application\CashfreeCentralCustomerBinder;
 use App\CentralWallet\Application\CustomerIdentitySubjectHasher;
+use App\CentralWallet\Domain\Enums\AccountLinkStatus;
 use App\CentralWallet\Domain\Enums\CustomerIdentityCredentialType;
 use App\CentralWallet\Infrastructure\Persistence\CentralCustomer;
 use App\CentralWallet\Infrastructure\Persistence\CentralCustomerIdentityCredential;
 use App\CentralWallet\Infrastructure\Persistence\CentralWallet;
+use App\CentralWallet\Infrastructure\Persistence\CentralWalletAccountLink;
+use App\CentralWallet\Support\TrustedVerificationMethod;
 use App\Models\Incident;
+use App\Services\IncomingEmail\IncomingEmailConversationService;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
  * Resolves one Desk customer and that customer's Central Wallet from a case.
  *
- * Priority: authoritative order.customer_id (Cashfree bind), then legacy verified
- * desk_email credential. Account links are not consulted for Customer 360 display.
+ * Priority 1: authoritative order.customer_id (Cashfree bind + email conflict guard).
+ * Priority 2: verified desk_email credential for order.customer_email.
+ * Priority 3: only when the case has no customer email (missing order, blank email,
+ * or a Desk mailbox such as mail@radiumbox.com). Then a single inbound customer
+ * email may resolve when it maps to exactly one verified customer and one wallet.
+ * Revoked or untrusted account links block that fallback. This path only reads.
  */
 final class DeskCustomerCentralWalletResolver
 {
@@ -51,7 +59,12 @@ final class DeskCustomerCentralWalletResolver
             return ['state' => 'unresolved'];
         }
 
-        return $this->resolveFromVerifiedEmailCredential($incident);
+        $orderEmail = $this->normalizedEmail($incident->order?->customer_email);
+        if ($orderEmail !== null && ! $this->isDeskMailbox($orderEmail)) {
+            return $this->resolveFromVerifiedEmailCredential($incident);
+        }
+
+        return $this->resolveFromCaseCustomerEmail($incident);
     }
 
     /**
@@ -101,11 +114,51 @@ final class DeskCustomerCentralWalletResolver
 
     private function resolveFromVerifiedEmailCredential(Incident $incident): array
     {
-        $email = strtolower(trim((string) ($incident->order?->customer_email ?? '')));
-        if ($email === '') {
+        $email = $this->normalizedEmail($incident->order?->customer_email);
+        if ($email === null) {
             return ['state' => 'unresolved'];
         }
 
+        return $this->resolveFromVerifiedEmail($email);
+    }
+
+    /**
+     * @return array{
+     *     state: 'resolved',
+     *     customer_id: string,
+     *     central_wallet_id: string,
+     *     wallet_status: string,
+     * }|array{state: 'unresolved'}
+     */
+    private function resolveFromCaseCustomerEmail(Incident $incident): array
+    {
+        $emails = $this->inboundCustomerEmails($incident);
+        if (count($emails) !== 1) {
+            return ['state' => 'unresolved'];
+        }
+
+        $resolved = $this->resolveFromVerifiedEmail($emails[0]);
+        if (($resolved['state'] ?? '') !== 'resolved') {
+            return ['state' => 'unresolved'];
+        }
+
+        if (! $this->accountLinkAllowsCaseFallback($resolved['customer_id'], $resolved['central_wallet_id'])) {
+            return ['state' => 'unresolved'];
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * @return array{
+     *     state: 'resolved',
+     *     customer_id: string,
+     *     central_wallet_id: string,
+     *     wallet_status: string,
+     * }|array{state: 'unresolved'}
+     */
+    private function resolveFromVerifiedEmail(string $email): array
+    {
         try {
             $hash = $this->hasher->hashVerifiedEmail($email);
         } catch (InvalidArgumentException) {
@@ -114,7 +167,7 @@ final class DeskCustomerCentralWalletResolver
 
         $customerIds = CentralCustomerIdentityCredential::query()
             ->where('credential_type', CustomerIdentityCredentialType::VerifiedEmail)
-            ->where('provider', 'desk_email')
+            ->where('provider', CashfreeCentralCustomerBinder::PROVIDER_DESK_EMAIL)
             ->where('subject_hash', $hash)
             ->whereNotNull('verified_at')
             ->pluck('desk_customer_id')
@@ -152,5 +205,104 @@ final class DeskCustomerCentralWalletResolver
             'central_wallet_id' => $centralWalletId,
             'wallet_status' => (string) $wallet->status,
         ];
+    }
+
+    /**
+     * Credential-only identity is enough when the customer has no account link.
+     * An existing link must be active and use a trusted verification method.
+     */
+    private function accountLinkAllowsCaseFallback(string $customerId, string $centralWalletId): bool
+    {
+        $links = CentralWalletAccountLink::query()
+            ->where('desk_customer_id', $customerId)
+            ->where('central_wallet_id', $centralWalletId)
+            ->get();
+
+        if ($links->isEmpty()) {
+            return true;
+        }
+
+        return $links->contains(function (CentralWalletAccountLink $link): bool {
+            if ($link->revoked_at !== null || $link->status !== AccountLinkStatus::Active) {
+                return false;
+            }
+
+            return TrustedVerificationMethod::isTrusted($link->verification_method);
+        });
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function inboundCustomerEmails(Incident $incident): array
+    {
+        $emails = [];
+
+        foreach (IncomingEmailConversationService::inboundQuery($incident)->get(['from_email', 'mailbox']) as $message) {
+            $from = $this->normalizedEmail($message->from_email);
+            if ($from === null || $this->isDeskMailbox($from)) {
+                continue;
+            }
+
+            $mailbox = $this->normalizedEmail($message->mailbox);
+            if ($mailbox !== null && $from === $mailbox) {
+                continue;
+            }
+
+            $emails[$from] = $from;
+        }
+
+        return array_values($emails);
+    }
+
+    private function normalizedEmail(mixed $email): ?string
+    {
+        $normalized = strtolower(trim((string) $email));
+        if ($normalized === '' || filter_var($normalized, FILTER_VALIDATE_EMAIL) === false) {
+            return null;
+        }
+
+        return $normalized;
+    }
+
+    private function isDeskMailbox(string $email): bool
+    {
+        return in_array($email, $this->deskMailboxAddresses(), true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function deskMailboxAddresses(): array
+    {
+        $addresses = ['mail@radiumbox.com'];
+
+        $named = config('inbound_email.mailboxes', []);
+        if (is_array($named)) {
+            foreach ($named as $mailbox => $channel) {
+                $addresses[] = is_string($mailbox) ? $mailbox : (string) $channel;
+            }
+        }
+
+        foreach (['inbound_email.reply.mailboxes', 'inbound_email.gmail.sync_mailboxes'] as $key) {
+            $list = config($key, []);
+            if (! is_array($list)) {
+                continue;
+            }
+
+            foreach ($list as $mailbox) {
+                $addresses[] = (string) $mailbox;
+            }
+        }
+
+        $normalized = [];
+        foreach ($addresses as $address) {
+            $email = $this->normalizedEmail($address);
+            if ($email !== null) {
+                $normalized[$email] = $email;
+            }
+        }
+
+        return array_values($normalized);
     }
 }

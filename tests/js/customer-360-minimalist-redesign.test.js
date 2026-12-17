@@ -20,8 +20,12 @@ describe('customer 360 minimalist markup', () => {
         expect(payment).toContain('class="c360-paid-mark" title="Paid" aria-label="Paid"');
         expect(payment).not.toContain('text-bg-success">Paid');
         expect(invoice).toContain('c360-invoice-number');
-        expect(drawer).toContain('bi bi-wallet2');
-        expect(drawer).toContain('aria-label="Wallet balance"');
+        expect(drawer).toContain('c360-radium-money-icon');
+        expect(drawer).toContain('>Radium Money</span>');
+        expect(drawer).toContain('aria-label="Radium Money"');
+        expect(drawer).not.toContain('bi bi-wallet2');
+        expect(wallet).toContain('Radium Money');
+        expect(wallet).not.toContain('Central Wallet');
         expect(wallet).not.toContain('Central Wallet</p>');
         expect(wallet).not.toContain('One customer wallet');
         expect(wallet).toContain('c360-wallet-id__value');
@@ -85,8 +89,9 @@ describe('customer 360 wallet summary', () => {
         const drawerHtml = `
             <div data-customer-360-content>
                 <details data-c360-stitch-wallet>
-                    <summary class="c360-stitch-wallet-summary" data-c360-stitch-wallet-summary title="Wallet balance" aria-label="Wallet balance">
-                        <i class="bi bi-wallet2" aria-hidden="true"></i>
+                    <summary class="c360-stitch-wallet-summary" data-c360-stitch-wallet-summary title="Radium Money" aria-label="Radium Money">
+                        <svg class="c360-radium-money-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"></svg>
+                        <span>Radium Money</span>
                     </summary>
                     <div data-customer-360-wallet-tab data-wallet-tab-url="http://localhost/wallet"></div>
                 </details>
@@ -120,9 +125,9 @@ describe('customer 360 wallet summary', () => {
         });
 
         const summary = document.querySelector('[data-c360-stitch-wallet-summary]');
-        expect(summary?.querySelector('.bi-wallet2')).not.toBeNull();
-        expect(summary?.getAttribute('title')).toBe('Wallet balance');
-        expect(summary?.getAttribute('aria-label')).toBe('Wallet balance');
+        expect(summary?.querySelector('.c360-radium-money-icon')).not.toBeNull();
+        expect(summary?.getAttribute('title')).toBe('Radium Money');
+        expect(summary?.getAttribute('aria-label')).toBe('Radium Money ₹0.00');
         expect(summary?.textContent).not.toContain('Wallet:');
         expect(summary?.textContent).not.toContain('Wallet ledger');
     });

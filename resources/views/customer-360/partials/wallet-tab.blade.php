@@ -31,11 +31,11 @@
 <div class="c360-wallet customer-360-wallet-ledger" data-wallet-ledger-root data-c360-wallet-layout="compact">
     @if($state === 'unresolved')
         <div class="alert alert-warning mb-0" role="status">
-            This case is not linked to a Desk customer for this order, so the Central Wallet is not shown.
+            This case is not linked to a Desk customer for this order, so Radium Money is not shown.
         </div>
     @elseif($state !== 'ready' || $wallet === null)
         <div class="alert alert-danger mb-0" role="alert">
-            Central Wallet is temporarily unavailable. The balance is not shown.
+            Radium Money is temporarily unavailable. The balance is not shown.
         </div>
     @else
         <header class="c360-wallet-head">
@@ -54,8 +54,8 @@
                 @foreach($ledger['wallet_authority_gaps'] as $gap)
                     <p class="mb-2">
                         Refund <code>{{ $gap['reference_no'] }}</code> for ₹{{ number_format((float) $gap['refund_amount'], 2) }}
-                        was processed through the original website's wallet, but the matching Desk Central Wallet credit has not been recorded.
-                        The Central Wallet balance shown here is ₹{{ number_format((float) ($wallet['available'] ?? 0), 2) }}.
+                        was processed through the original website's wallet, but the matching Radium Money credit has not been recorded.
+                        The Radium Money balance shown here is ₹{{ number_format((float) ($wallet['available'] ?? 0), 2) }}.
                         Do not issue another credit until the existing wallet records have been reconciled.
                     </p>
                 @endforeach

@@ -17,12 +17,15 @@ use App\CentralWallet\Infrastructure\Persistence\CentralWalletReservation;
 use App\Enums\ApprovedRefundMethod;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
+use App\Enums\IncomingEmailMessageStatus;
 use App\Enums\RefundStatus;
 use App\Models\Incident;
+use App\Models\IncomingEmailMessage;
 use App\Models\Order;
 use App\Models\RefundRequest;
 use App\Models\User;
 use App\Services\IncidentReferenceService;
+use App\Services\Wallet\WalletLedgerReadService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -762,6 +765,190 @@ class Customer360WalletLedgerTest extends TestCase
         $this->assertStringNotContainsString($linkedWalletId, $html);
     }
 
+    public function test_enquiry_without_customer_email_resolves_radium_money_from_one_verified_case_email(): void
+    {
+        $agent = $this->userWithRole(RolePermissionSeeder::ROLE_AGENT);
+        $email = 'enquiry-wallet@example.com';
+        $incident = $this->enquiryIncident($agent, 'mail@radiumbox.com');
+        $customerId = 'c31d4653-b828-48ed-aff0-179da842ab49';
+        $walletId = '915aa847-9af5-4040-8a93-d67ededf73af';
+        $this->verifiedWalletCustomer($email, $customerId, $walletId, trustedLink: true);
+        $this->ledgerRow($walletId, [
+            'entry_type' => 'credit',
+            'amount' => '125.00',
+            'source_system' => 'radiumbox.com',
+            'business_reference' => 'ENQ-RADIUM-MONEY',
+            'posted_at' => '2026-12-17 10:12:35',
+        ]);
+        $this->linkInboundEmail($incident, 'mail@radiumbox.com');
+        $this->linkInboundEmail($incident, $email);
+
+        $ledger = app(WalletLedgerReadService::class)->forIncident($incident->fresh(), $agent);
+
+        $this->assertSame('ready', $ledger['state']);
+        $this->assertSame('125.00', $ledger['wallet']['available']);
+        $this->assertCount(1, $ledger['transactions']);
+
+        $html = $this->walletHtml($agent, $incident);
+
+        $this->assertStringContainsString('<p class="c360-wallet-balance">₹125.00</p>', $html);
+        $this->assertStringContainsString('ENQ-RADIUM-MONEY', $html);
+        $this->assertStringNotContainsString('so Radium Money is not shown', $html);
+        $this->assertStringNotContainsString('temporarily unavailable', $html);
+    }
+
+    public function test_enquiry_case_email_stays_unresolved_without_email_verification_or_when_ambiguous(): void
+    {
+        $agent = $this->userWithRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $blank = $this->enquiryIncident($agent, null);
+        $this->assertStringContainsString(
+            'so Radium Money is not shown',
+            $this->walletHtml($agent, $blank),
+        );
+
+        $unverified = $this->enquiryIncident($agent, null);
+        $unverifiedEmail = 'unverified-enquiry@example.com';
+        $unverifiedCustomer = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeaa01';
+        $unverifiedWallet = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeaa02';
+        $this->verifiedWalletCustomer($unverifiedEmail, $unverifiedCustomer, $unverifiedWallet, verified: false, trustedLink: true);
+        $this->ledgerRow($unverifiedWallet, [
+            'entry_type' => 'credit',
+            'amount' => '80.00',
+            'business_reference' => 'UNVERIFIED-MUST-STAY-HIDDEN',
+            'posted_at' => '2026-12-17 10:00:00',
+        ]);
+        $this->linkInboundEmail($unverified, $unverifiedEmail);
+        $unverifiedHtml = $this->walletHtml($agent, $unverified);
+        $this->assertStringContainsString('so Radium Money is not shown', $unverifiedHtml);
+        $this->assertStringNotContainsString('UNVERIFIED-MUST-STAY-HIDDEN', $unverifiedHtml);
+
+        $ambiguous = $this->enquiryIncident($agent, 'mail@radiumbox.com');
+        $this->verifiedWalletCustomer(
+            'first-customer@example.com',
+            'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',
+            'bbbbbbbb-cccc-4ddd-8eee-ffffffff0001',
+            trustedLink: true,
+        );
+        $this->verifiedWalletCustomer(
+            'second-customer@example.com',
+            'cccccccc-dddd-4eee-8fff-000000000001',
+            'cccccccc-dddd-4eee-8fff-000000000002',
+            trustedLink: true,
+        );
+        $this->ledgerRow('bbbbbbbb-cccc-4ddd-8eee-ffffffff0001', [
+            'entry_type' => 'credit',
+            'amount' => '11.00',
+            'business_reference' => 'AMBIGUOUS-FIRST',
+            'posted_at' => '2026-12-17 09:00:00',
+        ]);
+        $this->ledgerRow('cccccccc-dddd-4eee-8fff-000000000002', [
+            'entry_type' => 'credit',
+            'amount' => '22.00',
+            'business_reference' => 'AMBIGUOUS-SECOND',
+            'posted_at' => '2026-12-17 09:05:00',
+        ]);
+        $this->linkInboundEmail($ambiguous, 'first-customer@example.com');
+        $this->linkInboundEmail($ambiguous, 'second-customer@example.com');
+        $ambiguousHtml = $this->walletHtml($agent, $ambiguous);
+        $this->assertStringContainsString('so Radium Money is not shown', $ambiguousHtml);
+        $this->assertStringNotContainsString('AMBIGUOUS-FIRST', $ambiguousHtml);
+        $this->assertStringNotContainsString('AMBIGUOUS-SECOND', $ambiguousHtml);
+
+        Schema::table('central_customer_identity_credentials', function ($table): void {
+            $table->dropUnique('central_customer_credentials_subject_uq');
+        });
+        $sharedEmail = 'shared-enquiry@example.com';
+        $shared = $this->enquiryIncident($agent, null);
+        $this->verifiedWalletCustomer(
+            $sharedEmail,
+            'dddddddd-eeee-4fff-8aaa-111111111111',
+            'dddddddd-eeee-4fff-8aaa-111111111112',
+            trustedLink: true,
+        );
+        $this->verifiedWalletCustomer(
+            $sharedEmail,
+            'eeeeeeee-ffff-4aaa-8bbb-222222222222',
+            'eeeeeeee-ffff-4aaa-8bbb-222222222223',
+            trustedLink: true,
+        );
+        $this->linkInboundEmail($shared, $sharedEmail);
+        $this->ledgerRow('dddddddd-eeee-4fff-8aaa-111111111112', [
+            'entry_type' => 'credit',
+            'amount' => '33.00',
+            'business_reference' => 'SHARED-EMAIL-HIDDEN',
+            'posted_at' => '2026-12-17 09:10:00',
+        ]);
+        $sharedHtml = $this->walletHtml($agent, $shared);
+        $this->assertStringContainsString('so Radium Money is not shown', $sharedHtml);
+        $this->assertStringNotContainsString('SHARED-EMAIL-HIDDEN', $sharedHtml);
+
+        $revoked = $this->enquiryIncident($agent, null);
+        $revokedEmail = 'revoked-enquiry@example.com';
+        $revokedWallet = 'ffffffff-aaaa-4bbb-8ccc-333333333333';
+        $this->verifiedWalletCustomer(
+            $revokedEmail,
+            'ffffffff-aaaa-4bbb-8ccc-333333333334',
+            $revokedWallet,
+            trustedLink: true,
+            linkStatus: AccountLinkStatus::Revoked,
+        );
+        $this->linkInboundEmail($revoked, $revokedEmail);
+        $this->ledgerRow($revokedWallet, [
+            'entry_type' => 'credit',
+            'amount' => '44.00',
+            'business_reference' => 'REVOKED-LINK-HIDDEN',
+            'posted_at' => '2026-12-17 09:15:00',
+        ]);
+        $revokedHtml = $this->walletHtml($agent, $revoked);
+        $this->assertStringContainsString('so Radium Money is not shown', $revokedHtml);
+        $this->assertStringNotContainsString('REVOKED-LINK-HIDDEN', $revokedHtml);
+    }
+
+    public function test_real_order_email_does_not_fall_through_to_a_different_inbound_address(): void
+    {
+        $agent = $this->userWithRole(RolePermissionSeeder::ROLE_AGENT);
+        $incident = $this->incidentFor($agent, 'order-customer@example.com', 'RD-ORDER-EMAIL');
+        $walletId = '12121212-3434-4545-8656-787878787878';
+        $this->verifiedWalletCustomer('inbound-only@example.com', '12121212-3434-4545-8656-787878787879', $walletId, trustedLink: true);
+        $this->ledgerRow($walletId, [
+            'entry_type' => 'credit',
+            'amount' => '77.00',
+            'business_reference' => 'INBOUND-MUST-NOT-OVERRIDE-ORDER',
+            'posted_at' => '2026-12-17 11:00:00',
+        ]);
+        $this->linkInboundEmail($incident, 'inbound-only@example.com');
+
+        $html = $this->walletHtml($agent, $incident);
+
+        $this->assertStringContainsString('so Radium Money is not shown', $html);
+        $this->assertStringNotContainsString('INBOUND-MUST-NOT-OVERRIDE-ORDER', $html);
+        $this->assertStringNotContainsString('₹77.00', $html);
+    }
+
+    public function test_drawer_renders_radium_money_mark(): void
+    {
+        $agent = $this->userWithRole(RolePermissionSeeder::ROLE_AGENT);
+        $incident = $this->incidentFor($agent, self::EMAIL, 'RD-MARK');
+
+        $html = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertIsString($html);
+        $this->assertStringContainsString('data-c360-stitch-wallet', $html);
+        $this->assertStringContainsString('data-c360-stitch-wallet-summary', $html);
+        $this->assertStringContainsString('title="Radium Money"', $html);
+        $this->assertStringContainsString('aria-label="Radium Money"', $html);
+        $this->assertStringContainsString('c360-radium-money-icon', $html);
+        $this->assertStringContainsString('<svg', $html);
+        $this->assertStringContainsString('fill="currentColor"', $html);
+        $this->assertStringContainsString('aria-hidden="true"', $html);
+        $this->assertStringContainsString('>Radium Money</span>', $html);
+        $this->assertStringNotContainsString('bi bi-wallet2', $html);
+    }
+
     /**
      * @param  array<string, string>  $query
      */
@@ -828,6 +1015,87 @@ class Customer360WalletLedgerTest extends TestCase
             'created_by' => $actor->id,
             'updated_by' => $actor->id,
             'assigned_to_user_id' => $actor->id,
+        ]);
+    }
+
+    private function enquiryIncident(User $actor, ?string $orderEmail): Incident
+    {
+        $order = Order::query()->create([
+            'order_id' => 'INQ-'.Str::upper(Str::random(8)),
+            'customer_email' => $orderEmail,
+            'customer_name' => 'Enquiry customer',
+            'status' => 'active',
+            'created_by' => $actor->id,
+        ]);
+
+        return Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'Sales Lead',
+            'source' => IncidentSource::Email,
+            'title' => 'Buy device inquiry',
+            'description' => 'Enquiry case.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $actor->id,
+            'updated_by' => $actor->id,
+            'assigned_to_user_id' => $actor->id,
+        ]);
+    }
+
+    private function verifiedWalletCustomer(
+        string $email,
+        string $customerId,
+        string $walletId,
+        bool $verified = true,
+        bool $trustedLink = false,
+        AccountLinkStatus $linkStatus = AccountLinkStatus::Active,
+    ): void {
+        $this->walletFor($walletId);
+        CentralCustomer::query()->create([
+            'id' => $customerId,
+            'central_wallet_id' => $walletId,
+            'status' => 'active',
+        ]);
+        if ($verified) {
+            CentralCustomerIdentityCredential::query()->create([
+                'desk_customer_id' => $customerId,
+                'credential_type' => CustomerIdentityCredentialType::VerifiedEmail,
+                'provider' => 'desk_email',
+                'subject_hash' => app(CustomerIdentitySubjectHasher::class)->hashVerifiedEmail($email),
+                'verified_at' => now(),
+            ]);
+        }
+
+        if (! $trustedLink && $linkStatus === AccountLinkStatus::Active) {
+            return;
+        }
+
+        CentralWalletAccountLink::query()->create([
+            'central_wallet_id' => $walletId,
+            'desk_customer_id' => $customerId,
+            'site_code' => 'radiumbox.com',
+            'local_user_id' => (string) random_int(100000, 999999),
+            'status' => $linkStatus,
+            'verification_method' => 'verified_email',
+            'linked_at' => $linkStatus === AccountLinkStatus::Active ? now() : null,
+            'revoked_at' => $linkStatus === AccountLinkStatus::Revoked ? now() : null,
+            'created_by' => 'test',
+        ]);
+    }
+
+    private function linkInboundEmail(Incident $incident, string $fromEmail): void
+    {
+        IncomingEmailMessage::query()->create([
+            'mailbox' => 'mail@radiumbox.com',
+            'provider' => 'fixture',
+            'provider_message_id' => 'p11-'.Str::uuid(),
+            'from_email' => $fromEmail,
+            'subject' => 'Enquiry',
+            'preview' => 'Enquiry',
+            'received_at' => now(),
+            'status' => IncomingEmailMessageStatus::Linked,
+            'incident_id' => $incident->id,
+            'order_id' => $incident->order_id,
         ]);
     }
 
