@@ -40,16 +40,30 @@ class RadiumMoneyController extends Controller
 
     public function index(Request $request): View
     {
-        $query = $request->string('q')->trim()->toString();
+        $query = $this->customerQuery($request);
+
+        $pending = CentralWalletManualCreditRequest::query()
+                ->with('requestedBy')
+                ->where('status', CentralWalletManualCreditRequest::STATUS_PENDING)
+                ->orderBy('id')
+                ->get();
+
+        $pendingBalancePreviews = [];
+        foreach ($pending as $row) {
+            $preview = $this->credits->lookup($row->customer_email);
+            $pendingBalancePreviews[$row->id] = [
+                'current_balance' => $preview['state'] === 'found'
+                    ? (string) ($preview['available_balance'] ?? '0.00')
+                    : '0.00',
+                'wallet_exists' => $preview['state'] === 'found',
+            ];
+        }
 
         return view('finance.radium-money.index', [
             'query' => $query,
             'lookup' => $query !== '' ? $this->credits->lookup($query) : null,
-            'pending' => CentralWalletManualCreditRequest::query()
-                ->with('requestedBy')
-                ->where('status', CentralWalletManualCreditRequest::STATUS_PENDING)
-                ->orderBy('id')
-                ->get(),
+            'pending' => $pending,
+            'pendingBalancePreviews' => $pendingBalancePreviews,
             'history' => CentralWalletManualCreditRequest::query()
                 ->with(['requestedBy', 'reviewedBy'])
                 ->whereIn('status', [
@@ -81,7 +95,7 @@ class RadiumMoneyController extends Controller
         ]);
 
         return redirect()
-            ->route('finance.radium-money.index', ['q' => $credit->customer_email])
+            ->route('finance.radium-money.index', ['customer' => $credit->customer_email])
             ->with('status', 'Manual credit request submitted for approval.');
     }
 
@@ -107,10 +121,22 @@ class RadiumMoneyController extends Controller
 
     private function backToPage(Request $request, string $status): RedirectResponse
     {
-        $query = $request->string('q')->trim()->toString();
+        $query = $this->customerQuery($request);
 
         return redirect()
-            ->route('finance.radium-money.index', $query !== '' ? ['q' => $query] : [])
+            ->route('finance.radium-money.index', $query !== '' ? ['customer' => $query] : [])
             ->with('status', $status);
+    }
+
+    private function customerQuery(Request $request): string
+    {
+        foreach (['customer', 'q'] as $key) {
+            $value = $request->string($key)->trim()->toString();
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return '';
     }
 }

@@ -44,19 +44,29 @@ class RadiumMoneyManualCreditTest extends TestCase
             ->get(route('finance.radium-money.index'))
             ->assertOk()
             ->assertSee('Radium Money')
-            ->assertSee('Request manual credit');
+            ->assertDontSee('Request manual credit');
+
+        $this->actingAs($user)
+            ->get(route('finance.radium-money.index', ['customer' => $email]))
+            ->assertOk()
+            ->assertSee('₹40.00')
+            ->assertSee('available')
+            ->assertSee('Linked · radiumbox.com')
+            ->assertSee('Transaction history')
+            ->assertSee('Request manual credit')
+            ->assertSee('PRIOR-'.$wallet['reference']);
 
         $this->actingAs($user)
             ->get(route('finance.radium-money.index', ['q' => $email]))
             ->assertOk()
-            ->assertSee('₹40.00')
-            ->assertSee('radiumbox.com · Linked')
-            ->assertSee('PRIOR-'.$wallet['reference']);
+            ->assertSee('₹40.00');
 
         $this->actingAs($user)
-            ->get(route('finance.radium-money.index', ['q' => 'new.person@example.com']))
+            ->get(route('finance.radium-money.index', ['customer' => 'new.person@example.com']))
             ->assertOk()
-            ->assertSee(RadiumMoneyManualCreditService::WALLET_MISSING_MESSAGE);
+            ->assertSee('No Radium Money wallet found for')
+            ->assertSee(RadiumMoneyManualCreditService::WALLET_MISSING_MESSAGE)
+            ->assertSee('Request manual credit for this email', false);
 
         $this->actingAs($user)
             ->post(route('finance.radium-money.requests.store'), [
@@ -67,7 +77,7 @@ class RadiumMoneyManualCreditTest extends TestCase
                 'reason_note' => 'Goodwill for a delayed replacement.',
                 'business_reference' => 'SC24924',
             ])
-            ->assertRedirect(route('finance.radium-money.index', ['q' => 'new.person@example.com']));
+            ->assertRedirect(route('finance.radium-money.index', ['customer' => 'new.person@example.com']));
 
         $request = CentralWalletManualCreditRequest::query()->firstOrFail();
         $this->assertSame('new.person@example.com', $request->customer_email);
