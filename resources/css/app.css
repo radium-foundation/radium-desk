@@ -24255,9 +24255,11 @@ body.customer-360-drawer-open .app-sidebar {
 
 .c360-wallet-head {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: 0.75rem;
-    align-items: flex-start;
+    gap: 0.35rem 0.75rem;
+    align-items: baseline;
+    padding: 0.2rem 0;
 }
 
 .c360-wallet-kicker,
@@ -24270,21 +24272,32 @@ body.customer-360-drawer-open .app-sidebar {
     font-size: 0.75rem;
 }
 
-.c360-wallet-balance {
-    margin: 0.1rem 0;
-    font-size: 1.375rem;
-    font-weight: 650;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
+.c360-wallet-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 0.5rem;
+    margin: 0;
+    min-width: 0;
+}
+
+.c360-wallet-kicker {
+    font-weight: 600;
+    color: #475569;
 }
 
 .c360-wallet-aside,
 .c360-wallet-id {
     margin: 0;
-    text-align: right;
     white-space: nowrap;
     color: var(--dashboard-color-muted, #64748b);
     font-size: 0.75rem;
+}
+
+.c360-wallet-note {
+    margin: 0;
+    margin-left: auto;
+    white-space: nowrap;
 }
 
 .c360-wallet-id__value {
@@ -24330,17 +24343,37 @@ body.customer-360-drawer-open .app-sidebar {
 }
 
 .c360-wallet-line {
-    display: grid;
-    grid-template-columns: 4.6rem auto minmax(0, 1fr);
-    gap: 0.35rem;
+    display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
     font-size: 0.8125rem;
 }
 
+.c360-wallet-line__start {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.c360-wallet-when {
+    flex-shrink: 0;
+    color: #64748b;
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
 .c360-wallet-type {
-    font-size: 0.6875rem;
-    font-weight: 650;
-    text-transform: capitalize;
+    display: inline-block;
+    padding: 0.05rem 0.35rem;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    border-radius: 999px;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 0.625rem;
+    font-weight: 600;
+    line-height: 1.35;
     white-space: nowrap;
 }
 
@@ -24359,15 +24392,16 @@ body.customer-360-drawer-open .app-sidebar {
 }
 
 .c360-wallet-amount--reversal {
-    color: #b45309;
+    color: #157347;
 }
 
 .c360-wallet-ref {
+    flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
+    font-weight: 500;
 }
 
 .c360-wallet-ref a {
@@ -24377,11 +24411,19 @@ body.customer-360-drawer-open .app-sidebar {
 .c360-wallet-sub {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 0.45rem;
     min-width: 0;
     margin-top: 0.15rem;
     color: #64748b;
     font-size: 0.75rem;
+}
+
+.c360-wallet-sub__end {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.45rem;
 }
 
 .c360-wallet-site {
@@ -24396,13 +24438,8 @@ body.customer-360-drawer-open .app-sidebar {
     line-height: 1.45;
 }
 
-.c360-wallet-sub time,
 .c360-wallet-ledger-id {
     white-space: nowrap;
-}
-
-.c360-wallet-ledger-id {
-    margin-left: auto;
 }
 
 .c360-wallet-more {
@@ -24414,6 +24451,25 @@ body.customer-360-drawer-open .app-sidebar {
     color: #64748b;
     font-size: 0.75rem;
     cursor: pointer;
+    list-style: none;
+    text-decoration: underline;
+    text-decoration-color: rgba(100, 116, 139, 0.35);
+    text-underline-offset: 0.12em;
+    outline: none;
+}
+
+.c360-wallet-more > summary::-webkit-details-marker {
+    display: none;
+}
+
+.c360-wallet-more > summary:focus {
+    outline: none;
+}
+
+.c360-wallet-more > summary:focus-visible {
+    outline: 2px solid rgba(100, 116, 139, 0.35);
+    outline-offset: 2px;
+    border-radius: 2px;
 }
 
 .c360-wallet-facts {
@@ -24451,11 +24507,20 @@ body.customer-360-drawer-open .app-sidebar {
     }
 
     .c360-wallet-line {
-        grid-template-columns: auto minmax(0, 1fr);
+        flex-wrap: wrap;
     }
 
-    .c360-wallet-ref {
-        grid-column: 1 / -1;
+    .c360-wallet-when {
+        width: 100%;
+        text-align: right;
+    }
+
+    .c360-wallet-sub {
+        flex-wrap: wrap;
+    }
+
+    .c360-wallet-sub__end {
+        margin-left: auto;
     }
 }
 

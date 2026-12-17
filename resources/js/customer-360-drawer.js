@@ -1187,7 +1187,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                 return;
             }
 
-            error.textContent = 'Central Wallet is temporarily unavailable. The balance is not shown.';
+            error.textContent = 'Radium Money is temporarily unavailable. The balance is not shown.';
             error.classList.remove('d-none');
         };
 
@@ -1347,15 +1347,14 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
                 const balance = contentHost.querySelector('.c360-wallet-balance')?.textContent?.trim();
                 const summary = contentHost.querySelector('[data-c360-stitch-wallet-summary]');
                 if (summary && balance) {
-                    const icon = document.createElement('i');
-                    icon.className = 'bi bi-wallet2';
-                    icon.setAttribute('aria-hidden', 'true');
+                    const existingIcon = summary.querySelector('.c360-radium-money-icon');
+                    const icon = existingIcon ? existingIcon.cloneNode(true) : null;
                     const amount = document.createElement('span');
                     amount.className = 'c360-stitch-wallet-amount';
                     amount.textContent = balance;
-                    summary.replaceChildren(icon, amount);
-                    summary.setAttribute('title', 'Wallet balance');
-                    summary.setAttribute('aria-label', 'Wallet balance');
+                    summary.replaceChildren(...(icon ? [icon, amount] : [amount]));
+                    summary.setAttribute('title', 'Radium Money');
+                    summary.setAttribute('aria-label', `Radium Money ${balance}`);
                 }
             }
         } catch (error) {

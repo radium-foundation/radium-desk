@@ -181,8 +181,9 @@
             @include('customer-360.partials.statutory-invoice')
             @if($canViewWalletLedger)
                 <details class="c360-stitch-details" data-c360-stitch-wallet>
-                    <summary class="c360-stitch-wallet-summary" data-c360-stitch-wallet-summary title="Wallet balance" aria-label="Wallet balance">
-                        <i class="bi bi-wallet2" aria-hidden="true"></i>
+                    <summary class="c360-stitch-wallet-summary" data-c360-stitch-wallet-summary title="Radium Money" aria-label="Radium Money">
+                        <x-icons.radium-money class="c360-radium-money-icon" />
+                        <span>Radium Money</span>
                     </summary>
                     @include('customer-360.partials.wallet-tab-placeholder', [
                         'walletTabUrl' => $walletTabUrl ?? null,
