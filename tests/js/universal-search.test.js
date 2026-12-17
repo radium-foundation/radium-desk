@@ -725,4 +725,187 @@ describe('initUniversalSearch', () => {
 
         expect(openDrawer).not.toHaveBeenCalled();
     });
+
+    it('resolveUniqueExactOrderIdIncidentId still returns RN207 when sibling customer orders are included', () => {
+        const incidentId = resolveUniqueExactOrderIdIncidentId([
+            { type: 'service_case', incident_id: 207, order_id: 'RN207' },
+            { type: 'service_case', incident_id: 3407, order_id: 'RBP3407' },
+            { type: 'service_case', incident_id: 13874, order_id: 'RD13874' },
+        ], 'rn207');
+
+        expect(incidentId).toBe(207);
+    });
+
+    it('keeps rendered results and opens Customer 360 when post-render hooks throw', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        fetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                match_count: 3,
+                incident_ids: [207, 3407, 13874],
+                results: [
+                    { type: 'service_case', incident_id: 207, order_id: 'RN207' },
+                    { type: 'service_case', incident_id: 3407, order_id: 'RBP3407' },
+                    { type: 'service_case', incident_id: 13874, order_id: 'RD13874' },
+                ],
+            }),
+        }).mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                service_cases_empty: false,
+                rows: [
+                    {
+                        incident_id: 207,
+                        html: '<tr id="service-case-row-207" data-incident-id="207" data-customer-360-label="SC00207"><td><a class="case-reference-link">SC00207</a></td><td>RN207</td></tr>',
+                    },
+                    {
+                        incident_id: 3407,
+                        html: '<tr id="service-case-row-3407" data-incident-id="3407"><td><a class="case-reference-link">SC03407</a></td><td>RBP3407</td></tr>',
+                    },
+                    {
+                        incident_id: 13874,
+                        html: '<tr id="service-case-row-13874" data-incident-id="13874"><td><a class="case-reference-link">SC13874</a></td><td>RD13874</td></tr>',
+                    },
+                ],
+            }),
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form data-search-url="/search">
+                <input id="global-search-input" type="search" value="">
+            </form>
+            <div id="dashboard-page">
+                <div class="dashboard-service-cases-card">
+                    <div class="dashboard-search-banner d-none"
+                         data-dashboard-search-banner
+                         hidden>
+                        <strong data-dashboard-search-banner-title>Search Results</strong>
+                        <p data-dashboard-search-banner-message></p>
+                    </div>
+                    <div id="dashboard-service-cases-scroll">
+                        <table><tbody id="dashboard-service-cases-body"></tbody></table>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        const openDrawer = vi.fn(async () => {
+            throw new Error('drawer failed');
+        });
+        const applyRows = vi.fn((rows) => {
+            const tbody = document.getElementById('dashboard-service-cases-body');
+
+            rows.forEach((row) => {
+                const template = document.createElement('template');
+                template.innerHTML = row.html.trim();
+                const element = template.content.firstElementChild;
+
+                if (element) {
+                    tbody?.appendChild(element);
+                }
+            });
+
+            throw new Error('tooltip init failed');
+        });
+        const onRowsUpdated = vi.fn(() => {
+            throw new Error('reapply failed');
+        });
+
+        initUniversalSearch({
+            dashboardIntegration: {
+                pageRoot: document.getElementById('dashboard-page'),
+                searchRowsUrl: '/dashboard/service-cases/search-rows',
+                applyRows,
+                onRowsUpdated,
+                restoreDashboard: vi.fn(),
+                openDrawer,
+            },
+        });
+
+        document.getElementById('global-search-input').value = 'RN207';
+        document.querySelector('[data-universal-search-form]')?.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+
+        await vi.waitFor(() => {
+            expect(openDrawer).toHaveBeenCalledTimes(1);
+        });
+
+        expect(openDrawer.mock.calls[0]?.[0]).toBe(207);
+        expect(document.getElementById('service-case-row-207')?.classList.contains('dashboard-case-row--search-match')).toBe(true);
+        expect(document.querySelector('[data-dashboard-search-banner-message]')?.textContent).toBe('Showing results for RN207');
+        expect(document.querySelector('[data-dashboard-search-banner]')?.classList.contains('dashboard-search-banner--error')).toBe(false);
+        expect(document.body.textContent).not.toContain('Unable to load search results. Please try again.');
+    });
+
+    it('does not start a second search when Enter repeats the in-flight query', async () => {
+        let resolveSearch;
+        const searchPromise = new Promise((resolve) => {
+            resolveSearch = resolve;
+        });
+
+        fetch.mockImplementation((url) => {
+            if (String(url).startsWith('/search')) {
+                return searchPromise;
+            }
+
+            return Promise.resolve({
+                ok: true,
+                json: async () => ({
+                    service_cases_empty: true,
+                    rows: [],
+                }),
+            });
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form
+                  data-search-url="/search"
+                  data-universal-search-debounce-ms="400"
+                  data-universal-search-min-length="3">
+                <input id="global-search-input" type="search" value="">
+            </form>
+            <div id="dashboard-page">
+                <div class="dashboard-service-cases-card">
+                    <div id="dashboard-service-cases-scroll">
+                        <table><tbody id="dashboard-service-cases-body"></tbody></table>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        initUniversalSearch({
+            dashboardIntegration: {
+                pageRoot: document.getElementById('dashboard-page'),
+                searchRowsUrl: '/dashboard/service-cases/search-rows',
+                applyRows: vi.fn(),
+                restoreDashboard: vi.fn(),
+            },
+        });
+
+        const input = document.getElementById('global-search-input');
+        const form = document.querySelector('[data-universal-search-form]');
+        input.value = 'RN207';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(fetch).toHaveBeenCalledWith('/search?q=RN207', expect.any(Object));
+
+        resolveSearch({
+            ok: true,
+            json: async () => ({
+                match_count: 0,
+                incident_ids: [],
+                results: [],
+            }),
+        });
+
+        await vi.waitFor(() => {
+            expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(1);
+        });
+
+        expect(fetch.mock.calls.filter(([url]) => String(url).startsWith('/search'))).toHaveLength(1);
+    });
 });

@@ -9,11 +9,27 @@ use App\Support\BusinessOrderId;
 use App\Support\StatutoryInvoice\StatutoryInvoiceNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class UniversalSearchService
 {
     public const RESULT_LIMIT = 20;
+
+    /** @var list<string> */
+    private const PLACEHOLDER_IDENTITIES = [
+        'n/a',
+        'na',
+        'n.a.',
+        'none',
+        'null',
+        'unknown',
+        'not available',
+        'nil',
+        '-',
+        '—',
+    ];
 
     public function __construct(
         private readonly SettingService $settingService,
@@ -84,7 +100,12 @@ class UniversalSearchService
         $referenceExactMatches = $this->referenceExactMatchBindings($query);
         $prefix = $query.'%';
 
-        return $builder
+        $incidents = $builder
+            ->leftJoin('orders as search_order_dates', function (JoinClause $join): void {
+                $join->on('search_order_dates.id', '=', 'incidents.order_record_id')
+                    ->whereNull('search_order_dates.deleted_at');
+            })
+            ->select('incidents.*')
             ->orderByRaw(
                 'CASE
                     WHEN incidents.reference_no = ?
@@ -140,9 +161,183 @@ class UniversalSearchService
                     $prefix,
                 ]
             )
-            ->orderByDesc('incidents.updated_at')
+            ->orderByRaw('COALESCE(search_order_dates.created_at, incidents.created_at) DESC')
+            ->orderByDesc('incidents.id')
             ->limit(self::RESULT_LIMIT)
             ->get();
+
+        if ($exactOrderIdentifier === null) {
+            return $incidents;
+        }
+
+        return $this->expandExactOrderCustomerHistory($incidents, $exactOrderIdentifier);
+    }
+
+    /**
+     * Pin the exact order id, then append that customer's other Desk cases.
+     *
+     * @param  Collection<int, Incident>  $incidents
+     * @return Collection<int, Incident>
+     */
+    private function expandExactOrderCustomerHistory(Collection $incidents, string $exactOrderIdentifier): Collection
+    {
+        $incidents->loadMissing('order');
+
+        $exact = $incidents
+            ->filter(fn (Incident $incident): bool => $this->orderIdentifierMatches($incident, $exactOrderIdentifier))
+            ->values();
+
+        if ($exact->isEmpty()) {
+            return $incidents;
+        }
+
+        $phones = [];
+        $emails = [];
+
+        foreach ($exact as $incident) {
+            $phones = array_merge($phones, $this->normalizedPhoneCandidates($incident->order?->customer_phone));
+
+            $email = $this->normalizedEmail($incident->order?->customer_email);
+
+            if ($email !== null) {
+                $emails[] = $email;
+            }
+        }
+
+        $phones = array_values(array_unique($phones));
+        $emails = array_values(array_unique($emails));
+
+        if ($phones === [] && $emails === []) {
+            return $incidents;
+        }
+
+        $remaining = self::RESULT_LIMIT - $exact->count();
+
+        if ($remaining <= 0) {
+            return $exact->take(self::RESULT_LIMIT)->values();
+        }
+
+        $siblings = $this->customerHistoryIncidents(
+            $phones,
+            $emails,
+            $exact->pluck('id')->map(fn (mixed $id): int => (int) $id)->all(),
+            $remaining,
+        );
+
+        return $exact
+            ->concat($siblings)
+            ->unique('id')
+            ->take(self::RESULT_LIMIT)
+            ->values();
+    }
+
+    /**
+     * @param  list<string>  $phones
+     * @param  list<string>  $emails
+     * @param  list<int>  $excludeIds
+     * @return Collection<int, Incident>
+     */
+    private function customerHistoryIncidents(array $phones, array $emails, array $excludeIds, int $limit): Collection
+    {
+        if ($limit <= 0 || ($phones === [] && $emails === [])) {
+            return collect();
+        }
+
+        $phoneSql = $this->normalizedPhoneSql('orders.customer_phone');
+        $emailSql = "LOWER(TRIM(COALESCE(orders.customer_email, '')))";
+
+        $builder = Incident::query()
+            ->with($this->searchEagerRelations())
+            ->select('incidents.*')
+            ->join('orders', function (JoinClause $join): void {
+                $join->on('orders.id', '=', 'incidents.order_record_id')
+                    ->whereNull('orders.deleted_at');
+            })
+            ->where(function (Builder $identity) use ($phones, $emails, $phoneSql, $emailSql): void {
+                if ($phones !== []) {
+                    $identity->orWhereIn(DB::raw($phoneSql), $phones);
+                }
+
+                if ($emails !== []) {
+                    $identity->orWhereIn(DB::raw($emailSql), $emails);
+                }
+            });
+
+        if ($excludeIds !== []) {
+            $builder->whereNotIn('incidents.id', $excludeIds);
+        }
+
+        return $builder
+            ->orderByRaw('COALESCE(orders.created_at, incidents.created_at) DESC')
+            ->orderByDesc('incidents.id')
+            ->limit($limit)
+            ->get();
+    }
+
+    private function orderIdentifierMatches(Incident $incident, string $exactOrderIdentifier): bool
+    {
+        $orderId = strtoupper(trim((string) ($incident->order?->order_id ?? '')));
+
+        return $orderId !== '' && $orderId === strtoupper(trim($exactOrderIdentifier));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function normalizedPhoneCandidates(?string $phone): array
+    {
+        $trimmed = trim((string) $phone);
+
+        if ($trimmed === '' || $this->isPlaceholderIdentity($trimmed)) {
+            return [];
+        }
+
+        $digits = preg_replace('/\D+/', '', $trimmed) ?? '';
+
+        if ($digits === '' || strlen($digits) < 8 || preg_match('/^0+$/', $digits) === 1) {
+            return [];
+        }
+
+        $candidates = [$digits];
+        $lastTen = strlen($digits) >= 10 ? substr($digits, -10) : null;
+
+        if ($lastTen !== null && preg_match('/^0+$/', $lastTen) !== 1 && strlen($lastTen) >= 8) {
+            $candidates[] = $lastTen;
+            $candidates[] = '91'.$lastTen;
+            $candidates[] = '0'.$lastTen;
+        }
+
+        return array_values(array_unique(array_filter(
+            $candidates,
+            fn (string $candidate): bool => strlen($candidate) >= 8 && preg_match('/^0+$/', $candidate) !== 1,
+        )));
+    }
+
+    private function normalizedEmail(?string $email): ?string
+    {
+        $normalized = strtolower(trim((string) $email));
+
+        if ($normalized === '' || ! str_contains($normalized, '@') || $this->isPlaceholderIdentity($normalized)) {
+            return null;
+        }
+
+        return $normalized;
+    }
+
+    private function isPlaceholderIdentity(string $value): bool
+    {
+        return in_array(strtolower(trim($value)), self::PLACEHOLDER_IDENTITIES, true);
+    }
+
+    private function normalizedPhoneSql(string $column): string
+    {
+        $expression = "COALESCE({$column}, '')";
+
+        foreach ([' ', '-', '+', '(', ')', '.'] as $character) {
+            $expression = "REPLACE({$expression}, '{$character}', '')";
+        }
+
+        return $expression;
     }
 
     /**

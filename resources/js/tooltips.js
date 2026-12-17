@@ -46,22 +46,26 @@ const premiumTooltipTitleFor = (element) => {
 
 export const initTooltips = (root = document) => {
     root.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((element) => {
-        const existing = bootstrap.Tooltip.getInstance(element);
+        try {
+            const existing = bootstrap.Tooltip.getInstance(element);
 
-        if (existing) {
-            existing.dispose();
+            if (existing) {
+                existing.dispose();
+            }
+
+            const options = tooltipOptionsFor(element);
+            const premiumTitle = premiumTooltipTitleFor(element);
+
+            if (premiumTitle !== null) {
+                options.html = true;
+                options.title = premiumTitle;
+            } else if (element.getAttribute('data-bs-html') === 'true') {
+                options.html = true;
+            }
+
+            bootstrap.Tooltip.getOrCreateInstance(element, options);
+        } catch (error) {
+            console.warn('[tooltips] Skipped a tooltip that Bootstrap rejected.', error);
         }
-
-        const options = tooltipOptionsFor(element);
-        const premiumTitle = premiumTooltipTitleFor(element);
-
-        if (premiumTitle !== null) {
-            options.html = true;
-            options.title = premiumTitle;
-        } else if (element.getAttribute('data-bs-html') === 'true') {
-            options.html = true;
-        }
-
-        bootstrap.Tooltip.getOrCreateInstance(element, options);
     });
 };

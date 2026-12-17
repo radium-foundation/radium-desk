@@ -57,6 +57,18 @@ class UniversalSearchServiceTest extends TestCase
         ]);
     }
 
+    private function stampCaseDates(Incident $incident, string $orderCreatedAt, ?string $incidentUpdatedAt = null): void
+    {
+        Order::query()->whereKey($incident->order_id)->update([
+            'created_at' => $orderCreatedAt,
+        ]);
+
+        Incident::query()->whereKey($incident->id)->update([
+            'created_at' => $orderCreatedAt,
+            'updated_at' => $incidentUpdatedAt ?? $orderCreatedAt,
+        ]);
+    }
+
     public function test_exact_match_ranks_before_prefix_match(): void
     {
         $user = User::factory()->create();
@@ -296,5 +308,175 @@ class UniversalSearchServiceTest extends TestCase
             || str_contains($sql, '`order_id` ='),
             'Expected indexed equality predicate on orders.order_id',
         );
+    }
+
+    public function test_exact_order_id_search_pins_the_match_then_lists_customer_orders_latest_first(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $exact = $this->createServiceCase($user, [
+            'order_id' => 'RN207',
+            'customer_phone' => '+91 98525 25656',
+            'customer_email' => 'RaviTheLavi@gmail.com',
+        ]);
+        $this->stampCaseDates($exact, '2024-02-01 10:00:00', '2026-12-17 18:00:00');
+
+        $newest = $this->createServiceCase($user, [
+            'order_id' => 'RBP3407',
+            'customer_phone' => '9852525656',
+            'customer_email' => 'someone-else@example.com',
+        ]);
+        $this->stampCaseDates($newest, '2026-11-02 10:00:00', '2026-11-02 10:00:00');
+
+        $middle = $this->createServiceCase($user, [
+            'order_id' => 'RD13874',
+            'customer_phone' => '9000000000',
+            'customer_email' => 'ravithelavi@gmail.com',
+        ]);
+        $this->stampCaseDates($middle, '2025-06-15 10:00:00', '2026-12-01 10:00:00');
+
+        $unrelated = $this->createServiceCase($user, [
+            'order_id' => 'RD999001',
+            'customer_phone' => '9111111111',
+            'customer_email' => 'other@example.com',
+        ]);
+
+        $results = app(UniversalSearchService::class)->search($user, 'RN207');
+
+        $this->assertSame(
+            [$exact->id, $newest->id, $middle->id],
+            $results->pluck('id')->all(),
+        );
+        $this->assertNotContains($unrelated->id, $results->pluck('id')->all());
+    }
+
+    public function test_phone_search_sorts_by_order_date_not_incident_updated_at(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $olderTouchedRecently = $this->createServiceCase($user, [
+            'order_id' => 'RD100001',
+            'customer_phone' => '9852525656',
+        ]);
+        $this->stampCaseDates($olderTouchedRecently, '2024-01-15 09:00:00', '2026-12-17 18:00:00');
+
+        $newest = $this->createServiceCase($user, [
+            'order_id' => 'RD300003',
+            'customer_phone' => '9852525656',
+        ]);
+        $this->stampCaseDates($newest, '2026-11-01 09:00:00', '2026-11-01 09:00:00');
+
+        $middle = $this->createServiceCase($user, [
+            'order_id' => 'RD200002',
+            'customer_phone' => '9852525656',
+        ]);
+        $this->stampCaseDates($middle, '2025-03-01 09:00:00', '2025-03-01 09:00:00');
+
+        $results = app(UniversalSearchService::class)->search($user, '9852525656');
+
+        $this->assertSame(
+            [$newest->id, $middle->id, $olderTouchedRecently->id],
+            $results->pluck('id')->all(),
+        );
+    }
+
+    public function test_email_search_sorts_by_order_date_not_incident_updated_at(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $olderTouchedRecently = $this->createServiceCase($user, [
+            'order_id' => 'RD410001',
+            'customer_email' => 'ravithelavi@gmail.com',
+        ]);
+        $this->stampCaseDates($olderTouchedRecently, '2023-08-01 09:00:00', '2026-12-17 18:00:00');
+
+        $newest = $this->createServiceCase($user, [
+            'order_id' => 'RD430003',
+            'customer_email' => 'ravithelavi@gmail.com',
+        ]);
+        $this->stampCaseDates($newest, '2026-10-01 09:00:00', '2026-10-01 09:00:00');
+
+        $results = app(UniversalSearchService::class)->search($user, 'ravithelavi@gmail.com');
+
+        $this->assertSame(
+            [$newest->id, $olderTouchedRecently->id],
+            $results->pluck('id')->all(),
+        );
+    }
+
+    public function test_blank_phone_and_email_on_an_exact_order_do_not_pull_other_blank_orders(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $exact = $this->createServiceCase($user, [
+            'order_id' => 'RN207',
+            'customer_phone' => null,
+            'customer_email' => null,
+        ]);
+
+        $blankPhone = $this->createServiceCase($user, [
+            'order_id' => 'RD880001',
+            'customer_phone' => '',
+            'customer_email' => null,
+        ]);
+
+        $placeholder = $this->createServiceCase($user, [
+            'order_id' => 'RD880002',
+            'customer_phone' => 'n/a',
+            'customer_email' => 'none',
+        ]);
+
+        $exactPlaceholder = $this->createServiceCase($user, [
+            'order_id' => 'RBP3407',
+            'customer_phone' => 'n/a',
+            'customer_email' => '—',
+        ]);
+
+        $service = app(UniversalSearchService::class);
+
+        $this->assertSame([$exact->id], $service->search($user, 'RN207')->pluck('id')->all());
+        $this->assertNotContains($blankPhone->id, $service->search($user, 'RN207')->pluck('id')->all());
+        $this->assertSame([$exactPlaceholder->id], $service->search($user, 'RBP3407')->pluck('id')->all());
+        $this->assertNotContains($placeholder->id, $service->search($user, 'RBP3407')->pluck('id')->all());
+    }
+
+    public function test_exact_order_customer_history_stops_at_the_result_limit(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $exact = $this->createServiceCase($user, [
+            'order_id' => 'RN207',
+            'customer_phone' => '9852525656',
+        ]);
+        $this->stampCaseDates($exact, '2020-01-01 00:00:00');
+
+        $oldestExcluded = [];
+
+        for ($index = 1; $index <= 22; $index++) {
+            $sibling = $this->createServiceCase($user, [
+                'order_id' => 'RD'.str_pad((string) (50000 + $index), 5, '0', STR_PAD_LEFT),
+                'customer_phone' => '9852525656',
+            ]);
+            $this->stampCaseDates($sibling, now()->subDays($index)->toDateTimeString());
+
+            if ($index >= 20) {
+                $oldestExcluded[] = $sibling->id;
+            }
+        }
+
+        $results = app(UniversalSearchService::class)->search($user, 'RN207');
+
+        $this->assertCount(UniversalSearchService::RESULT_LIMIT, $results);
+        $this->assertSame($exact->id, $results->first()->id);
+        $this->assertSame('RD50001', $results->get(1)?->order?->order_id);
+
+        foreach ($oldestExcluded as $excludedId) {
+            $this->assertNotContains($excludedId, $results->pluck('id')->all());
+        }
     }
 }
