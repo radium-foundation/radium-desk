@@ -1,6 +1,11 @@
-## [Unreleased]
+## 4.2.193 — 2026-12-17 — Universal search error banner and customer order history (P27 / PR #676)
 
-- Universal search no longer replaces a successful result table with “Unable to load search results” when a post-render hook throws, and an exact order ID (for example `RN207`) stays pinned first while that customer’s other Desk orders follow, latest to oldest by order date.
+- **P27 (PR #676):** Universal search isolates post-render failures so a loaded result table is not replaced by “Unable to load search results”; exact order IDs (for example `RN207`) stay pinned first with the customer’s other Desk orders underneath, sorted latest to oldest by order date.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`<24h`** (`cloud_uploaded`, code-only, **0** migrations / **0** prod DB writes).
+- Rollback target: **v4.2.192** / **`4ca533818`** (short **`4ca5338`**).
+- Application merge (PR #676 squash): **`fd3bc8e1b`** (short **`fd3bc8e`**).
 
 ## 4.2.192 — 2026-12-17 — Hardware buyer GSTIN correction and Issue Invoice bridge (P25 / PR #675)
 
