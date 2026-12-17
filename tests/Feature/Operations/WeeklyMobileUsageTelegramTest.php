@@ -137,6 +137,7 @@ class WeeklyMobileUsageTelegramTest extends TestCase
         $this->assertNotNull($event);
         $this->assertNotNull($group);
         $this->assertSame('30 9 * * 1', $event->getExpression());
+        $this->assertSame('30 9 * * 1', $group->getExpression());
         $this->assertSame('Asia/Kolkata', $event->timezone);
         $this->assertNotSame((string) $event->command, (string) $group->command);
         $this->assertNotSame($event->mutexName(), $group->mutexName());

@@ -49,6 +49,7 @@ class ShiftNoLoginAutoLeaveTest extends TestCase
         config(['workforce.leave_approver.email' => 'shipra@radiumbox.com']);
         config([
             'team_telegram_broadcasts.no_login_enabled' => true,
+            'team_telegram_broadcasts.no_login_group_enabled' => true,
             'team_telegram_broadcasts.no_login_excluded_emails' => '',
             'agent_performance_telegram.group_chat_id' => self::CHAT,
             'services.telegram.bot_token' => 'test-bot-token',

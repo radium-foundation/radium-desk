@@ -39,7 +39,7 @@ final class AgentPerformanceSuperAdminFormatter
             return true;
         }
 
-        return (bool) config('agent_performance_telegram.owner_compact_mode', true);
+        return (bool) config('agent_performance_telegram.owner_compact_mode', false);
     }
 
     private function renderCompact(AgentPerformanceReport $report): string

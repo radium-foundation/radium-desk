@@ -123,6 +123,14 @@ final class ShiftNoLoginTelegramService
                 );
             }
 
+            if (! (bool) config('team_telegram_broadcasts.no_login_group_enabled', false)) {
+                return array_merge($base, [
+                    'status' => 'skipped',
+                    'reason' => 'Shift no-login group Telegram is disabled.',
+                    'messages' => [],
+                ]);
+            }
+
             $message = $this->message($workDate, $pending);
             $result = $this->telegram->sendMessage($chatId, (string) $message);
 

@@ -199,6 +199,7 @@ final class AgentPerformanceAggregator
     private function staff(): array
     {
         return User::query()
+            ->select(['id', 'name', 'first_name', 'last_name'])
             ->where('is_active', true)
             ->whereHas('roles', fn ($query) => $query->whereIn('name', $this->roles->attendanceTrackedRoleSlugs()))
             ->whereDoesntHave('roles', fn ($query) => $query->where('name', RolePermissionSeeder::ROLE_SUPERADMIN))
@@ -212,39 +213,57 @@ final class AgentPerformanceAggregator
      */
     private function addSessions(AgentPerformanceWindow $window, array &$metrics): void
     {
-        $sessions = WorkSession::query()
+        $userIds = array_keys($metrics);
+
+        if ($userIds === []) {
+            return;
+        }
+
+        // Hydrating a full WorkSession runs HasAttributes casts (HasAttributes.php
+        // ensureCastsAreStringValues) for every column. A weekly, monthly, or FY
+        // window used to load that whole set at once and exhaust the 128M CLI cap.
+        // Only the clip inputs are selected, and rows are released per page.
+        WorkSession::query()
+            ->select([
+                'id',
+                'user_id',
+                'login_at',
+                'logout_at',
+                'active_duration_seconds',
+                'idle_duration_seconds',
+            ])
             ->where('is_attributable', true)
-            ->whereIn('user_id', array_keys($metrics))
+            ->whereIn('user_id', $userIds)
             ->where('login_at', $window->endComparison(), $window->endsAt)
             ->where(function ($query) use ($window): void {
                 $query->whereNull('logout_at')
                     ->orWhere('logout_at', '>=', $window->sessionsQueryStart());
             })
-            ->get();
+            ->chunkById(200, function ($sessions) use (&$metrics, $window): void {
+                foreach ($sessions as $session) {
+                    if (! array_key_exists($session->user_id, $metrics) || $session->login_at === null) {
+                        continue;
+                    }
 
-        foreach ($sessions as $session) {
-            if (! array_key_exists($session->user_id, $metrics) || $session->login_at === null) {
-                continue;
-            }
+                    $clipped = $this->clip->clip(
+                        loginAt: $session->login_at,
+                        logoutAt: $session->logout_at,
+                        windowStart: $window->sessionsQueryStart(),
+                        windowEnd: $window->endsAt,
+                        snapshotAt: $window->snapshotAt,
+                        storedActiveSeconds: (int) $session->active_duration_seconds,
+                        storedIdleSeconds: (int) $session->idle_duration_seconds,
+                    );
 
-            $clipped = $this->clip->clip(
-                loginAt: $session->login_at,
-                logoutAt: $session->logout_at,
-                windowStart: $window->sessionsQueryStart(),
-                windowEnd: $window->endsAt,
-                snapshotAt: $window->snapshotAt,
-                storedActiveSeconds: (int) $session->active_duration_seconds,
-                storedIdleSeconds: (int) $session->idle_duration_seconds,
-            );
+                    if ($clipped === null) {
+                        continue;
+                    }
 
-            if ($clipped === null) {
-                continue;
-            }
-
-            $metrics[$session->user_id]['active'] += $clipped['active'];
-            $metrics[$session->user_id]['idle'] += $clipped['idle'];
-            $metrics[$session->user_id]['online'] += $clipped['online'];
-        }
+                    $metrics[$session->user_id]['active'] += $clipped['active'];
+                    $metrics[$session->user_id]['idle'] += $clipped['idle'];
+                    $metrics[$session->user_id]['online'] += $clipped['online'];
+                }
+            });
     }
 
     /**
@@ -335,6 +354,8 @@ final class AgentPerformanceAggregator
      *
      * The preceding session may sit outside this window. Suppressing the echo
      * keeps the logout on the window that contains the real session end.
+     * Preceding logout and next login are each one indexed row, not the
+     * user's session history.
      *
      * @param  Collection<int, WorkSessionTimeoutEvent>  $events
      * @return array<int, true>
@@ -351,49 +372,23 @@ final class AgentPerformanceAggregator
             return [];
         }
 
-        $latestOrphan = $orphans->sortByDesc(
-            fn (WorkSessionTimeoutEvent $event): int => $event->occurred_at->getTimestamp(),
-        )->first();
-
-        if (! $latestOrphan instanceof WorkSessionTimeoutEvent) {
-            return [];
-        }
-
-        $sessionsByUser = WorkSession::query()
-            ->whereIn('user_id', $orphans->pluck('user_id')->unique()->values()->all())
-            ->where(function ($query) use ($latestOrphan): void {
-                $query->where('login_at', '<=', $latestOrphan->occurred_at)
-                    ->orWhere('logout_at', '<=', $latestOrphan->occurred_at);
-            })
-            ->get(['id', 'user_id', 'login_at', 'logout_at', 'ended_reason', 'is_attributable'])
-            ->groupBy('user_id');
-
         $shadowed = [];
 
         foreach ($orphans as $event) {
-            $userSessions = $sessionsByUser->get($event->user_id);
-
-            if ($userSessions === null || $event->occurred_at === null) {
+            if ($event->occurred_at === null) {
                 continue;
             }
 
-            $preceding = null;
-
-            foreach ($userSessions as $session) {
-                if (! $session instanceof WorkSession || $session->logout_at === null) {
-                    continue;
-                }
-
-                if ($session->logout_at->gt($event->occurred_at)) {
-                    continue;
-                }
-
-                if ($preceding === null
-                    || $session->logout_at->gt($preceding->logout_at)
-                    || ($session->logout_at->equalTo($preceding->logout_at) && $session->id > $preceding->id)) {
-                    $preceding = $session;
-                }
-            }
+            // One preceding logout and one following login. The previous query
+            // hydrated every earlier session for the user (login or logout at or
+            // before the latest orphan) and tripped the same HasAttributes cast path.
+            $preceding = WorkSession::query()
+                ->where('user_id', $event->user_id)
+                ->whereNotNull('logout_at')
+                ->where('logout_at', '<=', $event->occurred_at)
+                ->orderByDesc('logout_at')
+                ->orderByDesc('id')
+                ->first(['id', 'user_id', 'login_at', 'logout_at', 'ended_reason', 'is_attributable']);
 
             if (! $preceding instanceof WorkSession || ! $preceding->is_attributable || $preceding->logout_at === null) {
                 continue;
@@ -408,22 +403,14 @@ final class AgentPerformanceAggregator
                 continue;
             }
 
-            $nextLogin = null;
-
-            foreach ($userSessions as $session) {
-                if (! $session instanceof WorkSession
-                    || $session->id === $preceding->id
-                    || $session->login_at === null
-                    || $session->login_at->lt($preceding->logout_at)) {
-                    continue;
-                }
-
-                if ($nextLogin === null
-                    || $session->login_at->lt($nextLogin->login_at)
-                    || ($session->login_at->equalTo($nextLogin->login_at) && $session->id < $nextLogin->id)) {
-                    $nextLogin = $session;
-                }
-            }
+            $nextLogin = WorkSession::query()
+                ->where('user_id', $event->user_id)
+                ->where('id', '!=', $preceding->id)
+                ->whereNotNull('login_at')
+                ->where('login_at', '>=', $preceding->logout_at)
+                ->orderBy('login_at')
+                ->orderBy('id')
+                ->first(['id', 'login_at']);
 
             if ($nextLogin instanceof WorkSession
                 && $nextLogin->login_at !== null

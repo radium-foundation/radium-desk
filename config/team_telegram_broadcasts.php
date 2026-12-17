@@ -23,6 +23,10 @@ return [
     */
     'no_login_enabled' => (bool) env('TEAM_NO_LOGIN_TELEGRAM_ENABLED', false),
 
+    // Team-group post for the no-login alert. The command and Auto Leave mark
+    // stay on no_login_enabled. Private employee and owner DMs are a later phase.
+    'no_login_group_enabled' => (bool) env('TEAM_TELEGRAM_NO_LOGIN_GROUP_ENABLED', false),
+
     'no_login_excluded_emails' => (string) env('TEAM_NO_LOGIN_TELEGRAM_EXCLUDED_EMAILS', ''),
 
 ];

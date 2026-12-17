@@ -44,6 +44,7 @@ class TeamTelegramBroadcastTest extends TestCase
             'agent_performance_telegram.enabled' => true,
             'agent_performance_telegram.superadmin_enabled' => false,
             'agent_performance_telegram.group_enabled' => true,
+            'agent_performance_telegram.group_daily_enabled' => true,
             'agent_performance_telegram.group_chat_id' => self::CHAT,
             'team_telegram_broadcasts.leave_enabled' => false,
             'team_telegram_broadcasts.birthday_enabled' => false,
@@ -111,6 +112,7 @@ class TeamTelegramBroadcastTest extends TestCase
         $report = app(AgentPerformanceAggregator::class)->aggregate(
             app(AgentPerformanceWindowResolver::class)->resolve('daily'),
         );
+        config(['agent_performance_telegram.owner_compact_mode' => true]);
         $detail = app(AgentPerformanceSuperAdminFormatter::class)->render($report);
         $this->assertStringContainsString('1. Narrow', $detail);
         $this->assertStringContainsString('Active 2h 00m', $detail);
@@ -339,7 +341,7 @@ class TeamTelegramBroadcastTest extends TestCase
 
         $this->assertSame('50 9 * * 1-6', $leave->getExpression());
         $this->assertSame('0 0 * * *', $birthday->getExpression());
-        $this->assertSame('5 10 * * 1', $weekly->getExpression());
+        $this->assertSame('30 9 * * 1', $weekly->getExpression());
         $this->assertSame('Asia/Kolkata', $leave->timezone);
         $this->assertSame('Asia/Kolkata', $birthday->timezone);
         $this->assertTrue($leave->withoutOverlapping);
@@ -365,11 +367,12 @@ class TeamTelegramBroadcastTest extends TestCase
         ]);
         $this->assertFalse($leave->isDue(app()));
         $this->assertTrue($leave->filtersPass(app()));
-        $this->assertFalse($weekly->isDue(app()));
+        $this->assertTrue($weekly->isDue(app()));
         $this->assertTrue($weekly->filtersPass(app()));
+        $this->assertNotSame($leave->mutexName(), $weekly->mutexName());
 
         Carbon::setTestNow(Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'));
-        $this->assertTrue($weekly->isDue(app()));
+        $this->assertFalse($weekly->isDue(app()));
         $this->assertTrue($weekly->filtersPass(app()));
 
         Carbon::setTestNow(Carbon::parse('2026-12-05 09:50:00', 'Asia/Kolkata'));

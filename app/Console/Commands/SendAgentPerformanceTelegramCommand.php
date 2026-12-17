@@ -19,6 +19,8 @@ class SendAgentPerformanceTelegramCommand extends Command
 
     public function handle(AgentPerformanceTelegramService $reports): int
     {
+        $this->raiseCliMemoryCeiling();
+
         $period = (string) $this->option('period');
         $audience = (string) $this->option('audience');
         $date = $this->option('date');
@@ -76,6 +78,48 @@ class SendAgentPerformanceTelegramCommand extends Command
         ));
 
         return $result['failed'] > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * KVM8 lsphp84 CLI defaults to 128M. Raise a positive ceiling that is still
+     * under 512M. Leave an unlimited (-1) or already-larger limit unchanged.
+     */
+    private function raiseCliMemoryCeiling(): void
+    {
+        $current = ini_get('memory_limit');
+
+        if (! is_string($current) || $current === '' || $current === '-1') {
+            return;
+        }
+
+        $bytes = $this->memoryLimitInBytes($current);
+        $floor = 512 * 1024 * 1024;
+
+        if ($bytes > 0 && $bytes < $floor) {
+            ini_set('memory_limit', '512M');
+        }
+    }
+
+    private function memoryLimitInBytes(string $limit): int
+    {
+        $trimmed = trim($limit);
+
+        if ($trimmed === '-1') {
+            return -1;
+        }
+
+        if (preg_match('/^(-?\d+)([KMG])?$/i', $trimmed, $matches) !== 1) {
+            return 0;
+        }
+
+        $number = (int) $matches[1];
+
+        return match (strtoupper($matches[2] ?? '')) {
+            'G' => $number * 1024 * 1024 * 1024,
+            'M' => $number * 1024 * 1024,
+            'K' => $number * 1024,
+            default => $number,
+        };
     }
 
     /**
