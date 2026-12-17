@@ -342,7 +342,24 @@ export const initUniversalSearch = ({
     let searchRequestId = 0;
     let searchAbortController = null;
     let lastSearchQuery = '';
+    let inFlightQuery = null;
     let suppressNextAutoOpen = false;
+
+    const warnPostRender = (label, error) => {
+        console.warn(`[universal-search] ${label} failed after search results rendered.`, error);
+    };
+
+    const runPostRenderHook = async (label, callback) => {
+        try {
+            await callback?.();
+        } catch (error) {
+            warnPostRender(label, error);
+        }
+    };
+
+    const searchRowsAreRendered = (incidentIds) => incidentIds.some(
+        (incidentId) => document.getElementById(`service-case-row-${incidentId}`) !== null,
+    );
 
     const setSearchLoading = (loading) => {
         if (!searchIcon) {
@@ -593,16 +610,21 @@ export const initUniversalSearch = ({
         },
     });
 
-    const showSearchEmptyResults = (card) => {
+    const showSearchEmptyResults = async (card) => {
         if (!dashboardIntegration?.applyRows) {
             return;
         }
 
-        dashboardIntegration.applyRows([], {
-            serviceCasesEmpty: true,
-            serviceCasesEmptyHtml: buildSearchEmptyRowHtml(card),
-        });
-        dashboardIntegration.onRowsUpdated?.();
+        try {
+            dashboardIntegration.applyRows([], {
+                serviceCasesEmpty: true,
+                serviceCasesEmptyHtml: buildSearchEmptyRowHtml(card),
+            });
+        } catch (error) {
+            warnPostRender('applyRows', error);
+        }
+
+        await runPostRenderHook('onRowsUpdated', () => dashboardIntegration.onRowsUpdated?.());
     };
 
     const showSearchFailure = (card, message) => {
@@ -647,11 +669,20 @@ export const initUniversalSearch = ({
 
         const rowsData = await rowsResponse.json();
 
-        dashboardIntegration.applyRows(rowsData.rows ?? [], {
-            serviceCasesEmpty: Boolean(rowsData.service_cases_empty),
-            serviceCasesEmptyHtml: rowsData.service_cases_empty_html ?? buildSearchEmptyRowHtml(card),
-        });
-        dashboardIntegration.onRowsUpdated?.();
+        try {
+            dashboardIntegration.applyRows(rowsData.rows ?? [], {
+                serviceCasesEmpty: Boolean(rowsData.service_cases_empty),
+                serviceCasesEmptyHtml: rowsData.service_cases_empty_html ?? buildSearchEmptyRowHtml(card),
+            });
+        } catch (error) {
+            if (!searchRowsAreRendered(incidentIds)) {
+                throw error;
+            }
+
+            warnPostRender('applyRows', error);
+        }
+
+        await runPostRenderHook('onRowsUpdated', () => dashboardIntegration.onRowsUpdated?.());
 
         let autoOpenIncidentId = null;
 
@@ -665,7 +696,12 @@ export const initUniversalSearch = ({
 
         if (autoOpenIncidentId !== null) {
             const incidentId = autoOpenIncidentId;
-            highlightSearchMatch(card, incidentId);
+
+            try {
+                highlightSearchMatch(card, incidentId);
+            } catch (error) {
+                warnPostRender('highlightSearchMatch', error);
+            }
 
             const row = document.getElementById(`service-case-row-${incidentId}`);
             const referenceLabel = row?.getAttribute('data-customer-360-label')?.trim()
@@ -679,16 +715,28 @@ export const initUniversalSearch = ({
                 ? matchedResult.actions.historical_invoice
                 : null;
 
-            if (historicalInvoice) {
-                await dashboardIntegration.openDrawer?.(incidentId, referenceLabel, { historicalInvoice });
-            } else {
-                await dashboardIntegration.openDrawer?.(incidentId, referenceLabel);
+            try {
+                if (historicalInvoice) {
+                    await dashboardIntegration.openDrawer?.(incidentId, referenceLabel, { historicalInvoice });
+                } else {
+                    await dashboardIntegration.openDrawer?.(incidentId, referenceLabel);
+                }
+            } catch (error) {
+                warnPostRender('openDrawer', error);
             }
         } else {
-            clearSearchMatchHighlight(card);
+            try {
+                clearSearchMatchHighlight(card);
+            } catch (error) {
+                warnPostRender('clearSearchMatchHighlight', error);
+            }
         }
 
-        hideSearchResultActions(card);
+        try {
+            hideSearchResultActions(card);
+        } catch (error) {
+            warnPostRender('hideSearchResultActions', error);
+        }
 
         return true;
     };
@@ -720,6 +768,9 @@ export const initUniversalSearch = ({
             return;
         }
 
+        window.clearTimeout(liveSearchTimer);
+        liveSearchTimer = null;
+
         if (!dashboardIntegration || shouldLeaveInPageUniversalSearch()) {
             setSearchLoading(false);
             redirectToDashboardSearch(trimmedQuery);
@@ -733,6 +784,11 @@ export const initUniversalSearch = ({
             return;
         }
 
+        if (inFlightQuery === trimmedQuery) {
+            return;
+        }
+
+        inFlightQuery = trimmedQuery;
         searchAbortController?.abort();
         searchAbortController = new AbortController();
         const requestId = ++searchRequestId;
@@ -798,12 +854,12 @@ export const initUniversalSearch = ({
                         statutoryInvoiceCount: statutoryInvoices.length,
                     });
                     showStatutoryInvoiceResults(card, statutoryInvoices);
-                    dashboardIntegration.onRowsUpdated?.();
+                    await runPostRenderHook('onRowsUpdated', () => dashboardIntegration.onRowsUpdated?.());
 
                     return;
                 }
 
-                showSearchEmptyResults(card);
+                await showSearchEmptyResults(card);
 
                 if (historical || intake) {
                     showSearchBanner(card, { matchCount: 0, query: trimmedQuery, intake, historical });
@@ -817,7 +873,7 @@ export const initUniversalSearch = ({
                     showSearchBanner(card, { matchCount, query: trimmedQuery });
                 }
 
-                dashboardIntegration.onRowsUpdated?.();
+                await runPostRenderHook('onRowsUpdated', () => dashboardIntegration.onRowsUpdated?.());
 
                 return;
             }
@@ -853,12 +909,19 @@ export const initUniversalSearch = ({
             }
         } finally {
             if (requestId === searchRequestId) {
+                if (inFlightQuery === trimmedQuery) {
+                    inFlightQuery = null;
+                }
+
                 setSearchLoading(false);
             }
         }
     };
 
     const clearSearch = async () => {
+        window.clearTimeout(liveSearchTimer);
+        liveSearchTimer = null;
+        inFlightQuery = null;
         searchAbortController?.abort();
         searchRequestId += 1;
         setSearchLoading(false);

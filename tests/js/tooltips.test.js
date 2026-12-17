@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as bootstrap from 'bootstrap';
 import { initTooltips } from '../../resources/js/tooltips';
 
@@ -80,6 +80,18 @@ describe('initTooltips', () => {
         expect(instance._config.container).toBe(document.body);
         expect(instance._config.html).toBe(true);
         expect(instance._config.title).toContain('Currently Online');
+    });
+
+    it('skips a tooltip Bootstrap rejects and still initializes the rest', () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        document.body.innerHTML = `
+            <span id="bad" data-bs-toggle="tooltip" data-bs-title="null">Bad</span>
+            <span id="good" data-bs-toggle="tooltip" data-bs-title="Order RN207">Good</span>
+        `;
+
+        expect(() => initTooltips()).not.toThrow();
+        expect(bootstrap.Tooltip.getInstance(document.getElementById('bad'))).toBeNull();
+        expect(bootstrap.Tooltip.getInstance(document.getElementById('good'))?._config.title).toBe('Order RN207');
     });
 
     it('only reinitializes tooltips within the provided root', () => {

@@ -1,3 +1,7 @@
+## [Unreleased]
+
+- Universal search no longer replaces a successful result table with “Unable to load search results” when a post-render hook throws, and an exact order ID (for example `RN207`) stays pinned first while that customer’s other Desk orders follow, latest to oldest by order date.
+
 ## 4.2.192 — 2026-12-17 — Hardware buyer GSTIN correction and Issue Invoice bridge (P25 / PR #675)
 
 - **P25 (PR #675):** **Correct Customer Details** can fix or clear an invalid hardware **Buyer GSTIN** before invoicing (strict GSTIN check digit + audit trail); **Issue Invoice** opens that correction when the GSTIN is invalid.
