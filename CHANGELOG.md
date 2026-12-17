@@ -1,3 +1,13 @@
+## 4.2.188 — 2026-12-17 — Customer 360 compact polish, Ready Queue serial badge cleanup, Morpho 1→I autocorrect (P5 / PR #667, PR #668)
+
+- **P3 (PR #667):** Compact Customer 360 conversation feed and business timeline rows (denser typography, trimmed metadata, timeline title presenter polish).
+- **P4 (PR #668):** Hide green valid-serial checkmarks on Admin Ready Queue while keeping exception badges; guarded Morpho fifth-character `1`→`I` autocorrect on IRA intake and serial validation paths.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`20261216T203006Z`** (`cloud_uploaded`, `artifacts_verified=true`, code-only, **0** migrations / **0** prod DB writes, `<24h`; also **`20261216T094454Z`** verified).
+- Rollback target: **v4.2.187** / **`89c97acbf`** (short **`89c97ac`**).
+- Application merges: PR **#667** **`336fc4fee`** (short **`336fc4f`**); PR **#668** **`d24110181`** (short **`d241101`**).
+
 ## 4.2.187 — 2026-12-16 — WhatsApp Inbox N+1 query fix and index-friendly order lookup (P18 / P19 (2026-12-16))
 
 - **P18 (PR #665):** `/whatsapp-inbox` batch-loads secondary-linked order desk metadata and eager-loads `assignee.roles` in `classifyThreads()` to eliminate hundreds of per-thread SQL queries.
