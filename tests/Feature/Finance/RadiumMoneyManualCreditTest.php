@@ -3,6 +3,7 @@
 namespace Tests\Feature\Finance;
 
 use App\CentralWallet\Application\CustomerIdentitySubjectHasher;
+use App\CentralWallet\Application\LedgerEntryReadService;
 use App\CentralWallet\Application\LedgerService;
 use App\CentralWallet\Domain\Cwid;
 use App\CentralWallet\Domain\Enums\AccountLinkStatus;
@@ -147,13 +148,23 @@ class RadiumMoneyManualCreditTest extends TestCase
         $this->assertSame($request->ledger_entry_id, $entry->id);
         $this->assertSame(LedgerEntryType::Credit, $entry->entry_type);
         $this->assertSame('250.00', bcadd((string) $entry->amount, '0', 2));
-        $this->assertSame('radium_desk', $entry->source_system);
+        $this->assertSame('radiumbox.com', $entry->source_system);
         $this->assertSame($request->idempotency_key, $entry->source_reference);
         $this->assertSame('SC24924', $entry->business_reference);
+        $this->assertSame('finance_manual_credit', $entry->metadata['origin'] ?? null);
         $this->assertSame('cash_balance', $entry->metadata['credit_type'] ?? null);
         $this->assertSame($maker->id, $entry->metadata['requested_by'] ?? null);
         $this->assertSame($checker->id, $entry->metadata['approved_by'] ?? null);
         $this->assertSame('250.00', app(LedgerService::class)->availableBalance((string) $request->central_wallet_id));
+
+        $history = app(LedgerEntryReadService::class)->listCustomerHistoryForWallet(
+            (string) $request->central_wallet_id,
+            $this->customerHistoryParameters(),
+        );
+        $historyEntryIds = collect($history['data'])
+            ->pluck('ledger_entry_id')
+            ->map(static fn (mixed $id): int => (int) $id);
+        $this->assertTrue($historyEntryIds->contains($entry->id));
 
         $this->actingAs($checker)
             ->post(route('finance.radium-money.requests.approve', $request))
@@ -189,7 +200,7 @@ class RadiumMoneyManualCreditTest extends TestCase
         $this->assertSame('15.00', app(LedgerService::class)->availableBalance($seed['wallet_id']));
         $this->assertDatabaseHas('central_wallet_ledger_entries', [
             'id' => $request->ledger_entry_id,
-            'source_system' => 'radium_desk',
+            'source_system' => 'radiumbox.com',
             'business_reference' => 'MANUAL-CREDIT-'.$request->id,
             'source_reference' => $request->idempotency_key,
         ]);
@@ -218,6 +229,40 @@ class RadiumMoneyManualCreditTest extends TestCase
             'event' => 'finance.manual_credit.rejected',
             'auditable_id' => $request->id,
         ]);
+    }
+
+    /**
+     * @return array{
+     *     limit: int,
+     *     cursor: null,
+     *     source_reference: null,
+     *     business_reference: null,
+     *     correlation_id: null,
+     *     entry_type: null,
+     *     status: null,
+     *     status_explicit: false,
+     *     posted_from: null,
+     *     posted_to: null,
+     *     central_wallet_id: null,
+     *     ledger_entry_id: null,
+     * }
+     */
+    private function customerHistoryParameters(): array
+    {
+        return [
+            'limit' => 25,
+            'cursor' => null,
+            'source_reference' => null,
+            'business_reference' => null,
+            'correlation_id' => null,
+            'entry_type' => null,
+            'status' => null,
+            'status_explicit' => false,
+            'posted_from' => null,
+            'posted_to' => null,
+            'central_wallet_id' => null,
+            'ledger_entry_id' => null,
+        ];
     }
 
     private function financeUser(): User

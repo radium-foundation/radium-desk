@@ -35,10 +35,10 @@ final class RadiumMoneyManualCreditService
     public const WALLET_MISSING_MESSAGE = 'No Radium Money wallet yet — approving a credit will create one automatically';
 
     /**
-     * Desk-originated ledger source. Internal Central Wallet calls must name a source system;
-     * {@see IntegrationSourceSystemResolver} accepts this for the internal caller.
+     * Customer-visible ledger source for wallet history ({@see LedgerEntryReadService::listCustomerHistoryForWallet}).
+     * Internal Central Wallet calls must name a source system; finance metadata records the true origin.
      */
-    private const LEDGER_SOURCE_SYSTEM = 'radium_desk';
+    private const LEDGER_SOURCE_SYSTEM = 'radiumbox.com';
 
     private const LEDGER_CALLER_ID = 'central_wallet_service';
 
@@ -188,6 +188,7 @@ final class RadiumMoneyManualCreditService
                 businessReference: $businessReference,
                 correlationId: $correlationId,
                 metadata: [
+                    'origin' => 'finance_manual_credit',
                     'credit_type' => $locked->credit_type,
                     'requested_by' => (int) $locked->requested_by,
                     'approved_by' => (int) $reviewer->id,
