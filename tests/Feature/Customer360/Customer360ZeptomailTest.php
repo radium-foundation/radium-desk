@@ -52,11 +52,12 @@ class Customer360ZeptomailTest extends TestCase
         $this->assertTrue($zeptomail['email_bounced']);
 
         $feed = app(Customer360ConversationFeedPresenter::class)->forIncident($incident, $agent);
-        $preview = collect($feed['entries'])->pluck('preview')->implode(' ');
-        $this->assertStringContainsString('ZeptoMail', $preview);
-        $this->assertTrue(
-            collect($feed['entries'])->contains(fn (array $entry): bool => (bool) ($entry['email_bounced'] ?? false))
-        );
+        $emailRows = collect($feed['entries'])->where('channel', 'Email')->values();
+        $this->assertCount(1, $emailRows);
+        $this->assertSame('Invoice attached', $emailRows[0]['preview']);
+        $this->assertSame('bounced', $emailRows[0]['status']);
+        $this->assertTrue($emailRows[0]['email_bounced']);
+        $this->assertStringNotContainsString('ZeptoMail', (string) $emailRows[0]['preview']);
     }
 
     /**

@@ -16568,6 +16568,12 @@ body.customer-360-drawer-open {
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
+.c360-activity-item.c360-business-timeline-raw-event {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+    padding: 0.55rem 0.7rem;
+}
+
 .c360-activity-item-icon {
     width: 1.75rem;
     height: 1.75rem;
@@ -26914,6 +26920,14 @@ body.wa-inbox-lightbox-open { overflow: hidden; }
     font-size: 11.5px;
 }
 
+.c360-timeline-compact .c360-timeline-line__icon {
+    flex: 0 0 auto;
+    width: 0.9rem;
+    font-size: 0.8rem;
+    line-height: 1;
+    color: #128C7E;
+}
+
 .c360-timeline-compact .c360-timeline-line__label {
     min-width: 0;
     overflow: hidden;
@@ -26965,6 +26979,8 @@ body.wa-inbox-lightbox-open { overflow: hidden; }
     max-width: 100%;
     box-sizing: border-box;
     margin-top: 0.35rem;
+    overflow: visible;
+    padding-left: 2px;
 }
 
 .c360-timeline-compact .c360-timeline-line__raw {
@@ -27008,6 +27024,12 @@ body.wa-inbox-lightbox-open { overflow: hidden; }
 .c360-timeline-compact .c360-timeline-line__payload {
     margin-top: 4px;
     padding-top: 4px;
+}
+
+.c360-timeline-compact .c360-activity-item.c360-business-timeline-raw-event,
+.c360-stitch-card[data-c360-stitch-card="activity"] .c360-activity-item.c360-business-timeline-raw-event {
+    overflow: visible;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .c360-timeline-compact:not(:has(.c360-timeline-expand:checked)) .c360-timeline-line--overflow {

@@ -104,8 +104,10 @@ final class BusinessTimelineTitlePresenter
 
     private function presentsOnItsOwnRow(TimelineEvent $event): bool
     {
+        $title = strtolower($event->title);
         if (str_contains($event->dedupeKey, 'service-reference:')
-            || str_contains(strtolower($event->title), 'service reference')) {
+            || str_contains($title, 'service reference')
+            || str_contains($title, 'transaction id')) {
             return true;
         }
 
@@ -127,7 +129,12 @@ final class BusinessTimelineTitlePresenter
         }
 
         $title = strtolower($event->title);
-        $action = str_contains($title, 'assign') && ! str_contains($title, 'update') && ! str_contains($title, 'correct')
+        $isUpdate = str_contains($title, 'update') || str_contains($title, 'correct');
+        $isAssignment = ! $isUpdate && (
+            str_contains($title, 'assign')
+            || str_contains($title, 'transaction id')
+        );
+        $action = $isAssignment
             ? 'Service Reference assigned'
             : 'Service Reference updated';
 

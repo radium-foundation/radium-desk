@@ -33,6 +33,19 @@ class BusinessTimelineComposerTest extends TestCase
         $this->assertCount(3, $item->rawEvents);
         $this->assertSame('3 WhatsApp reminders', $item->title);
         $this->assertStringNotContainsString('whatsapp_template_sent', $item->title);
+        $this->assertSame(
+            ['label' => '3 messages — Reminder', 'icon' => 'bi-whatsapp'],
+            $item->compactPresentation(),
+        );
+
+        $html = view('components.c360.business-timeline-item', [
+            'item' => $item,
+            'compactLine' => true,
+        ])->render();
+
+        $this->assertStringContainsString('3 messages — Reminder', $html);
+        $this->assertStringContainsString('aria-label="WhatsApp"', $html);
+        $this->assertStringNotContainsString('WhatsApp · 3 WhatsApp', $html);
     }
 
     public function test_does_not_cluster_across_milestone_types(): void
@@ -224,7 +237,7 @@ class BusinessTimelineComposerTest extends TestCase
             new TimelineEvent(
                 type: TimelineEventType::AuditEvent,
                 occurredAt: Carbon::parse('2026-08-11 10:33:34', 'Asia/Kolkata'),
-                title: 'Transaction ID added',
+                title: 'Catalog cache refreshed',
                 actor: new TimelineActor('IRA'),
                 dedupeKey: 'audit:1103695',
             ),
@@ -299,6 +312,60 @@ class BusinessTimelineComposerTest extends TestCase
         $this->assertFalse($viewModel->items()->contains(
             fn ($item): bool => str_contains(strtolower($item->title), '2 system updates'),
         ));
+    }
+
+    public function test_service_reference_assignment_does_not_repeat_transaction_id(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-16 12:10:00', 'Asia/Kolkata'));
+        $at = Carbon::parse('2026-12-16 12:00:00', 'Asia/Kolkata');
+        $reference = '54829f62bce54ab3';
+
+        $events = collect([
+            new TimelineEvent(
+                type: TimelineEventType::AuditEvent,
+                occurredAt: $at,
+                title: 'Service Reference assigned',
+                actor: new TimelineActor('Dileep Sen'),
+                dedupeKey: 'service-reference:assigned:54829',
+                summary: $reference,
+                summaryFields: [
+                    ['label' => 'Service Reference', 'value' => $reference],
+                ],
+            ),
+            new TimelineEvent(
+                type: TimelineEventType::AuditEvent,
+                occurredAt: $at,
+                title: 'Transaction ID added',
+                actor: new TimelineActor('Dileep'),
+                dedupeKey: 'audit:54829',
+                summary: $reference,
+            ),
+        ]);
+
+        $viewModel = app(BusinessTimelineComposer::class)->compose($events);
+        $rows = $viewModel->items()->filter(
+            fn ($item): bool => str_contains($item->title, 'Service Reference')
+                || str_contains(strtolower($item->title), 'transaction id'),
+        );
+
+        $this->assertCount(1, $rows);
+        $row = $rows->first();
+        $this->assertNotNull($row);
+        $this->assertStringContainsString('Service Reference assigned', $row->title);
+        $this->assertStringNotContainsString('Transaction ID', $row->title);
+        $this->assertSame($reference, $row->summary);
+        $this->assertSame(1, $row->rawCount);
+
+        $html = view('components.c360.business-timeline-item', [
+            'item' => $row,
+            'compactLine' => true,
+        ])->render();
+
+        $this->assertStringContainsString('Service Reference assigned', $html);
+        $this->assertStringContainsString($reference, $html);
+        $this->assertStringNotContainsString('Transaction ID', $html);
+        $this->assertStringNotContainsString('c360-activity-item-indicator', $html);
+        $this->assertStringNotContainsString('c360-business-timeline-item-summary', $html);
     }
 
     public function test_device_model_updated_is_its_own_timeline_row(): void
