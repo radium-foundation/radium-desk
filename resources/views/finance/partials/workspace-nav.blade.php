@@ -22,6 +22,12 @@
             'url' => route('finance.payments.index'),
             'visible' => FinanceAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_FINANCE_PAYMENTS_VIEW),
         ],
+        'radium_money' => [
+            'label' => 'Radium Money',
+            'icon' => 'icons.radium-money',
+            'url' => route('finance.radium-money.index'),
+            'visible' => FinanceAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_FINANCE_WALLET_VIEW),
+        ],
         'receivables' => [
             'label' => 'Receivables',
             'url' => route('finance.receivables.index'),
@@ -105,7 +111,7 @@
         ],
     ];
 
-    $primaryKeys = ['dashboard', 'payments', 'expenses', 'cash_book', 'refunds', 'closings'];
+    $primaryKeys = ['dashboard', 'payments', 'radium_money', 'expenses', 'cash_book', 'refunds', 'closings'];
     $reportKeys = [
         'receivables',
         'customer_ledger',

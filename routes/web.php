@@ -53,6 +53,7 @@ use App\Http\Controllers\Finance\GstComplianceController;
 use App\Http\Controllers\Finance\HistoricalInvoiceController;
 use App\Http\Controllers\Finance\LegacyCashController;
 use App\Http\Controllers\Finance\PaymentMethodController;
+use App\Http\Controllers\Finance\RadiumMoneyController;
 use App\Http\Controllers\Finance\ReceivablesController;
 use App\Http\Controllers\Finance\SettingsController as FinanceSettingsController;
 use App\Http\Controllers\Finance\StatutoryInvoiceController;
@@ -728,6 +729,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('payments/apply-advance', [CustomerPaymentController::class, 'applyAdvance'])->name('payments.apply-advance');
         Route::get('customer-ledger/export', [CustomerLedgerController::class, 'export'])->name('customer-ledger.export');
         Route::get('customer-ledger', [CustomerLedgerController::class, 'index'])->name('customer-ledger.index');
+        Route::get('radium-money', [RadiumMoneyController::class, 'index'])->name('radium-money.index');
+        Route::post('radium-money/requests', [RadiumMoneyController::class, 'store'])->name('radium-money.requests.store');
+        Route::post('radium-money/requests/{manualCreditRequest}/approve', [RadiumMoneyController::class, 'approve'])->name('radium-money.requests.approve');
+        Route::post('radium-money/requests/{manualCreditRequest}/reject', [RadiumMoneyController::class, 'reject'])->name('radium-money.requests.reject');
         Route::get('receivables', [ReceivablesController::class, 'index'])->name('receivables.index');
         Route::get('gst-compliance', [GstComplianceController::class, 'index'])->name('gst-compliance.index');
         Route::post('gst-compliance/otp', [GstComplianceController::class, 'requestOtp'])->name('gst-compliance.otp');
