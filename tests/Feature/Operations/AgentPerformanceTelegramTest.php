@@ -793,7 +793,7 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
     }
 
-    public function test_group_and_superadmin_delivery_are_separate_and_receipts_follow_success(): void
+    public function test_daily_group_post_does_not_also_dm_the_owner(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
         config([
@@ -804,7 +804,7 @@ class AgentPerformanceTelegramTest extends TestCase
         ]);
         $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Visible Agent');
         $agent->forceFill(['telegram_chat_id' => '900222'])->save();
-        $owner = $this->superAdmin('900111');
+        $this->superAdmin('900111');
         Http::fake([
             'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 44]], 200),
         ]);
@@ -816,24 +816,102 @@ class AgentPerformanceTelegramTest extends TestCase
         Http::recorded()->each(function ($pair) use (&$chatIds): void {
             $payload = $pair[0]->data();
             $chatIds[] = (string) $payload['chat_id'];
-
-            if ((string) $payload['chat_id'] === '-1001234567890') {
-                $this->assertSame('HTML', $payload['parse_mode'] ?? null);
-                $this->assertStringContainsString('<pre>', (string) $payload['text']);
-            } else {
-                $this->assertArrayNotHasKey('parse_mode', $payload);
-                $this->assertStringNotContainsString('<pre>', (string) $payload['text']);
-            }
+            $this->assertSame('HTML', $payload['parse_mode'] ?? null);
+            $this->assertStringContainsString('<pre>', (string) $payload['text']);
         });
-        $this->assertEqualsCanonicalizing(['-1001234567890', '900111'], $chatIds);
+        $this->assertSame(['-1001234567890'], $chatIds);
         $this->assertNotContains('900222', $chatIds);
-        $this->assertSame(2, AgentPerformanceTelegramReceipt::query()->count());
+        $this->assertNotContains('900111', $chatIds);
+        $this->assertSame(1, AgentPerformanceTelegramReceipt::query()->count());
         $this->assertTrue(AgentPerformanceTelegramReceipt::query()->where('audience', 'group')->where('target_id', '-1001234567890')->exists());
-        $this->assertTrue(AgentPerformanceTelegramReceipt::query()->where('audience', 'superadmin')->where('target_id', (string) $owner->id)->exists());
+        $this->assertFalse(AgentPerformanceTelegramReceipt::query()->where('audience', 'superadmin')->exists());
 
         Http::fake();
         Artisan::call('operations:send-agent-performance-telegram', ['--audience' => 'all']);
         Http::assertNothingSent();
+    }
+
+    public function test_group_periods_skip_the_owner_dm_and_daily_stays_owner_only(): void
+    {
+        $owner = $this->superAdmin('900777');
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'BoardAgent');
+        $this->workSession($agent, 3600, '2026-12-06 10:00:00', '2026-12-06 11:00:00', 0, true);
+        $this->workSession($agent, 3600, '2026-12-06 22:00:00', '2026-12-06 23:00:00', 0, true);
+        $this->workSession($agent, 3600, '2026-11-02 10:00:00', '2026-11-02 11:00:00', 0, true);
+        $this->workSession($agent, 3600, '2026-06-01 10:00:00', '2026-06-01 11:00:00', 0, true);
+        config([
+            'agent_performance_telegram.enabled' => true,
+            'agent_performance_telegram.group_enabled' => true,
+            'agent_performance_telegram.group_daily_enabled' => false,
+            'agent_performance_telegram.superadmin_enabled' => true,
+            'agent_performance_telegram.owner_compact_mode' => false,
+            'agent_performance_telegram.group_chat_id' => '-1001234567890',
+        ]);
+
+        $clocks = [
+            'weekly' => '2026-12-07 09:30:00',
+            'monthly' => '2026-12-01 10:00:00',
+            'fy' => '2027-04-01 10:15:00',
+        ];
+
+        foreach ($clocks as $period => $clock) {
+            Carbon::setTestNow(Carbon::parse($clock, 'Asia/Kolkata'));
+            Http::fake([
+                'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 70]], 200),
+            ]);
+
+            $exit = Artisan::call('operations:send-agent-performance-telegram', [
+                '--period' => $period,
+                '--audience' => 'all',
+            ]);
+
+            $this->assertSame(0, $exit, $period);
+            $chats = [];
+            Http::recorded()->each(function ($pair) use (&$chats): void {
+                $chats[] = (string) $pair[0]->data()['chat_id'];
+                $this->assertStringContainsString('BoardAgent', (string) $pair[0]->data()['text']);
+            });
+            $this->assertSame(['-1001234567890'], $chats, $period);
+            $this->assertSame(1, AgentPerformanceTelegramReceipt::query()->where('period', $period)->where('audience', 'group')->count(), $period);
+            $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->where('period', $period)->where('audience', 'superadmin')->count(), $period);
+        }
+
+        Carbon::setTestNow(Carbon::parse('2026-12-07 18:30:00', 'Asia/Kolkata'));
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 71]], 200),
+        ]);
+
+        $exit = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'all',
+        ]);
+
+        $this->assertSame(0, $exit);
+        $chats = [];
+        $texts = [];
+        Http::recorded()->each(function ($pair) use (&$chats, &$texts): void {
+            $chats[] = (string) $pair[0]->data()['chat_id'];
+            $texts[] = (string) $pair[0]->data()['text'];
+        });
+        $joined = implode("\n", $texts);
+
+        $this->assertNotContains('-1001234567890', $chats);
+        $this->assertContains('900777', $chats);
+        $this->assertNotContains((string) $owner->id, $chats);
+        $this->assertStringContainsString('Sunday Duty · 6 Dec 2026', $joined);
+        $this->assertStringContainsString('BoardAgent', $joined);
+        $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->where('period', 'daily')->where('audience', 'group')->count());
+        $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->where('period', AgentPerformanceTelegramService::PERIOD_SUNDAY_DUTY)->where('audience', 'group')->count());
+        $this->assertTrue(AgentPerformanceTelegramReceipt::query()
+            ->where('period', 'daily')
+            ->where('audience', 'superadmin')
+            ->where('target_id', (string) $owner->id)
+            ->exists());
+        $this->assertTrue(AgentPerformanceTelegramReceipt::query()
+            ->where('period', AgentPerformanceTelegramService::PERIOD_SUNDAY_DUTY)
+            ->where('audience', 'superadmin')
+            ->where('target_id', (string) $owner->id)
+            ->exists());
     }
 
     public function test_partial_superadmin_failure_records_only_the_successful_target(): void

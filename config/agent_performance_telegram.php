@@ -18,6 +18,7 @@ return [
 
     'group_enabled' => (bool) env('AGENT_PERFORMANCE_TELEGRAM_GROUP_ENABLED', false),
 
+    // When the group receives a period, the owner DM for that same period is skipped.
     // Daily leaderboard in the team group. Weekly, monthly, and FY follow group_enabled.
     'group_daily_enabled' => (bool) env('AGENT_PERFORMANCE_TELEGRAM_GROUP_DAILY_ENABLED', false),
 
