@@ -68,6 +68,8 @@ final class RadiumMoneyManualCreditService
      *     reserved_balance: ?string,
      *     radiumbox_linked: bool,
      *     account_links: list<array{site: string, status: string, verification_method: ?string, label: string}>,
+     *     link_badge: string,
+     *     candidates: list<array{central_wallet_id: string, email: ?string, phone: ?string, available_balance: string, link_badge: string}>,
      *     entries: list<array{id: int, entry_type: string, amount: string, business_reference: ?string, source_system: string, posted_at: ?string}>
      * }
      */
@@ -94,7 +96,13 @@ final class RadiumMoneyManualCreditService
         if ($email !== null) {
             $customers = $this->customersForEmail($email);
             if ($customers->count() > 1) {
-                return $this->emptyLookup($query, 'ambiguous', 'More than one Radium Money customer matches this email.', $email);
+                return $this->presentAmbiguous(
+                    $query,
+                    $customers,
+                    'More than one Radium Money customer matches this email.',
+                    $email,
+                    null,
+                );
             }
 
             if ($customers->count() === 1) {
@@ -108,7 +116,13 @@ final class RadiumMoneyManualCreditService
         if ($phone !== null) {
             $customers = $this->customersForPhone($phone);
             if ($customers->count() > 1) {
-                return $this->emptyLookup($query, 'ambiguous', 'More than one Radium Money customer matches this phone.', null, $phone);
+                return $this->presentAmbiguous(
+                    $query,
+                    $customers,
+                    'More than one Radium Money customer matches this phone.',
+                    null,
+                    $phone,
+                );
             }
 
             if ($customers->count() === 1) {
@@ -506,18 +520,7 @@ final class RadiumMoneyManualCreditService
             return $link->site_code === 'radiumbox.com' && $link->status === AccountLinkStatus::Active;
         });
 
-        return [
-            'query' => $query,
-            'state' => 'found',
-            'message' => null,
-            'email' => $email,
-            'phone' => $phone,
-            'customer_id' => (string) $customer->id,
-            'central_wallet_id' => $walletId,
-            'available_balance' => $this->ledger->availableBalance($walletId),
-            'reserved_balance' => $this->ledger->reservedBalance($walletId),
-            'radiumbox_linked' => $radiumboxLinked,
-            'account_links' => $links->map(function (CentralWalletAccountLink $link): array {
+        $accountLinks = $links->map(function (CentralWalletAccountLink $link): array {
                 $status = $link->status instanceof AccountLinkStatus
                     ? str_replace('_', ' ', $link->status->value)
                     : (string) $link->status;
@@ -534,7 +537,22 @@ final class RadiumMoneyManualCreditService
                     'verification_method' => $method !== '' ? $method : null,
                     'label' => $label,
                 ];
-            })->values()->all(),
+            })->values()->all();
+
+        return [
+            'query' => $query,
+            'state' => 'found',
+            'message' => null,
+            'email' => $email,
+            'phone' => $phone,
+            'customer_id' => (string) $customer->id,
+            'central_wallet_id' => $walletId,
+            'available_balance' => $this->ledger->availableBalance($walletId),
+            'reserved_balance' => $this->ledger->reservedBalance($walletId),
+            'radiumbox_linked' => $radiumboxLinked,
+            'account_links' => $accountLinks,
+            'link_badge' => $this->linkBadge($accountLinks),
+            'candidates' => [],
             'entries' => $entries->map(function (CentralWalletLedgerEntry $entry): array {
                 $type = $entry->entry_type instanceof LedgerEntryType
                     ? $entry->entry_type->value
@@ -567,6 +585,8 @@ final class RadiumMoneyManualCreditService
      *     reserved_balance: ?string,
      *     radiumbox_linked: bool,
      *     account_links: list<array{site: string, status: string, verification_method: ?string, label: string}>,
+     *     link_badge: string,
+     *     candidates: list<array{central_wallet_id: string, email: ?string, phone: ?string, available_balance: string, link_badge: string}>,
      *     entries: list<array{id: int, entry_type: string, amount: string, business_reference: ?string, source_system: string, posted_at: ?string}>
      * }
      */
@@ -584,8 +604,101 @@ final class RadiumMoneyManualCreditService
             'reserved_balance' => null,
             'radiumbox_linked' => false,
             'account_links' => [],
+            'link_badge' => '',
+            'candidates' => [],
             'entries' => [],
         ];
+    }
+
+    /**
+     * @param  Collection<int, CentralCustomer>  $customers
+     * @return array{
+     *     query: string,
+     *     state: string,
+     *     message: ?string,
+     *     email: ?string,
+     *     phone: ?string,
+     *     customer_id: ?string,
+     *     central_wallet_id: ?string,
+     *     available_balance: ?string,
+     *     reserved_balance: ?string,
+     *     radiumbox_linked: bool,
+     *     account_links: list<array{site: string, status: string, verification_method: ?string, label: string}>,
+     *     link_badge: string,
+     *     candidates: list<array{central_wallet_id: string, email: ?string, phone: ?string, available_balance: string, link_badge: string}>,
+     *     entries: list<array{id: int, entry_type: string, amount: string, business_reference: ?string, source_system: string, posted_at: ?string}>
+     * }
+     */
+    private function presentAmbiguous(
+        string $query,
+        Collection $customers,
+        string $message,
+        ?string $email,
+        ?string $phone,
+    ): array {
+        return array_merge($this->emptyLookup($query, 'ambiguous', $message, $email, $phone), [
+            'candidates' => $customers
+                ->map(fn (CentralCustomer $customer): array => $this->summarizeCandidate($customer, $email, $phone))
+                ->values()
+                ->all(),
+        ]);
+    }
+
+    /**
+     * @return array{central_wallet_id: string, email: ?string, phone: ?string, available_balance: string, link_badge: string}
+     */
+    private function summarizeCandidate(CentralCustomer $customer, ?string $email, ?string $phone): array
+    {
+        $walletId = (string) $customer->central_wallet_id;
+        $links = CentralWalletAccountLink::query()
+            ->where('central_wallet_id', $walletId)
+            ->orderBy('site_code')
+            ->get();
+
+        $accountLinks = $links->map(function (CentralWalletAccountLink $link): array {
+            $status = $link->status instanceof AccountLinkStatus
+                ? str_replace('_', ' ', $link->status->value)
+                : (string) $link->status;
+            $statusLabel = ucfirst($status);
+            $method = trim((string) ($link->verification_method ?? ''));
+
+            return [
+                'site' => (string) $link->site_code,
+                'status' => $statusLabel,
+                'verification_method' => $method !== '' ? $method : null,
+                'label' => $link->site_code.' · '.$statusLabel.($method !== '' ? ' · '.$method : ''),
+            ];
+        })->values()->all();
+
+        return [
+            'central_wallet_id' => $walletId,
+            'email' => $email,
+            'phone' => $phone,
+            'available_balance' => $this->ledger->availableBalance($walletId),
+            'link_badge' => $this->linkBadge($accountLinks),
+        ];
+    }
+
+    /**
+     * @param  list<array{site: string, status: string, verification_method: ?string, label: string}>  $accountLinks
+     */
+    private function linkBadge(array $accountLinks): string
+    {
+        $activeSites = collect($accountLinks)
+            ->filter(static fn (array $link): bool => strcasecmp($link['status'], 'Active') === 0)
+            ->pluck('site')
+            ->unique()
+            ->values();
+
+        if ($activeSites->isEmpty()) {
+            return 'No linked sites';
+        }
+
+        if ($activeSites->count() <= 3) {
+            return 'Linked · '.$activeSites->implode(', ');
+        }
+
+        return 'Linked · '.$activeSites->count().' sites';
     }
 
     private function cwidOrNull(string $value): ?string
