@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Services\Mail;
+
+use App\Models\EmailSuppression;
+use Illuminate\Support\Carbon;
+
+final class EmailSuppressionService
+{
+    public function normalizeEmail(string $email): string
+    {
+        return strtolower(trim($email));
+    }
+
+    public function isInternalEmail(string $email): bool
+    {
+        return str_ends_with($this->normalizeEmail($email), '@radiumbox.com');
+    }
+
+    public function isExemptRecipient(string $email): bool
+    {
+        return $this->isInternalEmail($email);
+    }
+
+    public function findActiveSuppression(string $email): ?EmailSuppression
+    {
+        $normalized = $this->normalizeEmail($email);
+        if ($normalized === '' || $this->isExemptRecipient($normalized)) {
+            return null;
+        }
+
+        return EmailSuppression::query()
+            ->where('email', $normalized)
+            ->active()
+            ->first();
+    }
+
+    public function recordHardBounceFromWebhook(string $email, ?string $diagnostic, ?Carbon $suppressedAt = null): void
+    {
+        $normalized = $this->normalizeEmail($email);
+        if ($normalized === '' || $this->isInternalEmail($normalized)) {
+            return;
+        }
+
+        $this->upsertActiveSuppression(
+            email: $normalized,
+            reason: EmailSuppression::REASON_HARD_BOUNCE,
+            diagnostic: $diagnostic,
+            source: EmailSuppression::SOURCE_ZEPTOMAIL_WEBHOOK,
+            suppressedAt: $suppressedAt ?? now(),
+        );
+    }
+
+    public function recordNxdomainSuppression(string $email, ?string $diagnostic = null): EmailSuppression
+    {
+        $normalized = $this->normalizeEmail($email);
+
+        return $this->upsertActiveSuppression(
+            email: $normalized,
+            reason: EmailSuppression::REASON_NXDOMAIN,
+            diagnostic: $diagnostic,
+            source: EmailSuppression::SOURCE_MX_GUARD,
+            suppressedAt: now(),
+        );
+    }
+
+    public function upsertFromZohoCsvRow(string $email, ?string $category, ?string $description, ?Carbon $modifiedAt): EmailSuppression
+    {
+        $normalized = $this->normalizeEmail($email);
+        $diagnostic = trim(implode(' | ', array_filter([
+            $category !== null && $category !== '' ? 'category: '.$category : null,
+            $description,
+        ])));
+
+        return $this->upsertActiveSuppression(
+            email: $normalized,
+            reason: EmailSuppression::REASON_ZOHO_IMPORT,
+            diagnostic: $diagnostic !== '' ? $diagnostic : null,
+            source: EmailSuppression::SOURCE_ZOHO_CSV,
+            suppressedAt: $modifiedAt ?? now(),
+        );
+    }
+
+    public function upsertFromZeptomailBackfill(string $email, ?string $diagnostic, ?Carbon $suppressedAt): EmailSuppression
+    {
+        return $this->upsertActiveSuppression(
+            email: $this->normalizeEmail($email),
+            reason: EmailSuppression::REASON_HARD_BOUNCE,
+            diagnostic: $diagnostic,
+            source: EmailSuppression::SOURCE_ZEPTOMAIL_BACKFILL,
+            suppressedAt: $suppressedAt ?? now(),
+        );
+    }
+
+    public function release(string $email, ?int $releasedBy = null): bool
+    {
+        $normalized = $this->normalizeEmail($email);
+        $row = EmailSuppression::query()->where('email', $normalized)->active()->first();
+        if ($row === null) {
+            return false;
+        }
+
+        $row->released_at = now();
+        $row->released_by = $releasedBy;
+        $row->save();
+
+        return true;
+    }
+
+    public function recordBlock(EmailSuppression $suppression): void
+    {
+        $suppression->increment('hit_count');
+        $suppression->forceFill(['last_blocked_at' => now()])->save();
+    }
+
+    private function upsertActiveSuppression(
+        string $email,
+        string $reason,
+        ?string $diagnostic,
+        string $source,
+        Carbon $suppressedAt,
+    ): EmailSuppression {
+        /** @var EmailSuppression $row */
+        $row = EmailSuppression::query()->updateOrCreate(
+            ['email' => $email],
+            [
+                'reason' => $reason,
+                'diagnostic' => $diagnostic,
+                'source' => $source,
+                'suppressed_at' => $suppressedAt,
+                'released_at' => null,
+                'released_by' => null,
+            ],
+        );
+
+        return $row->fresh() ?? $row;
+    }
+}

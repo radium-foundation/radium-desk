@@ -1,0 +1,4 @@
+EMAIL,CATEGORY,MODIFIED TIME,DESCRIPTION
+bad.customer@example.com,hard_bounce,2026-12-01 10:00:00,invalid mailbox
+agent@radiumbox.com,hard_bounce,2026-12-01 10:00:00,internal skipped
+bad.customer@example.com,hard_bounce,2026-12-02 11:00:00,duplicate row

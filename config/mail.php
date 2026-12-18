@@ -30,6 +30,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Hard-bounce / NXDOMAIN outbound suppression
+    |--------------------------------------------------------------------------
+    */
+
+    'hard_bounce_suppression_enabled' => env('MAIL_HARD_BOUNCE_SUPPRESSION_ENABLED', true),
+
+    'nxdomain_guard_enabled' => env('MAIL_NXDOMAIN_GUARD_ENABLED', true),
+
+    'suppression' => [
+        'system_alert_subject_prefixes' => [
+            '[Desk Alert]',
+            '[System]',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Mailer Configurations
     |--------------------------------------------------------------------------
     |

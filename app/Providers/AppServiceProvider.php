@@ -27,6 +27,7 @@ use App\Listeners\Finance\PostPosSaleJournal;
 use App\Listeners\Finance\PostRefundCompletedJournal;
 use App\Listeners\HardwareFulfilment\CorrelateHardwareCashfreePayment;
 use App\Listeners\LogDeskOutgoingZeptomailMailListener;
+use App\Listeners\PreventSuppressedOutboundMailListener;
 use App\Listeners\LogScheduledTaskTiming;
 use App\Listeners\Operations\DispatchIraSmartAssignmentNotification;
 use App\Listeners\RadiumBox\ConfirmRadiumBoxPaymentOnOrderPaid;
@@ -174,6 +175,7 @@ use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskSkipped;
 use Illuminate\Console\Events\ScheduledTaskStarting;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Pagination\Paginator;
@@ -403,6 +405,7 @@ class AppServiceProvider extends ServiceProvider
         HardwareDashboardCountsCache::registerModelInvalidation();
 
         Event::listen(NotificationSent::class, BroadcastNotificationCreated::class);
+        Event::listen(MessageSending::class, PreventSuppressedOutboundMailListener::class);
         Event::listen(MessageSent::class, LogDeskOutgoingZeptomailMailListener::class);
         // Ira operational Telegram (assignments, risks, briefings) is owned by
         // DispatchIraSmartAssignmentNotification + IraCommunicationService.
