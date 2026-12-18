@@ -11,6 +11,12 @@ class WorkforceAutoLeaveIncident extends Model
 
     public const OVERRIDE_STATUS_REASON = 'auto_leave_override_present';
 
+    /**
+     * Prefix stored in reversal_reason when an approved leave covers the day.
+     * The leave request id is appended after a colon.
+     */
+    public const REVERSAL_REASON_APPROVED_LEAVE = 'reversed_by_approved_leave';
+
     protected $fillable = [
         'user_id',
         'work_date',
@@ -55,5 +61,15 @@ class WorkforceAutoLeaveIncident extends Model
     public function isReversed(): bool
     {
         return $this->reversed_at !== null;
+    }
+
+    public function isReversedByApprovedLeave(): bool
+    {
+        return str_starts_with((string) $this->reversal_reason, self::REVERSAL_REASON_APPROVED_LEAVE);
+    }
+
+    public static function approvedLeaveReversalReason(int $leaveRequestId): string
+    {
+        return self::REVERSAL_REASON_APPROVED_LEAVE.':'.$leaveRequestId;
     }
 }

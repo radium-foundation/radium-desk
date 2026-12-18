@@ -22,6 +22,7 @@ enum WorkforceAuditEvent: string
     case ShortAttendanceReviewDecided = 'workforce.attendance.short_review.decided';
     case AutoLeaveMarkedPresent = 'workforce.attendance.auto_leave.present';
     case AutoLeaveExplanationSubmitted = 'workforce.attendance.auto_leave.explanation';
+    case AutoLeaveReversedByApprovedLeave = 'workforce.attendance.auto_leave.reversed_by_approved_leave';
 
     public function legacyEvent(): string
     {
@@ -44,6 +45,7 @@ enum WorkforceAuditEvent: string
             self::ShortAttendanceReviewDecided => 'attendance.short_review.decided',
             self::AutoLeaveMarkedPresent => 'attendance.auto_leave.present',
             self::AutoLeaveExplanationSubmitted => 'attendance.auto_leave.explanation',
+            self::AutoLeaveReversedByApprovedLeave => 'attendance.auto_leave.reversed_by_approved_leave',
         };
     }
 }

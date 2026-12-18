@@ -24,6 +24,7 @@ use App\Services\Operations\LeavePolicy\LeaveCoverageGuard;
 use App\Services\Operations\LeavePolicy\LeaveManualExceptionGuard;
 use App\Services\Operations\LeavePolicy\LeavePolicyOrchestrator;
 use App\Services\Telegram\TelegramBotService;
+use App\Services\Workforce\ApprovedLeaveAutoLeaveReversal;
 use App\Services\Workforce\PayrollMonthLockService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -43,6 +44,7 @@ class LeaveRequestService
         private readonly LeaveCoverageGuard $leaveCoverageGuard,
         private readonly LeaveManualExceptionGuard $leaveManualExceptionGuard,
         private readonly LeaveAutoApprovalEvaluator $leaveAutoApprovalEvaluator,
+        private readonly ApprovedLeaveAutoLeaveReversal $approvedLeaveAutoLeaveReversal,
     ) {}
 
     private const AUTO_APPROVAL_REVIEW_NOTES = 'Auto-approved by leave policy rules';
@@ -393,6 +395,8 @@ class LeaveRequestService
                     'review_notes' => $lockedLeaveRequest->review_notes,
                 ],
             );
+
+            $this->approvedLeaveAutoLeaveReversal->reverseForApprovedLeave($lockedLeaveRequest, $reviewer->id);
 
             return $lockedLeaveRequest;
         });
@@ -756,6 +760,8 @@ class LeaveRequestService
                 'auto_approval_phase' => $structural['phase'],
             ],
         );
+
+        $this->approvedLeaveAutoLeaveReversal->reverseForApprovedLeave($lockedLeaveRequest, null);
 
         return true;
     }
