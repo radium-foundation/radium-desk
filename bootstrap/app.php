@@ -485,6 +485,13 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/dashboard-oem-handoff-prune-sessions.log'));
 
+        $schedule->command('amazon:sp-api:sync-settlements')
+            ->dailyAt('06:15')
+            ->timezone('Asia/Kolkata')
+            ->when(fn (): bool => (bool) config('amazon_sp_api.enabled'))
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/amazon-sp-api-sync-settlements.log'));
+
         $schedule->command('desk:sync-shipment-tracking')
             ->cron(sprintf(
                 '0 */%d * * *',
