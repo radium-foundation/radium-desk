@@ -279,6 +279,10 @@ class AttendanceRegisterService
         }
 
         if ($incident->isReversed()) {
+            if ($incident->isReversedByApprovedLeave()) {
+                return $day;
+            }
+
             if ($this->isAutoResolvedIncident($incident)) {
                 $minutesLate = max(1, (int) $day->minutes_late);
 

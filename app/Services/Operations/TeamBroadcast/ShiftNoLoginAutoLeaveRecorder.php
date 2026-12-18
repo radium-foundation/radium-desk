@@ -67,7 +67,9 @@ final class ShiftNoLoginAutoLeaveRecorder
 
     /**
      * Prior Auto Leave incidents in the same calendar month, including days
-     * HR later marked Present. Today's date is not included.
+     * HR later marked Present or auto-resolved to Late. Days reversed because
+     * an approved leave already covered them are excused and do not tighten
+     * the grace ladder. Today's date is not included.
      *
      * @param  list<int>  $userIds
      * @return array<int, int>
@@ -88,6 +90,10 @@ final class ShiftNoLoginAutoLeaveRecorder
             ->whereIn('user_id', $userIds)
             ->whereDate('work_date', '>=', $start)
             ->whereDate('work_date', '<', $before)
+            ->where(function ($query): void {
+                $query->whereNull('reversal_reason')
+                    ->orWhere('reversal_reason', 'not like', WorkforceAutoLeaveIncident::REVERSAL_REASON_APPROVED_LEAVE.'%');
+            })
             ->groupBy('user_id')
             ->get();
 
