@@ -32,9 +32,16 @@
         <label class="form-label">GST %</label>
         <input type="number" step="0.01" min="0" max="100" name="gst_percentage" class="form-control" required value="{{ old('gst_percentage', $product?->gst_percentage ?? 18) }}">
     </div>
+    <div class="w-100"></div>
     <div class="col-md-3">
         <label class="form-label">Unit price</label>
         <input type="number" step="0.01" min="0" name="unit_price" class="form-control" required value="{{ old('unit_price', $product?->unit_price ?? 0) }}">
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">MRP (₹)</label>
+        <input type="number" step="0.01" min="0" name="mrp" class="form-control" value="{{ old('mrp', $product?->mrp) }}">
+        @error('mrp')<div class="text-danger small">{{ $message }}</div>@enderror
+        <div class="form-text">Optional printed-box MRP. Must be higher than Unit Price to show discount on RadiumBox.com.</div>
     </div>
     <div class="col-md-3">
         <label class="form-label">Reorder level</label>

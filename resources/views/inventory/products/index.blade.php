@@ -28,6 +28,7 @@
                         <th>Name</th>
                         <th>GST %</th>
                         <th>Price</th>
+                        <th>MRP (₹)</th>
                         <th>Tracking</th>
                         <th></th>
                     </tr>
@@ -39,11 +40,12 @@
                             <td>{{ $product->name }}</td>
                             <td>{{ $product->gst_percentage }}</td>
                             <td>{{ $product->unit_price }}</td>
+                            <td>{{ $product->mrp !== null && $product->mrp !== '' ? $product->mrp : '—' }}</td>
                             <td>{{ $product->is_serialized ? 'Serial' : 'Quantity' }}</td>
                             <td><a href="{{ route('inventory.products.edit', $product) }}">Edit</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="text-muted p-4">No products yet.</td></tr>
+                        <tr><td colspan="7" class="text-muted p-4">No products yet.</td></tr>
                     @endforelse
                 </tbody>
             </table>
