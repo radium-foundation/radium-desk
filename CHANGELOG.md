@@ -1,3 +1,15 @@
+## 4.2.195 — 2026-12-18 — Reverse Auto Leave when overlapping leave is approved (P6 / PR #679)
+
+- **P6 (PR #679):** Approving a leave request (manual, manual exception, or auto-approval) reverses any still-active same-day `workforce_auto_leave_incidents` inside the covered date range and reconciles `auto_leave_non_login` attendance to approved leave (`reversed_by_approved_leave:{leave_request_id}`).
+- **P6:** `workforce:reconcile-approved-leave-auto-leaves` defaults to `--dry-run`; `--apply` backfills historical overlaps (optional `--user`, `--date`). Owner-approved post-deploy reconciliation for Jayram **2026-12-17** incident **#17** → leave **#138**.
+- **P6:** Monthly Auto Leave grace ladder excludes `reversed_by_approved_leave` only; HR Mark Present and login auto-resolve behavior unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- **Fresh verified DB backup required** before any `workforce:reconcile-approved-leave-auto-leaves --apply` (Owner-approved 1-row write).
+- Rollback target: **v4.2.194** / **`6d4e3edb61ed9d6b07da101d753d36eba852a4a1`** (short **`6d4e3ed`**).
+- Application merge (PR #679 squash): **`e7f633f60738fcef10e0b59c097edaaa3fc845e6`** (short **`e7f633f`**).
+- Production application code at tag head includes reconciliation command and in-transaction reversal from merge SHA **`e7f633f`**.
+
 ## 4.2.194 — 2026-12-18 — Agent performance Telegram OOM fix and routing (P1 / PR #677)
 
 - **P1 (PR #677):** `operations:send-agent-performance-telegram` avoids 128M CLI OOM by selecting clip columns only, paging work sessions with `chunkById(200)`, and bounded orphan-timeout lookups; raises positive CLI `memory_limit` below 512M to 512M.
