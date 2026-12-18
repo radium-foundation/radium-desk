@@ -1,3 +1,12 @@
+## 4.2.198 — 2026-12-19 — Finance → Amazon Reconciliation (SP-API India Flat File V2 settlements + Leak Finder, deployed dark) (P13 / PR #681)
+
+- **P13 (PR #681):** Finance → **Amazon Reconciliation** — India SP-API Flat File V2 settlement sync, bank UTR match, KPI strip, CSV export, and Refund/Reimbursement Leak Finder; `amazon:sp-api:ping` and daily 06:15 IST schedule when enabled.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` (additive `2026_12_18_180000_create_amazon_settlement_reports_table`, `2026_12_18_180100_create_amazon_settlement_lines_table` only).
+- **Config:** `AMAZON_SP_API_ENABLED=false` (default). Do not enable live SP-API credentials until Owner authorizes KVM8 `.env` cutover.
+- **Fresh verified DB backup required** before migrate (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: **v4.2.197** / **`f082ce2f5964dc6f993584c47107af8f11745e65`** (short **`f082ce2`**).
+- Application merge (PR #681 squash): **`097f7803a2a1033ed26cb81ca2d309a9df334d6a`** (short **`097f780`**).
+
 ## 4.2.197 — 2026-12-18 — Pre-send hard-bounce & NXDOMAIN email suppression guard (P10 / PR #680)
 
 - **P10 (PR #680):** Global `MessageSending` listener blocks or strips suppressed outbound recipients before SMTP; ZeptoMail `hardbounce` webhooks upsert active `email_suppressions`; optional cached NXDOMAIN/MX guard; `php artisan mail:suppressions` for Zoho CSV import, ZeptoMail backfill, and per-address release.
