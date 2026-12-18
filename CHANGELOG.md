@@ -1,3 +1,13 @@
+## 4.2.197 — 2026-12-18 — Pre-send hard-bounce & NXDOMAIN email suppression guard (P10 / PR #680)
+
+- **P10 (PR #680):** Global `MessageSending` listener blocks or strips suppressed outbound recipients before SMTP; ZeptoMail `hardbounce` webhooks upsert active `email_suppressions`; optional cached NXDOMAIN/MX guard; `php artisan mail:suppressions` for Zoho CSV import, ZeptoMail backfill, and per-address release.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` (additive `2026_12_18_120000_create_email_suppressions_table` only).
+- **Post-deploy:** Owner-authorized backfill from `zeptomail_outbound_emails` hard bounces and Zoho SuppressionList CSV (`mail:suppressions`).
+- **Config:** `MAIL_HARD_BOUNCE_SUPPRESSION_ENABLED=true`, `MAIL_NXDOMAIN_GUARD_ENABLED=true` (defaults).
+- **Fresh verified DB backup required** before migrate (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: **v4.2.196** / **`6bef9471ca768e5c41034f1baf329bcc6797ca9a`** (short **`6bef9471`**).
+- Application merge (PR #680 squash): **`9411f9fff3addc02d1cbdf58880af4e5c9357920`** (short **`9411f9f`**).
+
 ## 4.2.196 — 2026-12-18 — Auto Leave leave-approval audit event fits production `audit_logs.event` (P8 hotfix)
 
 - **P8 hotfix:** Shorten workforce audit event for approved-leave Auto Leave reversal to **`workforce.attendance.auto_leave.leave_approved`** (≤50 chars) so reconciliation can write `audit_logs` on production MariaDB.
