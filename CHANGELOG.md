@@ -1,3 +1,14 @@
+## 4.2.194 — 2026-12-18 — Agent performance Telegram OOM fix and routing (P1 / PR #677)
+
+- **P1 (PR #677):** `operations:send-agent-performance-telegram` avoids 128M CLI OOM by selecting clip columns only, paging work sessions with `chunkById(200)`, and bounded orphan-timeout lookups; raises positive CLI `memory_limit` below 512M to 512M.
+- **P1:** Weekly report schedule **Monday 09:30 IST** (`30 9 * * 1`); weekly window Monday 00:00:00 through Sunday 23:59:59 IST. Monday Sunday Duty to owner DM (`sunday_duty`); owner default is full all-staff report when not group-routed.
+- **P1:** Daily leaderboards and late/no-login stay out of the team group (`AGENT_PERFORMANCE_TELEGRAM_GROUP_DAILY_ENABLED=false`, `TEAM_TELEGRAM_NO_LOGIN_GROUP_ENABLED=false`). Weekly/monthly/FY use the group when enabled; owner DM skipped when the same period posts to a valid group chat id.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Seeder:** `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- Reuse verified DB backup **`<24h`** (`cloud_uploaded`, code-only, **0** migrations / **0** prod DB writes).
+- Rollback target: **v4.2.193** / **`80c41aad30f7c4607dd85a5ca75d9e047b284f68`** (short **`80c41aa`**).
+- Application merge (PR #677 squash): **`afdd0d3bd32d679cb9d8bcc7043d6f13e1f27b2f`** (short **`afdd0d3`**).
+
 ## 4.2.193 — 2026-12-17 — Universal search error banner and customer order history (P27 / PR #676)
 
 - **P27 (PR #676):** Universal search isolates post-render failures so a loaded result table is not replaced by “Unable to load search results”; exact order IDs (for example `RN207`) stay pinned first with the customer’s other Desk orders underneath, sorted latest to oldest by order date.
