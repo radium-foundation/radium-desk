@@ -86,7 +86,7 @@ class ApprovedLeaveAutoLeaveReversalTest extends TestCase
         $this->assertTrue(AuditLog::query()
             ->where('auditable_type', WorkforceAutoLeaveIncident::class)
             ->where('auditable_id', $overlapping->id)
-            ->where('event', WorkforceAuditEvent::AutoLeaveReversedByApprovedLeave->value)
+            ->where('event', 'workforce.attendance.auto_leave.leave_approved')
             ->exists());
 
         Carbon::setTestNow(Carbon::parse('2026-12-18 09:30:00', 'Asia/Kolkata'));

@@ -1,3 +1,9 @@
+## 4.2.196 — 2026-12-18 — Auto Leave leave-approval audit event fits production `audit_logs.event` (P8 hotfix)
+
+- **P8 hotfix:** Shorten workforce audit event for approved-leave Auto Leave reversal to **`workforce.attendance.auto_leave.leave_approved`** (≤50 chars) so reconciliation can write `audit_logs` on production MariaDB.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`.
+- Rollback target: **v4.2.195** / **`995357e3ca768e5c41034f1baf329bcc6797ca9a`** (short **`995357e3`**).
+
 ## 4.2.195 — 2026-12-18 — Reverse Auto Leave when overlapping leave is approved (P6 / PR #679)
 
 - **P6 (PR #679):** Approving a leave request (manual, manual exception, or auto-approval) reverses any still-active same-day `workforce_auto_leave_incidents` inside the covered date range and reconciles `auto_leave_non_login` attendance to approved leave (`reversed_by_approved_leave:{leave_request_id}`).
