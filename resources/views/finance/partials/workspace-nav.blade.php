@@ -59,11 +59,6 @@
             'url' => route('finance.bank.index'),
             'visible' => FinanceAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_FINANCE_BANK_VIEW),
         ],
-        'amazon_reconciliation' => [
-            'label' => 'Amazon Reconciliation',
-            'url' => route('finance.amazon-reconciliation.index'),
-            'visible' => FinanceAccess::allows($user),
-        ],
         'vendor_payments' => [
             'label' => 'Vendor Payments',
             'url' => route('finance.vendor-payments.index'),
@@ -122,7 +117,6 @@
         'customer_ledger',
         'cash',
         'bank',
-        'amazon_reconciliation',
         'vendor_payments',
         'preship_cancellations',
         'ca_monthly_report',
