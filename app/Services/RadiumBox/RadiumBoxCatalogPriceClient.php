@@ -28,6 +28,7 @@ final class RadiumBoxCatalogPriceClient
      *     liveprice: int,
      *     gst_percentage: float,
      *     effective_at: string,
+     *     max_price: string|null,
      * }
      */
     public function syncCatalogPrice(
@@ -39,6 +40,7 @@ final class RadiumBoxCatalogPriceClient
         bool $storefrontSellable = true,
         bool $rdServiceAvailable = true,
         bool $amcAvailable = true,
+        ?float $mrp = null,
     ): array {
         if (! $this->isConfigured()) {
             throw new RadiumBoxCatalogPriceSyncException('Storefront catalog price sync is not configured.');
@@ -71,6 +73,7 @@ final class RadiumBoxCatalogPriceClient
                 'storefront_sellable' => $storefrontSellable,
                 'rd_service_available' => $rdServiceAvailable,
                 'amc_available' => $amcAvailable,
+                'mrp' => $mrp !== null ? round($mrp, 2) : null,
             ]);
 
             $payload = $response->json();
@@ -102,6 +105,7 @@ final class RadiumBoxCatalogPriceClient
                 'liveprice' => (int) $liveprice,
                 'gst_percentage' => round((float) $gst, 2),
                 'effective_at' => $effectiveAt,
+                'max_price' => $this->normalizedMaxPrice(data_get($payload, 'data.max_price')),
             ];
         } catch (RadiumBoxCatalogPriceSyncException $exception) {
             throw $exception;
@@ -112,6 +116,21 @@ final class RadiumBoxCatalogPriceClient
                 previous: $exception,
             );
         }
+    }
+
+    private function normalizedMaxPrice(mixed $value): ?string
+    {
+        if (is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed === '' ? null : $trimmed;
     }
 
     private function token(): string

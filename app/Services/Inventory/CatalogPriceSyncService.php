@@ -65,6 +65,7 @@ class CatalogPriceSyncService
 
         $publishPrice = round((float) $product->unit_price, 2);
         $gstPercentage = round((float) $product->gst_percentage, 2);
+        $mrp = $product->mrp !== null ? round((float) $product->mrp, 2) : null;
         $idempotencyKey = self::idempotencyKey($inventoryProductId, $publishPrice, $gstPercentage);
 
         $log = CatalogPriceSyncLog::query()->create([
@@ -93,6 +94,7 @@ class CatalogPriceSyncService
                 storefrontSellable: (bool) $product->sell_on_radiumbox,
                 rdServiceAvailable: (bool) $product->rd_service_available,
                 amcAvailable: (bool) $product->amc_available,
+                mrp: $mrp,
             );
 
             $log->update([

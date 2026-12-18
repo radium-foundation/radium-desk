@@ -16,6 +16,7 @@ class InventoryProduct extends Model
         'uqc',
         'gst_percentage',
         'unit_price',
+        'mrp',
         'unit_cost',
         'reorder_level',
         'is_serialized',
@@ -32,6 +33,7 @@ class InventoryProduct extends Model
         return [
             'gst_percentage' => 'decimal:2',
             'unit_price' => 'decimal:2',
+            'mrp' => 'decimal:2',
             'unit_cost' => 'decimal:2',
             'reorder_level' => 'integer',
             'is_serialized' => 'boolean',

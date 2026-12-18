@@ -125,6 +125,9 @@ class ProductController extends Controller
         if ($request->exists('reorder_level') && ($request->input('reorder_level') === '' || $request->input('reorder_level') === null)) {
             $merge['reorder_level'] = null;
         }
+        if ($request->exists('mrp')) {
+            $merge['mrp'] = $this->normalizedMrpInput($request->input('mrp'));
+        }
         $request->merge($merge);
 
         $data = $request->validate([
@@ -134,6 +137,21 @@ class ProductController extends Controller
             'uqc' => ['nullable', 'string', Rule::in(EInvoiceUqcMapper::codes())],
             'gst_percentage' => ['required', 'numeric', 'min:0', 'max:100'],
             'unit_price' => ['required', 'numeric', 'min:0'],
+            'mrp' => [
+                'nullable',
+                'numeric',
+                'min:0',
+                function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                    if ($value === null || $value === '' || ! is_numeric($value) || round((float) $value, 2) <= 0) {
+                        return;
+                    }
+
+                    $unitPrice = round((float) $request->input('unit_price'), 2);
+                    if (round((float) $value, 2) <= $unitPrice) {
+                        $fail('MRP must be higher than Unit Price.');
+                    }
+                },
+            ],
             'reorder_level' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'device_model_id' => ['nullable', 'exists:device_models,id'],
             'is_serialized' => ['sometimes', 'boolean'],
@@ -148,6 +166,9 @@ class ProductController extends Controller
         $data['uqc'] = isset($data['uqc']) && is_string($data['uqc']) && $data['uqc'] !== ''
             ? $data['uqc']
             : null;
+        if (array_key_exists('mrp', $data) && $data['mrp'] !== null) {
+            $data['mrp'] = round((float) $data['mrp'], 2);
+        }
         $data['is_serialized'] = $request->boolean('is_serialized');
         $data['tracks_batch'] = $request->boolean('tracks_batch');
         $data['is_active'] = $request->boolean('is_active');
@@ -156,6 +177,23 @@ class ProductController extends Controller
         $data['amc_available'] = $request->boolean('amc_available');
 
         return $data;
+    }
+
+    private function normalizedMrpInput(mixed $raw): mixed
+    {
+        if (is_string($raw)) {
+            $raw = trim($raw);
+        }
+
+        if ($raw === '' || $raw === null) {
+            return null;
+        }
+
+        if (is_numeric($raw) && round((float) $raw, 2) <= 0) {
+            return null;
+        }
+
+        return $raw;
     }
 
     private function syncVariants(Request $request, InventoryProduct $product): void
