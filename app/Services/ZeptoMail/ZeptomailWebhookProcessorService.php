@@ -4,6 +4,7 @@ namespace App\Services\ZeptoMail;
 
 use App\Models\ZeptomailOutboundEmail;
 use App\Services\IncomingEmail\EmailInboxService;
+use App\Services\Mail\EmailSuppressionService;
 use App\Support\Customer360\Customer360IncidentResolver;
 use Illuminate\Support\Carbon;
 
@@ -12,6 +13,7 @@ final class ZeptomailWebhookProcessorService
     public function __construct(
         private readonly Customer360IncidentResolver $customer360IncidentResolver,
         private readonly EmailInboxService $emailInboxService,
+        private readonly EmailSuppressionService $emailSuppressionService,
     ) {}
 
     /**
@@ -103,6 +105,15 @@ final class ZeptomailWebhookProcessorService
         }
 
         $row->save();
+
+        if ($status === ZeptomailOutboundEmail::STATUS_HARD_BOUNCE) {
+            $this->emailSuppressionService->recordHardBounceFromWebhook(
+                $row->to_email,
+                $row->bounce_reason,
+                $row->bounced_at,
+            );
+        }
+
         $this->emailInboxService->forgetNeedsReplyCache();
     }
 
