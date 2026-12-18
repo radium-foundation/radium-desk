@@ -1,3 +1,12 @@
+## 4.2.199 — 2026-12-19 — Remove unused Finance → Amazon Reconciliation SP-API module and drop settlement tables (P2 / PR #682)
+
+- **P2 (PR #682):** Reverts PR #681 — removes Finance → **Amazon Reconciliation** SP-API module (unused, deployed dark).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` (`2026_12_19_014000_drop_amazon_settlement_tables` drops `amazon_settlement_lines`, `amazon_settlement_reports`).
+- **Post-deploy:** remove `AMAZON_SP_API_*` keys from production `.env` and `php artisan config:clear`.
+- **Fresh verified DB backup required** before migrate (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: **v4.2.198** / **`84390ffb8faf057b3198888a92a3fba5c8e79b7d`** (short **`84390ff`**).
+- Application merge (PR #682 squash): **`5f26ae2d7854a10f62f246ddf124573623cb9880`** (short **`5f26ae2`**).
+
 ## 4.2.198 — 2026-12-19 — Finance → Amazon Reconciliation (SP-API India Flat File V2 settlements + Leak Finder, deployed dark) (P13 / PR #681)
 
 - **P13 (PR #681):** Finance → **Amazon Reconciliation** — India SP-API Flat File V2 settlement sync, bank UTR match, KPI strip, CSV export, and Refund/Reimbursement Leak Finder; `amazon:sp-api:ping` and daily 06:15 IST schedule when enabled.
