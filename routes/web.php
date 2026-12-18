@@ -37,6 +37,7 @@ use App\Http\Controllers\DeviceModelAliasController;
 use App\Http\Controllers\DeviceModelController;
 use App\Http\Controllers\DriverManagement\RadiumBoxDriverManagementController;
 use App\Http\Controllers\EmailInboxController;
+use App\Http\Controllers\Finance\AmazonReconciliationController;
 use App\Http\Controllers\Finance\BankAccountController;
 use App\Http\Controllers\Finance\BankLedgerController;
 use App\Http\Controllers\Finance\CaMonthlyReportController;
@@ -755,6 +756,13 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('closings', [DailyClosingController::class, 'index'])->name('closings.index');
         Route::post('closings', [DailyClosingController::class, 'store'])->name('closings.store');
         Route::get('bank', [BankLedgerController::class, 'index'])->name('bank.index');
+        Route::get('amazon-reconciliation', [AmazonReconciliationController::class, 'index'])->name('amazon-reconciliation.index');
+        Route::get('amazon-reconciliation/export.csv', [AmazonReconciliationController::class, 'exportCsv'])->name('amazon-reconciliation.export.csv');
+        Route::post('amazon-reconciliation/sync', [AmazonReconciliationController::class, 'sync'])
+            ->middleware('throttle:6,1')
+            ->name('amazon-reconciliation.sync');
+        Route::get('amazon-reconciliation/settlements/{report}', [AmazonReconciliationController::class, 'show'])->name('amazon-reconciliation.show');
+        Route::post('amazon-reconciliation/settlements/{report}/bank-match', [AmazonReconciliationController::class, 'markBankMatched'])->name('amazon-reconciliation.bank-match');
         Route::get('vendor-payments', [VendorPaymentController::class, 'index'])->name('vendor-payments.index');
         Route::get('invoices/pending', [StatutoryInvoiceIssueController::class, 'pending'])->name('invoices.pending');
         Route::get('invoices/historical/{invoice}/print', [HistoricalInvoiceController::class, 'print'])->name('invoices.historical.print');
