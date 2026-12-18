@@ -72,17 +72,20 @@ final class AgentPerformanceTelegramService
         $window = $this->windows->resolve($period, $date);
         $report = $this->aggregator->aggregate($window);
         $selected = $this->selectedAudiences($audience);
-        $sundayDuty = $this->sundayDuty($window, $selected);
+        $sendGroup = $this->sendsGroupLeaderboard($window, $selected);
+        // The group copy is the only copy once that post will actually land.
+        // Skip building the owner DM so a weekly, monthly, FY, or group-daily
+        // run does not hydrate a second full report.
+        $sendOwner = in_array(self::AUDIENCE_SUPERADMIN, $selected, true)
+            && ! $this->groupReceivesThisPeriod($window, $selected);
+        $includeSundayDuty = $sendGroup || $sendOwner;
+        $sundayDuty = $includeSundayDuty
+            ? $this->sundayDuty($window)
+            : ['window_key' => null, 'messages' => [], 'formatted' => false];
         $sundayError = $sundayDuty['formatted'] ? $this->groupFormatter->chunkError : null;
-        $groupContext = in_array(self::AUDIENCE_GROUP, $selected, true)
-            ? $this->groupContext($window, $report)
-            : null;
-        $groupMessages = $groupContext === null && ! in_array(self::AUDIENCE_GROUP, $selected, true)
-            ? []
-            : (in_array(self::AUDIENCE_GROUP, $selected, true)
-                ? $this->groupFormatter->chunks($report, $groupContext)
-                : []);
-        $superadminMessages = in_array(self::AUDIENCE_SUPERADMIN, $selected, true)
+        $groupContext = $sendGroup ? $this->groupContext($window, $report) : null;
+        $groupMessages = $sendGroup ? $this->groupFormatter->chunks($report, $groupContext) : [];
+        $superadminMessages = $sendOwner
             ? $this->superAdminFormatter->chunks($report)
             : [];
 
@@ -122,7 +125,7 @@ final class AgentPerformanceTelegramService
             ]);
         }
 
-        $liveAudiences = $this->enabledAudiences($selected);
+        $liveAudiences = $this->enabledAudiences($selected, $window);
 
         if ($liveAudiences === []) {
             return array_merge($base, [
@@ -179,6 +182,26 @@ final class AgentPerformanceTelegramService
 
         if (in_array(self::AUDIENCE_SUPERADMIN, $liveAudiences, true)) {
             foreach ($plan['superadmins'] as $recipient) {
+                if ($sundayDuty['messages'] !== [] && $sundayDuty['window_key'] !== null) {
+                    $outcome = $this->deliver(
+                        period: self::PERIOD_SUNDAY_DUTY,
+                        windowKey: $sundayDuty['window_key'],
+                        audience: self::AUDIENCE_SUPERADMIN,
+                        targetId: (string) $recipient->id,
+                        chunks: $sundayDuty['messages'],
+                        beforeSend: function () use ($recipient): bool {
+                            if (! $this->recipients->assertEligibleSuperAdminTelegramRecipient($recipient)) {
+                                return false;
+                            }
+
+                            return trim((string) $recipient->fresh()?->telegram_chat_id) !== '';
+                        },
+                        chatIdResolver: fn (): string => trim((string) $recipient->fresh()?->telegram_chat_id),
+                        parseMode: 'HTML',
+                    );
+                    $this->count($outcome, $sent, $skipped, $failed);
+                }
+
                 $outcome = $this->deliver(
                     period: $window->period,
                     windowKey: $window->windowKey,
@@ -207,22 +230,18 @@ final class AgentPerformanceTelegramService
     }
 
     /**
-     * Monday's group run prepends Sunday duty when at least one person worked
-     * Sat 18:30 → Sun 18:30 IST. Off-duty staff are omitted, not marked absent.
-     * A sub-minute login with zero actions is omitted too. An empty Sunday
+     * Monday prepends Sunday duty when at least one person worked Sat 18:30 →
+     * Sun 18:30 IST. Off-duty staff are omitted, not marked absent. A
+     * sub-minute login with zero actions is omitted too. An empty Sunday
      * produces no message. The receipt uses PERIOD_SUNDAY_DUTY plus Sunday's
-     * window key, so a retry cannot send it twice.
+     * window key. Group and Owner DM use different audience and target id
+     * values, so one retry cannot suppress the other.
      *
-     * @param  list<string>  $selected
      * @return array{window_key: ?string, messages: list<string>, formatted: bool}
      */
-    private function sundayDuty(AgentPerformanceWindow $daily, array $selected): array
+    private function sundayDuty(AgentPerformanceWindow $daily): array
     {
         $empty = ['window_key' => null, 'messages' => [], 'formatted' => false];
-
-        if (! in_array(self::AUDIENCE_GROUP, $selected, true)) {
-            return $empty;
-        }
 
         $sunday = $this->windows->sundayDutyWindow($daily);
 
@@ -338,20 +357,59 @@ final class AgentPerformanceTelegramService
     }
 
     /**
+     * Daily group posts also require group_daily_enabled. Weekly, monthly, and
+     * FY keep using group_enabled alone.
+     *
+     * @param  list<string>  $selected
+     */
+    private function sendsGroupLeaderboard(AgentPerformanceWindow $window, array $selected): bool
+    {
+        if (! in_array(self::AUDIENCE_GROUP, $selected, true)) {
+            return false;
+        }
+
+        if ($window->period === 'daily' && ! (bool) config('agent_performance_telegram.group_daily_enabled', false)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * True when this run will post the period to the team group. A valid chat
+     * id is required: a missing id must not drop the owner DM as well
+     * (preflight still refuses the group send).
+     *
+     * @param  list<string>  $selected
+     */
+    private function groupReceivesThisPeriod(AgentPerformanceWindow $window, array $selected): bool
+    {
+        return $this->sendsGroupLeaderboard($window, $selected)
+            && (bool) config('agent_performance_telegram.group_enabled', false)
+            && $this->groupChatId() !== null;
+    }
+
+    /**
+     * Weekly, monthly, FY, and daily (when the daily group switch is on) skip
+     * the owner DM once the group will receive that same period. Daily with
+     * the group switch off still DMs the owner, including Monday Sunday Duty.
+     *
      * @param  list<string>  $selected
      * @return list<string>
      */
-    private function enabledAudiences(array $selected): array
+    private function enabledAudiences(array $selected, AgentPerformanceWindow $window): array
     {
         $enabled = [];
+        $groupSelected = $this->sendsGroupLeaderboard($window, $selected)
+            && (bool) config('agent_performance_telegram.group_enabled', false);
 
-        if (in_array(self::AUDIENCE_GROUP, $selected, true)
-            && (bool) config('agent_performance_telegram.group_enabled', false)) {
+        if ($groupSelected) {
             $enabled[] = self::AUDIENCE_GROUP;
         }
 
         if (in_array(self::AUDIENCE_SUPERADMIN, $selected, true)
-            && (bool) config('agent_performance_telegram.superadmin_enabled', false)) {
+            && (bool) config('agent_performance_telegram.superadmin_enabled', false)
+            && ! ($groupSelected && $this->groupChatId() !== null)) {
             $enabled[] = self::AUDIENCE_SUPERADMIN;
         }
 

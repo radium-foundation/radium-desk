@@ -42,6 +42,7 @@ class ShiftNoLoginTelegramTest extends TestCase
         $this->seedDeskRoles();
         config([
             'team_telegram_broadcasts.no_login_enabled' => true,
+            'team_telegram_broadcasts.no_login_group_enabled' => true,
             'team_telegram_broadcasts.no_login_excluded_emails' => '',
             'agent_performance_telegram.group_chat_id' => self::CHAT,
             'services.telegram.bot_token' => 'test-bot-token',
@@ -293,6 +294,7 @@ class ShiftNoLoginTelegramTest extends TestCase
 
         config([
             'team_telegram_broadcasts.no_login_enabled' => true,
+            'team_telegram_broadcasts.no_login_group_enabled' => true,
             'agent_performance_telegram.group_chat_id' => ' ',
         ]);
         $missing = $this->alerts()->run('2026-12-03', '2026-12-03 11:00:00', false);
@@ -389,6 +391,37 @@ class ShiftNoLoginTelegramTest extends TestCase
         Http::assertNothingSent();
         $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
         $lock->release();
+    }
+
+    public function test_group_toggle_off_skips_the_team_post_while_approved_leave_still_sends(): void
+    {
+        config(['team_telegram_broadcasts.no_login_group_enabled' => false]);
+        $agent = $this->agent('Kanchan', '09:00:00');
+        Http::fake();
+
+        $result = $this->alerts()->run('2026-12-03', '2026-12-03 11:00:00', false);
+
+        $this->assertSame('skipped', $result['status']);
+        $this->assertSame('Shift no-login group Telegram is disabled.', $result['reason']);
+        Http::assertNothingSent();
+        $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
+        $this->assertSame(1, DB::table('workforce_auto_leave_incidents')->where('user_id', $agent->id)->count());
+
+        $this->leave($agent, LeaveRequestStatus::Approved, LeaveDuration::FullDay);
+        config(['team_telegram_broadcasts.leave_enabled' => true]);
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 12]], 200),
+        ]);
+
+        $exit = Artisan::call('operations:send-daily-leave-telegram', ['--date' => '2026-12-03']);
+
+        $this->assertSame(0, $exit);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), 'Kanchan')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'On Leave'));
+        $this->assertSame(1, AgentPerformanceTelegramReceipt::query()
+            ->where('delivery_kind', AgentPerformanceTelegramReceipt::KIND_TEAM_DAILY_LEAVE)
+            ->count());
     }
 
     public function test_dry_run_has_zero_http_receipts_and_dispatches(): void

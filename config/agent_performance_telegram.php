@@ -18,10 +18,14 @@ return [
 
     'group_enabled' => (bool) env('AGENT_PERFORMANCE_TELEGRAM_GROUP_ENABLED', false),
 
+    // When the group receives a period, the owner DM for that same period is skipped.
+    // Daily leaderboard in the team group. Weekly, monthly, and FY follow group_enabled.
+    'group_daily_enabled' => (bool) env('AGENT_PERFORMANCE_TELEGRAM_GROUP_DAILY_ENABLED', false),
+
     'group_chat_id' => env('AGENT_PERFORMANCE_TELEGRAM_GROUP_CHAT_ID'),
 
-    // Private owner DM for daily (18:30) and weekly (Mon 10:05) only.
-    // The team-group leaderboard is unchanged. Monthly and FY DMs stay full.
-    'owner_compact_mode' => (bool) env('AGENT_PERFORMANCE_TELEGRAM_OWNER_COMPACT_MODE', true),
+    // Private owner DM. false is the full all-staff report for daily and weekly.
+    // Monthly and FY stay full regardless of this switch.
+    'owner_compact_mode' => (bool) env('AGENT_PERFORMANCE_TELEGRAM_OWNER_COMPACT_MODE', false),
 
 ];

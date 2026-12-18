@@ -269,16 +269,16 @@ return Application::configure(basePath: dirname(__DIR__))
             ->appendOutputTo(storage_path('logs/agent-performance-telegram.log'));
 
         $schedule->command('operations:send-agent-performance-telegram --period=weekly')
-            ->cron('5 10 * * 1')
+            ->cron('30 9 * * 1')
             ->timezone('Asia/Kolkata')
             ->when($agentPerformanceEnabled)
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/agent-performance-telegram.log'));
 
         // Private owner DM of the previous Mon–Sun mobile usage. Monday
-        // 09:30 IST, thirty-five minutes before the weekly group leaderboard
-        // at 10:05 IST. Different command, mutex, and receipt
-        // (weekly_mobile_usage + week start). It never posts to the team group.
+        // 09:30 IST, the same clock as the weekly agent-performance report.
+        // Different command, mutex, and receipt (weekly_mobile_usage + week
+        // start). It never posts to the team group.
         $schedule->command('operations:send-weekly-mobile-usage-telegram')
             ->cron('30 9 * * 1')
             ->timezone('Asia/Kolkata')
@@ -301,10 +301,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Daily approved-leave notice is 09:50 IST Monday–Saturday, ten minutes
         // before the usual 10:00 shift. Weekly agent performance is Monday
-        // 10:05. These are separate commands with separate withoutOverlapping
+        // 09:30. These are separate commands with separate withoutOverlapping
         // mutexes and separate receipt keys. One cannot suppress or duplicate
         // the other. When both flags are on, Monday can send both messages
-        // to the same group.
+        // to the same group, twenty minutes apart.
         $schedule->command('operations:send-daily-leave-telegram')
             ->cron('50 9 * * 1-6')
             ->timezone('Asia/Kolkata')

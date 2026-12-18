@@ -103,11 +103,12 @@ class AgentPerformancePeriodTest extends TestCase
             Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'),
         );
 
-        $this->assertSame('2026-11-30', $window->startsAt->toDateString());
+        $this->assertSame('2026-11-30 00:00:00', $window->startsAt->format('Y-m-d H:i:s'));
         $this->assertSame('2026-12-06 23:59:59', $window->endsAt->format('Y-m-d H:i:s'));
         $this->assertSame('<=', $window->endComparison());
         $this->assertSame(Carbon::MONDAY, $window->startsAt->dayOfWeek);
         $this->assertSame(Carbon::SUNDAY, $window->endsAt->dayOfWeek);
+        $this->assertTrue($window->endsAt->gte(Carbon::parse('2026-12-06 23:59:59', 'Asia/Kolkata')));
 
         $moved = app(AgentPerformanceWindowResolver::class)->resolve(
             'weekly',
@@ -118,22 +119,22 @@ class AgentPerformancePeriodTest extends TestCase
         $this->assertTrue($window->endsAt->equalTo($moved->endsAt));
     }
 
-    public function test_weekly_group_leaderboard_is_scheduled_monday_at_1005_ist(): void
+    public function test_weekly_group_leaderboard_is_scheduled_monday_at_0930_ist(): void
     {
         Artisan::call('list');
         $events = collect(app(Schedule::class)->events());
         $weekly = $this->scheduled($events, 'operations:send-agent-performance-telegram --period=weekly');
 
-        $this->assertSame('5 10 * * 1', $weekly->getExpression());
+        $this->assertSame('30 9 * * 1', $weekly->getExpression());
         $this->assertSame('Asia/Kolkata', $weekly->timezone);
 
-        Carbon::setTestNow(Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'));
         $this->assertTrue($weekly->isDue(app()));
 
-        Carbon::setTestNow(Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'));
         $this->assertFalse($weekly->isDue(app()));
 
-        Carbon::setTestNow(Carbon::parse('2026-12-08 10:05:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-08 09:30:00', 'Asia/Kolkata'));
         $this->assertFalse($weekly->isDue(app()));
 
         $this->assertSame('30 18 * * 1-6', $this->scheduled($events, 'operations:send-agent-performance-telegram --period=daily')->getExpression());

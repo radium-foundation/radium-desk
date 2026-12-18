@@ -33,6 +33,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Feature\Cases\CreatesOpenServiceCase;
 use Tests\TestCase;
@@ -51,6 +52,7 @@ class AgentPerformanceTelegramTest extends TestCase
             'agent_performance_telegram.enabled' => false,
             'agent_performance_telegram.superadmin_enabled' => false,
             'agent_performance_telegram.group_enabled' => false,
+            'agent_performance_telegram.group_daily_enabled' => true,
             'agent_performance_telegram.group_chat_id' => null,
             'services.telegram.bot_token' => 'test-bot-token',
         ]);
@@ -438,6 +440,7 @@ class AgentPerformanceTelegramTest extends TestCase
 
         $report = $this->report();
         $group = app(AgentPerformanceGroupFormatter::class)->render($report);
+        config(['agent_performance_telegram.owner_compact_mode' => true]);
         $detail = app(AgentPerformanceSuperAdminFormatter::class)->render($report);
 
         $this->assertStringContainsString('1  Ada          2:00     0', $group);
@@ -613,7 +616,9 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertStringNotContainsString('Sunday Duty', $mondayMessage);
 
         $superadmin = app(AgentPerformanceTelegramService::class)->run('daily', null, 'superadmin', true);
-        $this->assertSame([], $superadmin['sunday_duty_messages']);
+        $this->assertStringContainsString('Sunday Duty · 6 Dec 2026', implode("\n", $superadmin['sunday_duty_messages']));
+        $this->assertStringContainsString('Sentry', implode("\n", $superadmin['sunday_duty_messages']));
+        $this->assertSame([], $superadmin['group_messages']);
         $this->assertStringNotContainsString('Sunday Duty', implode("\n", $superadmin['superadmin_messages']));
     }
 
@@ -788,7 +793,7 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->count());
     }
 
-    public function test_group_and_superadmin_delivery_are_separate_and_receipts_follow_success(): void
+    public function test_daily_group_post_does_not_also_dm_the_owner(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-03 18:30:00', 'Asia/Kolkata'));
         config([
@@ -799,7 +804,7 @@ class AgentPerformanceTelegramTest extends TestCase
         ]);
         $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'Visible Agent');
         $agent->forceFill(['telegram_chat_id' => '900222'])->save();
-        $owner = $this->superAdmin('900111');
+        $this->superAdmin('900111');
         Http::fake([
             'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 44]], 200),
         ]);
@@ -811,24 +816,102 @@ class AgentPerformanceTelegramTest extends TestCase
         Http::recorded()->each(function ($pair) use (&$chatIds): void {
             $payload = $pair[0]->data();
             $chatIds[] = (string) $payload['chat_id'];
-
-            if ((string) $payload['chat_id'] === '-1001234567890') {
-                $this->assertSame('HTML', $payload['parse_mode'] ?? null);
-                $this->assertStringContainsString('<pre>', (string) $payload['text']);
-            } else {
-                $this->assertArrayNotHasKey('parse_mode', $payload);
-                $this->assertStringNotContainsString('<pre>', (string) $payload['text']);
-            }
+            $this->assertSame('HTML', $payload['parse_mode'] ?? null);
+            $this->assertStringContainsString('<pre>', (string) $payload['text']);
         });
-        $this->assertEqualsCanonicalizing(['-1001234567890', '900111'], $chatIds);
+        $this->assertSame(['-1001234567890'], $chatIds);
         $this->assertNotContains('900222', $chatIds);
-        $this->assertSame(2, AgentPerformanceTelegramReceipt::query()->count());
+        $this->assertNotContains('900111', $chatIds);
+        $this->assertSame(1, AgentPerformanceTelegramReceipt::query()->count());
         $this->assertTrue(AgentPerformanceTelegramReceipt::query()->where('audience', 'group')->where('target_id', '-1001234567890')->exists());
-        $this->assertTrue(AgentPerformanceTelegramReceipt::query()->where('audience', 'superadmin')->where('target_id', (string) $owner->id)->exists());
+        $this->assertFalse(AgentPerformanceTelegramReceipt::query()->where('audience', 'superadmin')->exists());
 
         Http::fake();
         Artisan::call('operations:send-agent-performance-telegram', ['--audience' => 'all']);
         Http::assertNothingSent();
+    }
+
+    public function test_group_periods_skip_the_owner_dm_and_daily_stays_owner_only(): void
+    {
+        $owner = $this->superAdmin('900777');
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'BoardAgent');
+        $this->workSession($agent, 3600, '2026-12-06 10:00:00', '2026-12-06 11:00:00', 0, true);
+        $this->workSession($agent, 3600, '2026-12-06 22:00:00', '2026-12-06 23:00:00', 0, true);
+        $this->workSession($agent, 3600, '2026-11-02 10:00:00', '2026-11-02 11:00:00', 0, true);
+        $this->workSession($agent, 3600, '2026-06-01 10:00:00', '2026-06-01 11:00:00', 0, true);
+        config([
+            'agent_performance_telegram.enabled' => true,
+            'agent_performance_telegram.group_enabled' => true,
+            'agent_performance_telegram.group_daily_enabled' => false,
+            'agent_performance_telegram.superadmin_enabled' => true,
+            'agent_performance_telegram.owner_compact_mode' => false,
+            'agent_performance_telegram.group_chat_id' => '-1001234567890',
+        ]);
+
+        $clocks = [
+            'weekly' => '2026-12-07 09:30:00',
+            'monthly' => '2026-12-01 10:00:00',
+            'fy' => '2027-04-01 10:15:00',
+        ];
+
+        foreach ($clocks as $period => $clock) {
+            Carbon::setTestNow(Carbon::parse($clock, 'Asia/Kolkata'));
+            Http::fake([
+                'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 70]], 200),
+            ]);
+
+            $exit = Artisan::call('operations:send-agent-performance-telegram', [
+                '--period' => $period,
+                '--audience' => 'all',
+            ]);
+
+            $this->assertSame(0, $exit, $period);
+            $chats = [];
+            Http::recorded()->each(function ($pair) use (&$chats): void {
+                $chats[] = (string) $pair[0]->data()['chat_id'];
+                $this->assertStringContainsString('BoardAgent', (string) $pair[0]->data()['text']);
+            });
+            $this->assertSame(['-1001234567890'], $chats, $period);
+            $this->assertSame(1, AgentPerformanceTelegramReceipt::query()->where('period', $period)->where('audience', 'group')->count(), $period);
+            $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->where('period', $period)->where('audience', 'superadmin')->count(), $period);
+        }
+
+        Carbon::setTestNow(Carbon::parse('2026-12-07 18:30:00', 'Asia/Kolkata'));
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 71]], 200),
+        ]);
+
+        $exit = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'all',
+        ]);
+
+        $this->assertSame(0, $exit);
+        $chats = [];
+        $texts = [];
+        Http::recorded()->each(function ($pair) use (&$chats, &$texts): void {
+            $chats[] = (string) $pair[0]->data()['chat_id'];
+            $texts[] = (string) $pair[0]->data()['text'];
+        });
+        $joined = implode("\n", $texts);
+
+        $this->assertNotContains('-1001234567890', $chats);
+        $this->assertContains('900777', $chats);
+        $this->assertNotContains((string) $owner->id, $chats);
+        $this->assertStringContainsString('Sunday Duty · 6 Dec 2026', $joined);
+        $this->assertStringContainsString('BoardAgent', $joined);
+        $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->where('period', 'daily')->where('audience', 'group')->count());
+        $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->where('period', AgentPerformanceTelegramService::PERIOD_SUNDAY_DUTY)->where('audience', 'group')->count());
+        $this->assertTrue(AgentPerformanceTelegramReceipt::query()
+            ->where('period', 'daily')
+            ->where('audience', 'superadmin')
+            ->where('target_id', (string) $owner->id)
+            ->exists());
+        $this->assertTrue(AgentPerformanceTelegramReceipt::query()
+            ->where('period', AgentPerformanceTelegramService::PERIOD_SUNDAY_DUTY)
+            ->where('audience', 'superadmin')
+            ->where('target_id', (string) $owner->id)
+            ->exists());
     }
 
     public function test_partial_superadmin_failure_records_only_the_successful_target(): void
@@ -977,7 +1060,7 @@ class AgentPerformanceTelegramTest extends TestCase
 
         $expectations = [
             'period=daily' => '30 18 * * 1-6',
-            'period=weekly' => '5 10 * * 1',
+            'period=weekly' => '30 9 * * 1',
             'period=monthly' => '0 10 1 * *',
             'period=fy' => '15 10 1 4 *',
         ];
@@ -1005,11 +1088,11 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertFalse($this->performanceEvent('period=daily')->isDue(app()));
 
         Carbon::setTestNow(Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'));
-        $this->assertFalse($this->performanceEvent('period=weekly')->isDue(app()));
-        Carbon::setTestNow(Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'));
         $this->assertTrue($this->performanceEvent('period=weekly')->isDue(app()));
         $this->assertTrue($this->performanceEvent('period=weekly')->filtersPass(app()));
-        Carbon::setTestNow(Carbon::parse('2026-12-08 10:05:00', 'Asia/Kolkata'));
+        Carbon::setTestNow(Carbon::parse('2026-12-07 10:05:00', 'Asia/Kolkata'));
+        $this->assertFalse($this->performanceEvent('period=weekly')->isDue(app()));
+        Carbon::setTestNow(Carbon::parse('2026-12-08 09:30:00', 'Asia/Kolkata'));
         $this->assertFalse($this->performanceEvent('period=weekly')->isDue(app()));
 
         Carbon::setTestNow(Carbon::parse('2026-12-01 10:00:00', 'Asia/Kolkata'));
@@ -1031,6 +1114,157 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertFalse($this->performanceEvent('period=monthly')->filtersPass(app()));
         Carbon::setTestNow(Carbon::parse('2027-04-01 10:15:00', 'Asia/Kolkata'));
         $this->assertFalse($this->performanceEvent('period=fy')->filtersPass(app()));
+    }
+
+    public function test_weekly_window_counts_sunday_work_through_235959_and_not_monday(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'));
+        $sunday = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'SundayWorker');
+        $monday = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'MondayWorker');
+        $this->workSession($sunday, 3600, '2026-12-06 22:00:00', '2026-12-06 23:00:00', 0, true);
+        $this->workSession($monday, 1800, '2026-12-07 00:10:00', '2026-12-07 00:40:00', 0, true);
+
+        $window = app(AgentPerformanceWindowResolver::class)->resolve('weekly', null, now());
+        $this->assertSame('2026-11-30 00:00:00', $window->startsAt->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-06 23:59:59', $window->endsAt->format('Y-m-d H:i:s'));
+        $this->assertSame(Carbon::SUNDAY, $window->endsAt->dayOfWeek);
+
+        $sql = [];
+        DB::listen(function ($query) use (&$sql): void {
+            if (str_contains($query->sql, 'work_sessions')) {
+                $sql[] = strtolower($query->sql);
+            }
+        });
+
+        $rows = $this->byName(app(AgentPerformanceAggregator::class)->aggregate($window));
+
+        $this->assertSame(3600, $rows['SundayWorker']->activeSeconds);
+        $this->assertSame(0, $rows['MondayWorker']->activeSeconds);
+        $sessionSql = array_values(array_filter(
+            $sql,
+            fn (string $statement): bool => str_contains($statement, 'active_duration_seconds'),
+        ));
+        $this->assertNotEmpty($sessionSql);
+        foreach ($sessionSql as $statement) {
+            $this->assertStringNotContainsString('select *', $statement);
+            $this->assertStringNotContainsString('last_activity_at', $statement);
+            $this->assertStringNotContainsString('cases_handled_count', $statement);
+        }
+    }
+
+    public function test_daily_skips_the_group_when_group_daily_is_off_and_owner_gets_full_report_plus_sunday_duty(): void
+    {
+        $this->seedSundayDutyDesk();
+        config([
+            'agent_performance_telegram.enabled' => true,
+            'agent_performance_telegram.group_enabled' => true,
+            'agent_performance_telegram.group_daily_enabled' => false,
+            'agent_performance_telegram.superadmin_enabled' => true,
+            'agent_performance_telegram.owner_compact_mode' => false,
+            'agent_performance_telegram.group_chat_id' => '-1001234567890',
+        ]);
+        $owner = $this->superAdmin('900777');
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 55]], 200),
+        ]);
+
+        $exit = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'daily',
+            '--audience' => 'all',
+        ]);
+
+        $this->assertSame(0, $exit);
+        $texts = [];
+        $chats = [];
+        Http::recorded()->each(function ($pair) use (&$texts, &$chats): void {
+            $chats[] = (string) $pair[0]->data()['chat_id'];
+            $texts[] = (string) $pair[0]->data()['text'];
+        });
+        $joined = implode("\n", $texts);
+
+        $this->assertNotContains('-1001234567890', $chats);
+        $this->assertContains('900777', $chats);
+        $this->assertStringContainsString('Sunday Duty · 6 Dec 2026', $joined);
+        $this->assertStringContainsString('Sentry', $joined);
+        $this->assertStringContainsString('Auto-logouts (15m):', $joined);
+        $this->assertStringNotContainsString('Top 3', $joined);
+        $this->assertFalse(AgentPerformanceTelegramReceipt::query()->where('audience', 'group')->exists());
+        $this->assertTrue(AgentPerformanceTelegramReceipt::query()
+            ->where('period', AgentPerformanceTelegramService::PERIOD_SUNDAY_DUTY)
+            ->where('window_key', '2026-12-06')
+            ->where('audience', 'superadmin')
+            ->where('target_id', (string) $owner->id)
+            ->exists());
+        $this->assertTrue(AgentPerformanceTelegramReceipt::query()
+            ->where('period', 'daily')
+            ->where('window_key', '2026-12-07')
+            ->where('audience', 'superadmin')
+            ->where('target_id', (string) $owner->id)
+            ->exists());
+    }
+
+    public function test_weekly_still_posts_to_the_group_when_daily_group_is_off(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-07 09:30:00', 'Asia/Kolkata'));
+        $worker = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'SundayWorker');
+        $this->workSession($worker, 3600, '2026-12-06 22:00:00', '2026-12-06 23:00:00', 0, true);
+        config([
+            'agent_performance_telegram.enabled' => true,
+            'agent_performance_telegram.group_enabled' => true,
+            'agent_performance_telegram.group_daily_enabled' => false,
+            'agent_performance_telegram.group_chat_id' => '-1001234567890',
+        ]);
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 56]], 200),
+        ]);
+
+        $exit = Artisan::call('operations:send-agent-performance-telegram', [
+            '--period' => 'weekly',
+            '--audience' => 'group',
+        ]);
+
+        $this->assertSame(0, $exit);
+        Http::assertSent(function ($request): bool {
+            $body = (string) ($request->data()['text'] ?? '');
+
+            return (string) ($request->data()['chat_id'] ?? '') === '-1001234567890'
+                && str_contains($body, 'SundayWorker')
+                && str_contains($body, 'Weekly');
+        });
+        $this->assertTrue(AgentPerformanceTelegramReceipt::query()
+            ->where('audience', 'group')
+            ->where('period', 'weekly')
+            ->exists());
+        $this->assertFalse(AgentPerformanceTelegramReceipt::query()->where('period', 'daily')->exists());
+    }
+
+    public function test_command_raises_a_positive_cli_memory_limit_below_512m(): void
+    {
+        $previous = ini_get('memory_limit');
+
+        try {
+            ini_set('memory_limit', '128M');
+            $exit = Artisan::call('operations:send-agent-performance-telegram', [
+                '--period' => 'weekly',
+                '--audience' => 'superadmin',
+                '--dry-run' => true,
+            ]);
+
+            $this->assertSame(0, $exit);
+            $this->assertSame('512M', ini_get('memory_limit'));
+
+            ini_set('memory_limit', '-1');
+            Artisan::call('operations:send-agent-performance-telegram', [
+                '--period' => 'weekly',
+                '--audience' => 'superadmin',
+                '--dry-run' => true,
+            ]);
+            $this->assertSame('-1', ini_get('memory_limit'));
+        } finally {
+            if (is_string($previous) && $previous !== '') {
+                ini_set('memory_limit', $previous);
+            }
+        }
     }
 
     private function seedSundayDutyDesk(): void
