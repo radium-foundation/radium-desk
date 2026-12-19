@@ -150,8 +150,10 @@ class OrderIdentityLifecycleService
         $this->assignmentEligibility->evaluateAssignmentEligibility($freshOrder, $actor);
 
         $passesValidation = $this->assignmentEligibility->passesValidationForOrder($freshOrder);
+        $manualLocalIdentityPasses = $meaningfulManualIdentityChange
+            && $this->assignmentEligibility->passesLocalIdentityValidationForOrder($freshOrder);
 
-        if ($passesValidation) {
+        if ($passesValidation || $manualLocalIdentityPasses) {
             // Re-record only from identity lifecycle (serial/model/device identity).
             // Notes, assignment, SLA, appointments never call this method.
             $this->automationMonitor->recordValidationPassed($freshOrder, $actor, allowRepeat: true);
@@ -159,6 +161,7 @@ class OrderIdentityLifecycleService
                 order: $freshOrder,
                 actor: $actor,
                 source: $source,
+                allowLocalIdentityWithoutRadiumBox: $manualLocalIdentityPasses && ! $passesValidation,
             );
         }
 

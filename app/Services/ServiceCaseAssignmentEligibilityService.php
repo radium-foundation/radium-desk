@@ -82,24 +82,10 @@ class ServiceCaseAssignmentEligibilityService
         return $passes;
     }
 
-    public function validationSeverityForOrder(Order $order): ?SerialValidationSeverity
-    {
-        $orderId = (int) $order->getKey();
-
-        if ($orderId > 0 && array_key_exists($orderId, $this->validationSeverityMemo)) {
-            return $this->validationSeverityMemo[$orderId];
-        }
-
-        $severity = $this->computeValidationSeverityForOrder($order);
-
-        if ($orderId > 0) {
-            $this->validationSeverityMemo[$orderId] = $severity;
-        }
-
-        return $severity;
-    }
-
-    private function computePassesValidationForOrder(Order $order): bool
+    /**
+     * Local serial + model identity only. Does not require RadiumBox sync success.
+     */
+    public function passesLocalIdentityValidationForOrder(Order $order): bool
     {
         if (! filled(trim((string) $order->serial_number))) {
             return false;
@@ -122,11 +108,65 @@ class ServiceCaseAssignmentEligibilityService
             return false;
         }
 
-        if ($validation->status === SerialValidationStatus::Pending) {
+        return $validation->status !== SerialValidationStatus::Pending;
+    }
+
+    public function hasManualSerialEntry(Order $order): bool
+    {
+        if ($order->serial_entered_by_user_id === null) {
             return false;
         }
 
-        return $this->radiumBoxVerificationSucceeded($order);
+        $order->loadMissing('serialEnterer');
+        $enterer = $order->serialEnterer;
+
+        if ($enterer === null) {
+            return true;
+        }
+
+        return ! app(AutomationIdentityService::class)->isAutomationActor($enterer);
+    }
+
+    public function validationSeverityForOrder(Order $order): ?SerialValidationSeverity
+    {
+        $orderId = (int) $order->getKey();
+
+        if ($orderId > 0 && array_key_exists($orderId, $this->validationSeverityMemo)) {
+            return $this->validationSeverityMemo[$orderId];
+        }
+
+        $severity = $this->computeValidationSeverityForOrder($order);
+
+        if ($orderId > 0) {
+            $this->validationSeverityMemo[$orderId] = $severity;
+        }
+
+        return $severity;
+    }
+
+    private function computePassesValidationForOrder(Order $order): bool
+    {
+        if (! $this->passesLocalIdentityValidationForOrder($order)) {
+            return false;
+        }
+
+        if ($this->radiumBoxVerificationSucceeded($order)) {
+            return true;
+        }
+
+        // Manual serial entry is locally authoritative. RadiumBox 429 / FAILED /
+        // PENDING / RECONCILIATION_REQUIRED must not hide a valid operator serial.
+        if ($this->hasManualSerialEntry($order)) {
+            return true;
+        }
+
+        $syncStatus = $this->syncStore->status($order->id, $order);
+
+        return in_array($syncStatus, [
+            RadiumBoxEnrichmentSyncStatus::Failed,
+            RadiumBoxEnrichmentSyncStatus::ReconciliationRequired,
+            RadiumBoxEnrichmentSyncStatus::HandoffFailed,
+        ], true);
     }
 
     private function computeValidationSeverityForOrder(Order $order): ?SerialValidationSeverity
@@ -322,7 +362,7 @@ class ServiceCaseAssignmentEligibilityService
         return $updated->fresh(['order', 'assignee', 'supportAppointments']) ?? $updated;
     }
 
-    private function hasModelIdentity(Order $order): bool
+    public function hasModelIdentity(Order $order): bool
     {
         return $order->hasDeviceModelAssigned()
             || filled(trim((string) $order->device_model))

@@ -187,7 +187,7 @@ class OperationsModelFoundationTest extends TestCase
             ->assertOk()
             ->assertSee('Ready Queue')
             ->assertDontSee('Pending Review')
-            ->assertDontSee('Waiting Customer')
+            ->assertSee('Waiting Customer')
             ->assertSee('Scheduled')
             ->assertSee('Exceptions')
             ->assertSee('Hardware')

@@ -15,6 +15,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\Cashfree\CashfreeRadiumBoxBypassMetrics;
 use App\Services\OrderIdentityLifecycleService;
+use App\Services\RadiumBox\Exceptions\RadiumBoxEnrichmentRateLimitedException;
 use App\Services\RadiumBox\Exceptions\RadiumBoxEnrichmentRetryException;
 use App\Services\RdService\RdServiceFetchResult;
 use App\Services\ServiceCaseAssignmentEligibilityService;
@@ -332,9 +333,18 @@ class RadiumBoxOrderEnrichmentService
             $fetchResult = $result['fetch_result'];
 
             if ($fetchResult->retriable) {
-                throw new RadiumBoxEnrichmentRetryException(
-                    $fetchResult->errorMessage ?? 'RadiumBox enrichment lookup failed.',
-                );
+                $message = $fetchResult->errorMessage ?? 'RadiumBox enrichment lookup failed.';
+
+                if ($fetchResult->isRateLimited()) {
+                    $delaySeconds = app(RadiumBoxEnrichmentRetryPolicy::class)
+                        ->rateLimitDelaySeconds($fetchResult->retryAfterSeconds, $attempt);
+
+                    $this->syncStore->recordRateLimitCooldown($order->id, $delaySeconds);
+
+                    throw new RadiumBoxEnrichmentRateLimitedException($message, $delaySeconds);
+                }
+
+                throw new RadiumBoxEnrichmentRetryException($message);
             }
 
             $this->syncStore->markEnrichmentComplete($order->id, $order, $result['metadata']);
@@ -372,7 +382,9 @@ class RadiumBoxOrderEnrichmentService
                 orderId: $order->id,
                 attempt: $attempt,
                 durationMs: $this->durationMs($startedAt),
-                result: 'retry_scheduled',
+                result: $exception instanceof RadiumBoxEnrichmentRateLimitedException
+                    ? 'rate_limited'
+                    : 'retry_scheduled',
                 errorMessage: $exception->getMessage(),
                 syncSource: RadiumBoxSyncSource::Background,
                 previousStatus: $previousStatus,

@@ -84,9 +84,9 @@ class Sc35130TimelineRegressionTest extends TestCase
 
         $serial = $viewModel->items()->first(fn ($item) => $item->title === 'Serial number verified.');
         $this->assertNotNull($serial);
-        $this->assertGreaterThanOrEqual(2, count($serial->rawEvents));
+        $this->assertGreaterThanOrEqual(1, count($serial->rawEvents));
         $this->assertTrue(collect($serial->rawEvents)->contains(fn ($event) => str_starts_with($event->dedupeKey, 'audit:')));
-        $this->assertTrue(collect($serial->rawEvents)->contains(fn ($event) => str_starts_with($event->dedupeKey, 'serial-assigned:')));
+        $this->assertTrue(collect($serial->rawEvents)->contains(fn ($event) => $event->title === 'Serial number updated'));
 
         $html = (string) $this->actingAs($agent)
             ->getJson(route('dashboard.service-cases.customer-360.timeline', $incident).'?tab=1&offset=0&limit=50')
@@ -302,7 +302,7 @@ class Sc35130TimelineRegressionTest extends TestCase
             ],
         ]);
 
-        // Ensure serial-assigned mapper key aligns with audit id for collapse pairing.
+        // Keep a stable serial.assigned audit id for timeline pairing assertions.
         $serialAudit->update(['id' => 1100666]);
 
         return [$agent, $incident->fresh(['order'])];

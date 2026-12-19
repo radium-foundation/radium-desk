@@ -65,7 +65,6 @@ class RadiumBoxSyncTimelineEventMapper
                 RadiumBoxSyncAuditService::EVENT_SCHEDULER_RECOVERY,
                 ServiceCaseAutomationMonitorService::EVENT_RADIUMBOX_VERIFIED,
                 ServiceCaseAutomationMonitorService::EVENT_WAITING_RADIUMBOX,
-                'serial.assigned',
                 'device-model.assigned',
             ])
             ->latest('created_at')
@@ -142,15 +141,6 @@ class RadiumBoxSyncTimelineEventMapper
                 actor: $this->systemActor(),
                 dedupeKey: "radiumbox-recovery:{$auditLog->id}",
                 filterTags: ['synchronization', 'system'],
-            ),
-            'serial.assigned' => new TimelineEvent(
-                type: TimelineEventType::Synchronization,
-                occurredAt: $auditLog->created_at,
-                title: 'Serial assigned',
-                actor: $this->resolveActor($auditLog->user),
-                dedupeKey: "serial-assigned:{$auditLog->id}",
-                detail: (string) ($auditLog->new_values['serial_number'] ?? ''),
-                filterTags: ['synchronization'],
             ),
             'device-model.assigned' => $this->deviceModelUpdatedEvent($auditLog),
             default => null,

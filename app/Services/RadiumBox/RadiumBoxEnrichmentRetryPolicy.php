@@ -72,4 +72,32 @@ class RadiumBoxEnrichmentRetryPolicy
 
         return $hoursSinceLastAttempt >= $this->requiredIntervalHours($order);
     }
+
+    /**
+     * Delay before the next RadiumBox lookup after HTTP 429.
+     * Honors Retry-After when present; otherwise uses jittered 60s / 180s / 600s.
+     */
+    public function rateLimitDelaySeconds(?int $retryAfterSeconds, int $attempt): int
+    {
+        if ($retryAfterSeconds !== null && $retryAfterSeconds > 0) {
+            return min(900, max(1, $retryAfterSeconds));
+        }
+
+        $base = match (true) {
+            $attempt <= 1 => 60,
+            $attempt === 2 => 180,
+            default => 600,
+        };
+
+        return $base + random_int(0, 15);
+    }
+
+    public function rateLimitCooldownElapsed(?string $retryAt): bool
+    {
+        if ($retryAt === null || trim($retryAt) === '') {
+            return true;
+        }
+
+        return Carbon::parse($retryAt, config('app.timezone'))->lessThanOrEqualTo(now());
+    }
 }
