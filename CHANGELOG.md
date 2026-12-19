@@ -1,3 +1,12 @@
+## 4.2.205 — 2026-12-19 — Clear customer invoice RD/Warranty/OTG descriptions and Online CF payment mode (P13/P14 / PR #688)
+
+- **P13/P14 (PR #688):** Customer-facing statutory PDF invoices show **RD**, **warranty**, and **OTG** from configurable hardware variant metadata (`HardwareConfigurableVariantDisplay`).
+- **P13/P14:** Cashfree gateway payments render as **Online CF** on customer invoices via `CustomerFacingPaymentMode` (Simple PDF renderer).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change. Backend PHP only.
+- Reuse verified DB backup **`<24h`** (`cloud_uploaded`, code-only, **0** migrations).
+- Rollback target: **v4.2.204** / **`f758a250f60e4c6cbe012cc1971ea4b53f394369`** (short **`f758a25`**).
+- Application merge (PR #688 squash): **`3682411363c6bd3a15fb1ebb028ce41366de0307`** (short **`3682411`**).
+
 ## 4.2.204 — 2026-12-19 — Single canonical Refunds dashboard URL and Ready Queue row density parity (P11 / PR #687)
 
 - **P11 (PR #687):** `GET /refunds` redirects to `/dashboard?workspace=refunds` (preserves queue/filter query params; default `status=pending`); Finance Refunds nav and pending-refunds KPI link directly to the dashboard workspace (no redirect hop).
