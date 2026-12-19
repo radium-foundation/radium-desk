@@ -165,7 +165,10 @@ class FourMenuNavigationTest extends TestCase
         $this->assertStringContainsString('Cash Book', $dashboardHtml);
         $this->assertStringContainsString(route('cash-book.index'), $dashboardHtml);
         $this->assertStringContainsString('Refunds', $dashboardHtml);
-        $this->assertStringContainsString(route('refunds.index'), $dashboardHtml);
+        $this->assertStringContainsString(
+            route('dashboard', ['workspace' => 'refunds', 'status' => 'pending']),
+            $dashboardHtml,
+        );
     }
 
     public function test_ca_monthly_report_workspace_tab_remains_reachable(): void
@@ -269,14 +272,25 @@ class FourMenuNavigationTest extends TestCase
         $admin = User::factory()->create(['is_active' => true]);
         $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
 
-        $html = $this->actingAs($admin)
+        $this->actingAs($admin)
             ->get(route('refunds.index'))
+            ->assertRedirectToRoute('dashboard', [
+                'workspace' => 'refunds',
+                'status' => 'pending',
+            ]);
+
+        $html = $this->actingAs($admin)
+            ->get(route('dashboard', [
+                'workspace' => 'refunds',
+                'status' => 'pending',
+            ]))
             ->assertOk()
+            ->assertSee('Refund Queue')
             ->getContent();
 
         $this->assertSame(1, $this->activeSidebarItemCount($html));
         $this->assertMatchesRegularExpression(
-            '/data-nav-key="finance\.destination"/s',
+            '/data-nav-key="home_desk\.destination"/s',
             $this->sidebarMarkup($html),
         );
     }

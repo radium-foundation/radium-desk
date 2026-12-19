@@ -75,8 +75,22 @@ class RefundUnifiedDashboardUxTest extends TestCase
         $admin = $this->adminUser();
         $refund = $this->createRefund($admin, 'REF-UX-INDEX-001', RefundStatus::Pending);
 
-        $html = $this->actingAs($admin)
+        $this->actingAs($admin)
             ->get(route('refunds.index', [
+                'status' => 'pending',
+                'q' => 'REF-UX-INDEX',
+                'order_id' => $refund->order->order_id,
+            ]))
+            ->assertRedirectToRoute('dashboard', [
+                'workspace' => 'refunds',
+                'status' => 'pending',
+                'q' => 'REF-UX-INDEX',
+                'order_id' => $refund->order->order_id,
+            ]);
+
+        $html = $this->actingAs($admin)
+            ->get(route('dashboard', [
+                'workspace' => 'refunds',
                 'status' => 'pending',
                 'q' => 'REF-UX-INDEX',
                 'order_id' => $refund->order->order_id,

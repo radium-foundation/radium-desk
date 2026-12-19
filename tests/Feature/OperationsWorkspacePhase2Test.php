@@ -79,8 +79,18 @@ class OperationsWorkspacePhase2Test extends TestCase
 
         $this->actingAs($admin)
             ->get(route('refunds.index', ['status' => 'pending']))
+            ->assertRedirectToRoute('dashboard', [
+                'workspace' => 'refunds',
+                'status' => 'pending',
+            ]);
+
+        $this->actingAs($admin)
+            ->get(route('dashboard', [
+                'workspace' => 'refunds',
+                'status' => 'pending',
+            ]))
             ->assertOk()
-            ->assertSee('Refunds');
+            ->assertSee('Refund Queue');
     }
 
     public function test_workspace_endpoint_respects_permissions(): void

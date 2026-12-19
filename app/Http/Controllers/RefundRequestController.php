@@ -49,21 +49,35 @@ class RefundRequestController extends Controller
         ]);
     }
 
-    public function index(Request $request): View
+    public function index(Request $request): RedirectResponse
     {
-        $queue = $request->string('queue')->trim()->toString();
-        $filters = $this->refundListingQuery->filtersFrom($request);
+        $preserved = array_filter(
+            $request->only([
+                'queue',
+                'status',
+                'q',
+                'reference_no',
+                'order_id',
+                'incident_reference_no',
+                'requested_by',
+                'date_from',
+                'date_to',
+                'page',
+            ]),
+            static fn ($value) => $value !== null && $value !== '',
+        );
 
-        return view('refunds.index', [
-            'refunds' => $this->refundListingQuery->paginate($request),
-            'requesters' => $this->refundListingQuery->requesters(),
-            'queueCounts' => $this->refundListingQuery->queueCounts(),
-            'activeQueue' => $queue,
-            'filters' => $filters,
-            'embedded' => false,
-            'formAction' => route('refunds.index'),
-            'clearUrl' => route('refunds.index', ['queue' => 'all']),
-        ]);
+        $hasQueue = array_key_exists('queue', $preserved);
+        $hasStatus = array_key_exists('status', $preserved);
+
+        if (! $hasQueue && ! $hasStatus) {
+            $preserved['status'] = 'pending';
+        }
+
+        return redirect()->route('dashboard', array_merge(
+            ['workspace' => 'refunds'],
+            $preserved,
+        ));
     }
 
     public function create(Request $request): View
