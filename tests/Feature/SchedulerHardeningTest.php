@@ -57,9 +57,12 @@ class SchedulerHardeningTest extends TestCase
         $this->assertSame('2-59/5 * * * *', $reminders->getExpression());
         $this->assertLessThan(1440, (int) $reminders->expiresAt);
 
-        $cashfree = $this->findEvent($events, 'cashfree:auto-recover-missing');
-        $this->assertSame('7-59/15 * * * *', $cashfree->getExpression());
-        $this->assertLessThan(1440, (int) $cashfree->expiresAt);
+        $cashfreeBusiness = $this->findEvent($events, 'cashfree:auto-recover-missing:business-hours');
+        $cashfreeOffHours = $this->findEvent($events, 'cashfree:auto-recover-missing:off-hours');
+        $this->assertSame('7-59/10 8-18 * * *', $cashfreeBusiness->getExpression());
+        $this->assertSame('7 19-23,0-7 * * *', $cashfreeOffHours->getExpression());
+        $this->assertLessThan(1440, (int) $cashfreeBusiness->expiresAt);
+        $this->assertLessThan(1440, (int) $cashfreeOffHours->expiresAt);
     }
 
     public function test_heartbeat_queue_gate_and_automation_semantics_preserved(): void

@@ -396,11 +396,35 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->appendOutputTo(storage_path('logs/service-statutory-invoice-reconciliation.log'));
 
-        // Stagger +7 off recover-sync — same 15-minute cadence (:07,:22,:37,:52).
+        // Stagger +7 off recover-sync — business hours every N minutes; off-hours hourly at :07 IST.
+        $autoRecoverEnabled = fn (): bool => (bool) config('cashfree.auto_recover.enabled', true);
+        $autoRecoverTimezone = (string) config('cashfree.auto_recover.timezone', 'Asia/Kolkata');
+        $autoRecoverIntervalMinutes = max(1, (int) config('cashfree.auto_recover.schedule_interval_minutes', 10));
+        $autoRecoverBusinessStart = max(0, min(23, (int) config('cashfree.auto_recover.business_hours_start', 8)));
+        $autoRecoverBusinessEnd = max($autoRecoverBusinessStart + 1, min(24, (int) config('cashfree.auto_recover.business_hours_end', 19)));
+        $autoRecoverOffHoursMinute = max(0, min(59, (int) config('cashfree.auto_recover.off_hours_minute', 7)));
+        $autoRecoverBusinessHoursField = sprintf('%d-%d', $autoRecoverBusinessStart, $autoRecoverBusinessEnd - 1);
+        $autoRecoverOffHoursField = sprintf('%d-23,0-%d', $autoRecoverBusinessEnd, max(0, $autoRecoverBusinessStart - 1));
+
         $schedule->command('cashfree:auto-recover-missing')
-            ->cron(sprintf('7-59/%d * * * *', max(1, (int) config('cashfree.auto_recover.schedule_interval_minutes', 15))))
-            ->when(fn (): bool => (bool) config('cashfree.auto_recover.enabled', true))
+            ->name('cashfree:auto-recover-missing:business-hours')
+            ->cron(sprintf(
+                '%d-59/%d %s * * *',
+                $autoRecoverOffHoursMinute,
+                $autoRecoverIntervalMinutes,
+                $autoRecoverBusinessHoursField,
+            ))
+            ->timezone($autoRecoverTimezone)
+            ->when($autoRecoverEnabled)
             ->withoutOverlapping(max(1, (int) config('scheduler.overlap_minutes.every_fifteen_minutes', 15)))
+            ->appendOutputTo(storage_path('logs/cashfree-auto-recover.log'));
+
+        $schedule->command('cashfree:auto-recover-missing')
+            ->name('cashfree:auto-recover-missing:off-hours')
+            ->cron(sprintf('%d %s * * *', $autoRecoverOffHoursMinute, $autoRecoverOffHoursField))
+            ->timezone($autoRecoverTimezone)
+            ->when($autoRecoverEnabled)
+            ->withoutOverlapping(max(1, (int) config('scheduler.overlap_minutes.hourly', 55)))
             ->appendOutputTo(storage_path('logs/cashfree-auto-recover.log'));
 
         // Stagger +13 off recover-sync — same 15-minute cadence (:13,:28,:43,:58).
