@@ -1,3 +1,12 @@
+## 4.2.211 — 2026-12-19 — Compact HTML Telegram owner digests + AWO/AWOC (P31/P32 / PR #694)
+
+- **P31/P32 (PR #694):** Compact `<pre>` HTML owner morning/evening Telegram digests; AWO/AWOC counts; evening health fixes (WhatsApp Cloud, uptime clamp); Cashfree row shows missing orders; Extra footer includes overtime labels.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- DB backup **`20261219T164619Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Pre-RIP: **`RIP-191226-2216-radium-desk-pre-v42211-p32-ddaf907`** (live **`ddaf9072f43a9aa1e9c3d3bfae3057ad7cd2f3ee`** / `v4.2.210`).
+- Rollback target: **v4.2.210** / **`ddaf9072f43a9aa1e9c3d3bfae3057ad7cd2f3ee`** (short **`ddaf9072`**).
+- Application merge (PR #694 squash): **`a915469297ca1a578a840719a8a8a1165a50cffb`** (short **`a915469`**).
+
 ## 4.2.210 — 2026-12-19 — Ira warm personalized vague greeting (P29 / PR #693)
 
 - **P29 (PR #693):** Warm, personalized Ira reply for vague greetings (Hi/Hello/namaste) using customer first name from contact/order profile when available.
