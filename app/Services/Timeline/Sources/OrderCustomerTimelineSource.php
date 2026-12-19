@@ -157,7 +157,15 @@ class OrderCustomerTimelineSource implements TimelineEventSource
 
     private function shouldSkipOrderActivityEntry(OrderTimelineEntry $entry): bool
     {
-        return str_contains(strtolower($entry->title), 'remark');
+        if (str_contains(strtolower($entry->title), 'remark')) {
+            return true;
+        }
+
+        // Canonical serial updates are rendered by OrderSerialAssignedTimelineEventSource.
+        return in_array($entry->title, [
+            'Serial Number Added',
+            'Serial Number Corrected',
+        ], true);
     }
 
     private function mapOrderActivityEntry(OrderTimelineEntry $entry): TimelineEvent

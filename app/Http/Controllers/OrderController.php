@@ -17,8 +17,8 @@ use App\Services\AuditLogService;
 use App\Services\Dashboard\DashboardSnapshotStore;
 use App\Services\DashboardBroadcastService;
 use App\Services\DeviceModelSettingsService;
-use App\Services\Operations\WorkforceActivityContextService;
 use App\Services\IncomingEmail\IncomingEmailServiceCaseLinkService;
+use App\Services\Operations\WorkforceActivityContextService;
 use App\Services\OrderActivityTimelineService;
 use App\Services\OrderIdentityLifecycleService;
 use App\Services\QuickServiceRequestService;
@@ -275,9 +275,16 @@ class OrderController extends Controller
             }
         }
 
+        $serialChangedOnUpdate = array_key_exists('serial_number', $validated)
+            && (string) $previousSerial !== (string) $validated['serial_number'];
+
         $order->update([
             ...$validated,
             'updated_by' => $request->user()->id,
+            ...($serialChangedOnUpdate ? [
+                'serial_entered_at' => now(),
+                'serial_entered_by_user_id' => $request->user()->id,
+            ] : []),
         ]);
 
         if ($iraCorrection !== null) {

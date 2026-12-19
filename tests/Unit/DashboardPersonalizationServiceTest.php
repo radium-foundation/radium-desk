@@ -130,8 +130,22 @@ class DashboardPersonalizationServiceTest extends TestCase
 
         $this->assertContains(DashboardPersonalizationService::QUEUE_HARDWARE, $queues);
         $this->assertContains(DashboardPersonalizationService::QUEUE_ATTENTION, $queues);
+        $this->assertContains(DashboardPersonalizationService::QUEUE_WAITING_CUSTOMER, $queues);
         $this->assertNotContains(DashboardPersonalizationService::QUEUE_COMPLETED, $queues);
         $this->assertNotContains(DashboardPersonalizationService::QUEUE_PENDING_REVIEW, $queues);
+    }
+
+    public function test_admin_queue_meta_includes_waiting_customer(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $meta = $this->service->queueMetaFor($admin);
+
+        $this->assertArrayHasKey(DashboardPersonalizationService::QUEUE_WAITING_CUSTOMER, $meta);
+        $this->assertSame('Waiting Customer', $meta[DashboardPersonalizationService::QUEUE_WAITING_CUSTOMER]['label']);
+        $this->assertArrayHasKey(DashboardPersonalizationService::QUEUE_ACTION_REQUIRED, $meta);
+        $this->assertTrue($this->service->hidesZeroCountQueueTabs($admin));
     }
 
     public function test_legacy_view_and_filter_map_to_operation_queue(): void

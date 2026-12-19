@@ -159,6 +159,10 @@ class RadiumBoxSyncRecoveryService
             return false;
         }
 
+        if (! $this->retryPolicy->rateLimitCooldownElapsed($this->syncStore->rateLimitRetryAt($order->id))) {
+            return false;
+        }
+
         $status = $this->syncStore->status($order->id);
 
         if ($status === RadiumBoxEnrichmentSyncStatus::Failed) {

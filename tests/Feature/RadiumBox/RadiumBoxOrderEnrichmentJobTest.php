@@ -8,7 +8,9 @@ use App\Jobs\RadiumBoxOrderEnrichmentJob;
 use App\Models\DeviceModel;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\RadiumBox\Exceptions\RadiumBoxEnrichmentRateLimitedException;
 use App\Services\RadiumBox\Exceptions\RadiumBoxEnrichmentRetryException;
+use App\Services\RadiumBox\RadiumBoxEnrichmentRetryPolicy;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentService;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentSyncStore;
 use Database\Seeders\RolePermissionSeeder;
@@ -173,6 +175,46 @@ class RadiumBoxOrderEnrichmentJobTest extends TestCase
 
         $syncStore = app(RadiumBoxOrderEnrichmentSyncStore::class);
         $this->assertSame(RadiumBoxEnrichmentSyncStatus::Failed, $syncStore->status($order->id));
+    }
+
+    public function test_http_429_uses_retry_after_backoff_instead_of_immediate_retry(): void
+    {
+        Http::fake([
+            'admin.radiumbox.com/api/search/order*' => Http::response(
+                ['message' => 'Too Many Attempts.'],
+                429,
+                ['Retry-After' => '12'],
+            ),
+        ]);
+
+        $agent = User::factory()->create();
+        $order = Order::query()->create([
+            'order_id' => 'RD429BACKOFF',
+            'serial_number' => null,
+            'device_model' => null,
+            'status' => 'active',
+            'created_by' => $agent->id,
+        ]);
+
+        $job = new RadiumBoxOrderEnrichmentJob($order->id);
+
+        try {
+            $job->handle(
+                app(RadiumBoxOrderEnrichmentService::class),
+                app(QueueMetricsService::class),
+            );
+            $this->fail('Expected rate-limited enrichment failure.');
+        } catch (RadiumBoxEnrichmentRateLimitedException $exception) {
+            $this->assertSame(12, $exception->delaySeconds);
+            $this->assertSame('Too Many Attempts.', $exception->getMessage());
+        }
+
+        $retryAt = app(RadiumBoxOrderEnrichmentSyncStore::class)->rateLimitRetryAt($order->id);
+        $this->assertNotNull($retryAt);
+        $this->assertFalse(
+            app(RadiumBoxEnrichmentRetryPolicy::class)
+                ->rateLimitCooldownElapsed($retryAt),
+        );
     }
 
     public function test_retry_order_enrichment_redispatches_job(): void

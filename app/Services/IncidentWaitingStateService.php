@@ -118,8 +118,14 @@ class IncidentWaitingStateService
         Order $order,
         User $actor,
         string $source,
+        bool $allowLocalIdentityWithoutRadiumBox = false,
     ): void {
-        if (! app(ServiceCaseAssignmentEligibilityService::class)->passesValidationForOrder($order)) {
+        $eligibility = app(ServiceCaseAssignmentEligibilityService::class);
+        $passes = $allowLocalIdentityWithoutRadiumBox
+            ? $eligibility->passesLocalIdentityValidationForOrder($order)
+            : $eligibility->passesValidationForOrder($order);
+
+        if (! $passes) {
             return;
         }
 

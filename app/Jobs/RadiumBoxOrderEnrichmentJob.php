@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Infrastructure\Queue\QueueMetricsService;
 use App\Infrastructure\Queue\QueueRouting;
+use App\Services\RadiumBox\Exceptions\RadiumBoxEnrichmentRateLimitedException;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -43,10 +44,20 @@ class RadiumBoxOrderEnrichmentJob implements ShouldBeUnique, ShouldQueue
     ): void {
         $startedAt = microtime(true);
 
-        $enrichmentService->process(
-            orderId: $this->orderId,
-            attempt: $this->attempts(),
-        );
+        try {
+            $enrichmentService->process(
+                orderId: $this->orderId,
+                attempt: $this->attempts(),
+            );
+        } catch (RadiumBoxEnrichmentRateLimitedException $exception) {
+            if ($this->job !== null) {
+                $this->release($exception->delaySeconds);
+
+                return;
+            }
+
+            throw $exception;
+        }
 
         $queueMetricsService->recordJobSuccess((microtime(true) - $startedAt) * 1000);
     }

@@ -291,6 +291,29 @@ class RadiumBoxOrderEnrichmentSyncStore
         return is_string($updatedAt) && $updatedAt !== '' ? $updatedAt : null;
     }
 
+    public function recordRateLimitCooldown(int $orderId, int $delaySeconds): void
+    {
+        $retryAt = now()->addSeconds(max(1, $delaySeconds))->toIso8601String();
+        $record = $this->read($orderId) ?? [];
+        $metadata = is_array($record['metadata'] ?? null) ? $record['metadata'] : [];
+        $metadata['rate_limit_retry_at'] = $retryAt;
+
+        $this->persist($orderId, [
+            'status' => $record['status'] ?? RadiumBoxEnrichmentSyncStatus::Pending->value,
+            'metadata' => $metadata,
+            'updated_at' => now()->toIso8601String(),
+            'last_sync_error' => $record['last_sync_error'] ?? 'Too Many Attempts.',
+        ]);
+    }
+
+    public function rateLimitRetryAt(int $orderId): ?string
+    {
+        $metadata = $this->metadata($orderId);
+        $retryAt = is_array($metadata) ? ($metadata['rate_limit_retry_at'] ?? null) : null;
+
+        return is_string($retryAt) && $retryAt !== '' ? $retryAt : null;
+    }
+
     public function lastAttemptAt(int $orderId): ?string
     {
         $metadata = $this->metadata($orderId);

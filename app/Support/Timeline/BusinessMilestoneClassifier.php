@@ -57,7 +57,9 @@ final class BusinessMilestoneClassifier
         }
 
         if (str_contains($haystack, 'serial')
-            && (str_contains($haystack, 'number added') || str_contains($haystack, 'serial assigned'))) {
+            && (str_contains($haystack, 'number added')
+                || str_contains($haystack, 'serial assigned')
+                || str_contains($haystack, 'number updated'))) {
             return BusinessMilestoneType::SerialVerified;
         }
 

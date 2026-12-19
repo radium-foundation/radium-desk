@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Broadcasting\ResilientRealtimeBroadcaster;
+use App\Channels\UserTelegramChannel;
 use App\Contracts\AI\AIProvider;
 use App\Contracts\Customer360\CaseIntelligenceLanguageEnhancer;
 use App\Contracts\HardwareFulfilment\BoxFulfilmentCallbackGateway;
@@ -27,9 +28,9 @@ use App\Listeners\Finance\PostPosSaleJournal;
 use App\Listeners\Finance\PostRefundCompletedJournal;
 use App\Listeners\HardwareFulfilment\CorrelateHardwareCashfreePayment;
 use App\Listeners\LogDeskOutgoingZeptomailMailListener;
-use App\Listeners\PreventSuppressedOutboundMailListener;
 use App\Listeners\LogScheduledTaskTiming;
 use App\Listeners\Operations\DispatchIraSmartAssignmentNotification;
+use App\Listeners\PreventSuppressedOutboundMailListener;
 use App\Listeners\RadiumBox\ConfirmRadiumBoxPaymentOnOrderPaid;
 use App\Models\DeviceModel;
 use App\Models\IraMemory;
@@ -130,6 +131,7 @@ use App\Services\Timeline\Sources\ExternalCustomerCommunicationTimelineEventSour
 use App\Services\Timeline\Sources\HardwareTrackingShareTimelineEventSource;
 use App\Services\Timeline\Sources\IncomingEmailTimelineEventSource;
 use App\Services\Timeline\Sources\NotificationTimelineEventSource;
+use App\Services\Timeline\Sources\OrderSerialAssignedTimelineEventSource;
 use App\Services\Timeline\Sources\OutgoingEmailTimelineEventSource;
 use App\Services\Timeline\Sources\ProductReviewRequestTimelineEventSource;
 use App\Services\Timeline\Sources\RadiumBoxSyncTimelineEventSource;
@@ -181,6 +183,7 @@ use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -203,6 +206,7 @@ class AppServiceProvider extends ServiceProvider
                 new ClassTimelineSourceFactory($app, WhatsAppTemplateDispatchTimelineSource::class),
                 new ClassTimelineSourceFactory($app, NotificationTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, CorrectSerialRequestTimelineEventSource::class),
+                new ClassTimelineSourceFactory($app, OrderSerialAssignedTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, RadiumBoxSyncTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, AppointmentTimelineEventSource::class),
                 new ClassTimelineSourceFactory($app, ServiceCaseLifecycleTimelineEventSource::class),
@@ -399,9 +403,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        \Illuminate\Support\Facades\Notification::extend(
+        Notification::extend(
             'user-telegram',
-            fn ($app) => $app->make(\App\Channels\UserTelegramChannel::class),
+            fn ($app) => $app->make(UserTelegramChannel::class),
         );
 
         $this->applyApplicationTimezone();

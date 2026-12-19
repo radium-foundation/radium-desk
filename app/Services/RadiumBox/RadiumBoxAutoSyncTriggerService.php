@@ -60,6 +60,10 @@ class RadiumBoxAutoSyncTriggerService
             return false;
         }
 
+        if (! $this->retryPolicy->rateLimitCooldownElapsed($this->syncStore->rateLimitRetryAt($order->id))) {
+            return false;
+        }
+
         if (! $this->hasCooldownElapsed($order, $status)) {
             return false;
         }
