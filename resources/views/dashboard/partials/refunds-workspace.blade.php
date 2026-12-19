@@ -3,13 +3,33 @@
     $requesters = $requesters ?? collect();
     $queueCounts = $queueCounts ?? [];
     $activeQueue = $activeQueue ?? '';
-    $formAction = $formAction ?? route('dashboard.workspace');
-    $clearUrl = $clearUrl ?? route('dashboard.workspace', [
-        'workspace' => 'refunds',
-        'status' => 'pending',
-    ]);
+    $embedded = $embedded ?? true;
+    $formAction = $formAction ?? ($embedded ? route('dashboard.workspace') : route('refunds.index'));
+    $clearUrl = $clearUrl ?? ($embedded
+        ? route('dashboard.workspace', [
+            'workspace' => 'refunds',
+            'status' => 'pending',
+        ])
+        : route('refunds.index', ['queue' => 'all']));
     $workspace = $workspace ?? 'refunds';
+    $statusFilter = (string) ($filters['status'] ?? '');
+    $resolvedQueue = $activeQueue;
+    if ($resolvedQueue === '') {
+        $resolvedQueue = match ($statusFilter) {
+            'pending' => 'pending_approval',
+            'pending_execution' => 'pending_execution',
+            'rejected' => 'rejected',
+            '', 'all' => $embedded ? 'pending_approval' : 'all',
+            default => '',
+        };
+    }
     $queues = [
+        'all' => [
+            'label' => 'All',
+            'count' => $queueCounts['all'] ?? 0,
+            'tone' => 'neutral',
+            'icon' => 'bi-collection',
+        ],
         'pending_approval' => [
             'label' => 'Pending Approval',
             'count' => $queueCounts['pending_approval'] ?? 0,
@@ -43,14 +63,21 @@
         || (
             filled($filters['status'] ?? null)
             && ($filters['status'] ?? '') !== 'pending'
+            && ($filters['status'] ?? '') !== 'all'
             && ($activeQueue ?? '') === ''
         );
     $columnCount = 8;
+    $chipUrl = function (string $queueKey) use ($embedded): string {
+        return $embedded
+            ? route('dashboard', ['workspace' => 'refunds', 'queue' => $queueKey])
+            : route('refunds.index', ['queue' => $queueKey]);
+    };
 @endphp
 
 <div class="card border-0 shadow-sm dashboard-service-cases-card dashboard-ops-workspace-card"
      data-operations-embedded-panel="refunds"
-     data-operations-widget="refunds">
+     data-operations-widget="refunds"
+     data-refund-queue-root>
     <div class="card-header bg-white dashboard-cases-card-header">
         <div class="dashboard-cases-header">
             <div class="dashboard-cases-header__title-row">
@@ -68,13 +95,6 @@
                             Request Refund
                         </a>
                     @endcan
-                    @can('viewAny', App\Models\RefundRequest::class)
-                        <a href="{{ route('refunds.index', ['status' => 'pending']) }}"
-                           class="dashboard-cases-view-all dashboard-u-focus-ring">
-                            View all
-                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
-                        </a>
-                    @endcan
                 </div>
             </div>
 
@@ -84,10 +104,10 @@
                      aria-label="Refund queues">
                     @foreach($queues as $queueKey => $queueMeta)
                         @php
-                            $isActiveQueue = ($activeQueue ?? '') === $queueKey;
+                            $isActiveQueue = $resolvedQueue === $queueKey;
                         @endphp
-                        <a href="{{ route('dashboard', ['workspace' => 'refunds', 'queue' => $queueKey]) }}"
-                           data-operations-embedded-nav="refunds"
+                        <a href="{{ $chipUrl($queueKey) }}"
+                           @if($embedded) data-operations-embedded-nav="refunds" @endif
                            @class([
                                'dashboard-case-filter-chip',
                                'dashboard-case-filter-chip--'.$queueMeta['tone'],
@@ -105,12 +125,16 @@
                 <form method="GET"
                       action="{{ $formAction }}"
                       class="dashboard-ops-filter"
-                      data-operations-embedded-form="refunds">
-                    <input type="hidden" name="workspace" value="{{ $workspace }}">
+                      @if($embedded) data-operations-embedded-form="refunds" @endif>
+                    @if($embedded)
+                        <input type="hidden" name="workspace" value="{{ $workspace }}">
+                    @endif
                     @if(filled($activeQueue))
                         <input type="hidden" name="queue" value="{{ $activeQueue }}">
-                    @elseif(! $hasAdvancedFilters)
+                    @elseif($embedded && ! $hasAdvancedFilters)
                         <input type="hidden" name="status" value="pending">
+                    @elseif(! $embedded && ! $hasAdvancedFilters && ($statusFilter === '' || $statusFilter === 'all') && $activeQueue === '')
+                        <input type="hidden" name="queue" value="all">
                     @endif
 
                     <div class="dashboard-ops-filter__primary">
@@ -134,7 +158,7 @@
                         </button>
                         <a href="{{ $clearUrl }}"
                            class="btn btn-sm btn-outline-secondary dashboard-btn-compact dashboard-u-focus-ring"
-                           data-operations-embedded-clear="refunds">Clear</a>
+                           @if($embedded) data-operations-embedded-clear="refunds" @endif>Clear</a>
                     </div>
 
                     <details class="dashboard-ops-filter__advanced" @if($hasAdvancedFilters) open @endif>
@@ -244,7 +268,7 @@
 
         @if($refunds->hasPages())
             <div class="dashboard-service-cases-footer border-top bg-white px-3 py-2"
-                 data-operations-embedded-pagination="refunds">
+                 @if($embedded) data-operations-embedded-pagination="refunds" @endif>
                 {{ $refunds->links() }}
             </div>
         @endif

@@ -6,14 +6,21 @@
         $refund->requester?->name,
     ], fn ($value) => filled($value));
     $searchText = strtolower(implode(' ', $searchParts));
+    $drawerUrl = route('refunds.show', ['refund' => $refund, 'drawer' => 1]);
+    $showUrl = route('refunds.show', $refund);
 @endphp
 
 <tr id="refund-workspace-row-{{ $refund->id }}"
     data-refund-id="{{ $refund->id }}"
+    data-refund-drawer-url="{{ $drawerUrl }}"
+    data-refund-show-url="{{ $showUrl }}"
     data-search-text="{{ e($searchText) }}"
-    class="dashboard-case-row--clickable">
+    class="dashboard-case-row--clickable"
+    data-refund-drawer-open>
     <td class="case-reference-cell">
-        <a href="{{ route('refunds.show', $refund) }}" class="case-reference-link text-decoration-none">
+        <a href="{{ $showUrl }}"
+           class="case-reference-link text-decoration-none"
+           data-refund-drawer-open>
             {{ $refund->reference_no }}
         </a>
     </td>
@@ -46,9 +53,12 @@
         {{ display_app_datetime_24($refund->created_at) }}
     </td>
     <td class="text-end">
-        <a href="{{ route('refunds.show', $refund) }}"
+        <a href="{{ $showUrl }}"
            class="btn btn-sm btn-outline-primary dashboard-u-focus-ring"
-           title="View">
+           title="View"
+           data-refund-drawer-open
+           data-refund-drawer-url="{{ $drawerUrl }}"
+           data-refund-show-url="{{ $showUrl }}">
             <i class="bi bi-eye" aria-hidden="true"></i>
         </a>
     </td>

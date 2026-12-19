@@ -57,7 +57,7 @@ class OperationsWorkspacePanelService
     private function renderActiveCases(User $user, Request $request): array
     {
         if (! $user->can('incidents.view')) {
-            throw new AccessDeniedHttpException();
+            throw new AccessDeniedHttpException;
         }
 
         $query = $request->query();
@@ -112,7 +112,7 @@ class OperationsWorkspacePanelService
     private function renderRefunds(User $user, Request $request): array
     {
         if (! $user->can('refunds.view')) {
-            throw new AccessDeniedHttpException();
+            throw new AccessDeniedHttpException;
         }
 
         $query = $request->query();
@@ -139,6 +139,7 @@ class OperationsWorkspacePanelService
                 'workspace' => OperationsWorkspaceResolver::WORKSPACE_REFUNDS,
                 'status' => 'pending',
             ]),
+            'embedded' => true,
         ];
 
         $html = $this->resolver->phase3NativeLayoutEnabled()

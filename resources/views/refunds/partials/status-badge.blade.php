@@ -2,15 +2,15 @@
 
 @php
     $tone = match ($status) {
-        \App\Enums\RefundStatus::Pending => 'text-bg-warning',
-        \App\Enums\RefundStatus::PendingExecution => 'text-bg-info',
-        \App\Enums\RefundStatus::Completed, \App\Enums\RefundStatus::Closed, \App\Enums\RefundStatus::Approved => 'text-bg-success',
-        \App\Enums\RefundStatus::Revoked => 'text-bg-dark',
-        \App\Enums\RefundStatus::Rejected => 'text-bg-danger',
-        default => 'text-bg-secondary',
+        \App\Enums\RefundStatus::Pending => 'warning',
+        \App\Enums\RefundStatus::PendingExecution => 'info',
+        \App\Enums\RefundStatus::Completed, \App\Enums\RefundStatus::Closed, \App\Enums\RefundStatus::Approved => 'success',
+        \App\Enums\RefundStatus::Revoked => 'neutral',
+        \App\Enums\RefundStatus::Rejected => 'danger',
+        default => 'neutral',
     };
 @endphp
 
-<span class="badge {{ $tone }}">
+<span class="refund-status-pill refund-status-pill--{{ $tone }}">
     {{ $status->label() }}
 </span>
