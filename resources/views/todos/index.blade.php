@@ -13,6 +13,7 @@
             'filters' => $filters,
             'assignableUsers' => $assignableUsers,
             'managerFilterUsers' => $managerFilterUsers,
+            'teamAccountability' => $teamAccountability ?? collect(),
         ])
     </div>
 @endsection

@@ -23,6 +23,10 @@ use App\Notifications\ServiceCaseReassignedNotification;
 use App\Notifications\ShortAttendanceEveningReviewNotification;
 use App\Notifications\SmartAssignmentUnassignedNotification;
 use App\Notifications\TodoAssignedNotification;
+use App\Notifications\TodoCompletedNotification;
+use App\Notifications\TodoDigestNotification;
+use App\Notifications\TodoEscalatedNotification;
+use App\Notifications\TodoNudgedNotification;
 use App\Notifications\TodoReminderDueNotification;
 
 class NotificationCategoryMapper
@@ -46,6 +50,10 @@ class NotificationCategoryMapper
             ShortAttendanceEveningReviewNotification::class,
             TodoReminderDueNotification::class,
             TodoAssignedNotification::class,
+            TodoCompletedNotification::class,
+            TodoNudgedNotification::class,
+            TodoEscalatedNotification::class,
+            TodoDigestNotification::class,
             OperationalLowStockNotification::class,
             OperationalShiprocketExceptionNotification::class,
             OperationalAcplNotification::class,

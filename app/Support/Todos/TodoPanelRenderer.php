@@ -197,11 +197,11 @@ class TodoPanelRenderer
                 },
             )
             ->when($statusFilter === '', function ($scoped): void {
-                $scoped->where('status', TodoStatus::Open->value);
+                $scoped->whereIn('status', TodoStatus::activeValues());
             })
             ->when($dueFilter === 'overdue', function ($scoped): void {
                 $scoped
-                    ->where('status', TodoStatus::Open->value)
+                    ->whereIn('status', TodoStatus::activeValues())
                     ->whereNotNull('due_at')
                     ->where('due_at', '<', now());
             })
@@ -210,7 +210,7 @@ class TodoPanelRenderer
                 $end = Carbon::now($timezone)->endOfDay();
 
                 $scoped
-                    ->where('status', TodoStatus::Open->value)
+                    ->whereIn('status', TodoStatus::activeValues())
                     ->whereNotNull('due_at')
                     ->whereBetween('due_at', [$start, $end]);
             })

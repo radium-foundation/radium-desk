@@ -4,11 +4,14 @@ namespace App\Notifications;
 
 use App\Models\Todo;
 use App\Models\User;
+use App\Notifications\Concerns\DeliversTodoTelegram;
+use App\Support\Todos\TodoTelegramFormatter;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
 class TodoAssignedNotification extends Notification
 {
+    use DeliversTodoTelegram;
     use Queueable;
 
     public const TYPE = 'todo.assigned';
@@ -23,7 +26,7 @@ class TodoAssignedNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return $this->todoNotificationChannels();
     }
 
     /**
@@ -31,6 +34,8 @@ class TodoAssignedNotification extends Notification
      */
     public function toArray(object $notifiable): array
     {
+        $formatter = app(TodoTelegramFormatter::class);
+
         return [
             'title' => 'To-Do Assigned',
             'message' => $this->todo->title,
@@ -38,6 +43,24 @@ class TodoAssignedNotification extends Notification
             'type' => self::TYPE,
             'todo_id' => $this->todo->id,
             'assigned_by_name' => $this->assignedBy->name,
+            'priority' => $formatter->formatPriority($this->todo->priority),
+            'due_line' => $formatter->formatDueLine($this->todo),
         ];
+    }
+
+    public function toUserTelegram(object $notifiable): string
+    {
+        $this->todo->loadMissing(['assignee']);
+        $formatter = app(TodoTelegramFormatter::class);
+        $url = $formatter->absoluteTodoUrl($this->todo);
+
+        return implode("\n", [
+            'To-Do assigned',
+            $this->todo->title,
+            'Priority: '.$formatter->formatPriority($this->todo->priority),
+            $formatter->formatDueLine($this->todo),
+            'By: '.$this->assignedBy->name,
+            $url,
+        ]);
     }
 }

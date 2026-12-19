@@ -75,6 +75,24 @@ class TodoPolicy
         return $this->delete($user, $todo);
     }
 
+    public function nudge(User $user, Todo $todo): bool
+    {
+        if (! $todo->isActive() || ! $todo->isDelegated()) {
+            return false;
+        }
+
+        if ($this->isCreator($user, $todo)) {
+            return true;
+        }
+
+        return $user->can('todos.manage') || $user->can('todos.assign');
+    }
+
+    public function start(User $user, Todo $todo): bool
+    {
+        return $this->complete($user, $todo);
+    }
+
     private function isCreator(User $user, Todo $todo): bool
     {
         return (int) $todo->created_by === (int) $user->id;

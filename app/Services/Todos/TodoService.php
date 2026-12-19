@@ -9,6 +9,8 @@ use App\Models\Reminder;
 use App\Models\Todo;
 use App\Models\User;
 use App\Notifications\TodoAssignedNotification;
+use App\Notifications\TodoCompletedNotification;
+use App\Notifications\TodoNudgedNotification;
 use App\Services\AuditLogService;
 use App\Services\Reminders\TodoReminderIdempotencyKeyGenerator;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -33,9 +35,18 @@ class TodoService
 
     public const EVENT_DELETED = 'todo.deleted';
 
+    public const EVENT_STARTED = 'todo.started';
+
+    public const EVENT_SNOOZED = 'todo.snoozed';
+
+    public const EVENT_NUDGED = 'todo.nudged';
+
+    public const EVENT_ESCALATED = 'todo.escalated';
+
     public function __construct(
         private readonly AuditLogService $auditLogService,
         private readonly TodoReminderIdempotencyKeyGenerator $reminderIdempotencyKeyGenerator,
+        private readonly TodoAutoReminderService $autoReminderService,
     ) {}
 
     /**
@@ -45,7 +56,8 @@ class TodoService
      *     priority?: string|TodoPriority|null,
      *     assigned_to?: int|null,
      *     due_at?: Carbon|string|null,
-     *     remind_at?: Carbon|string|null
+     *     remind_at?: Carbon|string|null,
+     *     due_preset?: string|null
      * }  $data
      */
     public function create(User $actor, array $data): Todo
@@ -67,8 +79,11 @@ class TodoService
         $this->assertAssigneeExists($assigneeId);
 
         $priority = $this->resolvePriority($data['priority'] ?? null);
-        $dueAt = $this->parseOptionalDateTime($data['due_at'] ?? null, 'due_at');
-        $remindAt = $this->parseOptionalDateTime($data['remind_at'] ?? null, 'remind_at');
+        $duePreset = isset($data['due_preset']) ? (string) $data['due_preset'] : null;
+        $dueAt = $this->parseOptionalDateTime($data['due_at'] ?? null, 'due_at')
+            ?? $this->autoReminderService->resolveDueFromPreset($duePreset);
+        $remindAt = $this->parseOptionalDateTime($data['remind_at'] ?? null, 'remind_at')
+            ?? $this->autoReminderService->resolveRemindAt($dueAt, $duePreset);
 
         $todo = DB::transaction(function () use ($actor, $data, $title, $assigneeId, $priority, $dueAt, $remindAt): Todo {
             $todo = Todo::query()->create([
@@ -153,11 +168,20 @@ class TodoService
 
             $locked->save();
 
-            $remindAt = array_key_exists('remind_at', $data)
-                ? $this->parseOptionalDateTime($data['remind_at'], 'remind_at')
-                : $this->currentPendingRemindAt($locked);
+            $duePreset = array_key_exists('due_preset', $data) ? (string) $data['due_preset'] : null;
 
-            if (array_key_exists('remind_at', $data) || array_key_exists('assigned_to', $data)) {
+            if (array_key_exists('remind_at', $data)) {
+                $remindAt = $this->parseOptionalDateTime($data['remind_at'], 'remind_at');
+            } elseif (array_key_exists('due_at', $data)) {
+                $remindAt = $this->autoReminderService->resolveRemindAt($locked->due_at, $duePreset);
+            } else {
+                $remindAt = $this->currentPendingRemindAt($locked);
+            }
+
+            if (array_key_exists('remind_at', $data)
+                || array_key_exists('assigned_to', $data)
+                || array_key_exists('due_at', $data)
+            ) {
                 $this->syncReminder($locked, $remindAt);
             }
 
@@ -214,11 +238,11 @@ class TodoService
         return $todo;
     }
 
-    public function complete(User $actor, Todo $todo): Todo
+    public function complete(User $actor, Todo $todo, ?string $completionNote = null): Todo
     {
         Gate::forUser($actor)->authorize('complete', $todo);
 
-        return DB::transaction(function () use ($actor, $todo): Todo {
+        return DB::transaction(function () use ($actor, $todo, $completionNote): Todo {
             $locked = $this->lockTodo($todo);
             $this->assertNotCancelled($locked);
 
@@ -226,15 +250,24 @@ class TodoService
                 return $locked->fresh(['creator', 'assignee', 'reminders']) ?? $locked;
             }
 
-            if ($locked->status !== TodoStatus::Open) {
+            if (! $locked->status->isActive()) {
                 throw ValidationException::withMessages([
-                    'status' => 'Only open to-dos can be completed.',
+                    'status' => 'Only active to-dos can be completed.',
+                ]);
+            }
+
+            $note = $this->nullableString($completionNote);
+
+            if ($locked->isDelegated() && $locked->priority->isElevated() && $note === null) {
+                throw ValidationException::withMessages([
+                    'completion_note' => 'A completion note is required for delegated high-priority to-dos.',
                 ]);
             }
 
             $locked->fill([
                 'status' => TodoStatus::Completed,
                 'completed_at' => now(),
+                'completion_note' => $note,
             ])->save();
 
             $this->cancelPendingReminders($locked);
@@ -248,6 +281,147 @@ class TodoService
                 newValues: [
                     'status' => $locked->status->value,
                     'completed_at' => $locked->completed_at?->toIso8601String(),
+                    'completion_note' => $locked->completion_note,
+                ],
+            );
+
+            $this->notifyCreatorOnComplete($actor, $locked);
+
+            return $locked;
+        });
+    }
+
+    public function start(User $actor, Todo $todo): Todo
+    {
+        Gate::forUser($actor)->authorize('start', $todo);
+
+        return DB::transaction(function () use ($actor, $todo): Todo {
+            $locked = $this->lockTodo($todo);
+            $this->assertNotCancelled($locked);
+
+            if ($locked->status === TodoStatus::InProgress) {
+                return $locked->fresh(['creator', 'assignee', 'reminders']) ?? $locked;
+            }
+
+            if ($locked->status !== TodoStatus::Open) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only open to-dos can be started.',
+                ]);
+            }
+
+            $locked->fill([
+                'status' => TodoStatus::InProgress,
+                'started_at' => now(),
+            ])->save();
+
+            $locked = $locked->fresh(['creator', 'assignee', 'reminders']) ?? $locked;
+
+            $this->auditLogService->log(
+                userId: $actor->id,
+                event: self::EVENT_STARTED,
+                auditable: $locked,
+                newValues: [
+                    'status' => $locked->status->value,
+                    'started_at' => $locked->started_at?->toIso8601String(),
+                ],
+            );
+
+            return $locked;
+        });
+    }
+
+    public function snooze(User $actor, Todo $todo, ?Carbon $remindAt = null, ?string $preset = null): Todo
+    {
+        Gate::forUser($actor)->authorize('update', $todo);
+
+        return DB::transaction(function () use ($actor, $todo, $remindAt, $preset): Todo {
+            $locked = $this->lockTodo($todo);
+            $this->assertNotCancelled($locked);
+
+            if (! $locked->status->isActive()) {
+                throw ValidationException::withMessages([
+                    'remind_at' => 'Only active to-dos can be snoozed.',
+                ]);
+            }
+
+            if ($remindAt === null) {
+                if ($preset === null || $preset === '') {
+                    throw ValidationException::withMessages([
+                        'snooze' => 'A snooze preset or remind time is required.',
+                    ]);
+                }
+
+                try {
+                    $remindAt = $this->autoReminderService->resolveSnoozeRemindAt($preset);
+                } catch (\InvalidArgumentException) {
+                    throw ValidationException::withMessages([
+                        'snooze' => 'The selected snooze preset is invalid.',
+                    ]);
+                }
+            }
+
+            $this->syncReminder($locked, $remindAt);
+
+            $locked = $locked->fresh(['creator', 'assignee', 'reminders']) ?? $locked;
+
+            $this->auditLogService->log(
+                userId: $actor->id,
+                event: self::EVENT_SNOOZED,
+                auditable: $locked,
+                newValues: [
+                    'remind_at' => $remindAt->toIso8601String(),
+                    'snooze_preset' => $preset,
+                ],
+            );
+
+            return $locked;
+        });
+    }
+
+    public function nudge(User $actor, Todo $todo): Todo
+    {
+        Gate::forUser($actor)->authorize('nudge', $todo);
+
+        return DB::transaction(function () use ($actor, $todo): Todo {
+            $locked = $this->lockTodo($todo);
+            $this->assertNotCancelled($locked);
+
+            if (! $locked->isDelegated() || ! $locked->status->isActive()) {
+                throw ValidationException::withMessages([
+                    'todo' => 'This to-do cannot be nudged.',
+                ]);
+            }
+
+            $cooldownMinutes = max(1, (int) config('todos.nudge_cooldown_minutes', 120));
+
+            if ($locked->last_nudged_at !== null
+                && $locked->last_nudged_at->gt(now()->subMinutes($cooldownMinutes))
+            ) {
+                throw ValidationException::withMessages([
+                    'todo' => 'Please wait before nudging this to-do again.',
+                ]);
+            }
+
+            $locked->loadMissing('assignee');
+
+            if ($locked->assignee === null) {
+                throw ValidationException::withMessages([
+                    'todo' => 'Assignee is missing for this to-do.',
+                ]);
+            }
+
+            $locked->assignee->notify(new TodoNudgedNotification($locked, $actor));
+
+            $locked->fill(['last_nudged_at' => now()])->save();
+
+            $locked = $locked->fresh(['creator', 'assignee', 'reminders']) ?? $locked;
+
+            $this->auditLogService->log(
+                userId: $actor->id,
+                event: self::EVENT_NUDGED,
+                auditable: $locked,
+                newValues: [
+                    'last_nudged_at' => $locked->last_nudged_at?->toIso8601String(),
                 ],
             );
 
@@ -390,7 +564,7 @@ class TodoService
             return;
         }
 
-        if ($todo->status === TodoStatus::Completed || $remindAt === null) {
+        if (! $todo->status->isActive() || $remindAt === null) {
             $this->cancelPendingReminders($todo);
 
             return;
@@ -471,6 +645,21 @@ class TodoService
             ->first();
 
         return $pending?->remind_at;
+    }
+
+    private function notifyCreatorOnComplete(User $actor, Todo $todo): void
+    {
+        $todo->loadMissing('creator');
+
+        if ($todo->creator === null) {
+            return;
+        }
+
+        if ((int) $todo->created_by === (int) $actor->id) {
+            return;
+        }
+
+        $todo->creator->notify(new TodoCompletedNotification($todo, $actor));
     }
 
     private function notifyAssigneeIfDelegated(User $actor, Todo $todo, ?int $previousAssigneeId = null): void
@@ -598,7 +787,11 @@ class TodoService
             'created_by' => (int) $todo->created_by,
             'assigned_to' => (int) $todo->assigned_to,
             'due_at' => $todo->due_at?->toIso8601String(),
+            'started_at' => $todo->started_at?->toIso8601String(),
             'completed_at' => $todo->completed_at?->toIso8601String(),
+            'completion_note' => $todo->completion_note,
+            'last_nudged_at' => $todo->last_nudged_at?->toIso8601String(),
+            'escalated_at' => $todo->escalated_at?->toIso8601String(),
             'remind_at' => $pendingRemindAt?->toIso8601String(),
         ];
     }

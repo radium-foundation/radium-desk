@@ -7,6 +7,7 @@ enum TodoPriority: string
     case Low = 'low';
     case Normal = 'normal';
     case High = 'high';
+    case Urgent = 'urgent';
 
     public function label(): string
     {
@@ -14,7 +15,13 @@ enum TodoPriority: string
             self::Low => 'Low',
             self::Normal => 'Normal',
             self::High => 'High',
+            self::Urgent => 'Urgent',
         };
+    }
+
+    public function isElevated(): bool
+    {
+        return in_array($this, [self::High, self::Urgent], true);
     }
 
     /**

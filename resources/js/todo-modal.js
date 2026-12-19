@@ -11,6 +11,9 @@ const TODO_FLASH_MESSAGES = {
     'todo-updated': 'To-do updated successfully.',
     'todo-assigned': 'To-do assignee updated successfully.',
     'todo-completed': 'To-do marked complete.',
+    'todo-started': 'To-do marked in progress.',
+    'todo-snoozed': 'Reminder snoozed.',
+    'todo-nudged': 'Nudge sent to assignee.',
     'todo-reopened': 'To-do reopened.',
     'todo-cancelled': 'To-do cancelled.',
     'todo-deleted': 'To-do deleted.',
@@ -421,6 +424,26 @@ const createTodoModal = (root = document) => {
         }
 
         event.preventDefault();
+
+        if (form.hasAttribute('data-todo-requires-note')) {
+            const noteInput = form.querySelector('[data-todo-completion-note]');
+
+            if (noteInput && noteInput.value.trim() === '') {
+                const note = window.prompt('Add a short completion note (required):', '');
+
+                if (note === null) {
+                    return;
+                }
+
+                if (note.trim() === '') {
+                    showAppToast('Completion note is required for this to-do.', 'warning');
+
+                    return;
+                }
+
+                noteInput.value = note.trim();
+            }
+        }
 
         if (method === 'get') {
             const params = new URLSearchParams(new FormData(form));

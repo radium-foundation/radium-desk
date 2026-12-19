@@ -24,7 +24,11 @@ class Todo extends Model
         'priority',
         'status',
         'due_at',
+        'started_at',
         'completed_at',
+        'completion_note',
+        'last_nudged_at',
+        'escalated_at',
     ];
 
     protected function casts(): array
@@ -33,7 +37,10 @@ class Todo extends Model
             'priority' => TodoPriority::class,
             'status' => TodoStatus::class,
             'due_at' => 'datetime',
+            'started_at' => 'datetime',
             'completed_at' => 'datetime',
+            'last_nudged_at' => 'datetime',
+            'escalated_at' => 'datetime',
         ];
     }
 
@@ -58,10 +65,28 @@ class Todo extends Model
             ->first(fn (Reminder $reminder): bool => $reminder->status === ReminderStatus::Pending);
     }
 
+    public function isActive(): bool
+    {
+        return $this->status->isActive();
+    }
+
+    public function isDelegated(): bool
+    {
+        return (int) $this->created_by !== (int) $this->assigned_to;
+    }
+
     public function isOverdue(): bool
     {
-        return $this->status === TodoStatus::Open
+        return $this->isActive()
             && $this->due_at !== null
             && $this->due_at->lt(now());
+    }
+
+    public function isDueToday(): bool
+    {
+        return $this->isActive()
+            && $this->due_at !== null
+            && ! $this->isOverdue()
+            && $this->due_at->isToday();
     }
 }
