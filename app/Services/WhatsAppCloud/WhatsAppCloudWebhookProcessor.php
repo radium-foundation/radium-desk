@@ -194,7 +194,16 @@ class WhatsAppCloudWebhookProcessor
         if ($existing === null
             && config('whatsapp_cloud.qa_auto_reply_enabled')
             && ! $isSpamContact) {
-            SendWhatsAppCloudQaAutoReplyJob::dispatch($record->id);
+            $minDelay = (int) config('whatsapp_cloud.qa_auto_reply_min_delay_seconds', 20);
+            $maxDelay = (int) config('whatsapp_cloud.qa_auto_reply_max_delay_seconds', 50);
+            $delaySeconds = $maxDelay > 0
+                ? random_int(max(0, $minDelay), max($minDelay, $maxDelay))
+                : 0;
+
+            $pending = SendWhatsAppCloudQaAutoReplyJob::dispatch($record->id);
+            if ($delaySeconds > 0) {
+                $pending->delay(now()->addSeconds($delaySeconds));
+            }
         }
 
         if ($existing === null && ! $isSpamContact) {

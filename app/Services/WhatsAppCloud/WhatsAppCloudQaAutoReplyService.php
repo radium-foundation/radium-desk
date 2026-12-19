@@ -142,6 +142,14 @@ class WhatsAppCloudQaAutoReplyService
             return false;
         }
 
+        if ($this->hasHumanOutboundSinceInbound($message)) {
+            return false;
+        }
+
+        if ($this->shouldDeferBurstToNewerInbound($message)) {
+            return false;
+        }
+
         $segment = $this->resolveSegment($message);
 
         if (config('whatsapp_cloud.qa_auto_reply_phase') === 'phase_1' && $segment === 'existing_customer') {
@@ -149,10 +157,6 @@ class WhatsAppCloudQaAutoReplyService
         }
 
         if ($this->autoReplyCountLast24Hours($message) >= (int) config('whatsapp_cloud.qa_auto_reply_max_per_thread_24h', 2)) {
-            return false;
-        }
-
-        if ($this->shouldDeferBurstToNewerInbound($message)) {
             return false;
         }
 
@@ -370,6 +374,24 @@ class WhatsAppCloudQaAutoReplyService
             ->where('direction', 'outbound')
             ->where('is_auto_reply', false)
             ->where('created_at', '>=', now()->subDay())
+            ->exists();
+    }
+
+    private function hasHumanOutboundSinceInbound(WhatsAppCloudMessage $message): bool
+    {
+        $inboundAt = $message->created_at ?? now();
+
+        return WhatsAppCloudMessage::query()
+            ->where('wa_id', $message->wa_id)
+            ->where('direction', 'outbound')
+            ->where('is_auto_reply', false)
+            ->where(function (Builder $query) use ($message, $inboundAt): void {
+                $query->where('created_at', '>', $inboundAt)
+                    ->orWhere(function (Builder $nested) use ($message, $inboundAt): void {
+                        $nested->where('created_at', $inboundAt)
+                            ->where('id', '>', $message->id);
+                    });
+            })
             ->exists();
     }
 

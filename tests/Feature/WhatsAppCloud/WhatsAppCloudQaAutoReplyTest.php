@@ -224,11 +224,84 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
     public function test_webhook_dispatches_qa_job_when_enabled(): void
     {
         Queue::fake();
-        config(['whatsapp_cloud.qa_auto_reply_enabled' => true]);
+        config([
+            'whatsapp_cloud.qa_auto_reply_enabled' => true,
+            'whatsapp_cloud.qa_auto_reply_min_delay_seconds' => 20,
+            'whatsapp_cloud.qa_auto_reply_max_delay_seconds' => 50,
+        ]);
+
+        Carbon::setTestNow(Carbon::parse('2026-12-19 14:00:00'));
 
         app(WhatsAppCloudWebhookProcessor::class)->process($this->webhookPayload('wamid.WEB', '919876543210'));
 
-        Queue::assertPushed(SendWhatsAppCloudQaAutoReplyJob::class, 1);
+        Queue::assertPushed(SendWhatsAppCloudQaAutoReplyJob::class, function (SendWhatsAppCloudQaAutoReplyJob $job): bool {
+            if ($job->delay === null) {
+                return false;
+            }
+
+            $delayAt = Carbon::parse($job->delay);
+            $seconds = (int) now()->diffInSeconds($delayAt, false);
+
+            return $seconds >= 20 && $seconds <= 50;
+        });
+    }
+
+    public function test_delayed_qa_job_aborts_when_human_agent_replied_after_inbound(): void
+    {
+        Http::fake();
+        $this->seedApprovedRule();
+
+        $base = Carbon::parse('2026-12-19 15:00:00');
+        Carbon::setTestNow($base);
+
+        $inbound = $this->inboundMessage('driver download please', 'wamid.DELAY.HUMAN');
+        $inbound->forceFill(['created_at' => $base])->save();
+
+        WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.AGENT.BEFORE_JOB',
+            'phone_number_id' => '100200300',
+            'wa_id' => $inbound->wa_id,
+            'customer_phone' => '9876543210',
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Agent beat Ira',
+            'media_status' => 'none',
+            'is_auto_reply' => false,
+            'created_at' => $base->copy()->addSeconds(25),
+        ]);
+
+        Carbon::setTestNow($base->copy()->addSeconds(40));
+
+        $this->assertFalse(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($inbound->fresh()));
+
+        Http::assertNothingSent();
+    }
+
+    public function test_rapid_three_message_burst_yields_older_jobs_and_sends_one_reply(): void
+    {
+        Http::fake([
+            'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.BURST.ONE']]], 200),
+        ]);
+
+        $this->seedApprovedRule();
+        $service = app(WhatsAppCloudQaAutoReplyService::class);
+        $base = Carbon::parse('2026-12-19 16:00:00');
+        Carbon::setTestNow($base);
+
+        $first = $this->inboundMessage('please', 'wamid.BURST1');
+        $first->forceFill(['created_at' => $base, 'body' => 'driver'])->save();
+        $second = $this->inboundMessage('send', 'wamid.BURST2');
+        $second->forceFill(['created_at' => $base->copy()->addSeconds(4), 'body' => 'driver download'])->save();
+        $third = $this->inboundMessage('link', 'wamid.BURST3');
+        $third->forceFill(['created_at' => $base->copy()->addSeconds(8), 'body' => 'driver link'])->save();
+
+        Carbon::setTestNow($base->copy()->addSeconds(45));
+
+        $this->assertFalse($service->processInboundMessage($first->fresh()));
+        $this->assertFalse($service->processInboundMessage($second->fresh()));
+        $this->assertTrue($service->processInboundMessage($third->fresh()));
+
+        $this->assertSame(1, WhatsAppCloudMessage::query()->where('direction', 'outbound')->count());
     }
 
     public function test_superadmin_can_manage_and_dry_test_rules(): void
