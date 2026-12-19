@@ -1,3 +1,14 @@
+## 4.2.201 — 2026-12-19 — Serial waiting visibility, Customer 360 serial timeline, admin Waiting tab, and RadiumBox 429 backoff (P5 / PR #684)
+
+- **P5 (PR #684):** Clear identity-correction waiting and restore Action Required when a valid manual serial is entered, even if RadiumBox is rate-limited (`RECONCILIATION_REQUIRED` / `FAILED` / HTTP 429); invalid serials and business holds remain gated.
+- **P5:** Customer 360 Timeline shows Order-level `serial.assigned` as **Serial number updated** with actor, timestamp, and new/previous serial; admins see the **Waiting Customer** dashboard tab (zero-count hide unchanged).
+- **P5:** RadiumBox enrichment honors `Retry-After` or jittered 60/180/600s backoff on HTTP 429; new `desk:repair-stuck-serial-waiting` command (dry-run default, `--apply` to repair stuck `serial_number` waiting states).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- **Post-deploy:** run `php artisan desk:repair-stuck-serial-waiting` (dry-run) then `--apply` to unblock orders such as **`RB2837`** / incident **#87165**.
+- Reuse verified DB backup **`<24h`** (`cloud_uploaded`, code-only, **0** migrations; repair command mutates waiting state only).
+- Rollback target: **v4.2.200** / **`9ddcea9dbb0474e98015b06f97022c83b9629a2f`** (short **`9ddcea9`**).
+- Application merge (PR #684 squash): **`17e440aa3f905507e5fa6e78ed0399132bf87ac6`** (short **`17e440a`**).
+
 ## 4.2.200 — 2026-12-19 — To-Do accountability & UX overhaul (In Progress/Urgent, auto-reminders, Desk + Telegram, digests, escalations) (P4 / PR #683)
 
 - **P4 (PR #683):** To-Do accountability & UX overhaul — **In Progress** / **Urgent** states, smart auto-reminders & snooze, mandatory completion notes on delegated High/Urgent tasks, Admin Nudge & Team Accountability view, dashboard overdue strip, dual Desk + Telegram notifications, 10 AM / 4 PM digests, and auto-escalation.
