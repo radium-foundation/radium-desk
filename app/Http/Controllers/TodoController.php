@@ -15,7 +15,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use App\Support\Todos\TodoTeamAccountability;
 
 class TodoController extends Controller
 {
@@ -137,9 +139,14 @@ class TodoController extends Controller
     {
         $this->authorize('complete', $todo);
 
+        $validated = $request->validate([
+            'completion_note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
         $todo = $this->todoService->complete(
             actor: $request->user(),
             todo: $todo,
+            completionNote: $validated['completion_note'] ?? null,
         );
 
         if ($this->wantsQuickPanelResponse($request)) {
@@ -195,6 +202,83 @@ class TodoController extends Controller
             ->with('status', 'todo-cancelled');
     }
 
+    public function start(Request $request, Todo $todo): RedirectResponse|Response|JsonResponse
+    {
+        $this->authorize('start', $todo);
+
+        $todo = $this->todoService->start(
+            actor: $request->user(),
+            todo: $todo,
+        );
+
+        if ($this->wantsQuickPanelResponse($request)) {
+            return $this->quickPanelResponse($request, 'todo-started');
+        }
+
+        if ($this->wantsTodoPanel($request)) {
+            return $this->panelRenderer->detail($request, $todo, 'todo-started');
+        }
+
+        return redirect()
+            ->route('todos.show', $todo)
+            ->with('status', 'todo-started');
+    }
+
+    public function snooze(Request $request, Todo $todo): RedirectResponse|Response|JsonResponse
+    {
+        $this->authorize('update', $todo);
+
+        $validated = $request->validate([
+            'snooze' => ['nullable', 'string', Rule::in(['1h', '3h', 'tomorrow_10am'])],
+            'remind_at' => ['nullable', 'date'],
+        ]);
+
+        $remindAt = isset($validated['remind_at'])
+            ? \Illuminate\Support\Carbon::parse($validated['remind_at'], (string) config('app.timezone'))
+            : null;
+
+        $todo = $this->todoService->snooze(
+            actor: $request->user(),
+            todo: $todo,
+            remindAt: $remindAt,
+            preset: $validated['snooze'] ?? null,
+        );
+
+        if ($this->wantsQuickPanelResponse($request)) {
+            return $this->quickPanelResponse($request, 'todo-snoozed');
+        }
+
+        if ($this->wantsTodoPanel($request)) {
+            return $this->panelRenderer->detail($request, $todo, 'todo-snoozed');
+        }
+
+        return redirect()
+            ->route('todos.show', $todo)
+            ->with('status', 'todo-snoozed');
+    }
+
+    public function nudge(Request $request, Todo $todo): RedirectResponse|Response|JsonResponse
+    {
+        $this->authorize('nudge', $todo);
+
+        $todo = $this->todoService->nudge(
+            actor: $request->user(),
+            todo: $todo,
+        );
+
+        if ($this->wantsQuickPanelResponse($request)) {
+            return $this->quickPanelResponse($request, 'todo-nudged');
+        }
+
+        if ($this->wantsTodoPanel($request)) {
+            return $this->panelRenderer->detail($request, $todo, 'todo-nudged');
+        }
+
+        return redirect()
+            ->route('todos.show', $todo)
+            ->with('status', 'todo-nudged');
+    }
+
     public function assign(AssignTodoRequest $request, Todo $todo): RedirectResponse|Response
     {
         $assignee = User::query()->findOrFail((int) $request->validated('assigned_to'));
@@ -232,7 +316,10 @@ class TodoController extends Controller
             $request,
             $user,
         )
-            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [TodoStatus::Open->value])
+            ->orderByRaw(
+                'CASE WHEN status IN (?, ?) THEN 0 ELSE 1 END',
+                [TodoStatus::Open->value, TodoStatus::InProgress->value],
+            )
             ->orderByRaw('CASE WHEN due_at IS NULL THEN 1 ELSE 0 END ASC')
             ->orderBy('due_at')
             ->latest('id')
@@ -244,6 +331,9 @@ class TodoController extends Controller
             'filters' => $filters,
             'assignableUsers' => $this->panelRenderer->assignableUsers($user),
             'managerFilterUsers' => $this->panelRenderer->managerFilterUsers($user),
+            'teamAccountability' => $user->can('todos.manage')
+                ? TodoTeamAccountability::rows()
+                : collect(),
         ];
     }
 

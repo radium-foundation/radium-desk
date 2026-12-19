@@ -399,6 +399,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\Notification::extend(
+            'user-telegram',
+            fn ($app) => $app->make(\App\Channels\UserTelegramChannel::class),
+        );
+
         $this->applyApplicationTimezone();
         $this->applySupportContactConfiguration();
         $this->validateInteraktTemplateConfiguration();

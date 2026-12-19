@@ -493,6 +493,21 @@ return Application::configure(basePath: dirname(__DIR__))
             ->when(fn (): bool => (bool) config('hardware_shipment_tracking.enabled', true))
             ->withoutOverlapping(max(1, (int) config('scheduler.overlap_minutes.hourly', 55)))
             ->appendOutputTo(storage_path('logs/shipment-tracking-sync.log'));
+
+        $schedule->command('todos:send-digests')
+            ->cron('0 10,16 * * *')
+            ->timezone('Asia/Kolkata')
+            ->when(fn (): bool => (bool) config('todos.digest_enabled', false)
+                && (bool) config('todos.telegram_enabled', false))
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/todos-send-digests.log'));
+
+        $schedule->command('todos:check-escalations')
+            ->cron('0,30 10-19 * * *')
+            ->timezone('Asia/Kolkata')
+            ->when(fn (): bool => (bool) config('todos.escalation_enabled', false))
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/todos-check-escalations.log'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

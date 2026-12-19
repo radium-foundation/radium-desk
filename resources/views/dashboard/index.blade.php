@@ -90,6 +90,8 @@
             ])
         </div>
 
+        @include('dashboard.partials.todo-action-strip', ['stats' => $stats])
+
         @if(auth()->user()?->can('incidents.view') || (($operationsWorkspacePhase2Embed ?? true) && auth()->user()?->can('refunds.view')))
             <div class="dashboard-primary-panel mb-1" data-operations-primary-panel>
                 <div data-operations-case-host

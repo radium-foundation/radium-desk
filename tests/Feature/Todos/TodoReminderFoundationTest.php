@@ -75,10 +75,12 @@ class TodoReminderFoundationTest extends TestCase
 
     public function test_todo_status_and_priority_enum_values(): void
     {
-        $this->assertSame(['open', 'completed', 'cancelled'], TodoStatus::values());
-        $this->assertSame(['low', 'normal', 'high'], TodoPriority::values());
+        $this->assertSame(['open', 'in_progress', 'completed', 'cancelled'], TodoStatus::values());
+        $this->assertSame(['low', 'normal', 'high', 'urgent'], TodoPriority::values());
         $this->assertSame('Open', TodoStatus::Open->label());
+        $this->assertSame('In Progress', TodoStatus::InProgress->label());
         $this->assertSame('High', TodoPriority::High->label());
+        $this->assertSame('Urgent', TodoPriority::Urgent->label());
     }
 
     public function test_reminder_status_enum_values(): void

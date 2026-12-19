@@ -20,8 +20,9 @@ class StoreTodoRequest extends FormRequest
 
         $timezone = (string) config('app.timezone');
         $dueAt = match ((string) $this->input('due_preset')) {
-            'today' => now($timezone)->endOfDay(),
-            'tomorrow' => now($timezone)->addDay()->endOfDay(),
+            'today' => now($timezone)->setTime(18, 0, 0),
+            'tomorrow' => now($timezone)->addDay()->setTime(11, 0, 0),
+            'in_2h' => now($timezone)->addHours(2),
             default => null,
         };
 
@@ -53,7 +54,7 @@ class StoreTodoRequest extends FormRequest
             ],
             'due_at' => ['nullable', 'date'],
             'remind_at' => ['nullable', 'date'],
-            'due_preset' => ['nullable', 'string', Rule::in(['', 'none', 'today', 'tomorrow'])],
+            'due_preset' => ['nullable', 'string', Rule::in(['', 'none', 'today', 'tomorrow', 'in_2h'])],
             'quick' => ['nullable', 'boolean'],
             'panel' => ['nullable', 'boolean'],
         ];
@@ -73,6 +74,7 @@ class StoreTodoRequest extends FormRequest
             'assigned_to' => isset($validated['assigned_to']) ? (int) $validated['assigned_to'] : $this->user()?->id,
             'due_at' => $validated['due_at'] ?? null,
             'remind_at' => $validated['remind_at'] ?? null,
+            'due_preset' => $validated['due_preset'] ?? null,
         ];
     }
 

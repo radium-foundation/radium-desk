@@ -81,6 +81,13 @@
         <env name="HARDWARE_FULFILMENT_CALLBACK_ENABLED" value="false" force="true"/>
         <env name="HARDWARE_FULFILMENT_CALLBACK_URL" value="" force="true"/>
         <env name="DESK_CALLBACK_SECRET" value="" force="true"/>
+        <env name="TODO_TELEGRAM_NOTIFICATIONS_ENABLED" value="false" force="true"/>
+        <env name="TODO_TELEGRAM_DIGEST_ENABLED" value="false" force="true"/>
+        <env name="TODO_ESCALATION_ENABLED" value="false" force="true"/>
+        <env name="TODO_AUTO_REMINDER_LEAD_MINUTES" value="60" force="true"/>
+        <env name="TODO_NUDGE_COOLDOWN_MINUTES" value="120" force="true"/>
+        <env name="TODO_UNSTARTED_ESCALATION_HOURS" value="4" force="true"/>
+        <env name="TODO_OVERDUE_ESCALATION_HOURS" value="24" force="true"/>
     </php>
     <extensions>
         <bootstrap class="Tests\Support\PhpunitProgressExtension"/>

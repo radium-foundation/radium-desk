@@ -307,6 +307,7 @@ class DashboardService
 
         if ($user->can('viewAny', Todo::class)) {
             $stats['todo_widget'] = $this->todoWidgetCounts($user);
+            $stats['todo_action_strip'] = \App\Support\Todos\TodoDashboardActionStrip::forUser($user);
         }
 
         if ($includeHardwareStuckSummary && $roles->usesAdminQueues($user) && $user->can('dashboard.hardware.view')) {
@@ -328,7 +329,7 @@ class DashboardService
                         ->orWhere('assigned_to', $user->id);
                 });
             })
-            ->where('status', TodoStatus::Open);
+            ->whereIn('status', TodoStatus::activeValues());
 
         return [
             'pending' => (clone $base)->count(),

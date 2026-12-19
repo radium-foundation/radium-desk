@@ -677,6 +677,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('leave-request-amendments.reject');
 
     Route::resource('todos', TodoController::class);
+    Route::post('todos/{todo}/start', [TodoController::class, 'start'])->name('todos.start');
+    Route::post('todos/{todo}/snooze', [TodoController::class, 'snooze'])->name('todos.snooze');
+    Route::post('todos/{todo}/nudge', [TodoController::class, 'nudge'])->name('todos.nudge');
     Route::post('todos/{todo}/complete', [TodoController::class, 'complete'])->name('todos.complete');
     Route::post('todos/{todo}/reopen', [TodoController::class, 'reopen'])->name('todos.reopen');
     Route::post('todos/{todo}/cancel', [TodoController::class, 'cancel'])->name('todos.cancel');
