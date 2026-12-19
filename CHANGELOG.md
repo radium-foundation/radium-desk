@@ -1,3 +1,12 @@
+## 4.2.209 — 2026-12-19 — Ira Phase 2 WhatsApp Q&A for existing customers (P28 / PR #692)
+
+- **P28 (PR #692):** Phase 2 Q&A auto-replies for `existing_customer` segment — 10 rules (`QA-201`..`QA-210`) with live order/RD/invoice lookups, invoice PDF send, and superadmin breadcrumb fix.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change. Seed via `whatsapp:seed-qa-rules` (no `--force`); activate `META_WHATSAPP_QA_AUTO_REPLY_PHASE=phase_2` after Owner approval of new rules.
+- DB backup **`20261219T135912Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Pre-RIP: **`RIP-191226-1930-radium-desk-pre-v42209-p28-b9a76d4`** (live **`b9a76d45035adb7fdee828c3380f1419c41be38e`** / `v4.2.208`).
+- Rollback target: **v4.2.208** / **`b9a76d45035adb7fdee828c3380f1419c41be38e`** (short **`b9a76d4`**).
+- Application merge (PR #692 squash): **`006045c89d00195b74372fe616e56983091f9bcf`** (short **`006045c`**).
+
 ## 4.2.208 — 2026-12-19 — Gmail internalDate for inbound email received_at (P25 / PR #691)
 
 - **P25 (PR #691):** `InboundEmailReceivedAtResolver` prefers Gmail `internalDate` for inbound `received_at`; safer RFC `Date` fallback and weekday-safe header parsing.
