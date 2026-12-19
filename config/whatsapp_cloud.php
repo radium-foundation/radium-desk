@@ -23,6 +23,8 @@ return [
     'qa_auto_reply_phase' => (string) env('META_WHATSAPP_QA_AUTO_REPLY_PHASE', 'phase_1'),
     'qa_auto_reply_supervised_keep_needs_reply' => (bool) env('META_WHATSAPP_QA_SUPERVISED_KEEP_NEEDS_REPLY', true),
     'qa_auto_reply_max_per_thread_24h' => (int) env('META_WHATSAPP_QA_AUTO_REPLY_MAX_PER_THREAD', 2),
+    'qa_auto_reply_min_delay_seconds' => max(0, (int) env('META_WHATSAPP_QA_MIN_DELAY_SECONDS', 20)),
+    'qa_auto_reply_max_delay_seconds' => max(0, (int) env('META_WHATSAPP_QA_MAX_DELAY_SECONDS', 50)),
     'qa_auto_reply_handoff_en' => 'Thanks for sharing the details! Our Radium Box team is checking this for you and will reply shortly.',
     'qa_auto_reply_handoff_hi' => 'जानकारी साझा करने के लिए धन्यवाद! हमारी Radium Box टीम इसे चेक कर रही है और जल्द ही आपको जवाब देगी।',
     'qa_auto_reply_greeting_en' => 'Hi! Please share your Order ID, device model, or let us know how we can help.',

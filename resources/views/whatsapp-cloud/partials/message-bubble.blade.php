@@ -59,9 +59,7 @@
 <div @class(['wa-inbox-bubble', 'wa-inbox-bubble--in' => ! $outbound, 'wa-inbox-bubble--out' => $outbound]) data-msg-id="{{ $msg['id'] }}" data-wa-message-id="{{ $msg['id'] ?? '' }}">
     @if($outbound)
         <div class="wa-inbox-bubble-sender">
-            @if(! empty($msg['is_auto_reply']))
-                <span class="wa-inbox-bubble-badge-auto">Auto-reply</span>
-            @elseif(filled($msg['sender_name'] ?? null))
+            @if(filled($msg['sender_name'] ?? null))
                 {{ $msg['sender_name'] }}
             @endif
         </div>

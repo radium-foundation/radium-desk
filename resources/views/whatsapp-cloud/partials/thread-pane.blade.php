@@ -8,6 +8,7 @@
     $activeCaseOwnerUserId = is_array($activeThread) ? ($activeThread['case_owner_user_id'] ?? null) : null;
     $activeCaseOwnerName = is_array($activeThread) ? ($activeThread['case_owner_name'] ?? null) : null;
     $crossChannelMarkers = is_array($activeThread) ? ($activeThread['cross_channel_markers'] ?? []) : [];
+    $internalNoteMarkers = is_array($activeThread) ? ($activeThread['internal_note_markers'] ?? []) : [];
     $customer360Reference = is_array($activeThread)
         ? ($activeThread['order_id'] ?? ($activeThread['template_context']['order_id'] ?? null))
         : null;
@@ -175,6 +176,7 @@
                         'activeWaId' => $activeWaId,
                         'activeMessages' => $activeMessages,
                         'crossChannelMarkers' => $crossChannelMarkers,
+                        'internalNoteMarkers' => $internalNoteMarkers,
                         'formatInboxTime' => $formatInboxTime,
                     ])
 
