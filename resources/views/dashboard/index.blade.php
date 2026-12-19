@@ -145,6 +145,9 @@
             'customer360TimelinePollIntervalMs' => $customer360TimelinePollIntervalMs ?? 30000,
             'customer360DeviceSyncPollIntervalMs' => $customer360DeviceSyncPollIntervalMs ?? 10000,
         ])
+        @can('viewAny', App\Models\RefundRequest::class)
+            @include('refunds.partials.drawer-host')
+        @endcan
         @include('dashboard.partials.serial-number-modal')
     </div>
 @endsection

@@ -5,14 +5,19 @@
 @section('content')
     @include('finance.partials.workspace-nav', ['active' => 'refunds'])
 
-    @include('refunds.partials.index-listing', [
+    @include('dashboard.partials.refunds-workspace', [
         'refunds' => $refunds,
         'requesters' => $requesters,
         'queueCounts' => $queueCounts,
         'activeQueue' => $activeQueue,
         'filters' => $filters,
         'embedded' => false,
+        'formAction' => $formAction ?? route('refunds.index'),
+        'clearUrl' => $clearUrl ?? route('refunds.index', ['queue' => 'all']),
+        'workspace' => 'refunds',
     ])
+
+    @include('refunds.partials.drawer-host')
 @endsection
 
 @push('vite')

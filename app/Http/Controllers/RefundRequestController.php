@@ -52,14 +52,17 @@ class RefundRequestController extends Controller
     public function index(Request $request): View
     {
         $queue = $request->string('queue')->trim()->toString();
+        $filters = $this->refundListingQuery->filtersFrom($request);
 
         return view('refunds.index', [
             'refunds' => $this->refundListingQuery->paginate($request),
             'requesters' => $this->refundListingQuery->requesters(),
             'queueCounts' => $this->refundListingQuery->queueCounts(),
             'activeQueue' => $queue,
-            'filters' => $this->refundListingQuery->filtersFrom($request),
+            'filters' => $filters,
             'embedded' => false,
+            'formAction' => route('refunds.index'),
+            'clearUrl' => route('refunds.index', ['queue' => 'all']),
         ]);
     }
 
@@ -123,9 +126,18 @@ class RefundRequestController extends Controller
             ->with('status', 'refund-created');
     }
 
-    public function show(RefundRequest $refund): View
+    public function show(Request $request, RefundRequest $refund): View
     {
-        $refund->load(['order', 'incident', 'requester', 'reviewer', 'executor', 'statutoryAdjustment.statutoryInvoice']);
+        $refund->load([
+            'order',
+            'incident',
+            'requester',
+            'reviewer',
+            'executor',
+            'revoker',
+            'returnExchangeCase',
+            'statutoryAdjustment.statutoryInvoice',
+        ]);
 
         $calculation = $refund->order instanceof Order
             ? $this->calculationService->calculate($refund->order, [
@@ -139,7 +151,7 @@ class RefundRequestController extends Controller
             ], $refund)
             : null;
 
-        return view('refunds.show', [
+        $viewData = [
             'refund' => $refund,
             'timelineRemarks' => $this->remarkTimelineService->forRemarkable($refund),
             'calculation' => $calculation,
@@ -152,7 +164,15 @@ class RefundRequestController extends Controller
             'revokeOutcomes' => RefundRevokeCustomerOutcome::cases(),
             'deskFirstCompletionRecoveryNotice' => $this->deskFirstRecoveryInspector->completionRecoveryNotice($refund),
             'deskFirstRevocationRecoveryNotice' => $this->deskFirstRecoveryInspector->revocationRecoveryNotice($refund),
-        ]);
+            'hardwareOrderContext' => $refund->order instanceof Order
+                && app(HardwareOrderRefundCaseGate::class)->isHardwareRefundOrder($refund->order),
+        ];
+
+        if ($request->boolean('drawer')) {
+            return view('refunds.partials.drawer-content', $viewData);
+        }
+
+        return view('refunds.show', $viewData);
     }
 
     public function destroy(Request $request, RefundRequest $refund): RedirectResponse

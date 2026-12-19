@@ -23,6 +23,7 @@ import { createBatchTransactionSession } from '../workspace/batch-session';
 import { csrfToken } from '../workspace/http';
 import { getWorkspaceSession } from '../workspace/session';
 import { initCustomer360Drawer } from '../customer-360-drawer';
+import { initRefundReviewDrawer } from '../refund-review-drawer';
 import { applyLiveRefreshNextAppointment, initAgentDashboard } from '../agent-dashboard';
 import { initDashboardActivityStreams } from '../dashboard-activity-streams';
 import { initDashboardActivityRefresh } from '../dashboard-activity-refresh';
@@ -535,6 +536,7 @@ export const bootDashboard = () => {
         pageRoot,
         clearQuickFilter: () => dashboardQuickFilter?.clearFilter?.(),
     });
+    initRefundReviewDrawer();
     hydrateKpiDomSnapshot(pageRoot);
     hydrateHardwareTabCounts(pageRoot);
     initHardwareDashboardAsync(pageRoot);

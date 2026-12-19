@@ -11,7 +11,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Shared Refunds index query — used by RefundRequestController and
- * Dashboard Operations Workspace embed. No behaviour change vs legacy index.
+ * Dashboard Operations Workspace embed.
  */
 class RefundListingQuery
 {
@@ -21,10 +21,14 @@ class RefundListingQuery
     public function paginate(Request $request): LengthAwarePaginator
     {
         $queue = $request->string('queue')->trim()->toString();
+        $status = $request->string('status')->trim()->toString();
+        $referenceNo = $request->filled('reference_no')
+            ? $request->string('reference_no')->trim()->toString()
+            : $request->string('q')->trim()->toString();
 
         return RefundRequest::query()
             ->with(['order', 'incident', 'requester'])
-            ->when($queue !== '', function ($query) use ($queue) {
+            ->when($queue !== '' && $queue !== 'all', function ($query) use ($queue) {
                 match ($queue) {
                     'requested', 'pending_approval' => $query->where('status', RefundStatus::Pending->value),
                     'pending_execution' => $query->where('status', RefundStatus::PendingExecution->value),
@@ -36,11 +40,11 @@ class RefundListingQuery
                     default => null,
                 };
             })
-            ->when($request->filled('reference_no'), function ($query) use ($request) {
+            ->when($referenceNo !== '', function ($query) use ($referenceNo) {
                 $query->where(
                     'reference_no',
                     'like',
-                    '%'.$request->string('reference_no')->trim().'%',
+                    '%'.$referenceNo.'%',
                 );
             })
             ->when($request->filled('order_id'), function ($query) use ($request) {
@@ -61,8 +65,8 @@ class RefundListingQuery
                     );
                 });
             })
-            ->when($request->filled('status'), function ($query) use ($request) {
-                $query->where('status', $request->string('status')->trim());
+            ->when(($queue === '' || $queue === null) && $status !== '' && $status !== 'all', function ($query) use ($status) {
+                $query->where('status', $status);
             })
             ->when($request->filled('requested_by'), function ($query) use ($request) {
                 $query->where('requested_by', $request->integer('requested_by'));
@@ -90,11 +94,12 @@ class RefundListingQuery
     }
 
     /**
-     * @return array{pending_approval: int, pending_execution: int, completed_today: int, rejected: int}
+     * @return array{all: int, pending_approval: int, pending_execution: int, completed_today: int, rejected: int}
      */
     public function queueCounts(): array
     {
         return [
+            'all' => RefundRequest::query()->count(),
             'pending_approval' => RefundRequest::query()->where('status', RefundStatus::Pending)->count(),
             'pending_execution' => RefundRequest::query()->where('status', RefundStatus::PendingExecution)->count(),
             'completed_today' => RefundRequest::query()
@@ -110,7 +115,7 @@ class RefundListingQuery
      */
     public function filtersFrom(Request $request): array
     {
-        return $request->only([
+        $filters = $request->only([
             'reference_no',
             'order_id',
             'incident_reference_no',
@@ -119,6 +124,13 @@ class RefundListingQuery
             'date_from',
             'date_to',
             'queue',
+            'q',
         ]);
+
+        if (! filled($filters['reference_no'] ?? null) && filled($filters['q'] ?? null)) {
+            $filters['reference_no'] = $filters['q'];
+        }
+
+        return $filters;
     }
 }
