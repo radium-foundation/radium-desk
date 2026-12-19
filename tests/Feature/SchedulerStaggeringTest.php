@@ -76,12 +76,17 @@ class SchedulerStaggeringTest extends TestCase
         );
     }
 
-    public function test_cashfree_auto_recover_runs_at_seven_twenty_two_thirty_seven_fifty_two(): void
+    public function test_cashfree_auto_recover_business_hours_runs_every_ten_minutes_during_day(): void
     {
-        $this->assertEventDueMinutes(
-            'cashfree:auto-recover-missing',
-            '7-59/15 * * * *',
-            [7, 22, 37, 52],
+        $event = $this->findEvent(
+            collect(app(Schedule::class)->events()),
+            'cashfree:auto-recover-missing:business-hours',
+        );
+
+        $this->assertSame('7-59/10 8-18 * * *', $event->getExpression());
+        $this->assertSame(
+            [7, 17, 27, 37, 47, 57],
+            $this->dueMinutesDuringHour($event->getExpression(), 12),
         );
     }
 
@@ -122,7 +127,8 @@ class SchedulerStaggeringTest extends TestCase
             'team-telegram:send-appointment-reminders' => 5,
             'radiumbox:recover-sync' => 15,
             'missing-serial:process' => 15,
-            'cashfree:auto-recover-missing' => 15,
+            'cashfree:auto-recover-missing:business-hours' => 15,
+            'cashfree:auto-recover-missing:off-hours' => 55,
         ];
 
         foreach ($cases as $needle => $expiresAt) {
@@ -159,11 +165,19 @@ class SchedulerStaggeringTest extends TestCase
      */
     private function dueMinutes(string $expression): array
     {
+        return $this->dueMinutesDuringHour($expression, 4);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function dueMinutesDuringHour(string $expression, int $hour): array
+    {
         $cron = new CronExpression($expression);
         $minutes = [];
 
         for ($minute = 0; $minute < 60; $minute++) {
-            $at = new DateTimeImmutable(sprintf('2026-08-09 04:%02d:00', $minute));
+            $at = new DateTimeImmutable(sprintf('2026-08-09 %02d:%02d:00', $hour, $minute));
             if ($cron->isDue($at)) {
                 $minutes[] = $minute;
             }

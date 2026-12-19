@@ -65,8 +65,12 @@ return [
     */
     'auto_recover' => [
         'enabled' => filter_var(env('CASHFREE_AUTO_RECOVER_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
-        'schedule_interval_minutes' => max(1, (int) env('CASHFREE_AUTO_RECOVER_INTERVAL_MINUTES', 15)),
+        'schedule_interval_minutes' => max(1, (int) env('CASHFREE_AUTO_RECOVER_INTERVAL_MINUTES', 10)),
         'max_per_run' => max(1, (int) env('CASHFREE_AUTO_RECOVER_MAX_PER_RUN', 20)),
+        'business_hours_start' => max(0, min(23, (int) env('CASHFREE_AUTO_RECOVER_BUSINESS_HOURS_START', 8))),
+        'business_hours_end' => max(1, min(24, (int) env('CASHFREE_AUTO_RECOVER_BUSINESS_HOURS_END', 19))),
+        'off_hours_minute' => max(0, min(59, (int) env('CASHFREE_AUTO_RECOVER_OFF_HOURS_MINUTE', 7))),
+        'timezone' => env('CASHFREE_AUTO_RECOVER_TIMEZONE', 'Asia/Kolkata'),
     ],
 
     /*
