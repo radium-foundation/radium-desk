@@ -12,6 +12,7 @@ use App\Models\BonvoiceWebhookLog;
 use App\Models\CashfreeWebhookLog;
 use App\Models\InteraktMessage;
 use App\Models\InteraktWebhookLog;
+use App\Models\WhatsAppCloudMessage;
 use App\ReadModels\Integrations\CashfreeIntegrityReadModel;
 use App\ReadModels\Operations\RadiumBoxWatchdogSyncFailureReadModel;
 use App\Support\BonvoiceCallStatuses;
@@ -52,6 +53,7 @@ class ProductionEveningHealthService
                 'desk_orders' => $cashfreeScalars->deskOrders,
                 'missing_orders' => $cashfreeScalars->missingOrdersCount,
                 'failed_processing' => $cashfreeScalars->failedProcessing,
+                'avg_processing_ms' => $this->cashfreeAverageProcessingMs($rangeStart, $rangeEnd),
             ],
             'bonvoice_calls' => $this->bonvoiceCallSummary($rangeStart, $rangeEnd),
             'whatsapp_delivery' => $this->whatsappDeliverySummary($rangeStart, $rangeEnd),
@@ -250,8 +252,26 @@ class ProductionEveningHealthService
      */
     private function whatsappDeliverySummary(Carbon $rangeStart, Carbon $rangeEnd): array
     {
+        if (Schema::hasTable('whatsapp_cloud_messages')) {
+            $messages = WhatsAppCloudMessage::query()
+                ->where('direction', 'outbound')
+                ->whereBetween('created_at', [$rangeStart, $rangeEnd])
+                ->get(['delivery_status', 'error_message', 'is_auto_reply']);
+
+            $sent = $messages->count();
+
+            return [
+                'sent' => $sent,
+                'ira_replies' => $messages->where('is_auto_reply', true)->count(),
+                'delivered' => $messages->where('delivery_status', 'delivered')->count()
+                    + $messages->where('delivery_status', 'read')->count(),
+                'failed' => $messages->filter(fn (WhatsAppCloudMessage $message): bool => filled($message->error_message))->count(),
+                'read' => $messages->where('delivery_status', 'read')->count(),
+            ];
+        }
+
         if (! Schema::hasTable('interakt_messages')) {
-            return ['sent' => 0, 'delivered' => 0, 'failed' => 0, 'read' => 0];
+            return ['sent' => 0, 'delivered' => 0, 'failed' => 0, 'read' => 0, 'ira_replies' => 0];
         }
 
         $messages = InteraktMessage::query()
@@ -261,9 +281,48 @@ class ProductionEveningHealthService
 
         return [
             'sent' => $messages->count(),
+            'ira_replies' => 0,
             'delivered' => $messages->where('delivery_status', InteraktDeliveryStatus::Delivered)->count(),
             'failed' => $messages->filter(fn (InteraktMessage $message): bool => filled($message->channel_failure_reason))->count(),
             'read' => $messages->where('delivery_status', InteraktDeliveryStatus::Read)->count(),
         ];
+    }
+
+    private function cashfreeAverageProcessingMs(Carbon $rangeStart, Carbon $rangeEnd): int
+    {
+        if (! Schema::hasTable('cashfree_webhook_logs')) {
+            return 0;
+        }
+
+        $logs = CashfreeWebhookLog::query()
+            ->where('processing_status', CashfreeWebhookLog::STATUS_PROCESSED)
+            ->whereBetween('processed_at', [$rangeStart, $rangeEnd])
+            ->whereNotNull('received_at')
+            ->get(['received_at', 'processed_at']);
+
+        if ($logs->isEmpty()) {
+            return 0;
+        }
+
+        $totalMs = 0;
+        $count = 0;
+
+        foreach ($logs as $log) {
+            $received = $log->received_at;
+            $processed = $log->processed_at;
+
+            if ($received === null || $processed === null) {
+                continue;
+            }
+
+            $totalMs += max(0, $processed->diffInMilliseconds($received));
+            $count++;
+        }
+
+        if ($count === 0) {
+            return 0;
+        }
+
+        return (int) round($totalMs / $count);
     }
 }

@@ -456,12 +456,12 @@ class AgentPerformanceTelegramTest extends TestCase
         $this->assertStringNotContainsString('System summary', $group);
         $this->assertStringNotContainsString('human_inactivity', $group);
 
-        $this->assertStringContainsString('1. Ada', $detail);
-        $this->assertStringContainsString('2. Bea', $detail);
-        $this->assertStringContainsString('Bea — agent-miss 1', $detail);
+        $this->assertStringContainsString('Daily ·', $detail);
+        $this->assertStringContainsString('<pre>', $detail);
+        $this->assertStringContainsString('System:', $detail);
+        $this->assertStringContainsString('auto-close', $detail);
         $this->assertStringNotContainsString('Overdue appointment 3d:', $detail);
-        $this->assertStringContainsString('Unassigned missed: 0', $detail);
-        $this->assertStringContainsString('Customer-inactive auto-closes: 1', $detail);
+        $this->assertStringNotContainsString('Unassigned missed:', $detail);
 
         config(['agent_performance_telegram.owner_compact_mode' => false]);
         $full = app(AgentPerformanceSuperAdminFormatter::class)->render($report);

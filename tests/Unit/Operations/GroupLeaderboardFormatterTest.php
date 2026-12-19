@@ -34,14 +34,12 @@ class GroupLeaderboardFormatterTest extends TestCase
         $this->assertStringNotContainsString('M Missed', $group);
         $this->assertStringNotContainsString('01s', $group);
         $this->assertStringNotContainsString('parse_mode', $group);
-        $this->assertStringContainsString('1h 01m 01s', $detail);
-        $this->assertStringContainsString('Team: active ', $detail);
-        $this->assertStringContainsString('manual closes 1', $detail);
-        $this->assertStringContainsString('agent-misses 2', $detail);
-        $this->assertStringContainsString('1. Kanchan', $detail);
-        $this->assertStringContainsString('Kanchan — agent-miss 2', $detail);
-        $this->assertStringContainsString('System summary', $detail);
-        $this->assertStringContainsString('Unassigned missed:', $detail);
+        $this->assertStringContainsString('Daily · 3 Dec · 18:30 IST', $detail);
+        $this->assertStringContainsString('1  Kanchan', $detail);
+        $this->assertStringContainsString('6:45', $detail);
+        $this->assertStringContainsString('System: 1 unassigned', $detail);
+        $this->assertStringContainsString('auto-close', $detail);
+        $this->assertStringContainsString('L Logouts · C Manual closed · M Agent-miss', $detail);
         $this->assertStringNotContainsString('Overdue appointment 3d:', $detail);
     }
 

@@ -39,6 +39,7 @@ class IraOwnerIntelligenceService
         private readonly AttendanceRegisterService $attendanceRegisterService,
         private readonly CaseQueueReadModel $caseQueueReadModel,
         private readonly RoleAwareKpiMetricsService $roleAwareKpiMetricsService,
+        private readonly AwOrderDailyCountService $awOrderDailyCountService,
     ) {}
 
     public function buildMorningReport(?Carbon $at = null): IraOwnerReportData
@@ -104,12 +105,16 @@ class IraOwnerIntelligenceService
             $overview['on_duty'],
         );
 
+        $loggedInToday = $this->loggedInTodayNames($at);
+        $neverAbsent = array_fill_keys([...$present, ...$lateArrivals, ...$loggedInToday], true);
+
         $absent = array_values(array_filter(
             array_map(
                 fn (array $member): string => (string) $member['name'],
                 $overview['unavailable'],
             ),
-            fn (string $name): bool => ! in_array($name, $onLeaveNames, true),
+            fn (string $name): bool => ! in_array($name, $onLeaveNames, true)
+                && ! isset($neverAbsent[$name]),
         ));
 
         return [
@@ -173,6 +178,8 @@ class IraOwnerIntelligenceService
         unset($dashboard);
         $this->releaseDashboardModels();
 
+        $awReportDate = $this->awOrderDailyCountService->previousReportDate($at);
+
         return [
             'open_cases' => $openSla['open_cases'],
             'sla_overdue' => $openSla['sla_overdue'],
@@ -188,6 +195,8 @@ class IraOwnerIntelligenceService
             'refunds_pending_approval' => $refunds['pending_approval'],
             'refunds_pending_execution' => $refunds['pending_execution'],
             'refunds_submitted_today' => $refunds['submitted_today'],
+            ...$this->awOrderCountsForReportDate($awReportDate),
+            'load_flag' => $this->topOverloadLoadFlag($briefing),
         ];
     }
 
@@ -244,7 +253,54 @@ class IraOwnerIntelligenceService
             'refunds_pending_approval' => $refunds['pending_approval'],
             'refunds_pending_execution' => $refunds['pending_execution'],
             'refunds_submitted_today' => $refunds['submitted_today'],
+            ...$this->awOrderCountsForReportDate($at->copy()->timezone($this->awOrderDailyCountService->reportingTimezone())->startOfDay()),
         ];
+    }
+
+    /**
+     * @return array{awo_count: int, awoc_count: int, awo_date_label: string}
+     */
+    private function awOrderCountsForReportDate(Carbon $reportDateIst): array
+    {
+        $tz = $this->awOrderDailyCountService->reportingTimezone();
+
+        return [
+            'awo_count' => $this->awOrderDailyCountService->countForReportDate($reportDateIst),
+            'awoc_count' => $this->awOrderDailyCountService->countCompletedForReportDate($reportDateIst),
+            'awo_date_label' => $reportDateIst->copy()->timezone($tz)->format('j M'),
+        ];
+    }
+
+    private function topOverloadLoadFlag(IraMorningBriefing $briefing): ?string
+    {
+        $bestName = null;
+        $bestOpen = 0;
+
+        foreach ($briefing->risks as $risk) {
+            if (! str_starts_with($risk->key, 'team.overload.')) {
+                continue;
+            }
+
+            $open = (int) ($risk->context['open_cases'] ?? $risk->context['total'] ?? 0);
+
+            if ($open <= $bestOpen) {
+                continue;
+            }
+
+            $name = trim((string) ($risk->context['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+
+            $bestOpen = $open;
+            $bestName = explode(' ', $name)[0] ?? $name;
+        }
+
+        if ($bestName === null || $bestOpen <= 0) {
+            return null;
+        }
+
+        return "{$bestName} ({$bestOpen} open)";
     }
 
     /**
@@ -261,19 +317,9 @@ class IraOwnerIntelligenceService
             $carryForward = max(0, min($yesterdayOpen, $todayOpen));
         }
 
-        $criticalEvents = [];
-
-        foreach ($briefing->risks as $risk) {
-            if ($risk->severity !== AIRiskLevel::High) {
-                continue;
-            }
-
-            $criticalEvents[] = $risk->message;
-        }
-
         return [
             'unresolved_carry_forward' => $carryForward,
-            'critical_events' => array_slice($criticalEvents, 0, 3),
+            'critical_events' => [],
         ];
     }
 
