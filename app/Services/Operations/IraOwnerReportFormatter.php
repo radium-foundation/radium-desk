@@ -183,7 +183,7 @@ class IraOwnerReportFormatter
         $queueLine = $queueStatus.' ('.$queueFailed.' fail)';
 
         $paid = (int) ($cashfree['successful_payments'] ?? 0);
-        $avgMs = (int) ($cashfree['avg_processing_ms'] ?? 0);
+        $missing = (int) ($cashfree['missing_orders'] ?? 0);
 
         $iraReplies = (int) ($whatsapp['ira_replies'] ?? 0);
         $waSent = (int) ($whatsapp['sent'] ?? 0);
@@ -193,7 +193,7 @@ class IraOwnerReportFormatter
         return [
             $this->preRow('SYSTEM HEALTH', 'STATUS', true),
             $this->preRow('Uptime', sprintf('%.1f%%', (float) ($systemHealth['uptime_percent'] ?? 100))),
-            $this->preRow('Cashfree', "{$paid} paid / {$avgMs} ms"),
+            $this->preRow('Cashfree', "{$paid} paid / {$missing} miss"),
             $this->preRow('Webhooks', $webhookLine),
             $this->preRow(
                 'BonVoice',
@@ -453,7 +453,12 @@ class IraOwnerReportFormatter
 
         foreach (array_slice($members, 0, 2) as $member) {
             $name = explode(' ', trim((string) ($member['name'] ?? 'Unknown')))[0] ?? 'Unknown';
-            $parts[] = $this->escape($name);
+            $label = trim((string) ($member['overtime_label'] ?? ''));
+            $segment = $this->escape($name);
+            if ($label !== '') {
+                $segment .= ' '.$this->escape($label);
+            }
+            $parts[] = $segment;
         }
 
         return implode(', ', $parts);

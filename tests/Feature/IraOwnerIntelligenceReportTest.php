@@ -352,7 +352,10 @@ class IraOwnerIntelligenceReportTest extends TestCase
                 'late_logins' => 5,
                 'manual_logouts' => 1,
                 'timeout_events' => 0,
-                'extra_working_members' => [],
+                'extra_working_members' => [
+                    ['name' => 'Shubhanshi Patel', 'overtime_label' => '+40m'],
+                    ['name' => 'Avinash Kumar', 'overtime_label' => '+8m'],
+                ],
                 'away_timeout_members' => [],
             ],
             people: [
@@ -399,7 +402,8 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertStringContainsString('Evening Brief ·', $body);
         $this->assertStringContainsString('Team (OnTime / Late)', $body);
         $this->assertStringContainsString('Queue             Healthy (0 fail)', $body);
-        $this->assertStringContainsString('Cashfree             4 paid / 0 ms', $body);
+        $this->assertStringContainsString('4 paid / 0 miss', $body);
+        $this->assertStringContainsString('Extra: Shubhanshi +40m, Avinash +8m', $body);
         $this->assertStringContainsString('RadiumBox               100% (24h)', $body);
         $this->assertStringContainsString('WhatsApp', $body);
 
