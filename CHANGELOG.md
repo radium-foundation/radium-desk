@@ -1,3 +1,11 @@
+## 4.2.202 — 2026-12-19 — Cashfree auto-recovery 2-band IST schedule (10m business hours / hourly off-hours) (P7 / PR #685)
+
+- **P7 (PR #685):** `cashfree:auto-recover-missing` runs every **10 minutes** during **8:00–18:59 IST** (`7-59/10 8-18 * * *`) and **hourly at :07** during **19:00–07:59 IST** (`7 19-23,0-7 * * *`), with named scheduler mutexes and config keys `business_hours_start/end`, `off_hours_minute`, and `timezone`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- Reuse verified DB backup **`<24h`** (`cloud_uploaded`, code-only, **0** migrations).
+- Rollback target: **v4.2.201** / **`57f203c5132b250bcfc85ad7a3a063f0251e8a7e`** (short **`57f203c`**).
+- Application merge (PR #685 squash): **`e7ab3a8dd662eb36cedaf43f474b45ef448b6d9f`** (short **`e7ab3a8`**).
+
 ## 4.2.201 — 2026-12-19 — Serial waiting visibility, Customer 360 serial timeline, admin Waiting tab, and RadiumBox 429 backoff (P5 / PR #684)
 
 - **P5 (PR #684):** Clear identity-correction waiting and restore Action Required when a valid manual serial is entered, even if RadiumBox is rate-limited (`RECONCILIATION_REQUIRED` / `FAILED` / HTTP 429); invalid serials and business holds remain gated.
