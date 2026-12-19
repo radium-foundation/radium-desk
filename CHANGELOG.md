@@ -1,3 +1,12 @@
+## 4.2.210 — 2026-12-19 — Ira warm personalized vague greeting (P29 / PR #693)
+
+- **P29 (PR #693):** Warm, personalized Ira reply for vague greetings (Hi/Hello/namaste) using customer first name from contact/order profile when available.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- DB backup **`20261219T144919Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Pre-RIP: **`RIP-191226-2020-radium-desk-pre-v42210-p30-9bdad49`** (live **`9bdad49436dd7bd9c027fb7e6324617f04d17882`** / `v4.2.209`).
+- Rollback target: **v4.2.209** / **`9bdad49436dd7bd9c027fb7e6324617f04d17882`** (short **`9bdad494`**).
+- Application merge (PR #693 squash): **`39bc56517893295f2d0fcf29215775404a7de944`** (short **`39bc565`**).
+
 ## 4.2.209 — 2026-12-19 — Ira Phase 2 WhatsApp Q&A for existing customers (P28 / PR #692)
 
 - **P28 (PR #692):** Phase 2 Q&A auto-replies for `existing_customer` segment — 10 rules (`QA-201`..`QA-210`) with live order/RD/invoice lookups, invoice PDF send, and superadmin breadcrumb fix.
