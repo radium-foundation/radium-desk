@@ -1,3 +1,12 @@
+## 4.2.200 — 2026-12-19 — To-Do accountability & UX overhaul (In Progress/Urgent, auto-reminders, Desk + Telegram, digests, escalations) (P4 / PR #683)
+
+- **P4 (PR #683):** To-Do accountability & UX overhaul — **In Progress** / **Urgent** states, smart auto-reminders & snooze, mandatory completion notes on delegated High/Urgent tasks, Admin Nudge & Team Accountability view, dashboard overdue strip, dual Desk + Telegram notifications, 10 AM / 4 PM digests, and auto-escalation.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=1` (additive `2026_12_19_095000_add_accountability_columns_to_todos_table` only).
+- **Post-deploy:** Owner-authorized KVM8 `.env` cutover — `TODO_TELEGRAM_NOTIFICATIONS_ENABLED=true`, `TODO_TELEGRAM_DIGEST_ENABLED=true`, `TODO_ESCALATION_ENABLED=true`; then `php artisan config:clear`.
+- **Fresh verified DB backup required** before migrate (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: **v4.2.199** / **`5f26ae2d7854a10f62f246ddf124573623cb9880`** (short **`5f26ae2`**).
+- Application merge (PR #683 squash): **`08b4f9f4c94ce25288c9de0444decd4c912f956d`** (short **`08b4f9f`**).
+
 ## 4.2.199 — 2026-12-19 — Remove unused Finance → Amazon Reconciliation SP-API module and drop settlement tables (P2 / PR #682)
 
 - **P2 (PR #682):** Reverts PR #681 — removes Finance → **Amazon Reconciliation** SP-API module (unused, deployed dark).
