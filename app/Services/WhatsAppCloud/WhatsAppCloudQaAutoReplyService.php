@@ -26,7 +26,12 @@ class WhatsAppCloudQaAutoReplyService
         'complaint',
         'fraud',
         'call me',
+        'legal',
+        'angry',
     ];
+
+    /** @var list<string> */
+    private const DYNAMIC_RULE_CODES = ['QA-208', 'QA-209', 'QA-210'];
 
     /** @var list<string> */
     private const VAGUE_GREETINGS = [
@@ -44,6 +49,7 @@ class WhatsAppCloudQaAutoReplyService
         private readonly WhatsAppCloudCustomerPhoneMatcher $phoneMatcher,
         private readonly WhatsAppCloudOfflineAutoReplyService $offlineAutoReplyService,
         private readonly InboxReplyLanguageDetector $languageDetector,
+        private readonly WhatsAppQaCustomerContextResolver $customerContextResolver,
     ) {}
 
     /**
@@ -53,6 +59,7 @@ class WhatsAppCloudQaAutoReplyService
      *     reply?: string,
      *     rule?: WhatsAppAutoReplyRule,
      *     after_reply_action?: string,
+     *     document?: array{binary: string, filename: string, mime: string, caption: string},
      * }
      */
     public function evaluate(
@@ -60,6 +67,7 @@ class WhatsAppCloudQaAutoReplyService
         string $messageType = 'text',
         string $segment = 'non_customer',
         bool $onlyApproved = true,
+        ?string $waId = null,
     ): array {
         $handoffText = $this->handoffTextForBody($body);
 
@@ -72,6 +80,14 @@ class WhatsAppCloudQaAutoReplyService
         }
 
         $normalizedBody = $this->normalizeText($body);
+
+        if ($segment === 'existing_customer' && $this->containsSensitiveKeyword($normalizedBody)) {
+            return [
+                'action' => 'handoff',
+                'reason' => 'sensitive_keyword',
+                'reply' => $handoffText,
+            ];
+        }
 
         if ($this->isVagueGreeting($normalizedBody)
             && $this->hasApprovedRulesForSegment($segment, $onlyApproved)) {
@@ -98,7 +114,18 @@ class WhatsAppCloudQaAutoReplyService
             ];
         }
 
-        $reply = $this->pickReplyForRule($matchedRule, $body);
+        $dynamic = $this->resolveDynamicRuleReply($matchedRule, $body, $segment, $waId);
+        if ($dynamic === null) {
+            return [
+                'action' => 'handoff',
+                'reason' => 'dynamic_context_unavailable',
+                'rule' => $matchedRule,
+                'reply' => $handoffText,
+            ];
+        }
+
+        $reply = $dynamic['reply'];
+        $document = $dynamic['document'] ?? null;
 
         if ($matchedRule->after_reply_action === 'hand_off_to_human') {
             return [
@@ -108,12 +135,18 @@ class WhatsAppCloudQaAutoReplyService
             ];
         }
 
-        return [
+        $payload = [
             'action' => 'reply',
             'rule' => $matchedRule,
             'reply' => $reply,
             'after_reply_action' => $matchedRule->after_reply_action,
         ];
+
+        if ($document !== null) {
+            $payload['document'] = $document;
+        }
+
+        return $payload;
     }
 
     public function processInboundMessage(WhatsAppCloudMessage $message): bool
@@ -167,6 +200,7 @@ class WhatsAppCloudQaAutoReplyService
             (string) ($message->message_type ?? 'text'),
             $segment,
             onlyApproved: true,
+            waId: (string) $message->wa_id,
         );
 
         if (($result['action'] ?? 'none') === 'none') {
@@ -180,12 +214,28 @@ class WhatsAppCloudQaAutoReplyService
             }
         }
 
-        app(WhatsAppCloudClient::class)->sendText(
-            $message->wa_id,
-            (string) ($result['reply'] ?? ''),
-            isAutoReply: true,
-            preserveWaId: true,
-        );
+        $client = app(WhatsAppCloudClient::class);
+        $document = $result['document'] ?? null;
+        if (is_array($document) && filled($document['binary'] ?? null)) {
+            $caption = (string) ($document['caption'] ?? ($result['reply'] ?? ''));
+            $client->sendMedia(
+                (string) $message->wa_id,
+                'document',
+                (string) $document['binary'],
+                (string) ($document['mime'] ?? 'application/pdf'),
+                (string) ($document['filename'] ?? 'invoice.pdf'),
+                caption: $caption !== '' ? $caption : null,
+                isAutoReply: true,
+                preserveWaId: true,
+            );
+        } elseif (filled($result['reply'] ?? null)) {
+            $client->sendText(
+                $message->wa_id,
+                (string) $result['reply'],
+                isAutoReply: true,
+                preserveWaId: true,
+            );
+        }
 
         if (isset($result['rule']) && $result['rule'] instanceof WhatsAppAutoReplyRule) {
             $result['rule']->increment('hit_count');
@@ -310,12 +360,21 @@ class WhatsAppCloudQaAutoReplyService
         return $best;
     }
 
-    private function matchesSensitiveOrOrderId(string $normalizedBody, string $segment): bool
+    private function containsSensitiveKeyword(string $normalizedBody): bool
     {
         foreach (self::SENSITIVE_KEYWORDS as $keyword) {
             if (str_contains($normalizedBody, $keyword)) {
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    private function matchesSensitiveOrOrderId(string $normalizedBody, string $segment): bool
+    {
+        if ($this->containsSensitiveKeyword($normalizedBody)) {
+            return true;
         }
 
         if ($segment === 'non_customer' && preg_match('/\b(RDS|RBP|RB)\d{3,}\b/i', $normalizedBody) === 1) {
@@ -342,7 +401,123 @@ class WhatsAppCloudQaAutoReplyService
         $phase = (string) config('whatsapp_cloud.qa_auto_reply_phase', 'phase_1');
         if ($phase === 'phase_1') {
             $query->where('phase', 'phase_1');
+        } elseif ($phase === 'phase_2') {
+            $query->whereIn('phase', ['phase_1', 'phase_2']);
         }
+    }
+
+    /**
+     * @return null|array{reply: string, document?: array{binary: string, filename: string, mime: string, caption: string}}
+     */
+    private function resolveDynamicRuleReply(
+        WhatsAppAutoReplyRule $rule,
+        string $body,
+        string $segment,
+        ?string $waId,
+    ): ?array {
+        $code = (string) $rule->code;
+        if (! in_array($code, self::DYNAMIC_RULE_CODES, true)) {
+            return [
+                'reply' => $this->pickReplyForRule($rule, $body),
+            ];
+        }
+
+        if ($segment !== 'existing_customer' || $waId === null || trim($waId) === '') {
+            return null;
+        }
+
+        $detected = $this->languageDetector->detect($body);
+        $template = $detected['code'] === 'hi' && filled($rule->reply_hi)
+            ? (string) $rule->reply_hi
+            : (string) $rule->reply_en;
+
+        return match ($code) {
+            'QA-208' => $this->buildOrderTrackingReply($template, $waId, $body),
+            'QA-209' => $this->buildRdActivationReply($template, $waId, $body),
+            'QA-210' => $this->buildInvoiceReply($template, $waId, $body),
+            default => null,
+        };
+    }
+
+    /**
+     * @return null|array{reply: string}
+     */
+    private function buildOrderTrackingReply(string $template, string $waId, string $body): ?array
+    {
+        $context = $this->customerContextResolver->resolveOrderTracking($waId, $body);
+        if ($context === null) {
+            return null;
+        }
+
+        $reply = $this->customerContextResolver->applyTemplateTokens($template, $context);
+        if ($reply === null) {
+            return null;
+        }
+
+        return ['reply' => $reply];
+    }
+
+    /**
+     * @return null|array{reply: string}
+     */
+    private function buildRdActivationReply(string $template, string $waId, string $body): ?array
+    {
+        $context = $this->customerContextResolver->resolveRdActivation($waId, $body);
+        if ($context === null) {
+            return null;
+        }
+
+        $hindi = $this->languageDetector->detect($body)['code'] === 'hi';
+        $orderId = $context['order_id'];
+        $driverUrl = (string) ($context['driver_url'] ?? WhatsAppQaCustomerContextResolver::DRIVER_URL);
+
+        $reply = match ($context['state']) {
+            'activated' => $hindi
+                ? "सर, आपका RD ऑर्डर {$orderId} एक्टिवेट हो चुका है। सीरियल: {$context['serial_no']}। ड्राइवर यहाँ से इंस्टॉल करें: {$driverUrl}"
+                : "Hi, your RD order {$orderId} is activated. Serial: {$context['serial_no']}. Please install the driver from {$driverUrl}",
+            'missing_serial' => $hindi
+                ? "सर, आपका RD ऑर्डर {$orderId} मिल गया है — कृपया डिवाइस का सीरियल नंबर भेज दीजिए ताकि हम एक्टिवेशन आगे बढ़ा सकें।"
+                : "Hi, we found your RD order {$orderId}. Please share your device serial number here so we can continue activation.",
+            'in_progress' => $hindi
+                ? "सर, आपका RD ऑर्डर {$orderId} प्रोसेस हो रहा है (सीरियल {$context['serial_no']})। एक्टिवेशन पूरा होते ही हम अपडेट कर देंगे।"
+                : "Hi, your RD order {$orderId} is in progress (serial {$context['serial_no']}). We will update you as soon as activation completes.",
+            default => $this->customerContextResolver->applyTemplateTokens($template, ['order_id' => $orderId]),
+        };
+
+        if ($reply === null || preg_match('/\{\{[^}]+\}\}/', $reply) === 1) {
+            return null;
+        }
+
+        return ['reply' => $reply];
+    }
+
+    /**
+     * @return null|array{reply: string, document: array{binary: string, filename: string, mime: string, caption: string}}
+     */
+    private function buildInvoiceReply(string $template, string $waId, string $body): ?array
+    {
+        $invoice = $this->customerContextResolver->resolveInvoicePdf($waId, $body);
+        if ($invoice === null) {
+            return null;
+        }
+
+        $reply = $this->customerContextResolver->applyTemplateTokens($template, [
+            'invoice_number' => $invoice['invoice_number'],
+            'order_id' => $invoice['order_id'],
+        ]);
+        if ($reply === null) {
+            return null;
+        }
+
+        return [
+            'reply' => $reply,
+            'document' => [
+                'binary' => $invoice['binary'],
+                'filename' => $invoice['filename'],
+                'mime' => $invoice['mime'],
+                'caption' => $reply,
+            ],
+        ];
     }
 
     private function normalizeText(string $text): string

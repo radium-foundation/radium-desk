@@ -191,6 +191,7 @@ class WhatsAppCloudClient
         ?string $caption = null,
         ?int $sentByUserId = null,
         bool $preserveWaId = false,
+        bool $isAutoReply = false,
     ): WhatsAppCloudMessage {
         if (! in_array($mediaType, ['image', 'document'], true)) {
             throw new RuntimeException('Unsupported outbound media type: '.$mediaType);
@@ -211,7 +212,7 @@ class WhatsAppCloudClient
         if ($mediaType === 'document') {
             $mediaPayload['filename'] = $filename;
         }
-        if ($caption !== null && $caption !== '' && $mediaType === 'image') {
+        if ($caption !== null && $caption !== '' && in_array($mediaType, ['image', 'document'], true)) {
             $mediaPayload['caption'] = $caption;
         }
 
@@ -266,7 +267,7 @@ class WhatsAppCloudClient
             'delivery_status' => 'sent',
             'sent_at' => now(),
             'sent_by_user_id' => $sentByUserId,
-            'is_auto_reply' => false,
+            'is_auto_reply' => $isAutoReply,
             'raw_payload' => ['request' => $payload, 'response' => $json],
         ]);
     }

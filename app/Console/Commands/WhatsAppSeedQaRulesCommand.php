@@ -8,7 +8,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('whatsapp:seed-qa-rules {--force : Overwrite existing rules seeded by code}')]
-#[Description('Seed Phase 1 WhatsApp Q&A auto-reply rules (idempotent by code)')]
+#[Description('Seed WhatsApp Q&A auto-reply rules for Phase 1 and Phase 2 (idempotent by code)')]
 class WhatsAppSeedQaRulesCommand extends Command
 {
     private const RD_LINK = 'https://www.radiumbox.com/rd-service/online-register-biometric-device';
@@ -24,39 +24,64 @@ class WhatsAppSeedQaRulesCommand extends Command
         $updated = 0;
         $skipped = 0;
 
-        foreach (self::phaseOneRules() as $rule) {
-            $code = (string) $rule['code'];
-            $existing = WhatsAppAutoReplyRule::query()->where('code', $code)->first();
+        foreach ([self::phaseOneRules(), self::phaseTwoRules()] as $ruleSet) {
+            foreach ($ruleSet as $rule) {
+                $code = (string) $rule['code'];
+                $existing = WhatsAppAutoReplyRule::query()->where('code', $code)->first();
 
-            if ($existing !== null && ! $force) {
-                $skipped++;
+                if ($existing !== null && ! $force) {
+                    $skipped++;
 
-                continue;
-            }
+                    continue;
+                }
 
-            $payload = [
-                'phase' => 'phase_1',
-                'segment' => 'non_customer',
-                'category' => $rule['category'],
-                'trigger_phrases' => $rule['trigger_phrases'],
-                'reply_en' => $rule['reply_en'],
-                'reply_hi' => $rule['reply_hi'],
-                'after_reply_action' => $rule['after_reply_action'],
-                'is_approved' => false,
-            ];
+                $payload = [
+                    'phase' => $rule['phase'],
+                    'segment' => $rule['segment'],
+                    'category' => $rule['category'],
+                    'trigger_phrases' => $rule['trigger_phrases'],
+                    'reply_en' => $rule['reply_en'],
+                    'reply_hi' => $rule['reply_hi'],
+                    'after_reply_action' => $rule['after_reply_action'],
+                    'is_approved' => false,
+                ];
 
-            if ($existing === null) {
-                WhatsAppAutoReplyRule::query()->create(array_merge(['code' => $code], $payload));
-                $created++;
-            } else {
-                $existing->fill($payload)->save();
-                $updated++;
+                if ($existing === null) {
+                    WhatsAppAutoReplyRule::query()->create(array_merge(['code' => $code], $payload));
+                    $created++;
+                } else {
+                    $existing->fill($payload)->save();
+                    $updated++;
+                }
             }
         }
 
         $this->info("WhatsApp Q&A rules: {$created} created, {$updated} updated, {$skipped} skipped (use --force to refresh existing).");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @return list<array{
+     *     code: string,
+     *     phase: string,
+     *     segment: string,
+     *     category: string,
+     *     trigger_phrases: list<string>,
+     *     reply_en: string,
+     *     reply_hi: string,
+     *     after_reply_action: string,
+     * }>
+     */
+    private static function phaseOneRules(): array
+    {
+        return array_map(
+            static fn (array $rule): array => $rule + [
+                'phase' => 'phase_1',
+                'segment' => 'non_customer',
+            ],
+            self::phaseOneRuleDefinitions(),
+        );
     }
 
     /**
@@ -69,7 +94,7 @@ class WhatsAppSeedQaRulesCommand extends Command
      *     after_reply_action: string,
      * }>
      */
-    private static function phaseOneRules(): array
+    private static function phaseOneRuleDefinitions(): array
     {
         return [
             [
@@ -219,6 +244,148 @@ class WhatsAppSeedQaRulesCommand extends Command
                 'reply_en' => 'Hi, I\'m Ira from Radium. Don\'t worry — please share your UTR number and payment screenshot here. Our accounts team will verify and assist you shortly.',
                 'reply_hi' => 'नमस्ते, मैं रेडियम से इरा हूँ। चिंता न करें — कृपया अपना UTR नंबर और भुगतान का स्क्रीनशॉट यहाँ साझा करें। हमारी अकाउंट्स टीम तुरंत जाँच करके आपकी सहायता करेगी।',
                 'after_reply_action' => 'hand_off_to_human',
+            ],
+        ];
+    }
+
+    /**
+     * @return list<array{
+     *     code: string,
+     *     phase: string,
+     *     segment: string,
+     *     category: string,
+     *     trigger_phrases: list<string>,
+     *     reply_en: string,
+     *     reply_hi: string,
+     *     after_reply_action: string,
+     * }>
+     */
+    private static function phaseTwoRules(): array
+    {
+        return [
+            [
+                'code' => 'QA-201',
+                'phase' => 'phase_2',
+                'segment' => 'existing_customer',
+                'category' => 'Driver & Installation Guide',
+                'trigger_phrases' => [
+                    'driver link', 'driver download', 'rd software download', 'install kaise kare', 'rd driver',
+                ],
+                'reply_en' => 'Hi, please download the latest driver from here: https://www.radiumbox.com/download and restart your PC once installed. If you still see any error, just send a screenshot here and we\'ll check.',
+                'reply_hi' => 'सर, कृपया यहाँ से लेटेस्ट ड्राइवर डाउनलोड करके इंस्टॉल कर लें: https://www.radiumbox.com/download इंस्टॉल होने के बाद PC एक बार रीस्टार्ट ज़रूर करें। फिर भी कोई एरर आए तो स्क्रीनशॉट भेज दीजिए।',
+                'after_reply_action' => 'wait_for_customer',
+            ],
+            [
+                'code' => 'QA-202',
+                'phase' => 'phase_2',
+                'segment' => 'existing_customer',
+                'category' => 'Mantra MFS100 / V54 L0 Discontinued',
+                'trigger_phrases' => [
+                    'mfs100', 'mfs 100', 'v54', 'mfs100 v54', 'mfs 100 v54', 'mfs100 l0',
+                ],
+                'reply_en' => 'Hi, Mantra MFS100 / V54 is an older L0 model. UIDAI has discontinued L0 devices, so only L1 devices work now. You can upgrade to a new L1 scanner with up to 3 years warranty and free installation support here: https://www.radiumbox.com/biometric-devices/fingerprint-scanner',
+                'reply_hi' => 'सर, Mantra MFS100 (V54) पुराना L0 मॉडल है — UIDAI ने अब L0 बंद कर दिया है, इसलिए अब सिर्फ L1 डिवाइस ही काम करते हैं। आप नया L1 डिवाइस 3 साल तक की वारंटी और फ्री इंस्टॉलेशन सपोर्ट के साथ यहाँ से ले सकते हैं: https://www.radiumbox.com/biometric-devices/fingerprint-scanner',
+                'after_reply_action' => 'wait_for_customer',
+            ],
+            [
+                'code' => 'QA-203',
+                'phase' => 'phase_2',
+                'segment' => 'existing_customer',
+                'category' => 'Morpho MSO1300 L0 Expired',
+                'trigger_phrases' => [
+                    'morpho e2', 'morpho e3 l0', 'morpho l0', 'mso1300e2', 'morpho expire',
+                ],
+                'reply_en' => 'Hi, Morpho MSO1300 E2/E3 L0 models are no longer supported as per UIDAI rules — only L1 devices work now. You can upgrade to the Morpho MSO1300 E3 L1 here with free installation support: https://www.radiumbox.com/product/morpho-mso-1300-e3-single-fingerprint-biometric-usb-device-idemia-with-rd-service',
+                'reply_hi' => 'सर, UIDAI के नियम के हिसाब से Morpho MSO1300 E2/E3 L0 डिवाइस अब बंद हो चुके हैं — अब सिर्फ L1 डिवाइस ही चलते हैं। आप नया Morpho MSO1300 E3 L1 फ्री इंस्टॉलेशन सपोर्ट के साथ यहाँ से ले सकते हैं: https://www.radiumbox.com/product/morpho-mso-1300-e3-single-fingerprint-biometric-usb-device-idemia-with-rd-service',
+                'after_reply_action' => 'wait_for_customer',
+            ],
+            [
+                'code' => 'QA-204',
+                'phase' => 'phase_2',
+                'segment' => 'existing_customer',
+                'category' => 'Startek / Access FM220 L0 Expired',
+                'trigger_phrases' => [
+                    'fm220 l0', 'startek l0', 'startek fm220 expire', 'fm220u l0',
+                ],
+                'reply_en' => 'Hi, Startek/Access FM220 L0 devices are no longer supported as per UIDAI rules — only L1 devices work now. You can upgrade to a new L1 scanner with free installation support here: https://www.radiumbox.com/biometric-devices/fingerprint-scanner',
+                'reply_hi' => 'सर, UIDAI के नियम के हिसाब से Startek/Access FM220 L0 डिवाइस अब बंद हो चुके हैं — अब सिर्फ L1 डिवाइस ही चलते हैं। आप नया L1 डिवाइस फ्री इंस्टॉलेशन सपोर्ट के साथ यहाँ से ले सकते हैं: https://www.radiumbox.com/biometric-devices/fingerprint-scanner',
+                'after_reply_action' => 'wait_for_customer',
+            ],
+            [
+                'code' => 'QA-205',
+                'phase' => 'phase_2',
+                'segment' => 'existing_customer',
+                'category' => 'RD Service Validity Check',
+                'trigger_phrases' => [
+                    'check validity', 'rd validity', 'validity check', 'rd status', 'rd service status',
+                ],
+                'reply_en' => 'Hi, you can check your RD Service validity here: https://www.radiumbox.com/rd-service-status Just enter your Transaction ID and Email ID and click Check Status.',
+                'reply_hi' => 'सर, आप अपनी RD सर्विस की वैलिडिटी यहाँ चेक कर सकते हैं: https://www.radiumbox.com/rd-service-status बस अपनी Transaction ID और Email ID डालकर Check Status पर क्लिक कीजिए।',
+                'after_reply_action' => 'wait_for_customer',
+            ],
+            [
+                'code' => 'QA-206',
+                'phase' => 'phase_2',
+                'segment' => 'existing_customer',
+                'category' => 'Payment Deducted / Not Reflected — Handoff',
+                'trigger_phrases' => [
+                    'payment cut', 'cut gayi payment', 'payment deducted', 'payment not reflected',
+                    'paise kat gaye', 'money deducted', 'payment success but',
+                ],
+                'reply_en' => 'Don\'t worry, please share your UTR number and payment screenshot here. I\'ll get it checked with our accounts team right away.',
+                'reply_hi' => 'चिंता मत कीजिए सर, कृपया अपना UTR नंबर और पेमेंट का स्क्रीनशॉट यहाँ भेज दीजिए। मैं अभी अपनी अकाउंट्स टीम से चेक करवा देती हूँ।',
+                'after_reply_action' => 'hand_off_to_human',
+            ],
+            [
+                'code' => 'QA-207',
+                'phase' => 'phase_2',
+                'segment' => 'existing_customer',
+                'category' => 'Wrong Serial / Serial Change — Handoff',
+                'trigger_phrases' => [
+                    'wrong serial', 'serial number change', 'galat serial', 'galat number dal gaya', 'change serial',
+                ],
+                'reply_en' => 'No problem! Please send either a clear photo of the back of your device or a screenshot of the internal serial number, and our team will update it for you.',
+                'reply_hi' => 'कोई बात नहीं सर, कृपया अपने डिवाइस के पीछे की साफ फोटो या इंटरनल सीरियल नंबर का स्क्रीनशॉट भेज दीजिए, हमारी टीम अभी अपडेट कर देगी।',
+                'after_reply_action' => 'hand_off_to_human',
+            ],
+            [
+                'code' => 'QA-208',
+                'phase' => 'phase_2',
+                'segment' => 'existing_customer',
+                'category' => 'Live Order & Tracking Status',
+                'trigger_phrases' => [
+                    'where is my order', 'tracking link', 'order status', 'order nahi mila', 'mera order kaha',
+                    'courier detail', 'kab tak milega', 'track order', 'delivery status',
+                ],
+                'reply_en' => 'Hi, your order {{order_id}} is currently {{status}}.{{tracking_suffix_en}}',
+                'reply_hi' => 'सर, आपका ऑर्डर {{order_id}} अभी {{status}} है।{{tracking_suffix_hi}}',
+                'after_reply_action' => 'wait_for_customer',
+            ],
+            [
+                'code' => 'QA-209',
+                'phase' => 'phase_2',
+                'segment' => 'existing_customer',
+                'category' => 'Live RD Activation / Whitelisting Status',
+                'trigger_phrases' => [
+                    'rd activate hua', 'whitelisting status', 'serial number active', 'active nahi hua',
+                    'kab tak activate', 'activation status', 'rd hua kya', 'not active',
+                ],
+                'reply_en' => 'Hi, we are checking RD activation for order {{order_id}}.',
+                'reply_hi' => 'सर, ऑर्डर {{order_id}} की RD एक्टिवेशन स्थिति देख रहे हैं।',
+                'after_reply_action' => 'wait_for_customer',
+            ],
+            [
+                'code' => 'QA-210',
+                'phase' => 'phase_2',
+                'segment' => 'existing_customer',
+                'category' => 'Live Invoice Request + Auto-Attach PDF',
+                'trigger_phrases' => [
+                    'share invoice', 'bill bhejiye', 'bill chahiye', 'bill nahi mila', 'need invoice',
+                    'invoice required', 'send invoice', 'invoice bhejo', 'gst invoice',
+                ],
+                'reply_en' => 'Hi, sharing GST invoice {{invoice_number}} for order {{order_id}}.',
+                'reply_hi' => 'सर, ऑर्डर {{order_id}} का GST इनवॉइस {{invoice_number}} भेज रही हूँ।',
+                'after_reply_action' => 'wait_for_customer',
             ],
         ];
     }

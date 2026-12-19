@@ -26,6 +26,7 @@ class NavigationContextResolver
 {
     public function resolve(Request $request, string $pageTitle): NavigationContext
     {
+        $pageTitle = $this->breadcrumbLabel($pageTitle);
         [$menu, $activeItemKey, $breadcrumbSuffix] = $this->resolveRouteContext($request);
         $menuHomeUrl = $this->resolveMenuHomeUrl($request, $menu);
 
@@ -120,6 +121,10 @@ class NavigationContextResolver
     private function resolveRouteContext(Request $request): array
     {
         $hubTab = (string) $request->query('hub_tab', 'today');
+
+        if ($request->routeIs('whatsapp-cloud.auto-replies.*')) {
+            return [null, null, 'WhatsApp Inbox'];
+        }
 
         if ($request->routeIs('whatsapp-cloud.*')) {
             return [null, null, 'WhatsApp Inbox'];
@@ -396,7 +401,21 @@ class NavigationContextResolver
         ?string $menuHomeUrl,
     ): array {
         if ($menu === null) {
-            return [['label' => $pageTitle, 'url' => null]];
+            $titleLabel = $this->breadcrumbLabel($pageTitle);
+            if ($suffix !== null && $suffix !== $pageTitle) {
+                return [
+                    [
+                        'label' => $this->breadcrumbLabel($suffix),
+                        'url' => route('whatsapp-cloud.inbox'),
+                    ],
+                    [
+                        'label' => $titleLabel,
+                        'url' => null,
+                    ],
+                ];
+            }
+
+            return [['label' => $titleLabel, 'url' => null]];
         }
 
         $breadcrumbs = [
@@ -408,7 +427,7 @@ class NavigationContextResolver
 
         if ($suffix !== null) {
             $breadcrumbs[] = [
-                'label' => $suffix,
+                'label' => $this->breadcrumbLabel($suffix),
                 'url' => null,
             ];
 
@@ -422,7 +441,7 @@ class NavigationContextResolver
         }
 
         $breadcrumbs[] = [
-            'label' => $pageTitle,
+            'label' => $this->breadcrumbLabel($pageTitle),
             'url' => null,
         ];
 
@@ -461,6 +480,11 @@ class NavigationContextResolver
         }
 
         return true;
+    }
+
+    private function breadcrumbLabel(string $label): string
+    {
+        return html_entity_decode($label, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
     private function canAccessAdministration(?User $user): bool
