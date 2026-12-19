@@ -31,9 +31,10 @@ class HardwareConfigurableVariantDisplayTest extends TestCase
         $this->assertSame('Mantra MFS 110 1R 1W U', HardwareConfigurableVariantDisplay::forItem($item));
         $this->assertSame('Mantra MFS 110 1R 1W U', HardwareConfigurableVariantDisplay::label($item));
         $this->assertSame(
-            'Mantra MFS 110 1R 1W U (bundled RD #1119)',
+            'Mantra MFS 110 L1 Fingerprint Scanner (1 Year RD Service, 1 Year Warranty, USB OTG)',
             HardwareConfigurableVariantDisplay::invoiceDescription($item, annotateBundledRd: true),
         );
+        $this->assertStringNotContainsString('#1119', HardwareConfigurableVariantDisplay::invoiceDescription($item, annotateBundledRd: true));
     }
 
     public function test_item_110_2_3_c_uses_stored_fks(): void
@@ -41,6 +42,10 @@ class HardwareConfigurableVariantDisplayTest extends TestCase
         $item = $this->item(946, 1121, 1125, 1724, 'Mantra MFS 100 / 110 L1 Fingerprint Scanner');
 
         $this->assertSame('Mantra MFS 110 2R 3W C', HardwareConfigurableVariantDisplay::forItem($item));
+        $this->assertSame(
+            'Mantra MFS 110 L1 Fingerprint Scanner (2 Years RD Service, 3 Years Warranty, Type-C OTG)',
+            HardwareConfigurableVariantDisplay::invoiceDescription($item),
+        );
     }
 
     public function test_item_100_1_2_u_uses_stored_fks(): void
@@ -48,28 +53,93 @@ class HardwareConfigurableVariantDisplayTest extends TestCase
         $item = $this->item(945, 989, 993, 995, 'Mantra MFS 100 / 110 L1 Fingerprint Scanner');
 
         $this->assertSame('Mantra MFS 100 1R 2W U', HardwareConfigurableVariantDisplay::forItem($item));
+        $this->assertSame(
+            'Mantra MFS 100 L1 Fingerprint Scanner (1 Year RD Service, 2 Years Warranty, USB OTG)',
+            HardwareConfigurableVariantDisplay::invoiceDescription($item),
+        );
     }
 
-    public function test_usb_plus_type_c_is_not_invented(): void
+    public function test_rbp3164_usb_plus_type_c_resolves_operator_and_invoice_labels(): void
     {
-        $item = $this->item(946, 1119, 1120, 1127, 'Mantra MFS 100 / 110 L1 Fingerprint Scanner');
+        $item = $this->item(946, 1124, 1125, 1127, 'Mantra MFS 100 / 110 L1 Fingerprint Scanner');
+
+        $this->assertSame('Mantra MFS 110 3R 3W U+C', HardwareConfigurableVariantDisplay::forItem($item));
+        $this->assertSame('Mantra MFS 110 3R 3W U+C', HardwareConfigurableVariantDisplay::operatorLabel($item));
+        $this->assertSame(
+            'Mantra MFS 110 L1 Fingerprint Scanner (3 Years RD Service, 3 Years Warranty, USB+Type-C OTG)',
+            HardwareConfigurableVariantDisplay::invoiceDescription($item, annotateBundledRd: true),
+        );
+        $this->assertStringNotContainsString('#1124', HardwareConfigurableVariantDisplay::invoiceDescription($item, annotateBundledRd: true));
+        $this->assertStringNotContainsString('bundled RD', HardwareConfigurableVariantDisplay::invoiceDescription($item, annotateBundledRd: true));
+    }
+
+    public function test_usb_plus_type_c_option_996_resolves_for_mantra_mfs_100(): void
+    {
+        $item = $this->item(945, 989, 992, 996, 'Mantra MFS 100 / 110 L1 Fingerprint Scanner');
+
+        $this->assertSame('Mantra MFS 100 1R 1W U+C', HardwareConfigurableVariantDisplay::forItem($item));
+        $this->assertSame(
+            'Mantra MFS 100 L1 Fingerprint Scanner (1 Year RD Service, 1 Year Warranty, USB+Type-C OTG)',
+            HardwareConfigurableVariantDisplay::invoiceDescription($item),
+        );
+    }
+
+    public function test_partial_attributes_keep_known_rd_and_warranty_when_otg_is_unknown(): void
+    {
+        $item = $this->item(946, 1124, 1125, 9999, 'Mantra MFS 100 / 110 L1 Fingerprint Scanner');
+
+        $this->assertNull(HardwareConfigurableVariantDisplay::forItem($item));
+        $this->assertSame(
+            'Mantra MFS 110 L1 Fingerprint Scanner (3 Years RD Service, 3 Years Warranty)',
+            HardwareConfigurableVariantDisplay::invoiceDescription($item, annotateBundledRd: true),
+        );
+    }
+
+    public function test_incomplete_variant_keeps_existing_description_for_operator_label(): void
+    {
+        $item = $this->item(946, 1119, null, null, 'Mantra MFS 100 / 110 L1 Fingerprint Scanner');
 
         $this->assertNull(HardwareConfigurableVariantDisplay::forItem($item));
         $this->assertSame(
             'Mantra MFS 100 / 110 L1 Fingerprint Scanner',
             HardwareConfigurableVariantDisplay::label($item),
         );
-    }
-
-    public function test_incomplete_variant_keeps_existing_description(): void
-    {
-        $item = $this->item(946, 1119, null, null, 'Mantra MFS 100 / 110 L1 Fingerprint Scanner');
-
-        $this->assertNull(HardwareConfigurableVariantDisplay::forItem($item));
         $this->assertSame(
-            'Mantra MFS 100 / 110 L1 Fingerprint Scanner (bundled RD #1119)',
+            'Mantra MFS 110 L1 Fingerprint Scanner (1 Year RD Service)',
             HardwareConfigurableVariantDisplay::invoiceDescription($item, annotateBundledRd: true),
         );
+    }
+
+    public function test_unknown_bundled_rd_uses_plain_english_when_annotated(): void
+    {
+        $item = $this->item(951, 88, null, null, 'MSO1300');
+
+        $this->assertSame(
+            'MSO1300 (Bundled RD Service)',
+            HardwareConfigurableVariantDisplay::invoiceDescription($item, annotateBundledRd: true),
+        );
+        $this->assertSame(
+            'MSO1300',
+            HardwareConfigurableVariantDisplay::invoiceDescription($item),
+        );
+        $this->assertStringNotContainsString('#88', HardwareConfigurableVariantDisplay::invoiceDescription($item, annotateBundledRd: true));
+    }
+
+    public function test_non_mantra_bundled_devices_display_rd_warranty_and_otg(): void
+    {
+        $morpho = $this->item(951, 962, 965, 967, 'Morpho MSO 1300 E3 L1 Fingerprint Scanner');
+        $startek = $this->item(970, 982, 985, 987, 'StarTek FM220 L1 Fingerprint Scanner');
+
+        $this->assertSame(
+            'Morpho MSO 1300 E3 L1 Fingerprint Scanner (3 Years RD Service, 3 Years Warranty, USB+Type-C OTG)',
+            HardwareConfigurableVariantDisplay::invoiceDescription($morpho, annotateBundledRd: true),
+        );
+        $this->assertSame(
+            'StarTek FM220 L1 Fingerprint Scanner (3 Years RD Service, 3 Years Warranty, USB+Type-C OTG)',
+            HardwareConfigurableVariantDisplay::invoiceDescription($startek, annotateBundledRd: true),
+        );
+        $this->assertNull(HardwareConfigurableVariantDisplay::forItem($morpho));
+        $this->assertSame('Morpho MSO 1300 E3 L1 Fingerprint Scanner', HardwareConfigurableVariantDisplay::label($morpho));
     }
 
     public function test_non_mfs_model_is_unchanged(): void

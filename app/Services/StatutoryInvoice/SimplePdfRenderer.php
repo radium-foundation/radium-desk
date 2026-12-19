@@ -5,6 +5,7 @@ namespace App\Services\StatutoryInvoice;
 use App\Enums\StatutoryInvoiceChannel;
 use App\Services\StatutoryInvoice\Data\StatutoryInvoicePdfPayload;
 use App\Support\Inventory\PosSalePaymentState;
+use App\Support\StatutoryInvoice\CustomerFacingPaymentMode;
 
 class SimplePdfRenderer
 {
@@ -1217,7 +1218,7 @@ class SimplePdfRenderer
             $cols[] = ['Payment Status', $unpaid ? 'UNPAID' : 'Paid'];
         }
         if ($method !== '') {
-            $cols[] = ['Mode of Payment', $this->display($method)];
+            $cols[] = ['Mode of Payment', $this->display(CustomerFacingPaymentMode::label($method))];
         }
         $reference = trim((string) ($payload->paymentReference ?? ''));
         if (

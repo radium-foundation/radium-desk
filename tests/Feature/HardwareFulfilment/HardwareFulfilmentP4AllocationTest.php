@@ -17,8 +17,8 @@ use App\Models\InventoryUserBranch;
 use App\Models\OutboxEvent;
 use App\Models\StatutoryInvoice;
 use App\Models\User;
-use App\Services\HardwareFulfilment\HardwareFulfilmentCallbackOutboxWriter;
 use App\Services\ChannelIngest\ChannelIngestAuthenticator;
+use App\Services\HardwareFulfilment\HardwareFulfilmentCallbackOutboxWriter;
 use App\Services\HardwareFulfilment\HardwareFulfilmentEligibility;
 use App\Services\HardwareFulfilment\HardwareFulfilmentInvoiceService;
 use App\Services\HardwareFulfilment\HardwareFulfilmentWorkflowService;
@@ -302,7 +302,8 @@ class HardwareFulfilmentP4AllocationTest extends TestCase
         $pdf = app(StatutoryDocumentService::class)->binary($invoice->document);
 
         $this->assertSame(1, $invoice->items->count());
-        $this->assertStringContainsString('bundled RD #88', (string) $invoice->items->first()?->description);
+        $this->assertStringContainsString('Bundled RD Service', (string) $invoice->items->first()?->description);
+        $this->assertStringNotContainsString('bundled RD #88', (string) $invoice->items->first()?->description);
         $this->assertSame(3049.0, (float) $invoice->items->first()?->line_total);
         $this->assertStringContainsString('SN-P4-110', $pdf);
         $this->assertSame(['SN-P4-110'], $fulfilment->fresh()->metadata['invoice_serials'] ?? []);
