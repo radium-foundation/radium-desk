@@ -1,3 +1,12 @@
+## 4.2.208 — 2026-12-19 — Gmail internalDate for inbound email received_at (P25 / PR #691)
+
+- **P25 (PR #691):** `InboundEmailReceivedAtResolver` prefers Gmail `internalDate` for inbound `received_at`; safer RFC `Date` fallback and weekday-safe header parsing.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- DB backup **`20261219T124129Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Pre-RIP: **`RIP-191226-1812-radium-desk-pre-v42208-p25-a681b3a`** (live **`a681b3ac5`** / `v4.2.207`).
+- Rollback target: **v4.2.207** / **`a681b3ac5`** (short **`a681b3a`**).
+- Application merge (PR #691 squash): **`92a35deb21121270793d7bffc86fcb48b13e9c66`** (short **`92a35de`**).
+
 ## 4.2.207 — 2026-12-19 — WhatsApp Ira label, Q&A auto-replies (seeded dark), thread notes, bubble wrap fix (P20/P21/P22 / PR #690)
 
 - **P20/P22 (PR #690):** WhatsApp inbox shows **Ira** label on auto-reply bubbles; same-language Phase 1 Q&A rules via `whatsapp:seed-qa-rules` (14 rules; `META_WHATSAPP_QA_AUTO_REPLY_ENABLED` stays **false** until Owner review).
