@@ -31,6 +31,7 @@ class InboxPerformanceService
         private readonly WhatsAppCloudInboxService $whatsAppInboxService,
         private readonly EmailInboxService $emailInboxService,
         private readonly InboxAcknowledgmentDetector $ackDetector,
+        private readonly WhatsAppInboundNeedsReplyNoiseFilter $whatsAppNeedsReplyNoiseFilter,
         private readonly AgentPerformanceWindowResolver $agentPerformanceWindows,
         private readonly StaffDisplayNames $staffDisplayNames = new StaffDisplayNames,
     ) {}
@@ -540,18 +541,14 @@ class InboxPerformanceService
         $deadline = $dismissedAt->copy()->addHours(24);
         $inbounds = WhatsAppCloudMessage::query()
             ->where('wa_id', $waId)
-            ->actionableInbound()
+            ->where('direction', 'inbound')
             ->where('created_at', '>', $dismissedAt)
             ->where('created_at', '<=', $deadline)
             ->orderBy('created_at')
-            ->get(['body', 'created_at', 'direction', 'wa_id', 'message_type']);
+            ->get();
 
         foreach ($inbounds as $message) {
-            if ($message->isNonActionableInbound()) {
-                continue;
-            }
-
-            if ($this->ackDetector->isWhatsAppClosingAck($message)) {
+            if (! $this->whatsAppNeedsReplyNoiseFilter->isNeedsReplyActionable($message)) {
                 continue;
             }
 

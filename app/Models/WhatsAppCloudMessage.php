@@ -14,6 +14,7 @@ class WhatsAppCloudMessage extends Model
         'reaction',
         'system',
         'request_welcome',
+        'sticker',
     ];
 
     protected $table = 'whatsapp_cloud_messages';

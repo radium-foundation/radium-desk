@@ -61,7 +61,7 @@ class InboxP18PerformanceAndAckTest extends TestCase
         $this->assertTrue($detector->isWhatsAppClosingAck($ack));
     }
 
-    public function test_closing_ack_threads_suppress_red_sla_dot_on_whatsapp_inbox(): void
+    public function test_closing_ack_after_human_reply_drops_thread_from_needs_reply_queue(): void
     {
         $agent = $this->supportAgent();
         $tz = config('app.timezone');
@@ -71,18 +71,16 @@ class InboxP18PerformanceAndAckTest extends TestCase
         $this->waMessage('outbound', 'wamid.P18-OUT', 'Answer', Carbon::parse('2026-07-06 10:55:00', $tz), false, $agent->id);
         $this->waMessage('inbound', 'wamid.P18-ACK', '👍', Carbon::parse('2026-07-06 11:20:00', $tz));
 
-        $payload = app(WhatsAppCloudInboxService::class)->threads(
+        $service = app(WhatsAppCloudInboxService::class);
+        $payload = $service->threads(
             tab: 'customers',
             needsReplyOnly: true,
             preferredWaId: self::WA_ID,
         );
 
-        $this->assertNotEmpty($payload['threads']);
-        $thread = $payload['threads'][0];
-        $this->assertTrue($thread['needs_reply']);
-        $this->assertTrue($thread['is_closing_ack']);
-        $this->assertSame('wa-inbox-dot--closing-ack', $thread['sla_dot_class']);
-        $this->assertNotSame('wa-inbox-dot--delayed', $thread['sla_dot_class']);
+        $this->assertSame(0, (int) $payload['needs_reply_count']);
+        $this->assertSame([], collect($payload['threads'])->pluck('wa_id')->all());
+        $this->assertSame(0, (int) $service->needsReplyCounts()['total']);
 
         Carbon::setTestNow();
     }

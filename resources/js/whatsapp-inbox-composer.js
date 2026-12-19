@@ -283,8 +283,10 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
 
             const shortcut = (item.shortcut || '').toLowerCase();
             const label = (item.label || '').toLowerCase();
+            const body = (item.body || '').toLowerCase();
 
-            return shortcut.startsWith(filter) || label.includes(filter) || shortcut.includes(filter);
+            return shortcut.startsWith(filter) || label.includes(filter) || shortcut.includes(filter)
+                || body.includes(filter);
         });
         slashItems = items;
         slashActiveIndex = 0;
