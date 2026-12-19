@@ -1,3 +1,12 @@
+## 4.2.212 — 2026-12-20 — Hourly smart Gmail Spam rescue (P1 / PR #695)
+
+- **P1 (PR #695):** Read-only Gmail Spam rescue for matched customer mail (existing customer email or Radium order ID in subject/body); scheduled hourly 9 AM–7 PM IST via `inbound-email:rescue-gmail-spam`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change.
+- DB backup **`20261219T193913Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Pre-RIP: **`RIP-201226-0109-radium-desk-pre-v42212-p2-fef2c88`** (live **`fef2c881027abc04543927b6ce1cbdb1aff15a65`** / `v4.2.211`).
+- Rollback target: **v4.2.211** / **`fef2c881027abc04543927b6ce1cbdb1aff15a65`** (short **`fef2c881`**).
+- Application merge (PR #695 squash): **`6b930a3dfddb0cb4d91b0e8496c83f49df1d0464`** (short **`6b930a3`**).
+
 ## 4.2.211 — 2026-12-19 — Compact HTML Telegram owner digests + AWO/AWOC (P31/P32 / PR #694)
 
 - **P31/P32 (PR #694):** Compact `<pre>` HTML owner morning/evening Telegram digests; AWO/AWOC counts; evening health fixes (WhatsApp Cloud, uptime clamp); Cashfree row shows missing orders; Extra footer includes overtime labels.
