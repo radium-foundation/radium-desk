@@ -53,6 +53,22 @@ final class AwOrderDailyCountService
             ->count();
     }
 
+    /**
+     * AW- service references completed (assigned) in the IST report day.
+     */
+    public function countCompletedForReportDate(Carbon $reportDateIst): int
+    {
+        [$start, $end] = $this->halfOpenBoundsForReportDate($reportDateIst);
+
+        return Order::query()
+            ->whereNull('deleted_at')
+            ->where('transaction_id', 'like', 'AW-%')
+            ->whereNotNull('completed_at')
+            ->where('completed_at', '>=', $start->format('Y-m-d H:i:s'))
+            ->where('completed_at', '<', $end->format('Y-m-d H:i:s'))
+            ->count();
+    }
+
     public function countCorrectionsForReportDate(Carbon $reportDateIst): int
     {
         [$start, $end] = $this->halfOpenBoundsForReportDate($reportDateIst);
@@ -69,13 +85,13 @@ final class AwOrderDailyCountService
         $tz = $this->reportingTimezone();
         $dateLabel = $reportDateIst->copy()->timezone($tz)->toDateString();
         $awocDateLabel = $reportDateIst->copy()->timezone($tz)->format('d M');
-        $correctionCount = $this->countCorrectionsForReportDate($reportDateIst);
+        $completedCount = $this->countCompletedForReportDate($reportDateIst);
 
         return implode("\n", [
             'AW- order summary (Service Reference)',
             "Report date: {$dateLabel} ({$tz})",
             "Orders created: {$count}",
-            "AWOC: {$correctionCount} ({$awocDateLabel})",
+            "AWOC: {$completedCount} ({$awocDateLabel})",
         ]);
     }
 }

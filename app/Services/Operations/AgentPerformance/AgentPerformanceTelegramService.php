@@ -85,8 +85,11 @@ final class AgentPerformanceTelegramService
         $sundayError = $sundayDuty['formatted'] ? $this->groupFormatter->chunkError : null;
         $groupContext = $sendGroup ? $this->groupContext($window, $report) : null;
         $groupMessages = $sendGroup ? $this->groupFormatter->chunks($report, $groupContext) : [];
+        $superadminContext = $sendOwner && $window->period === 'daily'
+            ? $this->groupContext($window, $report)
+            : null;
         $superadminMessages = $sendOwner
-            ? $this->superAdminFormatter->chunks($report)
+            ? $this->superAdminFormatter->chunks($report, $superadminContext)
             : [];
 
         $base = [
@@ -216,6 +219,7 @@ final class AgentPerformanceTelegramService
                         return trim((string) $recipient->fresh()?->telegram_chat_id) !== '';
                     },
                     chatIdResolver: fn (): string => trim((string) $recipient->fresh()?->telegram_chat_id),
+                    parseMode: 'HTML',
                 );
                 $this->count($outcome, $sent, $skipped, $failed);
             }

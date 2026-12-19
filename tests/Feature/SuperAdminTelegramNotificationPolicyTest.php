@@ -245,13 +245,14 @@ class SuperAdminTelegramNotificationPolicyTest extends TestCase
         $morningReport = app(IraOwnerIntelligenceService::class)->buildMorningReport();
         $morningMessage = implode("\n", app(IraOwnerReportFormatter::class)->formatTelegramMessages($morningReport, 'Ravi'));
 
-        $this->assertStringContainsString('Refunds: 1 pending approval, 1 pending execution', $morningMessage);
+        $this->assertStringContainsString('Refunds (App / Exec)', $morningMessage);
+        $this->assertStringContainsString('1 / 1', $morningMessage);
 
         $eveningReport = app(IraOwnerIntelligenceService::class)->buildEveningReport();
         $eveningMessage = implode("\n", app(IraOwnerReportFormatter::class)->formatTelegramMessages($eveningReport, 'Ravi'));
 
-        $this->assertStringContainsString('Refunds: 1 pending approval, 1 pending execution', $eveningMessage);
-        $this->assertStringContainsString('submitted today', $eveningMessage);
+        $this->assertStringContainsString('Refunds (App/Exec/New)', $eveningMessage);
+        $this->assertStringContainsString('1/1/', $eveningMessage);
     }
 
     private function createOwnerWithTelegram(string $chatId): User

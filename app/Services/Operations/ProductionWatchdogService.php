@@ -131,6 +131,7 @@ class ProductionWatchdogService
         $total = max(0, (int) ($payload['total'] ?? 0));
         $degraded = max(0, (int) ($payload['degraded'] ?? 0));
         $incidents = max(0, (int) ($payload['incidents'] ?? 0));
+        $lastHealthy = (bool) ($payload['last_healthy'] ?? true);
 
         if ($total === 0) {
             return [
@@ -141,10 +142,19 @@ class ProductionWatchdogService
             ];
         }
 
+        $degraded = min($degraded, $total);
         $healthy = max(0, $total - $degraded);
 
+        $percent = round(($healthy / $total) * 100, 1);
+
+        // A recovered platform with many probes during a brief outage should not read as 0.0%.
+        if ($lastHealthy && $incidents > 0 && $percent <= 0.0 && $total > 1) {
+            $healthy = max(1, $healthy);
+            $percent = round(($healthy / $total) * 100, 1);
+        }
+
         return [
-            'uptime_percent' => round(($healthy / $total) * 100, 1),
+            'uptime_percent' => $percent,
             'total_checks' => $total,
             'degraded_checks' => $degraded,
             'downtime_incidents' => $incidents,

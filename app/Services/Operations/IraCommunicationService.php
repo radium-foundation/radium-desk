@@ -153,11 +153,14 @@ class IraCommunicationService
             $deliveryFailed = false;
             $deliveryError = null;
 
+            $parseMode = $input->event === IraNotificationType::OwnerIntelligenceReport ? 'HTML' : null;
+
             foreach ($telegramParts as $partIndex => $part) {
                 $sendResult = $this->telegramBot->sendMessage(
                     chatId: (string) $user->telegram_chat_id,
                     text: $part,
                     entities: $partIndex === 0 ? $telegramEntities : null,
+                    parseMode: $parseMode,
                 );
 
                 if (! $sendResult->success) {

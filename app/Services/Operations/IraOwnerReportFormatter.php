@@ -9,6 +9,8 @@ class IraOwnerReportFormatter
 {
     public const TELEGRAM_MAX_LENGTH = 3800;
 
+    private const PRE_LINE_WIDTH = 34;
+
     public function __construct(
         private readonly IraBriefingFormatter $briefingFormatter,
     ) {}
@@ -22,286 +24,292 @@ class IraOwnerReportFormatter
         ?Carbon $at = null,
     ): array {
         $at = ($at ?? now())->timezone(config('app.timezone'));
-        $greeting = $this->briefingFormatter->greeting($recipientFirstName, $at);
 
-        $sections = $report->period === 'evening'
-            ? $this->eveningSections($report, $greeting)
-            : $this->morningSections($report, $greeting);
+        $body = $report->period === 'evening'
+            ? $this->renderEvening($report, $at)
+            : $this->renderMorning($report, $at);
 
-        return $this->splitIntoTelegramParts($sections);
+        return $this->chunkHtmlMessage($body);
     }
 
-    /**
-     * @return list<string>
-     */
-    private function morningSections(IraOwnerReportData $report, string $greeting): array
+    private function renderMorning(IraOwnerReportData $report, Carbon $at): string
     {
         $team = $report->team;
         $operations = $report->operations;
         $previousDay = $report->previousDay;
+        $dateLabel = $at->format('j M');
 
-        $sections = [
-            $greeting,
-            '',
-            '📋 Owner Intelligence — Morning',
-            '',
-            '👥 Team',
-            $this->bullet('Present: '.$this->nameSummary($team['present'] ?? [])),
-            $this->bullet('Absent: '.$this->nameSummary($team['absent'] ?? [])),
-            $this->bullet('On leave: '.$this->nameSummary($team['on_leave'] ?? [])),
-            $this->bullet('Late arrivals: '.$this->nameSummary($team['late_arrivals'] ?? [])),
-            $this->bullet('Pending leave approvals: '.(int) ($team['pending_leave_approvals'] ?? 0)),
-            '',
-            '📊 Operations',
-            $this->bullet('Open cases: '.(int) ($operations['open_cases'] ?? 0)),
-            $this->bullet('SLA risk: '.(int) ($operations['sla_overdue'] ?? 0).' overdue, '.(int) ($operations['sla_warning'] ?? 0).' warning'),
-            $this->bullet('Overdue cases: '.(int) ($operations['overdue_cases'] ?? 0)),
-            $this->bullet('Escalations pending: '.(int) ($operations['escalations_pending'] ?? 0)),
-            $this->bullet('Unassigned important: '.(int) ($operations['unassigned_important'] ?? 0)),
-            $this->refundSummaryBullet($operations),
+        $opsRows = [
+            $this->preRow('OPS & ORDERS', 'VALUE', true),
+            $this->preRow('Open cases', (string) (int) ($operations['open_cases'] ?? 0)),
+            $this->preRow('Overdue (SLA)', (string) (int) ($operations['sla_overdue'] ?? 0)),
+            $this->preRow('Waiting customers', (string) (int) ($operations['waiting_customers'] ?? 0)),
+            $this->preRow(
+                'Escalations / Unassigned',
+                (int) ($operations['escalations_pending'] ?? 0).' / '.(int) ($operations['unassigned_important'] ?? 0),
+            ),
+            $this->preRow(
+                'Refunds (App / Exec)',
+                (int) ($operations['refunds_pending_approval'] ?? 0).' / '.(int) ($operations['refunds_pending_execution'] ?? 0),
+            ),
+            $this->preRow(
+                'Carry forward ('.$this->carryForwardLabel($at).')',
+                (string) (int) ($previousDay['unresolved_carry_forward'] ?? 0),
+            ),
+            $this->preRow(
+                'AWO  ('.($operations['awo_date_label'] ?? $dateLabel).')',
+                (string) (int) ($operations['awo_count'] ?? 0),
+            ),
+            $this->preRow(
+                'AWOC ('.($operations['awo_date_label'] ?? $dateLabel).')',
+                (string) (int) ($operations['awoc_count'] ?? 0),
+            ),
         ];
 
-        if ((int) ($operations['waiting_customers'] ?? 0) > 0) {
-            $sections[] = $this->bullet('Waiting customers: '.(int) $operations['waiting_customers']);
+        $teamRows = [
+            $this->preRow('TEAM', 'COUNT', true),
+            $this->preRow('Present', (string) count($team['present'] ?? [])),
+            $this->preRow('Absent', (string) count($team['absent'] ?? [])),
+            $this->preRow('On leave', (string) count($team['on_leave'] ?? [])),
+            $this->preRow('Late arrivals', (string) count($team['late_arrivals'] ?? [])),
+            $this->preRow('Pending leave', (string) (int) ($team['pending_leave_approvals'] ?? 0)),
+        ];
+
+        $footer = [];
+        $this->appendNameLine($footer, 'Leave', $team['on_leave'] ?? []);
+        $this->appendNameLine($footer, 'Absent', $team['absent'] ?? []);
+        $this->appendNameLine($footer, 'Late', $team['late_arrivals'] ?? [], cap: 3);
+
+        $loadFlag = trim((string) ($operations['load_flag'] ?? ''));
+        if ($loadFlag !== '') {
+            $footer[] = 'Load flag: '.$this->escape($loadFlag);
         }
 
-        $sections[] = '';
-        $sections[] = '📅 Previous day';
-        $sections[] = $this->bullet('Unresolved carry forward: '.(int) ($previousDay['unresolved_carry_forward'] ?? 0));
+        $footer[] = 'AWO: AW- orders created · AWOC: AW- completed';
 
-        $criticalEvents = $previousDay['critical_events'] ?? [];
-
-        if ($criticalEvents === []) {
-            $sections[] = $this->bullet('Critical events: none flagged');
-        } else {
-            foreach ($criticalEvents as $event) {
-                $sections[] = $this->bullet((string) $event);
-            }
-        }
-
-        return $sections;
+        return $this->composeHtml(
+            header: "Morning Brief · {$dateLabel} · 08:00 IST",
+            preBlocks: [$opsRows, $teamRows],
+            footer: $footer,
+        );
     }
 
-    /**
-     * @return list<string>
-     */
-    private function eveningSections(IraOwnerReportData $report, string $greeting): array
+    private function renderEvening(IraOwnerReportData $report, Carbon $at): string
     {
         $team = $report->team;
         $operations = $report->operations;
         $attendance = $report->attendance;
         $people = $report->people;
+        $dateLabel = $at->format('j M');
 
-        $sections = [
-            $greeting,
-            '',
-            '📈 Owner Performance — Evening',
-            '',
-            '👥 Team discipline',
-            $this->bullet('On-time logins: '.(int) ($attendance['on_time_logins'] ?? 0)),
-            $this->bullet('Late logins: '.(int) ($attendance['late_logins'] ?? 0)),
-            $this->bullet('Manual logouts: '.(int) ($attendance['manual_logouts'] ?? 0)),
-            $this->bullet('Away timeouts: '.(int) ($attendance['timeout_events'] ?? 0)),
-            $this->bullet('Present today: '.$this->nameSummary($team['present'] ?? [])),
-            $this->bullet('On leave: '.$this->nameSummary($team['on_leave'] ?? [])),
+        $opsRows = [
+            $this->preRow('TODAY\'S OPS', 'VALUE', true),
+            $this->preRow(
+                'Cases (New / Closed)',
+                (int) ($operations['cases_created'] ?? 0).' / '.(int) ($operations['cases_closed'] ?? 0),
+            ),
+            $this->preRow(
+                'Pending / Overdue',
+                (int) ($operations['open_cases'] ?? 0).' / '.(int) ($operations['sla_overdue'] ?? 0),
+            ),
+            $this->preRow('Waiting customers', (string) (int) ($operations['waiting_customers'] ?? 0)),
+            $this->preRow(
+                'Refunds (App/Exec/New)',
+                (int) ($operations['refunds_pending_approval'] ?? 0).'/'
+                .(int) ($operations['refunds_pending_execution'] ?? 0).'/'
+                .(int) ($operations['refunds_submitted_today'] ?? 0),
+            ),
+            $this->preRow(
+                'AWO  (Today)',
+                (string) (int) ($operations['awo_count'] ?? 0),
+            ),
+            $this->preRow(
+                'AWOC (Today)',
+                (string) (int) ($operations['awoc_count'] ?? 0),
+            ),
+            $this->preRow(
+                'Team (OnTime / Late)',
+                (int) ($attendance['on_time_logins'] ?? 0).' / '.(int) ($attendance['late_logins'] ?? 0),
+            ),
         ];
 
-        $extraWorking = $attendance['extra_working_members'] ?? [];
+        $healthRows = $this->systemHealthRows($report->systemHealth);
 
-        if ($extraWorking !== []) {
-            $sections[] = '';
-            $sections[] = '⏱ Extra working';
-            foreach ($extraWorking as $member) {
-                $sections[] = $this->bullet(
-                    ($member['name'] ?? 'Unknown').': '.($member['overtime_label'] ?? '—'),
-                );
-            }
+        $footer = [];
+        $footer[] = 'Top: '.$this->peopleCompact($people['highlights'] ?? [], highlight: true);
+        $footer[] = 'Watch: '.$this->peopleCompact($people['bottlenecks'] ?? [], highlight: false);
+
+        $leaveNames = $this->firstNames($team['on_leave'] ?? []);
+        $leaveLine = 'Leave: '.($leaveNames === [] ? 'none' : implode(', ', array_map($this->escape(...), $leaveNames)));
+        $extra = $this->extraWorkingCompact($attendance['extra_working_members'] ?? []);
+        if ($extra !== null) {
+            $leaveLine .= '  ·  Extra: '.$extra;
         }
+        $footer[] = $leaveLine;
 
-        $awayTimeouts = $attendance['away_timeout_members'] ?? [];
-
-        if ($awayTimeouts !== []) {
-            $sections[] = '';
-            $sections[] = '⏸ Away / timeout';
-            foreach ($awayTimeouts as $member) {
-                $sections[] = $this->bullet(
-                    ($member['name'] ?? 'Unknown').': '.(int) ($member['timeout_count'] ?? 0).' timeout(s)',
-                );
-            }
-        }
-
-        $sections[] = '';
-        $sections[] = '📊 Operations';
-        $sections[] = $this->bullet('Cases created: '.(int) ($operations['cases_created'] ?? 0));
-        $sections[] = $this->bullet('Cases closed: '.(int) ($operations['cases_closed'] ?? 0));
-        $sections[] = $this->bullet('Pending cases: '.(int) ($operations['open_cases'] ?? 0));
-        $sections[] = $this->bullet('Escalated today: '.(int) ($operations['escalated_today'] ?? 0));
-        $sections[] = $this->bullet('SLA risk: '.(int) ($operations['sla_overdue'] ?? 0).' overdue, '.(int) ($operations['sla_warning'] ?? 0).' warning');
-        $sections[] = $this->refundSummaryBullet($operations, includeSubmittedToday: true);
-
-        if ((int) ($operations['waiting_customers'] ?? 0) > 0) {
-            $sections[] = $this->bullet('Customer waiting: '.(int) $operations['waiting_customers']);
-        }
-
-        $highlights = $people['highlights'] ?? [];
-        $bottlenecks = $people['bottlenecks'] ?? [];
-
-        $sections[] = '';
-        $sections[] = '👤 People';
-
-        if ($highlights === []) {
-            $sections[] = $this->bullet('Highlights: steady day');
-        } else {
-            $sections[] = 'Highlights:';
-            foreach ($highlights as $item) {
-                $sections[] = $this->bullet(
-                    ($item['name'] ?? 'Unknown').' — '.(int) ($item['value'] ?? 0).' '.($item['metric'] ?? ''),
-                );
-            }
-        }
-
-        if ($bottlenecks === []) {
-            $sections[] = $this->bullet('Bottlenecks: none flagged');
-        } else {
-            $sections[] = 'Needs attention:';
-            foreach ($bottlenecks as $item) {
-                $sections[] = $this->bullet(
-                    ($item['name'] ?? 'Unknown').' — '.(int) ($item['value'] ?? 0).' '.($item['metric'] ?? ''),
-                );
-            }
-        }
-
-        $sections = [...$sections, ...$this->systemHealthSections($report->systemHealth)];
-
-        return $sections;
+        return $this->composeHtml(
+            header: "Evening Brief · {$dateLabel} · 20:00 IST",
+            preBlocks: [$opsRows, $healthRows],
+            footer: $footer,
+        );
     }
 
     /**
      * @param  array<string, mixed>  $systemHealth
      * @return list<string>
      */
-    private function systemHealthSections(array $systemHealth): array
+    private function systemHealthRows(array $systemHealth): array
     {
         if ($systemHealth === []) {
-            return [];
+            return [
+                $this->preRow('SYSTEM HEALTH', 'STATUS', true),
+                $this->preRow('Uptime', '—'),
+            ];
         }
 
         $webhooks = is_array($systemHealth['webhook_health'] ?? null) ? $systemHealth['webhook_health'] : [];
         $queue = is_array($systemHealth['queue_health'] ?? null) ? $systemHealth['queue_health'] : [];
-        $automation = is_array($systemHealth['automation_executions'] ?? null) ? $systemHealth['automation_executions'] : [];
         $cashfree = is_array($systemHealth['cashfree_reconciliation'] ?? null) ? $systemHealth['cashfree_reconciliation'] : [];
         $bonvoice = is_array($systemHealth['bonvoice_calls'] ?? null) ? $systemHealth['bonvoice_calls'] : [];
         $whatsapp = is_array($systemHealth['whatsapp_delivery'] ?? null) ? $systemHealth['whatsapp_delivery'] : [];
         $radiumbox = is_array($systemHealth['radiumbox'] ?? null) ? $systemHealth['radiumbox'] : [];
 
-        $sections = [
-            '',
-            '🛡 System Health',
-            $this->bullet(sprintf(
-                'Uptime: %.1f%% (%d incident(s))',
-                (float) ($systemHealth['uptime_percent'] ?? 100),
-                (int) ($systemHealth['downtime_incidents'] ?? 0),
-            )),
-            $this->bullet(sprintf(
-                'Webhooks today — CF: %d ok / %d fail, BV: %d ok / %d fail',
-                (int) ($webhooks['cashfree_processed'] ?? 0),
-                (int) ($webhooks['cashfree_failed'] ?? 0),
-                (int) ($webhooks['bonvoice_processed'] ?? 0),
-                (int) ($webhooks['bonvoice_failed'] ?? 0),
-            )),
-            $this->queueHealthBullet($queue),
-            $this->bullet(sprintf(
-                'Automation: %d run, %d ok, %d failed',
-                (int) ($automation['total'] ?? 0),
-                (int) ($automation['success'] ?? 0),
-                (int) ($automation['failed'] ?? 0),
-            )),
-            $this->bullet(sprintf(
-                'Cashfree today: %d paid, %d desk, %d missing',
-                (int) ($cashfree['successful_payments'] ?? 0),
-                (int) ($cashfree['desk_orders'] ?? 0),
-                (int) ($cashfree['missing_orders'] ?? 0),
-            )),
-            $this->bullet(sprintf(
-                'BonVoice: %d calls (%d inbound, %d missed)',
-                (int) ($bonvoice['total'] ?? 0),
-                (int) ($bonvoice['inbound'] ?? 0),
-                (int) ($bonvoice['missed'] ?? 0),
-            )),
-            $this->bullet(sprintf(
-                'WhatsApp: %d sent, %d delivered, %d failed',
-                (int) ($whatsapp['sent'] ?? 0),
-                (int) ($whatsapp['delivered'] ?? 0),
-                (int) ($whatsapp['failed'] ?? 0),
-            )),
-            $this->bullet($this->radiumBoxHealthLine($radiumbox)),
+        $cfFail = (int) ($webhooks['cashfree_failed'] ?? 0);
+        $bvFail = (int) ($webhooks['bonvoice_failed'] ?? 0);
+        $webhookLine = "CF {$cfFail}f · BV {$bvFail}f";
+
+        $queueFailed = (int) ($queue['actionable_failed'] ?? 0);
+        $queueStatus = (string) ($queue['status'] ?? 'Unknown');
+        $queueLine = $queueStatus.' ('.$queueFailed.' fail)';
+
+        $paid = (int) ($cashfree['successful_payments'] ?? 0);
+        $missing = (int) ($cashfree['missing_orders'] ?? 0);
+
+        $iraReplies = (int) ($whatsapp['ira_replies'] ?? 0);
+        $waSent = (int) ($whatsapp['sent'] ?? 0);
+
+        $rbRate = (float) ($radiumbox['success_rate_24h'] ?? 0);
+
+        return [
+            $this->preRow('SYSTEM HEALTH', 'STATUS', true),
+            $this->preRow('Uptime', sprintf('%.1f%%', (float) ($systemHealth['uptime_percent'] ?? 100))),
+            $this->preRow('Cashfree', "{$paid} paid / {$missing} miss"),
+            $this->preRow('Webhooks', $webhookLine),
+            $this->preRow(
+                'BonVoice',
+                (int) ($bonvoice['inbound'] ?? 0).' in · '.(int) ($bonvoice['missed'] ?? 0).' miss',
+            ),
+            $this->preRow('WhatsApp', "{$waSent} sent · {$iraReplies} Ira"),
+            $this->preRow('RadiumBox', sprintf('%.0f%% (24h)', $rbRate)),
+            $this->preRow('Queue', $queueLine),
         ];
-
-        return $sections;
     }
 
     /**
-     * @param  array<string, mixed>  $queue
+     * @param  list<list<string>>  $preBlocks
+     * @param  list<string>  $footer
      */
-    private function queueHealthBullet(array $queue): string
+    private function composeHtml(string $header, array $preBlocks, array $footer): string
     {
-        if (array_key_exists('actionable_failed', $queue)) {
-            return $this->bullet(sprintf(
-                'Queue: %s (%d failed in %dh · %d archived dead-letter)',
-                (string) ($queue['status'] ?? 'Unknown'),
-                (int) $queue['actionable_failed'],
-                (int) ($queue['window_hours'] ?? 48),
-                (int) ($queue['archived_dead_letter'] ?? 0),
-            ));
+        $parts = [$this->escape($header)];
+
+        foreach ($preBlocks as $rows) {
+            $parts[] = '<pre>'."\n".implode("\n", $rows)."\n".'</pre>';
         }
 
-        return $this->bullet(sprintf(
-            'Queue: %s — %s',
-            (string) ($queue['status'] ?? 'Unknown'),
-            (string) ($queue['detail'] ?? ''),
-        ));
-    }
-
-    /**
-     * @param  array<string, mixed>  $radiumbox
-     */
-    private function radiumBoxHealthLine(array $radiumbox): string
-    {
-        $line = sprintf(
-            'RadiumBox: %d failed (24h), %.1f%% success (24h)',
-            (int) ($radiumbox['failed_syncs'] ?? 0),
-            (float) ($radiumbox['success_rate_24h'] ?? 0),
-        );
-
-        $historical = (int) ($radiumbox['historical_failed_syncs'] ?? 0);
-        if ($historical > 0) {
-            $line .= sprintf(' · %d historical', $historical);
+        foreach ($footer as $line) {
+            if (trim($line) !== '') {
+                $parts[] = $line;
+            }
         }
 
-        return $line;
+        return implode("\n\n", $parts);
     }
 
     /**
-     * @param  list<string>  $lines
      * @return list<string>
      */
-    private function splitIntoTelegramParts(array $lines): array
+    private function chunkHtmlMessage(string $message): array
     {
-        $message = implode("\n", $lines);
-        $maxLength = self::TELEGRAM_MAX_LENGTH;
-
-        if (strlen($message) <= $maxLength) {
+        if (strlen($message) <= self::TELEGRAM_MAX_LENGTH) {
             return [$message];
         }
 
+        $segments = preg_split('/(<pre>.*?<\/pre>)/s', $message, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [$message];
+        $chunks = [];
+        $current = '';
+
+        foreach ($segments as $segment) {
+            if ($this->appendSegment($current, $segment, $chunks)) {
+                $current = '';
+            } elseif (strlen($segment) > self::TELEGRAM_MAX_LENGTH && ! str_contains($segment, '<pre>')) {
+                foreach ($this->chunkPlainLines($segment) as $lineChunk) {
+                    if ($this->appendSegment($current, $lineChunk, $chunks)) {
+                        $current = '';
+                    } else {
+                        $current = $lineChunk;
+                    }
+                }
+            } else {
+                $current = $segment;
+            }
+        }
+
+        if ($current !== '') {
+            if (strlen($current) <= self::TELEGRAM_MAX_LENGTH) {
+                $chunks[] = $current;
+            } else {
+                $chunks = [...$chunks, ...$this->chunkPlainLines($current)];
+            }
+        }
+
+        return $chunks === [] ? [''] : $chunks;
+    }
+
+    /**
+     * @param  list<string>  $chunks
+     */
+    private function appendSegment(string $current, string $segment, array &$chunks): bool
+    {
+        $candidate = $current === '' ? $segment : $current."\n\n".$segment;
+
+        if (strlen($candidate) <= self::TELEGRAM_MAX_LENGTH && $this->preTagsBalanced($candidate)) {
+            if ($current !== '') {
+                $chunks[] = $current;
+            }
+            $chunks[] = $segment;
+
+            return true;
+        }
+
+        if ($current !== '' && strlen($current) <= self::TELEGRAM_MAX_LENGTH) {
+            $chunks[] = $current;
+
+            return false;
+        }
+
+        if ($current !== '') {
+            $chunks = [...$chunks, ...$this->chunkPlainLines($current)];
+
+            return false;
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function chunkPlainLines(string $text): array
+    {
         $parts = [];
         $current = '';
 
-        foreach ($lines as $line) {
-            $candidate = $current === '' ? $line : $current."\n".$line;
+        foreach (preg_split("/\r\n|\n|\r/", $text) ?: [] as $line) {
+            $trial = $current === '' ? $line : $current."\n".$line;
 
-            if (strlen($candidate) <= $maxLength) {
-                $current = $candidate;
+            if (strlen($trial) <= self::TELEGRAM_MAX_LENGTH) {
+                $current = $trial;
 
                 continue;
             }
@@ -310,13 +318,20 @@ class IraOwnerReportFormatter
                 $parts[] = $current;
             }
 
-            if (strlen($line) <= $maxLength) {
+            if (strlen($line) <= self::TELEGRAM_MAX_LENGTH) {
                 $current = $line;
 
                 continue;
             }
 
-            $parts = [...$parts, ...str_split($line, $maxLength - 3)];
+            $offset = 0;
+            $lineLength = strlen($line);
+
+            while ($offset < $lineLength) {
+                $parts[] = substr($line, $offset, self::TELEGRAM_MAX_LENGTH);
+                $offset += self::TELEGRAM_MAX_LENGTH;
+            }
+
             $current = '';
         }
 
@@ -327,44 +342,144 @@ class IraOwnerReportFormatter
         return $parts === [] ? [''] : $parts;
     }
 
+    private function preTagsBalanced(string $text): bool
+    {
+        return substr_count($text, '<pre>') === substr_count($text, '</pre>');
+    }
+
+    private function preRow(string $label, string $value, bool $header = false): string
+    {
+        $label = $this->clip($label, self::PRE_LINE_WIDTH);
+        $value = $this->clip($value, self::PRE_LINE_WIDTH);
+
+        if ($header) {
+            $gap = max(1, self::PRE_LINE_WIDTH - mb_strlen($label) - mb_strlen($value));
+
+            return $this->escape($label.str_repeat(' ', $gap).$value);
+        }
+
+        $gap = max(1, self::PRE_LINE_WIDTH - mb_strlen($label) - mb_strlen($value));
+
+        return $this->escape($label.str_repeat(' ', $gap).$value);
+    }
+
     /**
      * @param  list<string>  $names
      */
-    private function nameSummary(array $names): string
+    private function appendNameLine(array &$footer, string $prefix, array $names, int $cap = 0): void
     {
-        if ($names === []) {
-            return 'none';
+        $labels = $this->firstNames($names);
+        if ($labels === []) {
+            return;
         }
 
-        if (count($names) <= 3) {
-            return implode(', ', $names);
+        if ($cap > 0 && count($labels) > $cap) {
+            $extra = count($labels) - $cap;
+            $labels = array_slice($labels, 0, $cap);
+            $footer[] = $prefix.': '.implode(', ', array_map($this->escape(...), $labels)).' +'.$extra;
+        } else {
+            $footer[] = $prefix.': '.implode(', ', array_map($this->escape(...), $labels));
         }
-
-        $visible = array_slice($names, 0, 3);
-
-        return implode(', ', $visible).' +'.(count($names) - 3).' more';
     }
 
     /**
-     * @param  array<string, mixed>  $operations
+     * @param  list<string>  $names
+     * @return list<string>
      */
-    private function refundSummaryBullet(array $operations, bool $includeSubmittedToday = false): string
+    private function firstNames(array $names): array
     {
-        $pendingApproval = (int) ($operations['refunds_pending_approval'] ?? 0);
-        $pendingExecution = (int) ($operations['refunds_pending_execution'] ?? 0);
-        $submittedToday = (int) ($operations['refunds_submitted_today'] ?? 0);
+        $out = [];
 
-        $summary = "{$pendingApproval} pending approval, {$pendingExecution} pending execution";
-
-        if ($includeSubmittedToday) {
-            $summary .= ", {$submittedToday} submitted today";
+        foreach ($names as $name) {
+            $parts = preg_split('/\s+/u', trim((string) $name)) ?: [];
+            $first = $parts[0] ?? trim((string) $name);
+            if ($first !== '') {
+                $out[] = $first;
+            }
         }
 
-        return $this->bullet('Refunds: '.$summary);
+        return $out;
     }
 
-    private function bullet(string $line): string
+    /**
+     * @param  list<array{name: string, metric: string, value: int|string}>  $items
+     */
+    /**
+     * @param  list<array{name: string, metric: string, value: int|string}>  $items
+     */
+    private function peopleCompact(array $items, bool $highlight): string
     {
-        return '• '.$line;
+        if ($items === []) {
+            return 'none';
+        }
+
+        $parts = [];
+
+        foreach (array_slice($items, 0, 3) as $item) {
+            $name = explode(' ', trim((string) ($item['name'] ?? 'Unknown')))[0] ?? 'Unknown';
+            $value = (int) ($item['value'] ?? 0);
+            $suffix = $this->peopleMetricSuffix((string) ($item['metric'] ?? ''), $highlight);
+            $parts[] = $this->escape("{$name} ({$value} {$suffix})");
+        }
+
+        return implode(', ', $parts);
+    }
+
+    private function peopleMetricSuffix(string $metric, bool $highlight): string
+    {
+        $metric = strtolower($metric);
+
+        if (str_contains($metric, 'overdue')) {
+            return 'od';
+        }
+
+        if (str_contains($metric, 'workload') || str_contains($metric, 'open')) {
+            return 'open';
+        }
+
+        return $highlight ? 'act' : 'od';
+    }
+
+    /**
+     * @param  list<array{name: string, overtime_label: string}>  $members
+     */
+    private function extraWorkingCompact(array $members): ?string
+    {
+        if ($members === []) {
+            return null;
+        }
+
+        $parts = [];
+
+        foreach (array_slice($members, 0, 2) as $member) {
+            $name = explode(' ', trim((string) ($member['name'] ?? 'Unknown')))[0] ?? 'Unknown';
+            $label = trim((string) ($member['overtime_label'] ?? ''));
+            $segment = $this->escape($name);
+            if ($label !== '') {
+                $segment .= ' '.$this->escape($label);
+            }
+            $parts[] = $segment;
+        }
+
+        return implode(', ', $parts);
+    }
+
+    private function carryForwardLabel(Carbon $at): string
+    {
+        return $at->copy()->subDay()->format('j M');
+    }
+
+    private function clip(string $value, int $width): string
+    {
+        if (mb_strlen($value) <= $width) {
+            return $value;
+        }
+
+        return mb_substr($value, 0, $width);
+    }
+
+    private function escape(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }

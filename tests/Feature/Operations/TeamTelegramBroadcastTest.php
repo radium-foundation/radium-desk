@@ -114,10 +114,10 @@ class TeamTelegramBroadcastTest extends TestCase
         );
         config(['agent_performance_telegram.owner_compact_mode' => true]);
         $detail = app(AgentPerformanceSuperAdminFormatter::class)->render($report);
-        $this->assertStringContainsString('1. Narrow', $detail);
-        $this->assertStringContainsString('Active 2h 00m', $detail);
-        $this->assertStringContainsString('Team: active ', $detail);
-        $this->assertStringContainsString('System summary', $detail);
+        $this->assertStringContainsString('Daily ·', $detail);
+        $this->assertStringContainsString('<pre>', $detail);
+        $this->assertStringContainsString('System:', $detail);
+        $this->assertStringContainsString('L Logouts · C Manual closed · M Agent-miss', $detail);
         $this->assertStringNotContainsString('Auto-logouts (15m):', $detail);
     }
 

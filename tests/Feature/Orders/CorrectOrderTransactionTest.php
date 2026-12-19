@@ -237,18 +237,17 @@ class CorrectOrderTransactionTest extends TestCase
 
         [$admin, $order] = $this->lockedOrderCase(RolePermissionSeeder::ROLE_ADMIN);
         $this->actingAs($admin)->patchJson(route('orders.transaction.correct', $order), [
-            'transaction_id' => 'TXN-COUNT-1',
+            'transaction_id' => 'AW-08-12-26-01',
         ])->assertOk();
 
-        AuditLog::query()
-            ->where('event', 'service_reference.corrected')
-            ->where('auditable_id', $order->id)
-            ->update(['created_at' => Carbon::parse('2026-12-08 16:00:00', 'Asia/Kolkata')]);
+        $order->fresh()->forceFill([
+            'completed_at' => Carbon::parse('2026-12-08 16:00:00', 'Asia/Kolkata'),
+        ])->save();
 
         $countService = app(AwOrderDailyCountService::class);
         $reportDate = $countService->previousReportDate();
 
-        $this->assertSame(1, $countService->countCorrectionsForReportDate($reportDate));
+        $this->assertSame(1, $countService->countCompletedForReportDate($reportDate));
         $this->assertStringContainsString('AWOC: 1 (08 Dec)', $countService->formatSummaryMessage($reportDate, 0));
 
         $briefing = new IraMorningBriefing(

@@ -168,8 +168,10 @@ class IraOwnerIntelligenceReportTest extends TestCase
 
         $combined = implode("\n", $messages);
 
-        $this->assertStringContainsString('Present:', $combined);
-        $this->assertStringContainsString('Absent:', $combined);
+        $this->assertStringContainsString('Morning Brief ·', $combined);
+        $this->assertStringContainsString('Present', $combined);
+        $this->assertStringContainsString('Absent', $combined);
+        $this->assertStringContainsString('<pre>', $combined);
     }
 
     public function test_leave_data_included_in_report(): void
@@ -202,8 +204,9 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $messages = app(IraOwnerReportFormatter::class)->formatTelegramMessages($report, 'Ravi');
         $combined = implode("\n", $messages);
 
-        $this->assertStringContainsString('On leave:', $combined);
-        $this->assertStringContainsString('Pending leave approvals: 1', $combined);
+        $this->assertStringContainsString('On leave', $combined);
+        $this->assertStringContainsString('Pending leave                    1', $combined);
+        $this->assertStringContainsString('Leave: Leave', $combined);
     }
 
     public function test_sla_risk_included_in_report(): void
@@ -218,8 +221,8 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $messages = app(IraOwnerReportFormatter::class)->formatTelegramMessages($report, 'Ravi');
         $combined = implode("\n", $messages);
 
-        $this->assertStringContainsString('SLA risk:', $combined);
-        $this->assertStringContainsString('Open cases:', $combined);
+        $this->assertStringContainsString('Overdue (SLA)', $combined);
+        $this->assertStringContainsString('Open cases', $combined);
     }
 
     public function test_empty_day_does_not_fail(): void
@@ -349,7 +352,10 @@ class IraOwnerIntelligenceReportTest extends TestCase
                 'late_logins' => 5,
                 'manual_logouts' => 1,
                 'timeout_events' => 0,
-                'extra_working_members' => [],
+                'extra_working_members' => [
+                    ['name' => 'Shubhanshi Patel', 'overtime_label' => '+40m'],
+                    ['name' => 'Avinash Kumar', 'overtime_label' => '+8m'],
+                ],
                 'away_timeout_members' => [],
             ],
             people: [
@@ -393,29 +399,27 @@ class IraOwnerIntelligenceReportTest extends TestCase
 
         $this->assertCount(1, $parts);
         $this->assertLessThanOrEqual(3800, strlen($parts[0]));
-        $this->assertStringContainsString('Present today: Ada, Bea, Cara', $body);
-        $this->assertStringContainsString('Queue: Healthy (0 failed in 48h · 74 archived dead-letter)', $body);
-        $this->assertStringContainsString('Cashfree today: 4 paid, 4 desk, 0 missing', $body);
-        $this->assertStringContainsString('RadiumBox: 0 failed (24h), 100.0% success (24h) · 27 historical', $body);
+        $this->assertStringContainsString('Evening Brief ·', $body);
+        $this->assertStringContainsString('Team (OnTime / Late)', $body);
+        $this->assertStringContainsString('Queue             Healthy (0 fail)', $body);
+        $this->assertStringContainsString('4 paid / 0 miss', $body);
+        $this->assertStringContainsString('Extra: Shubhanshi +40m, Avinash +8m', $body);
+        $this->assertStringContainsString('RadiumBox               100% (24h)', $body);
+        $this->assertStringContainsString('WhatsApp', $body);
 
-        $overflow = $report;
-        $huge = $overflow->people;
-        $huge['highlights'] = array_map(
-            fn (int $index): array => [
-                'name' => 'Person '.$index,
-                'metric' => str_repeat('closure detail ', 40),
-                'value' => $index,
-            ],
-            range(1, 30),
+        $hugeTeam = $report->team;
+        $hugeTeam['on_leave'] = array_map(
+            fn (int $index): string => str_repeat('L', 48).$index,
+            range(1, 90),
         );
         $overflow = new IraOwnerReportData(
             date: $report->date,
             period: 'evening',
-            team: $report->team,
+            team: $hugeTeam,
             operations: $report->operations,
             previousDay: $report->previousDay,
             attendance: $report->attendance,
-            people: $huge,
+            people: $report->people,
             snapshot: $report->snapshot,
             systemHealth: $report->systemHealth,
         );
@@ -465,7 +469,8 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertContains('Logged Today', $evening->team['present']);
         $this->assertCount(1, $messages);
         $this->assertLessThanOrEqual(3800, strlen($messages[0]));
-        $this->assertStringContainsString('Present today: Logged Today', $messages[0]);
+        $this->assertStringContainsString('Team (OnTime / Late)', $messages[0]);
+        $this->assertContains('Logged Today', $evening->team['present']);
     }
 
     public function test_open_case_sla_does_not_count_waiting_or_hardware_backlog(): void
