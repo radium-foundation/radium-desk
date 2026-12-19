@@ -1,3 +1,11 @@
+## 4.2.206 — 2026-12-19 — WhatsApp Needs Reply noise filter + 38 EN/HI quick replies (P19 / PR #689)
+
+- **P19 (PR #689):** `WhatsAppInboundNeedsReplyNoiseFilter` excludes business auto-away greetings, punctuation-only pings, post-reply closing acks within 24h, and sticker inbounds from Needs Reply counts; media inbounds (including empty captions) remain actionable.
+- **P19:** Expanded `config/whatsapp_cloud.php` `quick_replies` to **38** EN/HI entries; slash menu matches shortcut, label, or body.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change. Application + frontend assets only.
+- Rollback target: **v4.2.205** / **`47b874825`** (short **`47b8748`**).
+- Application merge (PR #689 squash): **`587e2d99e12dea11ed90089135fcebeb9099a126`** (short **`587e2d9`**).
+
 ## 4.2.205 — 2026-12-19 — Clear customer invoice RD/Warranty/OTG descriptions and Online CF payment mode (P13/P14 / PR #688)
 
 - **P13/P14 (PR #688):** Customer-facing statutory PDF invoices show **RD**, **warranty**, and **OTG** from configurable hardware variant metadata (`HardwareConfigurableVariantDisplay`).
