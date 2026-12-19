@@ -1,3 +1,13 @@
+## 4.2.207 — 2026-12-19 — WhatsApp Ira label, Q&A auto-replies (seeded dark), thread notes, bubble wrap fix (P20/P21/P22 / PR #690)
+
+- **P20/P22 (PR #690):** WhatsApp inbox shows **Ira** label on auto-reply bubbles; same-language Phase 1 Q&A rules via `whatsapp:seed-qa-rules` (14 rules; `META_WHATSAPP_QA_AUTO_REPLY_ENABLED` stays **false** until Owner review).
+- **P20/P22:** Internal `whatsapp_thread_notes` on any thread; composer bubble text overflow fix.
+- **P21 (PR #690):** Configurable **20–50s** random delay before Ira Q&A job dispatch; delayed job aborts if a human agent replied or burst dedupe handles a newer inbound.
+- **Migrations:** `2026_12_19_120000_create_whatsapp_thread_notes_table` — deploy with `DEPLOY_RUN_MIGRATIONS=1`; `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`.
+- DB backup **`20261219T114955Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: **v4.2.206** / **`7db310889`** (short **`7db3108`**).
+- Application merge (PR #690 squash): **`50f185f11911b35c8b35a4aca30f79cbb481955b`** (short **`50f185f`**).
+
 ## 4.2.206 — 2026-12-19 — WhatsApp Needs Reply noise filter + 38 EN/HI quick replies (P19 / PR #689)
 
 - **P19 (PR #689):** `WhatsAppInboundNeedsReplyNoiseFilter` excludes business auto-away greetings, punctuation-only pings, post-reply closing acks within 24h, and sticker inbounds from Needs Reply counts; media inbounds (including empty captions) remain actionable.
