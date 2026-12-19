@@ -16,6 +16,7 @@ use App\Services\Bonvoice\BonvoiceCustomerCallService;
 use App\Services\Inbox\CustomerLastInteractedAgentResolver;
 use App\Services\Inbox\InboxAcknowledgmentDetector;
 use App\Services\Inbox\SecondaryContactLinkService;
+use App\Services\Inbox\WhatsAppInboundNeedsReplyNoiseFilter;
 use App\Services\Operations\BusinessHoursSlaCalculator;
 use App\Services\Operations\OperationsQueueClassifier;
 use App\Services\Operations\WorkCalendarService;
@@ -71,6 +72,7 @@ class WhatsAppCloudInboxService
         private readonly ServiceCaseAssignmentService $serviceCaseAssignmentService,
         private readonly OperationsQueueClassifier $operationsQueueClassifier,
         private readonly InboxAcknowledgmentDetector $inboxAcknowledgmentDetector,
+        private readonly WhatsAppInboundNeedsReplyNoiseFilter $whatsAppInboundNeedsReplyNoiseFilter,
     ) {}
 
     /**
@@ -1194,12 +1196,36 @@ class WhatsAppCloudInboxService
         $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
         $this->applyInboxNotBefore($query);
 
-        return $query
-            ->actionableInbound()
-            ->orderByDesc('id')
-            ->get()
+        return $this->needsReplyActionableInboundMessagesForWaIds($waIds)
             ->unique('wa_id')
             ->keyBy('wa_id');
+    }
+
+    /**
+     * @param  list<string>  $waIds
+     * @return Collection<int, WhatsAppCloudMessage>
+     */
+    private function needsReplyActionableInboundMessagesForWaIds(array $waIds): Collection
+    {
+        if ($waIds === []) {
+            return collect();
+        }
+
+        $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
+        $this->applyInboxNotBefore($query);
+
+        $picked = [];
+        foreach ($query->where('direction', 'inbound')->orderByDesc('id')->cursor() as $message) {
+            if (isset($picked[$message->wa_id])) {
+                continue;
+            }
+
+            if ($this->whatsAppInboundNeedsReplyNoiseFilter->isNeedsReplyActionable($message)) {
+                $picked[$message->wa_id] = $message;
+            }
+        }
+
+        return collect(array_values($picked));
     }
 
     /**
@@ -1242,11 +1268,12 @@ class WhatsAppCloudInboxService
         $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
         $this->applyInboxNotBefore($query);
 
-        return $query
-            ->actionableInbound()
-            ->selectRaw('wa_id, MAX(created_at) as last_actionable_inbound_at')
-            ->groupBy('wa_id')
-            ->pluck('last_actionable_inbound_at', 'wa_id');
+        $map = [];
+        foreach ($this->needsReplyActionableInboundMessagesForWaIds($waIds) as $message) {
+            $map[$message->wa_id] = $message->created_at;
+        }
+
+        return collect($map);
     }
 
     /**
@@ -1281,6 +1308,7 @@ class WhatsAppCloudInboxService
             'reaction' => 'Reaction',
             'system' => 'System message',
             'request_welcome' => 'Welcome request',
+            'sticker' => 'Sticker',
             default => null,
         };
     }
@@ -2042,7 +2070,7 @@ class WhatsAppCloudInboxService
             return;
         }
 
-        if (! $message->isNonActionableInbound()) {
+        if ($this->whatsAppInboundNeedsReplyNoiseFilter->isNeedsReplyActionable($message)) {
             $this->clearNeedsReplyDismissOnInbound((string) $message->wa_id);
         }
 

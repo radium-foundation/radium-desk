@@ -163,6 +163,7 @@ class WhatsAppInboxNonActionableInboundTest extends TestCase
             'unsupported' => ['unsupported'],
             'reaction' => ['reaction'],
             'system' => ['system'],
+            'sticker' => ['sticker'],
         ];
     }
 

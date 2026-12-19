@@ -28,29 +28,194 @@ return [
     'qa_auto_reply_greeting_en' => 'Hi! Please share your Order ID, device model, or let us know how we can help.',
     'quick_replies' => [
         [
-            'shortcut' => 'order',
-            'label' => 'Ask Order ID',
-            'body' => 'Could you please share your Order ID (e.g. RD-12345)?',
+            'shortcut' => 'hello-hi',
+            'label' => 'Greeting (HI)',
+            'body' => 'नमस्कार! रेडियम में संपर्क करने के लिए धन्यवाद। मैं आपकी किस प्रकार सहायता कर सकता हूँ?',
         ],
         [
-            'shortcut' => 'serial',
-            'label' => 'Ask Serial No.',
-            'body' => 'Please share your device Serial Number from the back of the scanner.',
+            'shortcut' => 'order',
+            'label' => 'Ask Order ID & Serial (EN)',
+            'body' => 'Kindly share your Order/Transaction ID and device serial number so we can track and locate your details accurately.',
+        ],
+        [
+            'shortcut' => 'order-hi',
+            'label' => 'Ask Order ID & Serial (HI)',
+            'body' => 'कृपया अपनी ऑर्डर/लेन-देन आईडी और डिवाइस का सीरियल नंबर साझा करें ताकि हम आपके विवरण को सटीक रूप से ट्रैक कर सकें।',
+        ],
+        [
+            'shortcut' => 'completed',
+            'label' => 'Order Completed + Driver (EN)',
+            'body' => 'Your service request is completed.\\n\\nKindly install the latest driver/software using the link below:\\nhttps://www.radiumbox.com/download\\n\\nIf you face any technical issue, please share a screenshot of the error message. Our team will be happy to help you.',
+        ],
+        [
+            'shortcut' => 'completed-hi',
+            'label' => 'Order Completed + Driver (HI)',
+            'body' => '✅ आपका ऑर्डर सफलतापूर्वक प्रोसेस हो चुका है!\\n\\nकृपया नीचे दिए गए लिंक से लेटेस्ट ड्राइवर / सॉफ़्टवेयर इंस्टॉल करें:\\nhttps://www.radiumbox.com/download\\n\\nयदि आपको किसी भी प्रकार की तकनीकी समस्या आती है, तो कृपया एरर मैसेज का स्क्रीनशॉट हमारे साथ साझा करें। हमारी टेक्निकल टीम आपकी सहायता के लिए तत्पर है।',
         ],
         [
             'shortcut' => 'driver',
-            'label' => 'RD Service Driver',
-            'body' => 'You can download the RD Service driver here: https://radiumbox.com/download',
+            'label' => 'RD Driver Link + Screenshot (EN)',
+            'body' => 'Kindly update your RD drivers using the link below:\\nhttps://www.radiumbox.com/download\\n\\nAfter installation, please restart your system. If you encounter any error, share a screenshot here and we\'ll assist you.',
+        ],
+        [
+            'shortcut' => 'driver-hi',
+            'label' => 'RD Driver Link + Screenshot (HI)',
+            'body' => 'कृपया नीचे दिए गए लिंक से अपने RD ड्राइवर्स अपडेट करें:\\nhttps://www.radiumbox.com/download\\n\\nइंस्टॉलेशन के बाद अपने सिस्टम को रीस्टार्ट करें। यदि कोई त्रुटि आती है, तो कृपया उसका स्क्रीनशॉट यहाँ साझा करें।',
+        ],
+        [
+            'shortcut' => 'screenshot',
+            'label' => 'Ask Error Screenshot (EN)',
+            'body' => 'Kindly share a screenshot of the error you are encountering while using the device so we can resolve it quickly.',
+        ],
+        [
+            'shortcut' => 'rd-link',
+            'label' => 'RD Registration Form (EN)',
+            'body' => 'To apply for RD Service for your biometric device, please visit:\\nhttps://rdservice.in/rd-service\\n\\nOnce completed, please share the Transaction ID with us for further processing.',
+        ],
+        [
+            'shortcut' => 'rd-link-hi',
+            'label' => 'RD Registration Form (HI)',
+            'body' => 'अपने बायोमेट्रिक डिवाइस के लिए RD सेवा आवेदन करने के लिए कृपया नीचे दिए गए लिंक पर जाएँ:\\nhttps://rdservice.in/rd-service\\n\\nआवेदन पूरा होने के बाद कृपया ट्रांजेक्शन आईडी हमारे साथ साझा करें।',
+        ],
+        [
+            'shortcut' => 'not-found',
+            'label' => 'Order / Serial Not Found (EN)',
+            'body' => 'We could not locate your order with the details provided. Please share the correct Order/Transaction ID, registered email ID, or registered mobile number.\\n\\nIf not registered yet, please apply here:\\nhttps://rdservice.in/rd-service',
+        ],
+        [
+            'shortcut' => 'not-found-hi',
+            'label' => 'Order / Serial Not Found (HI)',
+            'body' => 'आपके द्वारा दिए गए विवरण के आधार पर हमें आपका ऑर्डर नहीं मिल पाया है। कृपया सही ऑर्डर/ट्रांजेक्शन आईडी, रजिस्टर्ड ईमेल आईडी या रजिस्टर्ड मोबाइल नंबर साझा करें।\\n\\nयदि अभी तक रजिस्ट्रेशन नहीं हुआ है, तो कृपया यहाँ आवेदन करें:\\nhttps://rdservice.in/rd-service',
+        ],
+        [
+            'shortcut' => 'validity',
+            'label' => 'Check RD Validity (EN)',
+            'body' => 'To check your RD Service validity, please visit:\\nhttps://www.radiumbox.com/rd-service-status\\n\\nEnter your Transaction ID and Email ID, then click Check Status. If you face any issue, please share an error screenshot.',
+        ],
+        [
+            'shortcut' => 'validity-hi',
+            'label' => 'Check RD Validity (HI)',
+            'body' => 'अपने ऑर्डर की RD सेवा वैधता जाँचने के लिए कृपया यहाँ जाएँ:\\nhttps://www.radiumbox.com/rd-service-status\\n\\nअपनी ट्रांजेक्शन आईडी और ईमेल आईडी दर्ज करें और स्थिति जाँचें। यदि कोई समस्या हो, तो कृपया स्क्रीनशॉट साझा करें।',
+        ],
+        [
+            'shortcut' => 'l0-morpho',
+            'label' => 'Morpho L0 Expired → L1 Upgrade (EN)',
+            'body' => 'As per UIDAI guidelines, Morpho MSO1300 E2/E3 L0 devices are no longer supported for Aadhaar authentication from 01-05-2025. Only L1-certified devices are permitted.\\n\\nYou can upgrade to the Morpho MSO1300 E3 L1 device at the best price with free installation support here:\\nhttps://www.radiumbox.com/product/morpho-mso-1300-e3-single-fingerprint-biometric-usb-device-idemia-with-rd-service',
+        ],
+        [
+            'shortcut' => 'l0-morpho-hi',
+            'label' => 'Morpho L0 Expired → L1 Upgrade (HI)',
+            'body' => 'UIDAI के दिशा-निर्देशों के अनुसार, 01-05-2025 से Morpho MSO1300 E2/E3 L0 डिवाइस आधार प्रमाणीकरण के लिए समर्थित नहीं हैं। अब केवल L1-प्रमाणित डिवाइस की अनुमति है।\\n\\nआप फ्री इंस्टॉलेशन सपोर्ट के साथ Morpho MSO1300 E3 L1 डिवाइस यहाँ से खरीद सकते हैं:\\nhttps://www.radiumbox.com/product/morpho-mso-1300-e3-single-fingerprint-biometric-usb-device-idemia-with-rd-service',
+        ],
+        [
+            'shortcut' => 'l0-startek',
+            'label' => 'Startek FM220 L0 Expired → L1 Upgrade (EN)',
+            'body' => 'As per UIDAI guidelines, Startek/Access FM220 L0 devices are no longer supported for Aadhaar authentication from 01-06-2025. Only L1-certified devices are permitted.\\n\\nYou can upgrade to an L1-certified device at the best price with free installation support here:\\nhttps://www.radiumbox.com/biometric-devices/fingerprint-scanner',
+        ],
+        [
+            'shortcut' => 'l0-startek-hi',
+            'label' => 'Startek FM220 L0 Expired → L1 Upgrade (HI)',
+            'body' => 'UIDAI के दिशा-निर्देशों के अनुसार, 01-06-2025 से Startek/Access FM220 L0 डिवाइस आधार प्रमाणीकरण के लिए समर्थित नहीं हैं। अब केवल L1-प्रमाणित डिवाइस की अनुमति है।\\n\\nआप फ्री इंस्टॉलेशन सपोर्ट के साथ नया L1 डिवाइस यहाँ से खरीद सकते हैं:\\nhttps://www.radiumbox.com/biometric-devices/fingerprint-scanner',
+        ],
+        [
+            'shortcut' => 'buy-fp',
+            'label' => 'Buy Fingerprint Scanner (EN)',
+            'body' => 'You can purchase an L1 biometric fingerprint device at the best price here:\\nhttps://www.radiumbox.com/biometric-devices/fingerprint-scanner',
+        ],
+        [
+            'shortcut' => 'tech-99',
+            'label' => 'Paid Remote Support ₹99 (EN)',
+            'body' => 'For technical support service, kindly complete the payment using the link below:\\nhttps://payments.cashfree.com/forms/techsupport\\n\\nAfter payment, please share the payment screenshot. Also install UltraViewer on your PC using the link below and share your ID & password:\\nhttps://www.ultraviewer.net/en/UltraViewer_setup_6.6_en.exe',
+        ],
+        [
+            'shortcut' => 'tech-99-hi',
+            'label' => 'Paid Remote Support ₹99 (HI)',
+            'body' => 'तकनीकी सहायता सेवा के लिए कृपया नीचे दिए गए लिंक से भुगतान करें:\\nhttps://payments.cashfree.com/forms/techsupport\\n\\nभुगतान के बाद स्क्रीनशॉट साझा करें। साथ ही नीचे दिए गए लिंक से UltraViewer इंस्टॉल करें और अपना ID व पासवर्ड हमारे साथ साझा करें:\\nhttps://www.ultraviewer.net/en/UltraViewer_setup_6.6_en.exe',
+        ],
+        [
+            'shortcut' => 'other-invoice-99',
+            'label' => 'Non-Radium Invoice ₹99 Support (EN)',
+            'body' => 'Thank you for sharing the invoice. We checked and this invoice is not from RADIUM.\\n\\nWe can still assist you with one-time technical support for Rs. 99 via the link below:\\nhttps://payments.cashfree.com/forms/techsupport',
+        ],
+        [
+            'shortcut' => 'upi-bank',
+            'label' => 'UPI & HDFC Bank Details (EN)',
+            'body' => 'Kindly make the payment using the details below and share the transaction screenshot:\\n\\nUPI IDs: 8434384343@UPI | 8434384343@pthdfc | 8434384343@ptaxis | 8434384343@ptsbi | 8434384343@ptyes\\nMobile: 8434384343\\n\\nBank: HDFC Bank\\nAccount No: 59208434384343\\nName: PHIL TECHNOLOGIES PRIVATE LIMITED\\nIFSC: HDFC0000322',
+        ],
+        [
+            'shortcut' => 'upi-bank-hi',
+            'label' => 'UPI & HDFC Bank Details (HI)',
+            'body' => 'कृपया नीचे दिए गए विवरण से भुगतान करें और लेन-देन का स्क्रीनशॉट साझा करें:\\n\\nUPI IDs: 8434384343@UPI | 8434384343@pthdfc | 8434384343@ptaxis | 8434384343@ptsbi | 8434384343@ptyes\\nमोबाइल: 8434384343\\n\\nबैंक: HDFC Bank\\nखाता संख्या: 59208434384343\\nनाम: PHIL TECHNOLOGIES PRIVATE LIMITED\\nIFSC: HDFC0000322',
+        ],
+        [
+            'shortcut' => 'utr',
+            'label' => 'Ask UTR Number (EN)',
+            'body' => 'We could not locate your payment details. Kindly share the UTR (Unique Transaction Reference) number and payment screenshot so we can check and assist you promptly.',
+        ],
+        [
+            'shortcut' => 'utr-hi',
+            'label' => 'Ask UTR Number (HI)',
+            'body' => 'हम आपके भुगतान का विवरण नहीं ढूंढ पाए। कृपया UTR नंबर और भुगतान का स्क्रीनशॉट साझा करें ताकि हम तुरंत जाँच करके आपकी सहायता कर सकें।',
+        ],
+        [
+            'shortcut' => 'payment-wait',
+            'label' => 'Checking Payment with Accounts (EN)',
+            'body' => 'Thank you for sharing the payment details. We are confirming this with our accounts team and will update you shortly.',
+        ],
+        [
+            'shortcut' => 'payment-wait-hi',
+            'label' => 'Checking Payment with Accounts (HI)',
+            'body' => 'भुगतान विवरण साझा करने के लिए धन्यवाद। हम इसे अपनी अकाउंट्स टीम से पुष्टि कर रहे हैं और जल्द ही आपको अपडेट करेंगे।',
+        ],
+        [
+            'shortcut' => 'rd-no-refund',
+            'label' => 'RD Activated — Non-Refundable (EN)',
+            'body' => 'As per our records, RD Service is already activated for your device and confirmation has been shared. Once activated, RD Service orders are non-refundable and cannot be cancelled or converted.',
+        ],
+        [
+            'shortcut' => 'rd-no-refund-hi',
+            'label' => 'RD Activated — Non-Refundable (HI)',
+            'body' => 'हमारे रिकॉर्ड के अनुसार आपके डिवाइस की RD सेवा पहले ही सक्रिय हो चुकी है और इसकी पुष्टि साझा की जा चुकी है। एक बार सक्रिय होने के बाद RD सेवा रिफंड, रद्द या परिवर्तित नहीं की जा सकती।',
+        ],
+        [
+            'shortcut' => 'not-rd',
+            'label' => 'Error Not Related to RD (EN)',
+            'body' => 'The shared error is not related to RD Service. Please contact your application\'s support team or your device seller for further assistance.',
+        ],
+        [
+            'shortcut' => 'serial-updated-hi',
+            'label' => 'Serial Updated, Processing RD (HI)',
+            'body' => 'आपके डिवाइस का सीरियल नंबर सफलतापूर्वक अपडेट कर दिया गया है। अब हम आपकी RD सेवा प्रक्रिया आगे बढ़ा रहे हैं और जल्द ही आपको अपडेट करेंगे।',
         ],
         [
             'shortcut' => 'check',
-            'label' => 'Checking with Team',
-            'body' => 'Thanks — I\'m checking with our technical team and will update you shortly.',
+            'label' => 'Checking at Backend (EN)',
+            'body' => 'We are currently checking this at our backend and will get back to you shortly. Thank you for your patience.',
+        ],
+        [
+            'shortcut' => 'check-hi',
+            'label' => 'Checking at Backend (HI)',
+            'body' => 'हम इस विषय की जाँच कर रहे हैं और जल्द ही आपको उत्तर देंगे। आपके धैर्य के लिए धन्यवाद।',
+        ],
+        [
+            'shortcut' => 'not-reachable',
+            'label' => 'Customer Not Reachable (EN)',
+            'body' => 'We tried calling you multiple times on your registered number, but it was not reachable. Please share an active contact number or a convenient time to connect.',
+        ],
+        [
+            'shortcut' => 'not-reachable-hi',
+            'label' => 'Customer Not Reachable (HI)',
+            'body' => 'हमने आपके रजिस्टर्ड नंबर पर कई बार कॉल करने का प्रयास किया, लेकिन संपर्क नहीं हो पाया। कृपया अपना सक्रिय मोबाइल नंबर या कॉल के लिए उपयुक्त समय साझा करें।',
         ],
         [
             'shortcut' => 'close',
-            'label' => 'Closing Follow-up',
-            'body' => 'Glad we could help. Reply here anytime if you need further assistance.',
+            'label' => 'Closing Ticket (EN)',
+            'body' => 'As per our conversation, your concern has been resolved and we are closing this ticket. Please reply anytime if you need further assistance. Thank you for choosing Radium!',
+        ],
+        [
+            'shortcut' => 'close-hi',
+            'label' => 'Closing Ticket (HI)',
+            'body' => 'हमारी बातचीत के अनुसार आपकी समस्या का समाधान हो गया है और हम इस टिकट को बंद कर रहे हैं। यदि आपको आगे किसी सहायता की आवश्यकता हो, तो कृपया कभी भी संदेश भेजें। रेडियम से संपर्क करने के लिए धन्यवाद!',
         ],
     ],
     'templates' => [
