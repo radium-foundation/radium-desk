@@ -95,6 +95,8 @@ class WhatsAppAutoReplyRuleController extends Controller
             'message_type' => ['nullable', 'string', 'max:32'],
             'segment' => ['nullable', Rule::in(['non_customer', 'existing_customer'])],
             'only_approved' => ['nullable', 'boolean'],
+            'wa_id' => ['nullable', 'string', 'max:32'],
+            'contact_name' => ['nullable', 'string', 'max:255'],
         ]);
 
         $segment = (string) ($validated['segment'] ?? 'non_customer');
@@ -105,6 +107,8 @@ class WhatsAppAutoReplyRuleController extends Controller
             (string) ($validated['message_type'] ?? 'text'),
             $segment,
             $onlyApproved,
+            waId: isset($validated['wa_id']) ? (string) $validated['wa_id'] : null,
+            contactName: isset($validated['contact_name']) ? (string) $validated['contact_name'] : null,
         );
 
         $rule = $result['rule'] ?? null;

@@ -68,6 +68,7 @@ class WhatsAppCloudQaAutoReplyService
         string $segment = 'non_customer',
         bool $onlyApproved = true,
         ?string $waId = null,
+        ?string $contactName = null,
     ): array {
         $handoffText = $this->handoffTextForBody($body);
 
@@ -94,7 +95,7 @@ class WhatsAppCloudQaAutoReplyService
             return [
                 'action' => 'ask_follow_up',
                 'reason' => 'vague_greeting',
-                'reply' => (string) config('whatsapp_cloud.qa_auto_reply_greeting_en'),
+                'reply' => $this->vagueGreetingReplyForBody($body, $normalizedBody, $waId, $contactName),
             ];
         }
 
@@ -201,6 +202,7 @@ class WhatsAppCloudQaAutoReplyService
             $segment,
             onlyApproved: true,
             waId: (string) $message->wa_id,
+            contactName: filled($message->contact_name) ? (string) $message->contact_name : null,
         );
 
         if (($result['action'] ?? 'none') === 'none') {
@@ -262,6 +264,120 @@ class WhatsAppCloudQaAutoReplyService
             ->exists();
 
         return $exists ? 'existing_customer' : 'non_customer';
+    }
+
+    private function vagueGreetingReplyForBody(
+        string $body,
+        string $normalizedBody,
+        ?string $waId,
+        ?string $contactName,
+    ): string {
+        $firstName = $this->resolveGreetingFirstName($waId, $contactName);
+        $useHindi = $this->vagueGreetingUsesHindi($body, $normalizedBody);
+
+        if ($firstName !== null) {
+            return $useHindi
+                ? "नमस्ते {$firstName} जी, बताइए मैं आपकी क्या मदद कर सकती हूँ?"
+                : "Hello {$firstName} Ji, how can I help you?";
+        }
+
+        return $useHindi
+            ? (string) config('whatsapp_cloud.qa_auto_reply_greeting_hi')
+            : (string) config('whatsapp_cloud.qa_auto_reply_greeting_en');
+    }
+
+    private function vagueGreetingUsesHindi(string $body, string $normalizedBody): bool
+    {
+        if ($this->languageDetector->detect($body)['code'] === 'hi') {
+            return true;
+        }
+
+        return $normalizedBody === 'namaste';
+    }
+
+    private function resolveGreetingFirstName(?string $waId, ?string $contactName): ?string
+    {
+        foreach ($this->greetingNameCandidates($waId, $contactName) as $raw) {
+            $firstName = $this->cleanCustomerFirstName($raw);
+            if ($firstName !== null) {
+                return $firstName;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function greetingNameCandidates(?string $waId, ?string $contactName): array
+    {
+        $candidates = [];
+
+        if (filled($waId)) {
+            $variants = $this->customerContextResolver->phoneVariantsForWaId((string) $waId);
+            if ($variants !== []) {
+                $deskName = Order::query()
+                    ->whereIn('customer_phone', $variants)
+                    ->orderByDesc('id')
+                    ->value('customer_name');
+                if (is_string($deskName) && trim($deskName) !== '') {
+                    $candidates[] = $deskName;
+                }
+            }
+
+            $profileName = WhatsAppCloudMessage::query()
+                ->where('wa_id', $waId)
+                ->whereNotNull('contact_name')
+                ->where('contact_name', '!=', '')
+                ->orderByDesc('id')
+                ->value('contact_name');
+            if (is_string($profileName) && trim($profileName) !== '') {
+                $candidates[] = $profileName;
+            }
+        }
+
+        if (filled($contactName)) {
+            $candidates[] = (string) $contactName;
+        }
+
+        return $candidates;
+    }
+
+    private function cleanCustomerFirstName(string $raw): ?string
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
+        }
+
+        $lower = mb_strtolower($raw, 'UTF-8');
+        if (in_array($lower, ['unknown', 'customer'], true)) {
+            return null;
+        }
+
+        $hadEmoji = (bool) preg_match('/\p{Extended_Pictographic}/u', $raw);
+        $stripped = preg_replace('/\p{Extended_Pictographic}/u', '', $raw) ?? $raw;
+        $stripped = preg_replace('/[^\p{L}\p{M}\s\'-]+/u', ' ', $stripped) ?? $stripped;
+        $stripped = trim(preg_replace('/\s+/u', ' ', $stripped) ?? '');
+
+        if ($stripped === '' || preg_match('/^\d+$/u', $stripped) === 1) {
+            return null;
+        }
+
+        $parts = preg_split('/\s+/u', $stripped, -1, PREG_SPLIT_NO_EMPTY);
+        $firstWord = trim((string) ($parts[0] ?? ''));
+        $lettersOnly = preg_replace('/[^\p{L}]/u', '', $firstWord) ?? '';
+        $letterCount = mb_strlen($lettersOnly, 'UTF-8');
+        if ($letterCount < 2) {
+            return null;
+        }
+
+        if ($hadEmoji && $letterCount <= 3 && mb_strtoupper($lettersOnly, 'UTF-8') === $lettersOnly) {
+            return null;
+        }
+
+        return mb_convert_case(mb_strtolower($firstWord, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
     }
 
     private function handoffTextForBody(string $body): string
@@ -390,7 +506,11 @@ class WhatsAppCloudQaAutoReplyService
             return false;
         }
 
-        return in_array($normalizedBody, self::VAGUE_GREETINGS, true);
+        if (in_array($normalizedBody, self::VAGUE_GREETINGS, true)) {
+            return true;
+        }
+
+        return preg_match('/^नमस्ते\.?$/u', $normalizedBody) === 1;
     }
 
     /**

@@ -357,6 +357,82 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('action', 'reply');
+
+        $this->actingAs($superadmin)
+            ->postJson(route('whatsapp-cloud.auto-replies.test'), [
+                'body' => 'hi',
+                'segment' => 'non_customer',
+                'message_type' => 'text',
+                'only_approved' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('action', 'ask_follow_up')
+            ->assertJsonPath('reason', 'vague_greeting')
+            ->assertJsonPath('reply', 'Hello Ji, how can I help you?');
+    }
+
+    public function test_vague_greeting_hi_uses_warm_personalized_english_with_desk_customer_name(): void
+    {
+        $this->seedApprovedRule();
+
+        Order::factory()->create([
+            'customer_phone' => '9876543210',
+            'customer_name' => 'RANJEET KUMAR',
+        ]);
+
+        $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'hi',
+            'text',
+            'non_customer',
+            true,
+            '919876543210',
+        );
+
+        $this->assertSame('ask_follow_up', $result['action']);
+        $this->assertSame('vague_greeting', $result['reason']);
+        $this->assertSame('Hello Ranjeet Ji, how can I help you?', $result['reply']);
+    }
+
+    public function test_vague_greeting_hi_falls_back_to_warm_generic_when_name_not_usable(): void
+    {
+        $this->seedApprovedRule();
+        $service = app(WhatsAppCloudQaAutoReplyService::class);
+
+        foreach (['FLX⚡⚡', ''] as $contactName) {
+            $result = $service->evaluate(
+                'hi',
+                'text',
+                'non_customer',
+                true,
+                '919876543210',
+                $contactName,
+            );
+
+            $this->assertSame('ask_follow_up', $result['action']);
+            $this->assertSame('vague_greeting', $result['reason']);
+            $this->assertSame('Hello Ji, how can I help you?', $result['reply']);
+        }
+    }
+
+    public function test_vague_greeting_hindi_and_namaste_use_warm_personalized_hindi(): void
+    {
+        $this->seedApprovedRule();
+        $service = app(WhatsAppCloudQaAutoReplyService::class);
+        $expected = 'नमस्ते Ranjeet जी, बताइए मैं आपकी क्या मदद कर सकती हूँ?';
+
+        foreach (['नमस्ते', 'namaste'] as $greeting) {
+            $result = $service->evaluate(
+                $greeting,
+                'text',
+                'non_customer',
+                true,
+                '919876543210',
+                'Ranjeet',
+            );
+
+            $this->assertSame('ask_follow_up', $result['action']);
+            $this->assertSame($expected, $result['reply']);
+        }
     }
 
     public function test_non_superadmin_gets_403_on_auto_reply_admin(): void

@@ -27,7 +27,8 @@ return [
     'qa_auto_reply_max_delay_seconds' => max(0, (int) env('META_WHATSAPP_QA_MAX_DELAY_SECONDS', 50)),
     'qa_auto_reply_handoff_en' => 'Thanks for sharing the details! Our Radium Box team is checking this for you and will reply shortly.',
     'qa_auto_reply_handoff_hi' => 'जानकारी साझा करने के लिए धन्यवाद! हमारी Radium Box टीम इसे चेक कर रही है और जल्द ही आपको जवाब देगी।',
-    'qa_auto_reply_greeting_en' => 'Hi! Please share your Order ID, device model, or let us know how we can help.',
+    'qa_auto_reply_greeting_en' => 'Hello Ji, how can I help you?',
+    'qa_auto_reply_greeting_hi' => 'नमस्ते जी, बताइए मैं आपकी क्या मदद कर सकती हूँ?',
     'quick_replies' => [
         [
             'shortcut' => 'hello-hi',
