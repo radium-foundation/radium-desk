@@ -2,8 +2,19 @@
 
 namespace Tests\Feature\WhatsAppCloud;
 
+use App\Enums\CommerceOrderStatus;
+use App\Enums\ShipmentStatus;
+use App\Enums\StatutoryInvoiceChannel;
+use App\Enums\StatutoryInvoiceDocumentStatus;
+use App\Enums\StatutoryInvoiceDocumentType;
+use App\Enums\StatutoryInvoiceSourceType;
+use App\Enums\StatutoryInvoiceStatus;
 use App\Jobs\SendWhatsAppCloudQaAutoReplyJob;
+use App\Models\CommerceOrder;
 use App\Models\Order;
+use App\Models\Shipment;
+use App\Models\StatutoryInvoice;
+use App\Models\StatutoryInvoiceDocument;
 use App\Models\User;
 use App\Models\WhatsAppAutoReplyRule;
 use App\Models\WhatsAppCloudMessage;
@@ -15,6 +26,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class WhatsAppCloudQaAutoReplyTest extends TestCase
@@ -354,6 +367,363 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
         $this->actingAs($agent)
             ->get(route('whatsapp-cloud.auto-replies.index'))
             ->assertForbidden();
+    }
+
+    public function test_phase_two_matches_existing_customer_static_driver_rule(): void
+    {
+        config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);
+
+        Order::factory()->create(['customer_phone' => '9876543210']);
+
+        $rule = WhatsAppAutoReplyRule::query()->create([
+            'code' => 'QA-201',
+            'phase' => 'phase_2',
+            'segment' => 'existing_customer',
+            'category' => 'Driver',
+            'trigger_phrases' => ['driver link'],
+            'reply_en' => 'EN driver https://www.radiumbox.com/download',
+            'reply_hi' => 'HI driver https://www.radiumbox.com/download',
+            'is_approved' => true,
+            'approved_at' => now(),
+        ]);
+
+        $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'please send driver link',
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+
+        $this->assertSame('reply', $result['action']);
+        $this->assertSame($rule->id, $result['rule']?->id);
+        $this->assertStringContainsString('radiumbox.com/download', (string) ($result['reply'] ?? ''));
+    }
+
+    public function test_phase_two_mfs100_hinglish_returns_hindi_reply(): void
+    {
+        config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);
+
+        WhatsAppAutoReplyRule::query()->create([
+            'code' => 'QA-202',
+            'phase' => 'phase_2',
+            'segment' => 'existing_customer',
+            'category' => 'MFS100',
+            'trigger_phrases' => ['mfs100 chalega'],
+            'reply_en' => 'EN L1 upgrade',
+            'reply_hi' => 'हिंदी L1 अपग्रेड मैसेज',
+            'is_approved' => true,
+            'approved_at' => now(),
+        ]);
+
+        $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'mfs100 chalega kya ab',
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+
+        $this->assertSame('reply', $result['action']);
+        $this->assertStringContainsString('हिंदी', (string) ($result['reply'] ?? ''));
+    }
+
+    public function test_phase_two_live_order_tracking_returns_status_for_matching_phone(): void
+    {
+        config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);
+
+        $sourceId = 'RBP112233';
+        $commerce = CommerceOrder::query()->create([
+            'order_no' => 'CO-'.$sourceId,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => $sourceId,
+            'idempotency_key' => 'qa:'.$sourceId,
+            'payload_hash' => hash('sha256', $sourceId),
+            'status' => CommerceOrderStatus::InvoicePending,
+            'invoice_eligible' => true,
+            'payment_status' => 'paid',
+            'currency' => 'INR',
+            'customer_phone' => '9876543210',
+            'received_at' => now(),
+        ]);
+
+        Shipment::query()->create([
+            'shipment_no' => 'HW-TRACK-1',
+            'commerce_order_id' => $commerce->id,
+            'provider' => 'shiprocket',
+            'status' => ShipmentStatus::AwbAssigned,
+            'awb' => 'AWB112233',
+            'tracking_url' => 'https://track.example/awb112233',
+            'provider_track_status' => 'In transit',
+            'external_order_id' => 'ext-1',
+            'external_shipment_id' => 'ship-1',
+            'idempotency_key' => 'test:track:1',
+            'correlation_id' => (string) Str::uuid(),
+        ]);
+
+        Order::factory()->create(['customer_phone' => '9876543210']);
+
+        $this->seedDynamicRule('QA-208', [
+            'where is my order',
+        ], 'Hi, your order {{order_id}} is currently {{status}}.{{tracking_suffix_en}}', 'सर, आपका ऑर्डर {{order_id}} अभी {{status}} है।{{tracking_suffix_hi}}');
+
+        $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'where is my order',
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+
+        $this->assertSame('reply', $result['action']);
+        $this->assertStringContainsString($sourceId, (string) $result['reply']);
+        $this->assertStringContainsString('https://track.example/awb112233', (string) $result['reply']);
+        $this->assertStringNotContainsString('{{', (string) $result['reply']);
+    }
+
+    public function test_phase_two_order_tracking_hands_off_when_order_belongs_to_another_customer(): void
+    {
+        config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);
+
+        $sourceId = 'RBP998877';
+        CommerceOrder::query()->create([
+            'order_no' => 'CO-'.$sourceId,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => $sourceId,
+            'idempotency_key' => 'qa:'.$sourceId,
+            'payload_hash' => hash('sha256', $sourceId),
+            'status' => CommerceOrderStatus::InvoicePending,
+            'invoice_eligible' => true,
+            'payment_status' => 'paid',
+            'currency' => 'INR',
+            'customer_phone' => '9111111111',
+            'received_at' => now(),
+        ]);
+
+        Order::factory()->create(['customer_phone' => '9876543210']);
+        $this->seedDynamicRule('QA-208', ['order status'], 'Order {{order_id}} {{status}}.{{tracking_suffix_en}}', 'ऑर्डर {{order_id}} {{status}}.{{tracking_suffix_hi}}');
+
+        $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'order status for '.$sourceId,
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+
+        $this->assertSame('handoff', $result['action']);
+        $this->assertSame('dynamic_context_unavailable', $result['reason'] ?? null);
+    }
+
+    public function test_phase_two_rd_activation_states_never_leak_placeholders(): void
+    {
+        config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);
+        $this->seedDynamicRule('QA-209', ['activation status'], 'Order {{order_id}}', 'ऑर्डर {{order_id}}');
+
+        Order::factory()->create([
+            'customer_phone' => '9876543210',
+            'order_id' => 'RD10001',
+            'serial_number' => 'SER-ACTIVATED',
+            'completed_at' => now(),
+            'transaction_id' => 'TXN-1',
+        ]);
+        $activated = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'activation status please',
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+        $this->assertSame('reply', $activated['action']);
+        $this->assertStringContainsString('RD10001', (string) $activated['reply']);
+        $this->assertStringNotContainsString('{{', (string) $activated['reply']);
+
+        Order::query()->where('order_id', 'RD10001')->delete();
+        Order::factory()->create([
+            'customer_phone' => '9876543210',
+            'order_id' => 'RD10002',
+            'serial_number' => '',
+        ]);
+        $missing = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'activation status',
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+        $this->assertSame('reply', $missing['action']);
+        $this->assertStringContainsString('RD10002', (string) $missing['reply']);
+
+        Order::query()->where('order_id', 'RD10002')->delete();
+        Order::factory()->create([
+            'customer_phone' => '9876543210',
+            'order_id' => 'RD10003',
+            'serial_number' => 'SER-PROGRESS',
+            'completed_at' => null,
+            'transaction_id' => null,
+        ]);
+        $inProgress = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'activation status',
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+        $this->assertSame('reply', $inProgress['action']);
+        $this->assertStringContainsString('in progress', strtolower((string) $inProgress['reply']));
+
+        $notFound = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'activation status',
+            'text',
+            'existing_customer',
+            true,
+            '919111111111',
+        );
+        $this->assertSame('handoff', $notFound['action']);
+    }
+
+    public function test_phase_two_invoice_pdf_reply_attaches_document_and_fails_closed_without_pdf(): void
+    {
+        config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);
+        Order::factory()->create(['customer_phone' => '9876543210']);
+
+        $this->seedDynamicRule('QA-210', ['share invoice'], 'Invoice {{invoice_number}} order {{order_id}}', 'बिल {{invoice_number}} {{order_id}}');
+
+        $invoice = StatutoryInvoice::query()->create([
+            'invoice_number' => 'INV-QA-210',
+            'document_type' => StatutoryInvoiceDocumentType::TaxInvoice,
+            'status' => StatutoryInvoiceStatus::Issued,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => StatutoryInvoiceSourceType::CommerceOrder,
+            'source_id' => 'RBP554433',
+            'source_order_id' => 'RBP554433',
+            'idempotency_key' => 'qa:invoice:210',
+            'seller_gstin' => '07AAICP1128M1Z9',
+            'seller_name' => 'Phil Technologies (P) Limited',
+            'buyer_name' => 'Test Buyer',
+            'buyer_phone' => '9876543210',
+            'billing_address' => 'Delhi',
+            'place_of_supply_state' => 'Delhi',
+            'taxable_value' => '100.00',
+            'discount' => '0.00',
+            'tax_total' => '18.00',
+            'cgst' => '9.00',
+            'sgst' => '9.00',
+            'igst' => '0.00',
+            'rounding' => '0.00',
+            'invoice_value' => '118.00',
+            'issued_at' => now(),
+        ]);
+
+        Storage::fake('local');
+        $path = 'statutory-invoices/'.$invoice->id.'.pdf';
+        Storage::disk('local')->put($path, '%PDF-1.4 invoice');
+
+        StatutoryInvoiceDocument::query()->create([
+            'invoice_id' => $invoice->id,
+            'status' => StatutoryInvoiceDocumentStatus::Generated,
+            'disk' => 'local',
+            'path' => $path,
+            'content_type' => 'application/pdf',
+            'checksum' => hash('sha256', '%PDF-1.4 invoice'),
+            'generated_at' => now(),
+        ]);
+
+        $withPdf = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'please share invoice',
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+
+        $this->assertSame('reply', $withPdf['action']);
+        $this->assertArrayHasKey('document', $withPdf);
+        $this->assertStringContainsString('INV-QA-210', (string) $withPdf['reply']);
+
+        Http::fake([
+            'graph.facebook.com/*/media' => Http::response(['id' => 'media-upload-qa210'], 200),
+            'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.INV']]], 200),
+        ]);
+
+        $inbound = $this->inboundMessage('share invoice pdf');
+        $this->assertTrue(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($inbound));
+
+        $this->assertDatabaseHas('whatsapp_cloud_messages', [
+            'wamid' => 'wamid.INV',
+            'direction' => 'outbound',
+            'message_type' => 'document',
+            'is_auto_reply' => 1,
+        ]);
+
+        StatutoryInvoiceDocument::query()->where('invoice_id', $invoice->id)->delete();
+        $withoutPdf = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'share invoice',
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+        $this->assertSame('handoff', $withoutPdf['action']);
+    }
+
+    public function test_phase_two_refund_keyword_blocks_auto_reply_for_existing_customers(): void
+    {
+        config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);
+
+        Order::factory()->create(['customer_phone' => '9876543210']);
+        $this->seedApprovedRule();
+
+        $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            'i need refund for my order',
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+
+        $this->assertSame('handoff', $result['action']);
+        $this->assertSame('sensitive_keyword', $result['reason'] ?? null);
+    }
+
+    public function test_auto_replies_breadcrumb_renders_q_and_a_without_double_escape(): void
+    {
+        $superadmin = User::factory()->create();
+        $superadmin->assignRole(RolePermissionSeeder::ROLE_SUPERADMIN);
+
+        $response = $this->actingAs($superadmin)
+            ->get(route('whatsapp-cloud.auto-replies.index'))
+            ->assertOk();
+
+        $response->assertSeeInOrder(['WhatsApp Inbox', 'WhatsApp Q&A Auto-Replies']);
+        $response->assertSee(
+            '<nav aria-label="breadcrumb" class="app-navigation-breadcrumb mb-3">',
+            false,
+        );
+        $this->assertStringNotContainsString(
+            'WhatsApp Q&amp;amp;A Auto-Replies',
+            (string) $response->getContent(),
+        );
+    }
+
+    /**
+     * @param  list<string>  $triggers
+     */
+    private function seedDynamicRule(string $code, array $triggers, string $replyEn, string $replyHi): WhatsAppAutoReplyRule
+    {
+        return WhatsAppAutoReplyRule::query()->create([
+            'code' => $code,
+            'phase' => 'phase_2',
+            'segment' => 'existing_customer',
+            'category' => 'Dynamic',
+            'trigger_phrases' => $triggers,
+            'reply_en' => $replyEn,
+            'reply_hi' => $replyHi,
+            'is_approved' => true,
+            'approved_at' => now(),
+        ]);
     }
 
     private function seedApprovedRule(): WhatsAppAutoReplyRule
