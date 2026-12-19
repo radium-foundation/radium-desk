@@ -3,13 +3,14 @@
 namespace App\Services\IncomingEmail\Gmail;
 
 use App\Data\IncomingEmail\NormalizedInboundEmail;
+use App\Services\IncomingEmail\InboundEmailReceivedAtResolver;
 use App\Services\IncomingEmail\IncomingEmailPreviewExtractor;
-use Illuminate\Support\Carbon;
 
 class GmailMessageMapper
 {
     public function __construct(
         private readonly IncomingEmailPreviewExtractor $previewExtractor,
+        private readonly InboundEmailReceivedAtResolver $receivedAtResolver,
     ) {}
 
     /**
@@ -35,13 +36,8 @@ class GmailMessageMapper
             is_string($message['snippet'] ?? null) ? $message['snippet'] : null,
         );
 
-        $internalDateMs = isset($message['internalDate']) && is_numeric($message['internalDate'])
-            ? (int) $message['internalDate']
-            : null;
-
-        $receivedAt = $internalDateMs !== null
-            ? Carbon::createFromTimestampMs($internalDateMs, config('app.timezone'))
-            : now();
+        $receivedAt = $this->receivedAtResolver->resolveFromGmailMessage($message, $headers);
+        $internalDateMs = $this->receivedAtResolver->extractInternalDateMilliseconds($message);
 
         $labels = array_values(array_filter(array_map(
             static fn (mixed $label): string => trim((string) $label),
@@ -66,6 +62,7 @@ class GmailMessageMapper
             rawPayload: [
                 'gmail_message_id' => $message['id'] ?? null,
                 'gmail_thread_id' => $message['threadId'] ?? null,
+                'gmail_internal_date_ms' => $internalDateMs,
                 'history_id' => $message['historyId'] ?? null,
                 'snippet' => $message['snippet'] ?? null,
                 'size_estimate' => $message['sizeEstimate'] ?? null,
