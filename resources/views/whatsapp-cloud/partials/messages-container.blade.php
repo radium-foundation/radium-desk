@@ -26,6 +26,18 @@
                 'aria_label' => isset($marker['aria_label']) ? (string) $marker['aria_label'] : null,
             ];
         }
+        $internalNoteMarkers = $internalNoteMarkers ?? [];
+        foreach ($internalNoteMarkers as $note) {
+            if (! is_array($note)) {
+                continue;
+            }
+            $waTimelineItems[] = [
+                'kind' => 'internal_note',
+                'at' => (string) ($note['occurred_at'] ?? ''),
+                'body' => (string) ($note['body'] ?? ''),
+                'author_name' => (string) ($note['author_name'] ?? 'Agent'),
+            ];
+        }
         usort($waTimelineItems, static fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
     @endphp
     @foreach($waTimelineItems as $timelineItem)
@@ -38,6 +50,11 @@
                 @else
                     {{ $timelineItem['label'] }}
                 @endif
+            </div>
+        @elseif(($timelineItem['kind'] ?? '') === 'internal_note')
+            <div class="wa-inbox-internal-note-pill" role="note">
+                <span class="wa-inbox-internal-note-pill__meta">Internal note · {{ $timelineItem['author_name'] }} · {{ $formatInboxTime(isset($timelineItem['at']) ? \Illuminate\Support\Carbon::parse($timelineItem['at']) : null) }}</span>
+                <span>{{ $timelineItem['body'] }}</span>
             </div>
         @else
             @include('whatsapp-cloud.partials.message-bubble', ['msg' => $timelineItem['msg'], 'formatInboxTime' => $formatInboxTime])

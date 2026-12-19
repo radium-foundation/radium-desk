@@ -125,8 +125,8 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
         $first = $this->inboundMessage('i need refund for this', 'wamid.IN1');
         $second = $this->inboundMessage('refund status?', 'wamid.IN2');
 
-        $this->assertTrue($service->processInboundMessage($first));
-        $this->assertFalse($service->processInboundMessage($second));
+        $this->assertFalse($service->processInboundMessage($first));
+        $this->assertTrue($service->processInboundMessage($second));
         $this->assertSame(1, WhatsAppCloudMessage::query()->where('direction', 'outbound')->count());
     }
 

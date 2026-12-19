@@ -417,7 +417,7 @@ const initWaComposerTabs = (pageRoot) => {
 
         if (textarea) {
             textarea.placeholder = mode === 'note'
-                ? 'Add an internal note (saved to Customer 360)…'
+                ? 'Add an internal note…'
                 : 'Type a reply…  /';
         }
     };

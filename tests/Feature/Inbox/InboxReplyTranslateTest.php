@@ -50,6 +50,9 @@ class InboxReplyTranslateTest extends TestCase
         $this->assertSame('ml', $detector->detect('നമസ്കാരം സഹായം വേണം')['code']);
         $this->assertSame('pa', $detector->detect('ਸਤ ਸ੍ਰੀ ਅਕਾਲ ਮਦਦ ਚਾਹੀਦੀ ਹੈ')['code']);
         $this->assertSame('en', $detector->detect('Please help with order RBP3007')['code']);
+        $this->assertSame('hi', $detector->detect('Uska model no MFS100 V54')['code']);
+        $this->assertSame('hi', $detector->detect('Ye kya nahi chalega')['code']);
+        $this->assertSame('en', $detector->detect('Driver link please')['code']);
     }
 
     public function test_translate_reply_uses_openai_when_configured(): void

@@ -11,6 +11,7 @@ use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
+use App\Models\WhatsAppThreadNote;
 use App\Services\Bonvoice\BonvoiceAgentResolver;
 use App\Services\Bonvoice\BonvoiceCustomerCallService;
 use App\Services\Inbox\CustomerLastInteractedAgentResolver;
@@ -664,6 +665,7 @@ class WhatsAppCloudInboxService
                 $deskContext['incident_id'],
                 $customerPhone,
             ),
+            'internal_note_markers' => $this->threadInternalNoteMarkers($waId),
             'customer_360_url' => $customer360Url,
             'within_24h_window' => $withinWindow,
             'contact_name' => $contactName,
@@ -1111,10 +1113,10 @@ class WhatsAppCloudInboxService
                 ? route('whatsapp-cloud.media', $message)
                 : null,
             'sender_name' => $message->is_auto_reply
-                ? null
+                ? 'Ira'
                 : ($message->relationLoaded('sender') ? $message->sender?->name : null),
             'sender_initials' => $message->is_auto_reply
-                ? null
+                ? 'I'
                 : ($message->relationLoaded('sender') && $message->sender !== null
                     ? $message->sender->initials()
                     : null),
@@ -1947,6 +1949,26 @@ class WhatsAppCloudInboxService
     /**
      * @return list<array{label: string, occurred_at: string}>
      */
+    /**
+     * @return list<array{body: string, author_name: string, occurred_at: string}>
+     */
+    private function threadInternalNoteMarkers(string $waId): array
+    {
+        return WhatsAppThreadNote::query()
+            ->where('wa_id', $waId)
+            ->with('author:id,name')
+            ->orderBy('created_at')
+            ->get()
+            ->map(static function (WhatsAppThreadNote $note): array {
+                return [
+                    'body' => (string) $note->body,
+                    'author_name' => trim((string) ($note->author?->name ?? 'Agent')),
+                    'occurred_at' => $note->created_at?->toIso8601String() ?? now()->toIso8601String(),
+                ];
+            })
+            ->all();
+    }
+
     private function crossChannelMarkers(?int $incidentId, ?string $customerPhone): array
     {
         if ($incidentId === null) {

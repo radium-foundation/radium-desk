@@ -7,6 +7,7 @@ use App\Http\Support\InboxReplyTranslateComposer;
 use App\Models\User;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
+use App\Models\WhatsAppThreadNote;
 use App\Services\Inbox\InboxLiveBroadcastService;
 use App\Services\Realtime\RealtimeRuntimeConfig;
 use App\Services\RemarkService;
@@ -432,27 +433,30 @@ class WhatsAppCloudInboxController extends Controller
 
         $customerPhone = $this->phoneNormalizer->customerPhoneFromWaId($waId);
         $incident = $this->inboxService->resolveActiveOperationalIncidentForWa($waId, $customerPhone);
-        if ($incident === null) {
-            $message = 'No linked active service case — internal notes sync to Customer 360 when a case is linked.';
 
-            if ($request->expectsJson()) {
-                return response()->json(['message' => $message, 'errors' => ['body' => [$message]]], 422);
-            }
+        WhatsAppThreadNote::query()->create([
+            'wa_id' => $waId,
+            'author_user_id' => (int) $request->user()->id,
+            'service_case_id' => $incident?->id,
+            'body' => $validated['body'],
+        ]);
 
-            return redirect()
-                ->route('whatsapp-cloud.inbox', ['wa_id' => $waId])
-                ->withErrors(['body' => $message]);
+        if ($incident !== null) {
+            $this->remarkService->createForRemarkable(
+                remarkable: $incident,
+                actor: $request->user(),
+                body: $validated['body'],
+                request: $request,
+            );
         }
 
-        $this->remarkService->createForRemarkable(
-            remarkable: $incident,
-            actor: $request->user(),
-            body: $validated['body'],
-            request: $request,
-        );
+        $this->inboxLiveBroadcast->notifyWhatsAppInboxChange('note', $waId);
 
         if ($request->expectsJson()) {
-            return response()->json(['ok' => true]);
+            return response()->json([
+                'ok' => true,
+                'thread' => $this->inboxService->threadMessages($waId),
+            ], $incident === null ? 201 : 200);
         }
 
         return redirect()
@@ -556,6 +560,7 @@ class WhatsAppCloudInboxController extends Controller
                 'activeWaId' => $activeWaId,
                 'activeMessages' => $activeThread['messages'] ?? [],
                 'crossChannelMarkers' => $activeThread['cross_channel_markers'] ?? [],
+                'internalNoteMarkers' => $activeThread['internal_note_markers'] ?? [],
                 'formatInboxTime' => $formatInboxTime,
             ])->render();
         }

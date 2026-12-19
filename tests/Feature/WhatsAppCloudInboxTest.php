@@ -1760,8 +1760,14 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $this->actingAs($agent)
             ->postJson(route('whatsapp-cloud.threads.note', self::WA_ID), ['body' => 'Unlinked note'])
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'No linked active service case — internal notes sync to Customer 360 when a case is linked.');
+            ->assertCreated()
+            ->assertJsonPath('ok', true);
+
+        $this->assertDatabaseHas('whatsapp_thread_notes', [
+            'wa_id' => self::WA_ID,
+            'body' => 'Unlinked note',
+            'author_user_id' => $agent->id,
+        ]);
 
         $order = Order::query()->create([
             'order_id' => 'RD-AGENT-NOTE',

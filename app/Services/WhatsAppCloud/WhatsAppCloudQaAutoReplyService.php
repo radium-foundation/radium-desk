@@ -73,14 +73,6 @@ class WhatsAppCloudQaAutoReplyService
 
         $normalizedBody = $this->normalizeText($body);
 
-        if ($this->matchesSensitiveOrOrderId($normalizedBody, $segment)) {
-            return [
-                'action' => 'handoff',
-                'reason' => 'sensitive_or_existing_order',
-                'reply' => $handoffText,
-            ];
-        }
-
         if ($this->isVagueGreeting($normalizedBody)
             && $this->hasApprovedRulesForSegment($segment, $onlyApproved)) {
             return [
@@ -92,6 +84,14 @@ class WhatsAppCloudQaAutoReplyService
 
         $matchedRule = $this->matchApprovedRule($normalizedBody, $segment, $onlyApproved);
         if ($matchedRule === null) {
+            if ($this->matchesSensitiveOrOrderId($normalizedBody, $segment)) {
+                return [
+                    'action' => 'handoff',
+                    'reason' => 'sensitive_or_existing_order',
+                    'reply' => $handoffText,
+                ];
+            }
+
             return [
                 'action' => 'none',
                 'reason' => 'no_match',
@@ -152,8 +152,14 @@ class WhatsAppCloudQaAutoReplyService
             return false;
         }
 
+        if ($this->shouldDeferBurstToNewerInbound($message)) {
+            return false;
+        }
+
+        $bodyForMatching = $this->combineRecentInboundText($message);
+
         $result = $this->evaluate(
-            (string) ($message->body ?? ''),
+            $bodyForMatching,
             (string) ($message->message_type ?? 'text'),
             $segment,
             onlyApproved: true,
@@ -375,5 +381,45 @@ class WhatsAppCloudQaAutoReplyService
             ->where('is_auto_reply', true)
             ->where('created_at', '>=', now()->subDay())
             ->count();
+    }
+
+    private function shouldDeferBurstToNewerInbound(WhatsAppCloudMessage $message): bool
+    {
+        $anchor = $message->created_at ?? now();
+        $windowEnd = $anchor->copy()->addMinutes(2);
+
+        return WhatsAppCloudMessage::query()
+            ->where('wa_id', $message->wa_id)
+            ->where('direction', 'inbound')
+            ->where('message_type', 'text')
+            ->where('id', '>', $message->id)
+            ->where('created_at', '<=', $windowEnd)
+            ->exists();
+    }
+
+    private function combineRecentInboundText(WhatsAppCloudMessage $message): string
+    {
+        $anchor = $message->created_at ?? now();
+        $windowStart = $anchor->copy()->subMinutes(2);
+
+        $inbounds = WhatsAppCloudMessage::query()
+            ->where('wa_id', $message->wa_id)
+            ->where('direction', 'inbound')
+            ->where('message_type', 'text')
+            ->where('created_at', '>=', $windowStart)
+            ->where('created_at', '<=', $anchor)
+            ->where('id', '<=', $message->id)
+            ->orderBy('id')
+            ->get();
+
+        $chunks = [];
+        foreach ($inbounds as $inbound) {
+            $body = trim((string) ($inbound->body ?? ''));
+            if ($body !== '') {
+                $chunks[] = $body;
+            }
+        }
+
+        return trim(implode(' ', $chunks));
     }
 }
