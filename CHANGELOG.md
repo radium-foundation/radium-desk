@@ -1,3 +1,12 @@
+## 4.2.204 — 2026-12-19 — Single canonical Refunds dashboard URL and Ready Queue row density parity (P11 / PR #687)
+
+- **P11 (PR #687):** `GET /refunds` redirects to `/dashboard?workspace=refunds` (preserves queue/filter query params; default `status=pending`); Finance Refunds nav and pending-refunds KPI link directly to the dashboard workspace (no redirect hop).
+- **P11:** Refund Queue table rows match main Desk Ready Queue compact density — status pill sizing, typography, and compact eye action button (CSS + workspace row partial).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change. **Vite** CSS publish required (`app.css` dashboard refunds table rules).
+- Reuse verified DB backup **`<24h`** (`cloud_uploaded`, code-only, **0** migrations).
+- Rollback target: **v4.2.203** / **`33754e5d8f098b059f0b14aaafac51ce0c1314a9`** (short **`33754e5d`**).
+- Application merge (PR #687 squash): **`5002730c4b1ced18cd992e9bc512ee22afe896d2`** (short **`5002730`**).
+
 ## 4.2.203 — 2026-12-19 — Unified calm dashboard Refunds queue, slide-over review drawer, and compact detail page (P9 / PR #686)
 
 - **P9 (PR #686):** Unifies `/refunds` with the dashboard Refund Queue — **All** chip, compact search, collapsible advanced filters, and soft pastel status pills; replaces the legacy giant filter list and loud badges.
