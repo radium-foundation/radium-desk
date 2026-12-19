@@ -71,7 +71,7 @@
         ],
         'refunds' => [
             'label' => 'Refunds',
-            'url' => route('refunds.index'),
+            'url' => route('dashboard', ['workspace' => 'refunds', 'status' => 'pending']),
             'visible' => Gate::check('viewAny', RefundRequest::class),
         ],
         'preship_cancellations' => [

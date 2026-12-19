@@ -4,13 +4,11 @@
     $queueCounts = $queueCounts ?? [];
     $activeQueue = $activeQueue ?? '';
     $embedded = $embedded ?? true;
-    $formAction = $formAction ?? ($embedded ? route('dashboard.workspace') : route('refunds.index'));
-    $clearUrl = $clearUrl ?? ($embedded
-        ? route('dashboard.workspace', [
-            'workspace' => 'refunds',
-            'status' => 'pending',
-        ])
-        : route('refunds.index', ['queue' => 'all']));
+    $formAction = $formAction ?? route('dashboard.workspace');
+    $clearUrl = $clearUrl ?? route('dashboard.workspace', [
+        'workspace' => 'refunds',
+        'status' => 'pending',
+    ]);
     $workspace = $workspace ?? 'refunds';
     $statusFilter = (string) ($filters['status'] ?? '');
     $resolvedQueue = $activeQueue;
@@ -67,11 +65,10 @@
             && ($activeQueue ?? '') === ''
         );
     $columnCount = 8;
-    $chipUrl = function (string $queueKey) use ($embedded): string {
-        return $embedded
-            ? route('dashboard', ['workspace' => 'refunds', 'queue' => $queueKey])
-            : route('refunds.index', ['queue' => $queueKey]);
-    };
+    $chipUrl = fn (string $queueKey): string => route('dashboard', [
+        'workspace' => 'refunds',
+        'queue' => $queueKey,
+    ]);
 @endphp
 
 <div class="card border-0 shadow-sm dashboard-service-cases-card dashboard-ops-workspace-card"

@@ -35,7 +35,7 @@
                 'drilldown_url' => route('finance.dashboard.drilldown.today-expense'),
             ],
             'pending_refunds' => [
-                'href' => route('refunds.index'),
+                'href' => route('dashboard', ['workspace' => 'refunds', 'status' => 'pending']),
             ],
             'draft_expenses' => [
                 'href' => route('finance.expenses.index', ['status' => 'draft']),

@@ -53,13 +53,15 @@
         {{ display_app_datetime_24($refund->created_at) }}
     </td>
     <td class="text-end">
-        <a href="{{ $showUrl }}"
-           class="btn btn-sm btn-outline-primary dashboard-u-focus-ring"
-           title="View"
-           data-refund-drawer-open
-           data-refund-drawer-url="{{ $drawerUrl }}"
-           data-refund-show-url="{{ $showUrl }}">
-            <i class="bi bi-eye" aria-hidden="true"></i>
-        </a>
+        <div class="btn-group btn-group-sm">
+            <a href="{{ $showUrl }}"
+               class="btn btn-outline-primary dashboard-btn-compact dashboard-refund-row-action dashboard-u-focus-ring"
+               title="View"
+               data-refund-drawer-open
+               data-refund-drawer-url="{{ $drawerUrl }}"
+               data-refund-show-url="{{ $showUrl }}">
+                <i class="bi bi-eye" aria-hidden="true"></i>
+            </a>
+        </div>
     </td>
 </tr>

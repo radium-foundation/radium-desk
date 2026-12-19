@@ -75,7 +75,12 @@ class RefundRequestTest extends TestCase
             'requested_by' => $agent->id,
         ]);
 
-        $this->actingAs($agent)->get(route('refunds.index'))->assertOk();
+        $this->actingAs($agent)
+            ->get(route('refunds.index'))
+            ->assertRedirectToRoute('dashboard', [
+                'workspace' => 'refunds',
+                'status' => 'pending',
+            ]);
         $this->actingAs($agent)->get(route('refunds.show', $refund))->assertOk();
         $this->actingAs($agent)->get(route('refunds.create'))->assertOk();
 
@@ -255,13 +260,29 @@ class RefundRequestTest extends TestCase
             'requested_by' => $admin->id,
         ]);
 
+        $filterQuery = [
+            'reference_no' => '000300',
+            'order_id' => 'RD3000001',
+            'incident_reference_no' => 'INC-2026-000300',
+            'status' => RefundStatus::Pending->value,
+            'requested_by' => $admin->id,
+        ];
+
         $this->actingAs($admin)
-            ->get(route('refunds.index', [
+            ->get(route('refunds.index', $filterQuery))
+            ->assertRedirectToRoute('dashboard', [
+                'workspace' => 'refunds',
+                'status' => RefundStatus::Pending->value,
                 'reference_no' => '000300',
                 'order_id' => 'RD3000001',
                 'incident_reference_no' => 'INC-2026-000300',
-                'status' => RefundStatus::Pending->value,
                 'requested_by' => $admin->id,
+            ]);
+
+        $this->actingAs($admin)
+            ->get(route('dashboard', [
+                'workspace' => 'refunds',
+                ...$filterQuery,
             ]))
             ->assertOk()
             ->assertSee('REF-2026-000300')
@@ -459,6 +480,13 @@ class RefundRequestTest extends TestCase
             ->delete(route('refunds.destroy', $refund))
             ->assertRedirect(route('refunds.index'))
             ->assertSessionHas('status', 'refund-deleted');
+
+        $this->actingAs($superadmin)
+            ->get(route('refunds.index'))
+            ->assertRedirectToRoute('dashboard', [
+                'workspace' => 'refunds',
+                'status' => 'pending',
+            ]);
 
         $this->assertSoftDeleted('refund_requests', ['id' => $refund->id]);
 
