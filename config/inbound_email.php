@@ -290,6 +290,12 @@ return [
             'trim',
             explode(',', (string) env('INBOUND_EMAIL_GMAIL_MAILBOXES', '')),
         ))),
+
+        'spam_rescue' => [
+            'enabled' => filter_var(env('INBOUND_EMAIL_GMAIL_SPAM_RESCUE_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+            'lookback_days' => max(1, (int) env('INBOUND_EMAIL_GMAIL_SPAM_RESCUE_LOOKBACK_DAYS', 2)),
+            'max_messages_per_run' => max(1, (int) env('INBOUND_EMAIL_GMAIL_SPAM_RESCUE_MAX_MESSAGES', 50)),
+        ],
     ],
 
     /*

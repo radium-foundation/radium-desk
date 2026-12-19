@@ -190,6 +190,40 @@ class GmailApiClient
     }
 
     /**
+     * List recent Spam-folder message IDs (read-only). Newest-first from Gmail; returned oldest-first.
+     *
+     * @return list<string>
+     */
+    public function listSpamMessageIds(string $mailbox, int $lookbackDays = 2, int $maxResults = 50): array
+    {
+        $lookbackDays = max(1, $lookbackDays);
+        $maxResults = max(1, $maxResults);
+
+        $response = $this->request($mailbox, 'GET', '/gmail/v1/users/me/messages', [
+            'includeSpamTrash' => 'true',
+            'labelIds' => 'SPAM',
+            'q' => "newer_than:{$lookbackDays}d",
+            'maxResults' => $maxResults,
+        ]);
+
+        $messageIds = [];
+
+        foreach ($response['messages'] ?? [] as $message) {
+            if (! is_array($message)) {
+                continue;
+            }
+
+            $id = $message['id'] ?? null;
+
+            if (is_string($id) && $id !== '') {
+                $messageIds[] = $id;
+            }
+        }
+
+        return array_values(array_reverse($messageIds));
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function getMessage(string $mailbox, string $messageId, ?string $historyId = null): array

@@ -150,6 +150,15 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->appendOutputTo(storage_path('logs/inbound-email-gmail-sync.log'));
 
+        $schedule->command('inbound-email:rescue-gmail-spam')
+            ->cron('0 9-19 * * *')
+            ->timezone('Asia/Kolkata')
+            ->when(fn (): bool => (bool) config('inbound_email.enabled')
+                && (bool) config('inbound_email.gmail.enabled')
+                && (bool) config('inbound_email.gmail.spam_rescue.enabled'))
+            ->withoutOverlapping(10)
+            ->appendOutputTo(storage_path('logs/inbound-email-gmail-spam-rescue.log'));
+
         $schedule->call(function (): void {
             Artisan::call('attendance:reconcile-days', [
                 '--from' => now()->subDay()->toDateString(),
