@@ -361,7 +361,8 @@ class HardwareFulfilmentP3InvoiceTest extends TestCase
         $invoice = $this->invoices->issueInvoice($fulfilment);
 
         $this->assertSame(1, $invoice->items->count());
-        $this->assertStringContainsString('bundled RD #88', (string) $invoice->items->first()?->description);
+        $this->assertStringContainsString('Bundled RD Service', (string) $invoice->items->first()?->description);
+        $this->assertStringNotContainsString('bundled RD #88', (string) $invoice->items->first()?->description);
         $this->assertSame('84716050', $invoice->items->first()?->hsn_sac);
         $this->assertSame(3049.0, (float) $invoice->items->first()?->line_total);
     }
