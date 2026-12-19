@@ -1,3 +1,12 @@
+## 4.2.203 — 2026-12-19 — Unified calm dashboard Refunds queue, slide-over review drawer, and compact detail page (P9 / PR #686)
+
+- **P9 (PR #686):** Unifies `/refunds` with the dashboard Refund Queue — **All** chip, compact search, collapsible advanced filters, and soft pastel status pills; replaces the legacy giant filter list and loud badges.
+- **P9:** Refund row / eye opens a right-side **review drawer** (`?drawer=1`) with Escape/backdrop close and **Open full page**; `/refunds/{id}` renders the same compact detail partial (overview, action panels, collapsible lifecycle/hardware/remarks).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. No schema change. **Vite** CSS/JS publish required (`refund-review-drawer`, dashboard/refunds pages).
+- Reuse verified DB backup **`<24h`** (`cloud_uploaded`, code-only, **0** migrations).
+- Rollback target: **v4.2.202** / **`aebf0b8ae9e4489e19a7c23e115c215a8287fd97`** (short **`aebf0b8a`**).
+- Application merge (PR #686 squash): **`23d84fcd6b86bea0bf2f96321dcdca829614f957`** (short **`23d84fc`**).
+
 ## 4.2.202 — 2026-12-19 — Cashfree auto-recovery 2-band IST schedule (10m business hours / hourly off-hours) (P7 / PR #685)
 
 - **P7 (PR #685):** `cashfree:auto-recover-missing` runs every **10 minutes** during **8:00–18:59 IST** (`7-59/10 8-18 * * *`) and **hourly at :07** during **19:00–07:59 IST** (`7 19-23,0-7 * * *`), with named scheduler mutexes and config keys `business_hours_start/end`, `off_hours_minute`, and `timezone`.
