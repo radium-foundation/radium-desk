@@ -205,8 +205,9 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $combined = implode("\n", $messages);
 
         $this->assertStringContainsString('On leave', $combined);
-        $this->assertStringContainsString('Pending leave                    1', $combined);
-        $this->assertStringContainsString('Leave: Leave', $combined);
+        $this->assertStringContainsString('Pending leave', $combined);
+        $this->assertStringContainsString('L: Leave', $combined);
+        $this->assertPreBlockLinesWithinWidth($combined);
     }
 
     public function test_sla_risk_included_in_report(): void
@@ -221,8 +222,9 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $messages = app(IraOwnerReportFormatter::class)->formatTelegramMessages($report, 'Ravi');
         $combined = implode("\n", $messages);
 
-        $this->assertStringContainsString('Overdue (SLA)', $combined);
-        $this->assertStringContainsString('Open cases', $combined);
+        $this->assertStringContainsString('SLA', $combined);
+        $this->assertStringContainsString('Open', $combined);
+        $this->assertPreBlockLinesWithinWidth($combined);
     }
 
     public function test_empty_day_does_not_fail(): void
@@ -400,12 +402,13 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertCount(1, $parts);
         $this->assertLessThanOrEqual(3800, strlen($parts[0]));
         $this->assertStringContainsString('Evening Brief ·', $body);
-        $this->assertStringContainsString('Team (OnTime / Late)', $body);
-        $this->assertStringContainsString('Queue             Healthy (0 fail)', $body);
-        $this->assertStringContainsString('4 paid / 0 miss', $body);
+        $this->assertStringContainsString('Team (On/Late)', $body);
+        $this->assertStringContainsString('Healthy (0f)', $body);
+        $this->assertStringContainsString('4p / 0miss', $body);
         $this->assertStringContainsString('Extra: Shubhanshi +40m, Avinash +8m', $body);
-        $this->assertStringContainsString('RadiumBox               100% (24h)', $body);
+        $this->assertStringContainsString('100% (24h)', $body);
         $this->assertStringContainsString('WhatsApp', $body);
+        $this->assertPreBlockLinesWithinWidth($body);
 
         $hugeTeam = $report->team;
         $hugeTeam['on_leave'] = array_map(
@@ -479,10 +482,11 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertContains('Jyotsana Sunday', $report->team['present']);
         $this->assertNotContains('Gaurav Leave', $report->team['present']);
         $this->assertContains('Gaurav Leave', $report->team['on_leave']);
-        $this->assertStringContainsString('Working: Jyotsana', $combined);
+        $this->assertStringContainsString('W: Jyotsana', $combined);
+        $this->assertPreBlockLinesWithinWidth($combined);
     }
 
-    public function test_morning_and_evening_brief_headers_and_yesterday_block_are_compact(): void
+    public function test_morning_and_evening_brief_headers_and_pre_rows_fit_mobile_telegram_width(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-12-20 08:00:00', 'Asia/Kolkata'));
 
@@ -495,13 +499,15 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertStringNotContainsString('08:00 IST', $morningBody);
         $this->assertStringContainsString('Evening Brief · 20 Dec', $eveningBody);
         $this->assertStringNotContainsString('20:00 IST', $eveningBody);
-        $this->assertStringContainsString('YESTERDAY · 19 DEC', $morningBody);
-        $this->assertStringNotContainsString('Carry forward (19 Dec)', $morningBody);
-        $this->assertStringNotContainsString('AWO  (19 Dec)', $morningBody);
-        $this->assertStringNotContainsString('AWOC (19 Dec)', $morningBody);
-        $this->assertSame(1, substr_count($morningBody, '19 DEC'));
-        $this->assertStringNotContainsString('AWO: AW- orders created', $morningBody);
+        $this->assertStringNotContainsString('YESTERDAY', $morningBody);
+        $this->assertStringContainsString('OPS &amp; ORDERS', $morningBody);
+        $this->assertStringContainsString('CF', $morningBody);
+        $this->assertStringContainsString('Refunds (A/E)', $morningBody);
+        $this->assertStringContainsString('TODAY&#039;S OPS', $eveningBody);
+        $this->assertStringContainsString('Cases (N/C)', $eveningBody);
         $this->assertStringNotContainsString('AWOC (Today)', $eveningBody);
+        $this->assertPreBlockLinesWithinWidth($morningBody);
+        $this->assertPreBlockLinesWithinWidth($eveningBody);
     }
 
     public function test_evening_present_today_uses_logins_when_nobody_is_online(): void
@@ -542,7 +548,8 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertContains('Logged Today', $evening->team['present']);
         $this->assertCount(1, $messages);
         $this->assertLessThanOrEqual(3800, strlen($messages[0]));
-        $this->assertStringContainsString('Team (OnTime / Late)', $messages[0]);
+        $this->assertStringContainsString('Team (On/Late)', $messages[0]);
+        $this->assertPreBlockLinesWithinWidth($messages[0]);
         $this->assertContains('Logged Today', $evening->team['present']);
     }
 
@@ -582,6 +589,27 @@ class IraOwnerIntelligenceReportTest extends TestCase
             $report->operations['open_cases'] - $report->operations['sla_overdue'],
             $report->operations['sla_warning'],
         );
+    }
+
+    private function assertPreBlockLinesWithinWidth(string $message, int $maxWidth = 27): void
+    {
+        preg_match_all('/<pre>\s*(.*?)\s*<\/pre>/s', $message, $matches);
+        $this->assertNotEmpty($matches[1], 'Expected at least one <pre> block in the message.');
+
+        foreach ($matches[1] as $preContent) {
+            foreach (preg_split("/\r\n|\n|\r/", trim($preContent)) ?: [] as $line) {
+                if ($line === '') {
+                    continue;
+                }
+
+                $decoded = html_entity_decode($line, ENT_QUOTES, 'UTF-8');
+                $this->assertLessThanOrEqual(
+                    $maxWidth,
+                    mb_strlen($decoded),
+                    'Pre block line exceeded mobile Telegram width: '.$decoded,
+                );
+            }
+        }
     }
 
     private function createOwnerWithTelegram(string $chatId, string $name = 'Owner User'): User
