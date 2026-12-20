@@ -19,6 +19,7 @@ use App\Models\Incident;
 use App\Models\LeaveRequest;
 use App\Models\RefundRequest;
 use App\Models\User;
+use App\Models\WorkSession;
 use App\Models\WorkforceAttendanceDay;
 use App\ReadModels\Cases\CaseQueueReadModel;
 use App\Services\Dashboard\DashboardSnapshot;
@@ -100,9 +101,13 @@ class IraOwnerIntelligenceService
             ->orderBy('start_date')
             ->get();
 
-        $present = array_map(
-            fn (array $member): string => (string) $member['name'],
-            $overview['on_duty'],
+        $present = $this->mergeUniqueMemberNames(
+            array_map(
+                fn (array $member): string => (string) $member['name'],
+                $overview['on_duty'],
+            ),
+            $this->workSessionPresentNames($at),
+            exclude: $onLeaveNames,
         );
 
         $loggedInToday = $this->loggedInTodayNames($at);
@@ -146,7 +151,11 @@ class IraOwnerIntelligenceService
         // Morning "Present" is who is online now. At 20:00 that list is empty
         // even when the day had on-time and late logins. Evening lists everyone
         // who actually logged in today.
-        $team['present'] = $this->loggedInTodayNames($at);
+        $team['present'] = $this->mergeUniqueMemberNames(
+            $this->loggedInTodayNames($at),
+            $this->workSessionPresentNames($at),
+            exclude: $team['on_leave'],
+        );
 
         return $team;
     }
@@ -266,7 +275,7 @@ class IraOwnerIntelligenceService
 
         return [
             'awo_count' => $this->awOrderDailyCountService->countForReportDate($reportDateIst),
-            'awoc_count' => $this->awOrderDailyCountService->countCompletedForReportDate($reportDateIst),
+            'awoc_count' => $this->awOrderDailyCountService->countAwReferenceChangedForReportDate($reportDateIst),
             'awo_date_label' => $reportDateIst->copy()->timezone($tz)->format('j M'),
         ];
     }
@@ -671,6 +680,70 @@ class IraOwnerIntelligenceService
     /**
      * @return Collection<int, User>
      */
+    /**
+     * Staff with a qualifying work session today, excluding approved full-day leave.
+     *
+     * @return list<string>
+     */
+    private function workSessionPresentNames(Carbon $at): array
+    {
+        $workDate = $at->toDateString();
+        $userIds = WorkSession::query()
+            ->whereDate('work_date', $workDate)
+            ->whereNotNull('login_at')
+            ->pluck('user_id')
+            ->unique();
+
+        if ($userIds->isEmpty()) {
+            return [];
+        }
+
+        $names = [];
+
+        foreach ($this->attendanceTrackedUsers() as $user) {
+            if (! $userIds->contains($user->id)) {
+                continue;
+            }
+
+            if ($this->workCalendarService->hasApprovedLeave($user, $at)) {
+                continue;
+            }
+
+            $names[$user->name] = $user->name;
+        }
+
+        $sorted = array_values($names);
+        sort($sorted);
+
+        return $sorted;
+    }
+
+    /**
+     * @param  list<string>  $primary
+     * @param  list<string>  $extra
+     * @param  list<string>  $exclude
+     * @return list<string>
+     */
+    private function mergeUniqueMemberNames(array $primary, array $extra, array $exclude = []): array
+    {
+        $excludeLookup = array_fill_keys($exclude, true);
+        $merged = [];
+
+        foreach ([...$primary, ...$extra] as $name) {
+            $name = trim($name);
+            if ($name === '' || isset($excludeLookup[$name])) {
+                continue;
+            }
+
+            $merged[$name] = $name;
+        }
+
+        $sorted = array_values($merged);
+        sort($sorted);
+
+        return $sorted;
+    }
+
     private function attendanceTrackedUsers(): Collection
     {
         return User::query()

@@ -236,19 +236,17 @@ class CorrectOrderTransactionTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-12-09 08:00:00', 'Asia/Kolkata'));
 
         [$admin, $order] = $this->lockedOrderCase(RolePermissionSeeder::ROLE_ADMIN);
-        $this->actingAs($admin)->patchJson(route('orders.transaction.correct', $order), [
+        $order->forceFill(['transaction_id' => 'AW-08-12-26-00'])->save();
+        $this->actingAs($admin)->patchJson(route('orders.transaction.correct', $order->fresh()), [
             'transaction_id' => 'AW-08-12-26-01',
         ])->assertOk();
 
-        $order->fresh()->forceFill([
-            'completed_at' => Carbon::parse('2026-12-08 16:00:00', 'Asia/Kolkata'),
-        ])->save();
-
         $countService = app(AwOrderDailyCountService::class);
-        $reportDate = $countService->previousReportDate();
+        $reportDate = Carbon::parse('2026-12-09', 'Asia/Kolkata')->startOfDay();
 
-        $this->assertSame(1, $countService->countCompletedForReportDate($reportDate));
-        $this->assertStringContainsString('AWOC: 1 (08 Dec)', $countService->formatSummaryMessage($reportDate, 0));
+        $this->assertSame(1, $countService->countAwReferenceChangedForReportDate($reportDate));
+        $this->assertSame(0, $countService->countAwReferenceChangedForReportDate($countService->previousReportDate()));
+        $this->assertStringContainsString('AWOC: 1 (09 Dec)', $countService->formatSummaryMessage($reportDate, 0));
 
         $briefing = new IraMorningBriefing(
             greeting: 'Good morning.',
@@ -277,6 +275,8 @@ class CorrectOrderTransactionTest extends TestCase
             ),
         );
 
+        Carbon::setTestNow(Carbon::parse('2026-12-10 08:00:00', 'Asia/Kolkata'));
+
         $message = app(IraBriefingFormatter::class)->format($briefing, 'Ravi', Carbon::now())->telegramMessage;
         $awoPos = strpos($message, 'AWO:');
         $awocPos = strpos($message, 'AWOC:');
@@ -284,7 +284,7 @@ class CorrectOrderTransactionTest extends TestCase
         $this->assertNotFalse($awoPos);
         $this->assertNotFalse($awocPos);
         $this->assertGreaterThan($awoPos, $awocPos);
-        $this->assertStringContainsString('AWOC: 1 (08 Dec)', $message);
+        $this->assertStringContainsString('AWOC: 1 (09 Dec)', $message);
 
         Queue::assertNothingPushed();
         Notification::assertNothingSent();

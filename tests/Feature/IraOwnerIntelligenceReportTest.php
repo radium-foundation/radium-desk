@@ -431,6 +431,79 @@ class IraOwnerIntelligenceReportTest extends TestCase
         }
     }
 
+    public function test_sunday_duty_work_session_counts_as_present_and_working_footer(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-21 10:00:00', 'Asia/Kolkata'));
+
+        $agent = User::factory()->create([
+            'name' => 'Jyotsana Sunday',
+            'is_active' => true,
+            'availability_status' => TeamAvailabilityStatus::Available,
+        ]);
+        $agent->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
+        TeamMemberWorkSchedule::query()->create([
+            'user_id' => $agent->id,
+            'work_start_time' => '09:00:00',
+            'work_end_time' => '18:00:00',
+            'lunch_start_time' => '13:30:00',
+            'lunch_end_time' => '14:00:00',
+            'short_break_count' => 2,
+            'short_break_minutes' => 10,
+            'weekly_off_days' => [Carbon::SUNDAY],
+        ]);
+        WorkSession::query()->create([
+            'user_id' => $agent->id,
+            'work_date' => '2026-12-21',
+            'login_at' => Carbon::parse('2026-12-21 09:10:00', 'Asia/Kolkata'),
+            'on_time_login' => true,
+            'expected_working_minutes' => 490,
+        ]);
+
+        $onLeave = User::factory()->create([
+            'name' => 'Gaurav Leave',
+            'is_active' => true,
+        ]);
+        $onLeave->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
+        LeaveRequest::query()->create([
+            'user_id' => $onLeave->id,
+            'start_date' => '2026-12-19',
+            'end_date' => '2026-12-21',
+            'reason' => 'Sunday sandwich leave',
+            'status' => LeaveRequestStatus::Approved,
+        ]);
+
+        $report = app(IraOwnerIntelligenceService::class)->buildMorningReport();
+        $messages = app(IraOwnerReportFormatter::class)->formatTelegramMessages($report, 'Ravi');
+        $combined = implode("\n", $messages);
+
+        $this->assertContains('Jyotsana Sunday', $report->team['present']);
+        $this->assertNotContains('Gaurav Leave', $report->team['present']);
+        $this->assertContains('Gaurav Leave', $report->team['on_leave']);
+        $this->assertStringContainsString('Working: Jyotsana', $combined);
+    }
+
+    public function test_morning_and_evening_brief_headers_and_yesterday_block_are_compact(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-20 08:00:00', 'Asia/Kolkata'));
+
+        $morning = app(IraOwnerIntelligenceService::class)->buildMorningReport();
+        $evening = app(IraOwnerIntelligenceService::class)->buildEveningReport();
+        $morningBody = implode("\n", app(IraOwnerReportFormatter::class)->formatTelegramMessages($morning, 'Ravi'));
+        $eveningBody = implode("\n", app(IraOwnerReportFormatter::class)->formatTelegramMessages($evening, 'Ravi'));
+
+        $this->assertStringContainsString('Morning Brief · 20 Dec', $morningBody);
+        $this->assertStringNotContainsString('08:00 IST', $morningBody);
+        $this->assertStringContainsString('Evening Brief · 20 Dec', $eveningBody);
+        $this->assertStringNotContainsString('20:00 IST', $eveningBody);
+        $this->assertStringContainsString('YESTERDAY · 19 DEC', $morningBody);
+        $this->assertStringNotContainsString('Carry forward (19 Dec)', $morningBody);
+        $this->assertStringNotContainsString('AWO  (19 Dec)', $morningBody);
+        $this->assertStringNotContainsString('AWOC (19 Dec)', $morningBody);
+        $this->assertSame(1, substr_count($morningBody, '19 DEC'));
+        $this->assertStringNotContainsString('AWO: AW- orders created', $morningBody);
+        $this->assertStringNotContainsString('AWOC (Today)', $eveningBody);
+    }
+
     public function test_evening_present_today_uses_logins_when_nobody_is_online(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-07-10 20:00:00', 'Asia/Kolkata'));
@@ -465,7 +538,7 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $evening = app(IraOwnerIntelligenceService::class)->buildEveningReport();
         $messages = app(IraOwnerReportFormatter::class)->formatTelegramMessages($evening, 'Ravi');
 
-        $this->assertNotContains('Logged Today', $morning->team['present']);
+        $this->assertContains('Logged Today', $morning->team['present']);
         $this->assertContains('Logged Today', $evening->team['present']);
         $this->assertCount(1, $messages);
         $this->assertLessThanOrEqual(3800, strlen($messages[0]));

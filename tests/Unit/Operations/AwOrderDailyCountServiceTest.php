@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Operations;
 
+use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Operations\AwOrderDailyCountService;
@@ -31,7 +32,7 @@ class AwOrderDailyCountServiceTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_awoc_counts_completed_aw_orders_for_report_day(): void
+    public function test_awoc_does_not_count_completed_aw_orders_without_reference_change(): void
     {
         $actor = User::factory()->create();
         $service = app(AwOrderDailyCountService::class);
@@ -56,6 +57,73 @@ class AwOrderDailyCountServiceTest extends TestCase
         ]);
 
         $this->assertSame(1, $service->countCompletedForReportDate($reportDate));
+        $this->assertSame(0, $service->countAwReferenceChangedForReportDate($reportDate));
         $this->assertSame(0, $service->countForReportDate($reportDate));
+    }
+
+    public function test_awoc_counts_aw_reference_corrected_on_report_day(): void
+    {
+        $actor = User::factory()->create();
+        $order = Order::query()->create([
+            'order_id' => 'RD-AWOC-CORR',
+            'transaction_id' => 'AW-08-12-26-01',
+            'status' => 'active',
+            'created_by' => $actor->id,
+        ]);
+        $service = app(AwOrderDailyCountService::class);
+        $reportDate = Carbon::parse('2026-12-08', 'Asia/Kolkata')->startOfDay();
+
+        $awCorrection = AuditLog::query()->create([
+            'user_id' => $actor->id,
+            'event' => 'service_reference.corrected',
+            'auditable_type' => $order->getMorphClass(),
+            'auditable_id' => $order->id,
+            'old_values' => ['transaction_id' => 'AW-08-12-26-01'],
+            'new_values' => ['transaction_id' => 'AW-08-12-26-02'],
+        ]);
+        $awCorrection->forceFill([
+            'created_at' => Carbon::parse('2026-12-08 11:00:00', 'Asia/Kolkata'),
+        ])->save();
+
+        $nonAwCorrection = AuditLog::query()->create([
+            'user_id' => $actor->id,
+            'event' => 'service_reference.corrected',
+            'auditable_type' => $order->getMorphClass(),
+            'auditable_id' => $order->id,
+            'old_values' => ['transaction_id' => 'TXN-NON-AW'],
+            'new_values' => ['transaction_id' => 'TXN-NEW'],
+        ]);
+        $nonAwCorrection->forceFill([
+            'created_at' => Carbon::parse('2026-12-08 12:00:00', 'Asia/Kolkata'),
+        ])->save();
+
+        $this->assertSame(1, $service->countAwReferenceChangedForReportDate($reportDate));
+    }
+
+    public function test_awoc_counts_aw_reference_unlocked_on_report_day(): void
+    {
+        $actor = User::factory()->create();
+        $order = Order::query()->create([
+            'order_id' => 'RD-AWOC-UNLK',
+            'transaction_id' => 'AW-08-12-26-10',
+            'status' => 'active',
+            'created_by' => $actor->id,
+        ]);
+        $service = app(AwOrderDailyCountService::class);
+        $reportDate = Carbon::parse('2026-12-08', 'Asia/Kolkata')->startOfDay();
+
+        $unlock = AuditLog::query()->create([
+            'user_id' => $actor->id,
+            'event' => 'transaction.unlocked',
+            'auditable_type' => $order->getMorphClass(),
+            'auditable_id' => $order->id,
+            'old_values' => ['transaction_id' => 'AW-08-12-26-10'],
+            'new_values' => ['reason' => 'mistake'],
+        ]);
+        $unlock->forceFill([
+            'created_at' => Carbon::parse('2026-12-08 15:00:00', 'Asia/Kolkata'),
+        ])->save();
+
+        $this->assertSame(1, $service->countAwReferenceChangedForReportDate($reportDate));
     }
 }
