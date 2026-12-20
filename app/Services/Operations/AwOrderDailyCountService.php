@@ -71,13 +71,31 @@ final class AwOrderDailyCountService
 
     public function countCorrectionsForReportDate(Carbon $reportDateIst): int
     {
+        return $this->countAwReferenceChangedForReportDate($reportDateIst);
+    }
+
+    /**
+     * Previous AW- service references changed, replaced, or cancelled on the IST report day.
+     */
+    public function countAwReferenceChangedForReportDate(Carbon $reportDateIst): int
+    {
         [$start, $end] = $this->halfOpenBoundsForReportDate($reportDateIst);
 
-        return AuditLog::query()
-            ->where('event', 'service_reference.corrected')
+        $logs = AuditLog::query()
+            ->whereIn('event', ['service_reference.corrected', 'transaction.unlocked'])
             ->where('created_at', '>=', $start->format('Y-m-d H:i:s'))
             ->where('created_at', '<', $end->format('Y-m-d H:i:s'))
-            ->count();
+            ->get();
+
+        $count = 0;
+
+        foreach ($logs as $log) {
+            if ($this->auditLogCountsAsAwReferenceChanged($log)) {
+                $count++;
+            }
+        }
+
+        return $count;
     }
 
     public function formatSummaryMessage(Carbon $reportDateIst, int $count): string
@@ -85,13 +103,34 @@ final class AwOrderDailyCountService
         $tz = $this->reportingTimezone();
         $dateLabel = $reportDateIst->copy()->timezone($tz)->toDateString();
         $awocDateLabel = $reportDateIst->copy()->timezone($tz)->format('d M');
-        $completedCount = $this->countCompletedForReportDate($reportDateIst);
+        $awocCount = $this->countAwReferenceChangedForReportDate($reportDateIst);
 
         return implode("\n", [
             'AW- order summary (Service Reference)',
             "Report date: {$dateLabel} ({$tz})",
             "Orders created: {$count}",
-            "AWOC: {$completedCount} ({$awocDateLabel})",
+            "AWOC: {$awocCount} ({$awocDateLabel})",
         ]);
+    }
+
+    private function auditLogCountsAsAwReferenceChanged(AuditLog $log): bool
+    {
+        $oldReference = trim((string) ($log->old_values['transaction_id'] ?? ''));
+
+        if (! str_starts_with($oldReference, 'AW-')) {
+            return false;
+        }
+
+        if ($log->event === 'transaction.unlocked') {
+            return true;
+        }
+
+        if ($log->event === 'service_reference.corrected') {
+            $newReference = trim((string) ($log->new_values['transaction_id'] ?? ''));
+
+            return $newReference !== $oldReference;
+        }
+
+        return false;
     }
 }

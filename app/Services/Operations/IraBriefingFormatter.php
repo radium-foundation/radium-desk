@@ -319,8 +319,8 @@ class IraBriefingFormatter
 
         $lines[] = "AWO: {$count} ({$dateLabel})";
 
-        $completedCount = $this->awOrderDailyCountService->countCompletedForReportDate($reportDate);
-        $lines[] = "AWOC: {$completedCount} ({$dateLabel})";
+        $awocCount = $this->awOrderDailyCountService->countAwReferenceChangedForReportDate($reportDate);
+        $lines[] = "AWOC: {$awocCount} ({$dateLabel})";
 
         return $lines;
     }

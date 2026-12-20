@@ -39,6 +39,8 @@ class IraOwnerReportFormatter
         $previousDay = $report->previousDay;
         $dateLabel = $at->format('j M');
 
+        $yesterdayHeader = 'YESTERDAY · '.strtoupper($this->carryForwardLabel($at));
+
         $opsRows = [
             $this->preRow('OPS & ORDERS', 'VALUE', true),
             $this->preRow('Open cases', (string) (int) ($operations['open_cases'] ?? 0)),
@@ -52,16 +54,18 @@ class IraOwnerReportFormatter
                 'Refunds (App / Exec)',
                 (int) ($operations['refunds_pending_approval'] ?? 0).' / '.(int) ($operations['refunds_pending_execution'] ?? 0),
             ),
+            '',
+            $this->preSectionHeader($yesterdayHeader),
             $this->preRow(
-                'Carry forward ('.$this->carryForwardLabel($at).')',
+                'Carry forward',
                 (string) (int) ($previousDay['unresolved_carry_forward'] ?? 0),
             ),
             $this->preRow(
-                'AWO  ('.($operations['awo_date_label'] ?? $dateLabel).')',
+                'AWO',
                 (string) (int) ($operations['awo_count'] ?? 0),
             ),
             $this->preRow(
-                'AWOC ('.($operations['awo_date_label'] ?? $dateLabel).')',
+                'AWOC',
                 (string) (int) ($operations['awoc_count'] ?? 0),
             ),
         ];
@@ -76,6 +80,10 @@ class IraOwnerReportFormatter
         ];
 
         $footer = [];
+        $present = $team['present'] ?? [];
+        if (count($present) > 0 && count($present) <= 3) {
+            $this->appendNameLine($footer, 'Working', $present);
+        }
         $this->appendNameLine($footer, 'Leave', $team['on_leave'] ?? []);
         $this->appendNameLine($footer, 'Absent', $team['absent'] ?? []);
         $this->appendNameLine($footer, 'Late', $team['late_arrivals'] ?? [], cap: 3);
@@ -85,10 +93,8 @@ class IraOwnerReportFormatter
             $footer[] = 'Load flag: '.$this->escape($loadFlag);
         }
 
-        $footer[] = 'AWO: AW- orders created · AWOC: AW- completed';
-
         return $this->composeHtml(
-            header: "Morning Brief · {$dateLabel} · 08:00 IST",
+            header: "Morning Brief · {$dateLabel}",
             preBlocks: [$opsRows, $teamRows],
             footer: $footer,
         );
@@ -120,11 +126,11 @@ class IraOwnerReportFormatter
                 .(int) ($operations['refunds_submitted_today'] ?? 0),
             ),
             $this->preRow(
-                'AWO  (Today)',
+                'AWO',
                 (string) (int) ($operations['awo_count'] ?? 0),
             ),
             $this->preRow(
-                'AWOC (Today)',
+                'AWOC',
                 (string) (int) ($operations['awoc_count'] ?? 0),
             ),
             $this->preRow(
@@ -148,7 +154,7 @@ class IraOwnerReportFormatter
         $footer[] = $leaveLine;
 
         return $this->composeHtml(
-            header: "Evening Brief · {$dateLabel} · 20:00 IST",
+            header: "Evening Brief · {$dateLabel}",
             preBlocks: [$opsRows, $healthRows],
             footer: $footer,
         );
@@ -361,6 +367,11 @@ class IraOwnerReportFormatter
         $gap = max(1, self::PRE_LINE_WIDTH - mb_strlen($label) - mb_strlen($value));
 
         return $this->escape($label.str_repeat(' ', $gap).$value);
+    }
+
+    private function preSectionHeader(string $label): string
+    {
+        return $this->escape($this->clip($label, self::PRE_LINE_WIDTH));
     }
 
     /**
