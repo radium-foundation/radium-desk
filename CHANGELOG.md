@@ -1,3 +1,13 @@
+## 4.2.214 — 2026-12-20 — Mobile owner brief width + silent business watchdog (P7/P17 / PR #697 & #698)
+
+- **P7 (PR #697):** Owner morning/evening Telegram briefs use 27-character `<pre>` rows so lines do not wrap on mobile.
+- **P17 (PR #698):** Silent-unless-urgent owner business watchdog (order volume + site health); calibrated surge floors (15+ extra orders, product surge min 15); enable with `OWNER_WATCHDOG_ENABLED=true`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`. No schema change.
+- DB backup **`20261220T062923Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: **v4.2.213** / **`6aa9290e5d300ec4b4260552612662a873a6f225`** (short **`6aa9290e`**).
+- Application merge (PR #697 squash): **`34a91b98fdb5b033463aff4c5d8ff920a8828abd`** (short **`34a91b98`**).
+- Application merge (PR #698 squash): **`9dbbffe47`** (includes surge-floor calibration on **`feat/p17-silent-business-watchdog-phase1`**).
+
 ## 4.2.213 — 2026-12-20 — Telegram owner brief — true AWOC, Sunday present, compact headers (P5 / PR #696)
 
 - **P5 (PR #696):** True AWOC from audit-backed `AwOrderDailyCountService`; Sunday-duty **Present** in owner briefs; compact morning/evening Telegram headers (no redundant AWO/AWOC legend).
