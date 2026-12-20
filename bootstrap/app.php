@@ -232,6 +232,23 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/watchdog-critical-alerts.log'));
 
+        $ownerWatchdogEnabled = fn (): bool => (bool) config('watchdog.enabled', false);
+
+        foreach (['08:00', '10:00', '12:00', '14:00', '17:00', '20:00'] as $ownerWatchdogAt) {
+            $schedule->command('watchdog:check-orders')
+                ->dailyAt($ownerWatchdogAt)
+                ->timezone('Asia/Kolkata')
+                ->when($ownerWatchdogEnabled)
+                ->withoutOverlapping()
+                ->appendOutputTo(storage_path('logs/watchdog-check-orders.log'));
+        }
+
+        $schedule->command('watchdog:check-sites')
+            ->everyFifteenMinutes()
+            ->when($ownerWatchdogEnabled)
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/watchdog-check-sites.log'));
+
         $schedule->command('team-telegram:send-daily-briefings')
             ->everyFifteenMinutes()
             ->when(fn (): bool => (bool) config('team_telegram.enabled', true))
