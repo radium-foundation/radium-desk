@@ -1,3 +1,12 @@
+## 4.2.213 — 2026-12-20 — Telegram owner brief — true AWOC, Sunday present, compact headers (P5 / PR #696)
+
+- **P5 (PR #696):** True AWOC from audit-backed `AwOrderDailyCountService`; Sunday-duty **Present** in owner briefs; compact morning/evening Telegram headers (no redundant AWO/AWOC legend).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`. No schema change.
+- DB backup **`20261220T062923Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Pre-RIP: **`RIP-201226-1201-radium-desk-pre-v42213-p5-dad11ea`** (live **`dad11ea3c`** / `v4.2.212`).
+- Rollback target: **v4.2.212** / **`dad11ea3c`** (short **`dad11ea3`**).
+- Application merge (PR #696 squash): **`40fd3012bca1828a01855706ec6a02efedcc99cf`** (short **`40fd301`**).
+
 ## 4.2.212 — 2026-12-20 — Hourly smart Gmail Spam rescue (P1 / PR #695)
 
 - **P1 (PR #695):** Read-only Gmail Spam rescue for matched customer mail (existing customer email or Radium order ID in subject/body); scheduled hourly 9 AM–7 PM IST via `inbound-email:rescue-gmail-spam`.
