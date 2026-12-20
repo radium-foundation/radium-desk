@@ -20,6 +20,7 @@ use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WorkSession;
 use App\Services\IncidentReferenceService;
+use App\Services\Operations\EveningBriefOrderPrefixBreakdownService;
 use App\Services\Operations\IraCommunicationService;
 use App\Services\Operations\IraOwnerIntelligenceService;
 use App\Services\Operations\IraOwnerReportFormatter;
@@ -551,6 +552,67 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertStringContainsString('Team (On/Late)', $messages[0]);
         $this->assertPreBlockLinesWithinWidth($messages[0]);
         $this->assertContains('Logged Today', $evening->team['present']);
+    }
+
+    public function test_evening_brief_order_prefix_breakdown_uses_longest_prefix_and_fits_pre_width(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-20 20:00:00', 'Asia/Kolkata'));
+
+        $creator = User::factory()->create(['is_active' => true]);
+        $creator->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $createdAt = Carbon::parse('2026-12-20 11:30:00', 'Asia/Kolkata');
+        foreach (['RBP1001', 'RBP1002', 'RB2001', 'RB2002', 'RB2003', 'RDP3001', 'RDS4001', 'RN5001', 'RNP6001', 'RNP6002', 'RD7001', 'AW-8001'] as $orderId) {
+            Order::query()->create([
+                'order_id' => $orderId,
+                'serial_number' => 'SN-'.$orderId,
+                'product_name' => 'MFS 110 E3',
+                'device_model' => 'MFS 110 E3',
+                'transaction_id' => null,
+                'customer_name' => 'Prefix Breakdown Customer',
+                'customer_email' => 'prefix-breakdown@example.com',
+                'customer_phone' => '9876500000',
+                'status' => 'active',
+                'created_by' => $creator->id,
+                'updated_by' => $creator->id,
+                'created_at' => $createdAt,
+                'updated_at' => $createdAt,
+            ]);
+        }
+
+        $breakdown = app(EveningBriefOrderPrefixBreakdownService::class)->breakdownForReportDate(
+            Carbon::parse('2026-12-20', 'Asia/Kolkata')->startOfDay(),
+        );
+
+        $this->assertSame(12, $breakdown['to']);
+        $this->assertSame(2, $breakdown['rbp']);
+        $this->assertSame(3, $breakdown['rb']);
+        $this->assertSame(1, $breakdown['rdp']);
+        $this->assertSame(1, $breakdown['rds']);
+        $this->assertSame(1, $breakdown['rn']);
+        $this->assertSame(2, $breakdown['rnp']);
+        $this->assertSame(2, $breakdown['other']);
+
+        $this->assertSame('RBP', EveningBriefOrderPrefixBreakdownService::classifyPrefix('RBP12'));
+        $this->assertSame('RB', EveningBriefOrderPrefixBreakdownService::classifyPrefix('RB12'));
+        $this->assertSame('RNP', EveningBriefOrderPrefixBreakdownService::classifyPrefix('RNP30'));
+        $this->assertSame('RN', EveningBriefOrderPrefixBreakdownService::classifyPrefix('RN30'));
+        $this->assertNotSame('RB', EveningBriefOrderPrefixBreakdownService::classifyPrefix('RBP1'));
+        $this->assertNotSame('RN', EveningBriefOrderPrefixBreakdownService::classifyPrefix('RNP1'));
+
+        $sum = $breakdown['rbp'] + $breakdown['rb'] + $breakdown['rdp'] + $breakdown['rds']
+            + $breakdown['rn'] + $breakdown['rnp'] + $breakdown['other'];
+        $this->assertSame($breakdown['to'], $sum);
+
+        $report = app(IraOwnerIntelligenceService::class)->buildEveningReport();
+        $messages = app(IraOwnerReportFormatter::class)->formatTelegramMessages($report, 'Ravi');
+        $combined = implode("\n", $messages);
+
+        $this->assertStringContainsString('ORDERS (TODAY)', $combined);
+        $this->assertStringContainsString('TO', $combined);
+        $this->assertStringContainsString('RBP', $combined);
+        $this->assertStringContainsString('Other', $combined);
+        $this->assertPreBlockLinesWithinWidth($combined);
     }
 
     public function test_open_case_sla_does_not_count_waiting_or_hardware_backlog(): void

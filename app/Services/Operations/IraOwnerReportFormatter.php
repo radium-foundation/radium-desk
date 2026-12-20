@@ -136,6 +136,7 @@ class IraOwnerReportFormatter
         ];
 
         $healthRows = $this->systemHealthRows($report->systemHealth);
+        $orderPrefixRows = $this->eveningOrderPrefixRows($operations);
 
         $footer = [];
         $footer[] = 'Top: '.$this->peopleCompact($people['highlights'] ?? [], highlight: true);
@@ -149,11 +150,42 @@ class IraOwnerReportFormatter
         }
         $footer[] = $leaveLine;
 
+        $preBlocks = $orderPrefixRows === [] ? [$opsRows, $healthRows] : [$opsRows, $orderPrefixRows, $healthRows];
+
         return $this->composeHtml(
             header: "Evening Brief · {$dateLabel}",
-            preBlocks: [$opsRows, $healthRows],
+            preBlocks: $preBlocks,
             footer: $footer,
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $operations
+     * @return list<string>
+     */
+    private function eveningOrderPrefixRows(array $operations): array
+    {
+        $breakdown = $operations['order_prefix_breakdown'] ?? null;
+        if (! is_array($breakdown)) {
+            return [];
+        }
+
+        $rows = [
+            $this->preRow('ORDERS (TODAY)', 'COUNT', true),
+            $this->preRow('TO', (string) (int) ($breakdown['to'] ?? 0)),
+            $this->preRow('RBP', (string) (int) ($breakdown['rbp'] ?? 0)),
+            $this->preRow('RB', (string) (int) ($breakdown['rb'] ?? 0)),
+            $this->preRow('RDP', (string) (int) ($breakdown['rdp'] ?? 0)),
+            $this->preRow('RDS', (string) (int) ($breakdown['rds'] ?? 0)),
+            $this->preRow('RN', (string) (int) ($breakdown['rn'] ?? 0)),
+            $this->preRow('RNP', (string) (int) ($breakdown['rnp'] ?? 0)),
+        ];
+
+        if ((int) ($breakdown['other'] ?? 0) > 0) {
+            $rows[] = $this->preRow('Other', (string) (int) $breakdown['other']);
+        }
+
+        return $rows;
     }
 
     /**
