@@ -9,7 +9,7 @@ class IraOwnerReportFormatter
 {
     public const TELEGRAM_MAX_LENGTH = 3800;
 
-    private const PRE_LINE_WIDTH = 34;
+    private const PRE_LINE_WIDTH = 27;
 
     public function __construct(
         private readonly IraBriefingFormatter $briefingFormatter,
@@ -39,25 +39,21 @@ class IraOwnerReportFormatter
         $previousDay = $report->previousDay;
         $dateLabel = $at->format('j M');
 
-        $yesterdayHeader = 'YESTERDAY · '.strtoupper($this->carryForwardLabel($at));
-
         $opsRows = [
             $this->preRow('OPS & ORDERS', 'VALUE', true),
-            $this->preRow('Open cases', (string) (int) ($operations['open_cases'] ?? 0)),
-            $this->preRow('Overdue (SLA)', (string) (int) ($operations['sla_overdue'] ?? 0)),
-            $this->preRow('Waiting customers', (string) (int) ($operations['waiting_customers'] ?? 0)),
+            $this->preRow('Open', (string) (int) ($operations['open_cases'] ?? 0)),
+            $this->preRow('SLA', (string) (int) ($operations['sla_overdue'] ?? 0)),
+            $this->preRow('Waiting', (string) (int) ($operations['waiting_customers'] ?? 0)),
             $this->preRow(
-                'Escalations / Unassigned',
+                'Esc / Unassigned',
                 (int) ($operations['escalations_pending'] ?? 0).' / '.(int) ($operations['unassigned_important'] ?? 0),
             ),
             $this->preRow(
-                'Refunds (App / Exec)',
+                'Refunds (A/E)',
                 (int) ($operations['refunds_pending_approval'] ?? 0).' / '.(int) ($operations['refunds_pending_execution'] ?? 0),
             ),
-            '',
-            $this->preSectionHeader($yesterdayHeader),
             $this->preRow(
-                'Carry forward',
+                'CF',
                 (string) (int) ($previousDay['unresolved_carry_forward'] ?? 0),
             ),
             $this->preRow(
@@ -82,15 +78,15 @@ class IraOwnerReportFormatter
         $footer = [];
         $present = $team['present'] ?? [];
         if (count($present) > 0 && count($present) <= 3) {
-            $this->appendNameLine($footer, 'Working', $present);
+            $this->appendNameLine($footer, 'W', $present);
         }
-        $this->appendNameLine($footer, 'Leave', $team['on_leave'] ?? []);
-        $this->appendNameLine($footer, 'Absent', $team['absent'] ?? []);
+        $this->appendNameLine($footer, 'L', $team['on_leave'] ?? []);
+        $this->appendNameLine($footer, 'A', $team['absent'] ?? []);
         $this->appendNameLine($footer, 'Late', $team['late_arrivals'] ?? [], cap: 3);
 
         $loadFlag = trim((string) ($operations['load_flag'] ?? ''));
         if ($loadFlag !== '') {
-            $footer[] = 'Load flag: '.$this->escape($loadFlag);
+            $footer[] = 'Flag: '.$this->escape($loadFlag);
         }
 
         return $this->composeHtml(
@@ -111,16 +107,16 @@ class IraOwnerReportFormatter
         $opsRows = [
             $this->preRow('TODAY\'S OPS', 'VALUE', true),
             $this->preRow(
-                'Cases (New / Closed)',
+                'Cases (N/C)',
                 (int) ($operations['cases_created'] ?? 0).' / '.(int) ($operations['cases_closed'] ?? 0),
             ),
             $this->preRow(
-                'Pending / Overdue',
+                'Pending / SLA',
                 (int) ($operations['open_cases'] ?? 0).' / '.(int) ($operations['sla_overdue'] ?? 0),
             ),
-            $this->preRow('Waiting customers', (string) (int) ($operations['waiting_customers'] ?? 0)),
+            $this->preRow('Waiting', (string) (int) ($operations['waiting_customers'] ?? 0)),
             $this->preRow(
-                'Refunds (App/Exec/New)',
+                'Refunds (A/E/N)',
                 (int) ($operations['refunds_pending_approval'] ?? 0).'/'
                 .(int) ($operations['refunds_pending_execution'] ?? 0).'/'
                 .(int) ($operations['refunds_submitted_today'] ?? 0),
@@ -134,7 +130,7 @@ class IraOwnerReportFormatter
                 (string) (int) ($operations['awoc_count'] ?? 0),
             ),
             $this->preRow(
-                'Team (OnTime / Late)',
+                'Team (On/Late)',
                 (int) ($attendance['on_time_logins'] ?? 0).' / '.(int) ($attendance['late_logins'] ?? 0),
             ),
         ];
@@ -146,10 +142,10 @@ class IraOwnerReportFormatter
         $footer[] = 'Watch: '.$this->peopleCompact($people['bottlenecks'] ?? [], highlight: false);
 
         $leaveNames = $this->firstNames($team['on_leave'] ?? []);
-        $leaveLine = 'Leave: '.($leaveNames === [] ? 'none' : implode(', ', array_map($this->escape(...), $leaveNames)));
+        $leaveLine = 'L: '.($leaveNames === [] ? 'none' : implode(', ', array_map($this->escape(...), $leaveNames)));
         $extra = $this->extraWorkingCompact($attendance['extra_working_members'] ?? []);
         if ($extra !== null) {
-            $leaveLine .= '  ·  Extra: '.$extra;
+            $leaveLine .= ' · Extra: '.$extra;
         }
         $footer[] = $leaveLine;
 
@@ -182,11 +178,11 @@ class IraOwnerReportFormatter
 
         $cfFail = (int) ($webhooks['cashfree_failed'] ?? 0);
         $bvFail = (int) ($webhooks['bonvoice_failed'] ?? 0);
-        $webhookLine = "CF {$cfFail}f · BV {$bvFail}f";
+        $webhookLine = "CF {$cfFail}f·BV {$bvFail}f";
 
         $queueFailed = (int) ($queue['actionable_failed'] ?? 0);
         $queueStatus = (string) ($queue['status'] ?? 'Unknown');
-        $queueLine = $queueStatus.' ('.$queueFailed.' fail)';
+        $queueLine = $queueStatus.' ('.$queueFailed.'f)';
 
         $paid = (int) ($cashfree['successful_payments'] ?? 0);
         $missing = (int) ($cashfree['missing_orders'] ?? 0);
@@ -199,13 +195,13 @@ class IraOwnerReportFormatter
         return [
             $this->preRow('SYSTEM HEALTH', 'STATUS', true),
             $this->preRow('Uptime', sprintf('%.1f%%', (float) ($systemHealth['uptime_percent'] ?? 100))),
-            $this->preRow('Cashfree', "{$paid} paid / {$missing} miss"),
+            $this->preRow('Cashfree', "{$paid}p / {$missing}miss"),
             $this->preRow('Webhooks', $webhookLine),
             $this->preRow(
                 'BonVoice',
-                (int) ($bonvoice['inbound'] ?? 0).' in · '.(int) ($bonvoice['missed'] ?? 0).' miss',
+                (int) ($bonvoice['inbound'] ?? 0).'in·'.(int) ($bonvoice['missed'] ?? 0).'msd',
             ),
-            $this->preRow('WhatsApp', "{$waSent} sent · {$iraReplies} Ira"),
+            $this->preRow('WhatsApp', "{$waSent}s·{$iraReplies} Ira"),
             $this->preRow('RadiumBox', sprintf('%.0f%% (24h)', $rbRate)),
             $this->preRow('Queue', $queueLine),
         ];
@@ -220,13 +216,16 @@ class IraOwnerReportFormatter
         $parts = [$this->escape($header)];
 
         foreach ($preBlocks as $rows) {
-            $parts[] = '<pre>'."\n".implode("\n", $rows)."\n".'</pre>';
+            $filteredRows = array_values(array_filter($rows, static fn (string $row): bool => $row !== ''));
+            $parts[] = '<pre>'."\n".implode("\n", $filteredRows)."\n".'</pre>';
         }
 
-        foreach ($footer as $line) {
-            if (trim($line) !== '') {
-                $parts[] = $line;
-            }
+        $footerLines = array_values(array_filter(
+            $footer,
+            static fn (string $line): bool => trim($line) !== '',
+        ));
+        if ($footerLines !== []) {
+            $parts[] = implode("\n", $footerLines);
         }
 
         return implode("\n\n", $parts);
@@ -369,11 +368,6 @@ class IraOwnerReportFormatter
         return $this->escape($label.str_repeat(' ', $gap).$value);
     }
 
-    private function preSectionHeader(string $label): string
-    {
-        return $this->escape($this->clip($label, self::PRE_LINE_WIDTH));
-    }
-
     /**
      * @param  list<string>  $names
      */
@@ -473,11 +467,6 @@ class IraOwnerReportFormatter
         }
 
         return implode(', ', $parts);
-    }
-
-    private function carryForwardLabel(Carbon $at): string
-    {
-        return $at->copy()->subDay()->format('j M');
     }
 
     private function clip(string $value, int $width): string
