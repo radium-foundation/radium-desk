@@ -1,3 +1,11 @@
+## 4.2.215 — 2026-12-20 — Evening Brief order prefix breakdown (P22 / PR #699)
+
+- **P22 (PR #699):** 8:00 PM Evening Brief adds a compact `ORDERS (TODAY)` block with IST-day counts by business order ID prefix (`TO`, `RBP`, `RB`, `RDP`, `RDS`, `RN`, `RNP`, optional `Other`); morning brief unchanged.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`. No schema change.
+- DB backup **`20261220T062923Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Rollback target: **v4.2.214** / **`14f0861c040b31a933ceecb7889f7488e22f3058`** (short **`14f0861c`**).
+- Application merge (PR #699 squash): **`5e8ff6df1d2f9d83467844b0d79290df7accfd59`** (short **`5e8ff6df1`**).
+
 ## 4.2.214 — 2026-12-20 — Mobile owner brief width + silent business watchdog (P7/P17 / PR #697 & #698)
 
 - **P7 (PR #697):** Owner morning/evening Telegram briefs use 27-character `<pre>` rows so lines do not wrap on mobile.
