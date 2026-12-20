@@ -27,17 +27,17 @@ return [
     'surge_multiplier' => 2.5,
 
     'surge_extra_floors' => [
-        '00:00-08:00' => 6,
-        '08:00-10:00' => 8,
-        '10:00-12:00' => 10,
-        '12:00-14:00' => 10,
-        '14:00-17:00' => 10,
-        '17:00-20:00' => 10,
+        '00:00-08:00' => 12,
+        '08:00-10:00' => 15,
+        '10:00-12:00' => 15,
+        '12:00-14:00' => 15,
+        '14:00-17:00' => 15,
+        '17:00-20:00' => 15,
     ],
 
     'product_surge_multiplier' => 3.0,
 
-    'product_surge_min_orders' => 6,
+    'product_surge_min_orders' => 15,
 
     'site_health_consecutive_failures' => 2,
 
