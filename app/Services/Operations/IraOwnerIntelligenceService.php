@@ -41,6 +41,7 @@ class IraOwnerIntelligenceService
         private readonly CaseQueueReadModel $caseQueueReadModel,
         private readonly RoleAwareKpiMetricsService $roleAwareKpiMetricsService,
         private readonly AwOrderDailyCountService $awOrderDailyCountService,
+        private readonly EveningBriefOrderPrefixBreakdownService $eveningOrderPrefixBreakdownService,
     ) {}
 
     public function buildMorningReport(?Carbon $at = null): IraOwnerReportData
@@ -263,6 +264,9 @@ class IraOwnerIntelligenceService
             'refunds_pending_execution' => $refunds['pending_execution'],
             'refunds_submitted_today' => $refunds['submitted_today'],
             ...$this->awOrderCountsForReportDate($at->copy()->timezone($this->awOrderDailyCountService->reportingTimezone())->startOfDay()),
+            'order_prefix_breakdown' => $this->eveningOrderPrefixBreakdownService->breakdownForReportDate(
+                $at->copy()->timezone($this->awOrderDailyCountService->reportingTimezone())->startOfDay(),
+            ),
         ];
     }
 
