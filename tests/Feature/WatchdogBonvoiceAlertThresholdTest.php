@@ -42,7 +42,7 @@ class WatchdogBonvoiceAlertThresholdTest extends TestCase
         $this->assertSame(60, (int) config('ira.watchdog.bonvoice_alert_cooldown_minutes'));
         $this->assertFalse((bool) config('ira.communication.daily_briefing_enabled'));
         $this->assertSame('10:15', config('ira.communication.owner_morning_report_time'));
-        $this->assertFalse((bool) config('agent_performance_telegram.owner_compact_mode'));
+        $this->assertTrue((bool) config('agent_performance_telegram.owner_compact_mode'));
     }
 
     public function test_one_to_four_failures_do_not_raise_a_critical_alert(): void

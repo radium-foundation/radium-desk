@@ -168,8 +168,8 @@ class SilentBusinessWatchdogTest extends TestCase
             $text = (string) ($request->data()['text'] ?? '');
 
             return str_contains($text, 'Order surge')
-                && str_contains($text, 'All 30 vs 10')
-                && str_contains($text, 'RD Service 30 vs 10');
+                && str_contains($text, 'All 30 (avg 10)')
+                && str_contains($text, 'RD Service 30 (avg 10)');
         });
         $this->assertTelegramLinesFit();
 

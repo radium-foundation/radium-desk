@@ -375,6 +375,7 @@ class AgentPerformanceTelegramTest extends TestCase
             app(AgentPerformanceWindowResolver::class)->resolve('daily', null, now()),
         );
         $group = app(AgentPerformanceGroupFormatter::class)->render($report);
+        config(['agent_performance_telegram.owner_compact_mode' => false]);
         $detail = app(AgentPerformanceSuperAdminFormatter::class)->render($report);
 
         $this->assertNull($report->staff[0]->activeSeconds);
@@ -556,7 +557,8 @@ class AgentPerformanceTelegramTest extends TestCase
         $output = Artisan::output();
         $this->assertSame(0, $exit);
         $this->assertStringContainsString('Common Group Leaderboard 1/1', $output);
-        $this->assertStringContainsString('Preview Agent', $output);
+        $this->assertStringContainsString('1  Preview    ', $output);
+        $this->assertStringContainsString('<pre>', $output);
         $this->assertStringContainsString('Super Admin Detailed Report 1/1', $output);
         $this->assertStringContainsString('Dry-run only.', $output);
         $this->assertStringNotContainsString('Sunday Duty', $output);

@@ -68,19 +68,19 @@ final class ChannelSilenceWatchdogService
 
         return [
             'bonvoice' => [
-                'label' => 'BonVoice IVR',
+                'label' => '📞 Calls',
                 'unit' => 'calls',
                 'window_minutes' => max(1, (int) ($configured['bonvoice']['window_minutes'] ?? 90)),
                 'baseline_floor' => (float) ($configured['bonvoice']['baseline_floor'] ?? 3),
             ],
             'whatsapp' => [
-                'label' => 'WhatsApp inbound',
+                'label' => '💬 WA',
                 'unit' => 'msgs',
                 'window_minutes' => max(1, (int) ($configured['whatsapp']['window_minutes'] ?? 90)),
                 'baseline_floor' => (float) ($configured['whatsapp']['baseline_floor'] ?? 5),
             ],
             'email' => [
-                'label' => 'Email inbound',
+                'label' => '✉️ Mail',
                 'unit' => 'mails',
                 'window_minutes' => max(1, (int) ($configured['email']['window_minutes'] ?? 120)),
                 'baseline_floor' => (float) ($configured['email']['baseline_floor'] ?? 3),

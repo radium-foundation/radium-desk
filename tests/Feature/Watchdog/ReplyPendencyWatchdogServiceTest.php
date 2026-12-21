@@ -54,8 +54,8 @@ class ReplyPendencyWatchdogServiceTest extends TestCase
         Artisan::call('watchdog:check-pendencies');
 
         Http::assertSentCount(2);
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🟡 WhatsApp backlog'));
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🟡 Email backlog'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🟡 💬 WA backlog'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🟡 ✉️ Mail backlog'));
         $this->assertTelegramLinesFit();
 
         $this->seedWhatsAppPending(10, 45);
@@ -64,8 +64,8 @@ class ReplyPendencyWatchdogServiceTest extends TestCase
         Artisan::call('watchdog:check-pendencies');
 
         Http::assertSentCount(4);
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🔴 WhatsApp backlog'));
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🔴 Email backlog'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🔴 💬 WA backlog'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🔴 ✉️ Mail backlog'));
     }
 
     public function test_ignored_and_resolved_email_items_are_excluded(): void
@@ -97,8 +97,8 @@ class ReplyPendencyWatchdogServiceTest extends TestCase
         $this->seedWhatsAppPending(8, 50);
         Artisan::call('watchdog:check-pendencies');
         Http::assertSentCount(2);
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🔴 WhatsApp backlog')
-            || str_contains((string) ($request->data()['text'] ?? ''), '🟡 WhatsApp backlog'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🔴 💬 WA backlog')
+            || str_contains((string) ($request->data()['text'] ?? ''), '🟡 💬 WA backlog'));
     }
 
     public function test_recovery_alert_when_pending_drops_below_threshold(): void
@@ -112,7 +112,7 @@ class ReplyPendencyWatchdogServiceTest extends TestCase
 
         Artisan::call('watchdog:check-pendencies');
         Http::assertSentCount(2);
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), 'WhatsApp backlog eased'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '💬 WA eased'));
 
         Artisan::call('watchdog:check-pendencies');
         Http::assertSentCount(2);
@@ -146,7 +146,7 @@ class ReplyPendencyWatchdogServiceTest extends TestCase
         $output = Artisan::output();
 
         $this->assertSame(0, $exit);
-        $this->assertStringContainsString('WhatsApp backlog', $output);
+        $this->assertStringContainsString('💬 WA backlog', $output);
         $this->assertStringContainsString('Dry-run only. No Telegram messages were sent.', $output);
         Http::assertNothingSent();
         $this->assertNull(Cache::get('watchdog:pendency:whatsapp'));

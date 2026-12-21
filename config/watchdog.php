@@ -100,7 +100,7 @@ return [
 
     'pendency_recovery_below' => (int) env('OWNER_WATCHDOG_PENDENCY_RECOVERY_BELOW', 10),
 
-    'pendency_cooldown_minutes' => (int) env('OWNER_WATCHDOG_PENDENCY_COOLDOWN_MINUTES', 180),
+    'pendency_cooldown_minutes' => (int) env('OWNER_WATCHDOG_PENDENCY_COOLDOWN_MINUTES', 60),
 
     'pendency_worsen_ratio' => (float) env('OWNER_WATCHDOG_PENDENCY_WORSEN_RATIO', 0.50),
 

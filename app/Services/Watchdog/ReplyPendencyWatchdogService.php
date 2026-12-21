@@ -79,7 +79,8 @@ final class ReplyPendencyWatchdogService
         return [
             [
                 'channel' => 'whatsapp',
-                'label' => 'WhatsApp backlog',
+                'label' => '💬 WA backlog',
+                'eased_label' => '💬 WA eased',
                 'sla_minutes' => $waSla,
                 'warn_floor' => max(1, (int) config('watchdog.wa_pending_warn_floor', 15)),
                 'red_floor' => max(1, (int) config('watchdog.wa_pending_red_floor', 25)),
@@ -88,7 +89,8 @@ final class ReplyPendencyWatchdogService
             ],
             [
                 'channel' => 'email',
-                'label' => 'Email backlog',
+                'label' => '✉️ Mail backlog',
+                'eased_label' => '✉️ Mail eased',
                 'sla_minutes' => $emailSla,
                 'warn_floor' => max(1, (int) config('watchdog.email_pending_warn_floor', 15)),
                 'red_floor' => max(1, (int) config('watchdog.email_pending_red_floor', 25)),
@@ -114,9 +116,8 @@ final class ReplyPendencyWatchdogService
         if ($count < $recoveryBelow) {
             if ($state !== null) {
                 $messages[] = $this->notifier->format([
-                    '🟢 '.$snapshot['label'].' eased',
-                    'Now '.$count.' waiting',
-                    'Oldest '.$this->durationLabel($snapshot['oldest_minutes']),
+                    '🟢 '.($snapshot['eased_label'] ?? $snapshot['label']),
+                    'Now '.$count.' · Oldest '.$this->durationLabel($snapshot['oldest_minutes']),
                 ]);
                 $this->stateForget($this->stateKey($snapshot['channel']), $dryRun);
             }
@@ -144,8 +145,7 @@ final class ReplyPendencyWatchdogService
             $icon = $level === 'red' ? '🔴' : '🟡';
             $messages[] = $this->notifier->format([
                 $icon.' '.$snapshot['label'],
-                $count.' waiting > '.$snapshot['sla_minutes'].' min',
-                'Oldest '.$this->durationLabel($snapshot['oldest_minutes']),
+                $count.' >'.$snapshot['sla_minutes'].'m · Oldest '.$this->durationLabel($snapshot['oldest_minutes']),
             ]);
             $this->statePut($this->stateKey($snapshot['channel']), [
                 'level' => $level,
@@ -185,7 +185,7 @@ final class ReplyPendencyWatchdogService
         }
 
         $alertedAt = isset($state['alerted_at']) ? Carbon::parse((string) $state['alerted_at']) : null;
-        $cooldown = max(1, (int) config('watchdog.pendency_cooldown_minutes', 180));
+        $cooldown = max(1, (int) config('watchdog.pendency_cooldown_minutes', 60));
 
         return $alertedAt !== null && $alertedAt->copy()->addMinutes($cooldown)->lte($now);
     }

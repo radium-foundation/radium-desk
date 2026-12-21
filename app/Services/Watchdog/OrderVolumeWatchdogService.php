@@ -173,9 +173,9 @@ final class OrderVolumeWatchdogService
         $dateLabel = $day->format('j M');
 
         if ($dropScopes !== []) {
-            $lines = ['🔴 Order drop', $dateLabel.' '.$label];
+            $lines = ['🔴 Order drop · '.$dateLabel.' '.$label];
             foreach ($dropScopes as $scope => [$nowCount, $avg]) {
-                $lines[] = $this->scopeLabel($scope).' '.$this->n($nowCount).' vs '.$this->n($avg);
+                $lines[] = $this->scopeLabel($scope).' '.$this->n($nowCount).' (avg '.$this->n($avg).')';
                 $this->markFired($day, $scope, 'drop', $dryRun);
                 $this->markDropActive($day, $scope, $dryRun);
             }
@@ -183,18 +183,18 @@ final class OrderVolumeWatchdogService
         }
 
         if ($surgeScopes !== []) {
-            $lines = ['📈 Order surge', $dateLabel.' '.$label];
+            $lines = ['📈 Order surge · '.$dateLabel.' '.$label];
             foreach ($surgeScopes as $scope => [$nowCount, $avg]) {
-                $lines[] = $this->scopeLabel($scope).' '.$this->n($nowCount).' vs '.$this->n($avg);
+                $lines[] = $this->scopeLabel($scope).' '.$this->n($nowCount).' (avg '.$this->n($avg).')';
                 $this->markFired($day, $scope, 'surge', $dryRun);
             }
             $messages[] = $this->notifier->format($lines);
         }
 
         if ($recoveredScopes !== []) {
-            $lines = ['🟢 Orders recovered', $dateLabel.' '.$label];
+            $lines = ['🟢 Orders recovered · '.$dateLabel.' '.$label];
             foreach ($recoveredScopes as $scope => [$nowCount, $avg]) {
-                $lines[] = $this->scopeLabel($scope).' '.$this->n($nowCount).' vs '.$this->n($avg);
+                $lines[] = $this->scopeLabel($scope).' '.$this->n($nowCount).' (avg '.$this->n($avg).')';
                 $this->clearDropActive($day, $scope, $dryRun);
             }
             $messages[] = $this->notifier->format($lines);
@@ -397,7 +397,12 @@ final class OrderVolumeWatchdogService
         }
 
         if (str_starts_with($scope, 'site:')) {
-            return substr($scope, 5);
+            return match (substr($scope, 5)) {
+                'radiumbox.com' => 'RB',
+                'rdservice.in' => 'RDIN',
+                'rdservice.net' => 'RNET',
+                default => substr($scope, 5),
+            };
         }
 
         if (str_starts_with($scope, 'product:')) {
