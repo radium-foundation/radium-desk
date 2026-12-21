@@ -72,7 +72,7 @@ class WeeklyMobileUsageTelegramTest extends TestCase
         $output = Artisan::output();
 
         $this->assertSame(0, $exit);
-        $this->assertStringContainsString("Mobile usage · 30 Nov–6 Dec\n\nName | Logins | Time (H:MM) | Actions\nNeha Shah | 3 | 2:00 | 8\nAman Roy | 1 | 0:04 | 2", $output);
+        $this->assertStringContainsString("Mobile Usage · 30 Nov–6 Dec\n\n<pre>\n#  Name       Log  Time Act\n1  Neha         3  2:00   8\n2  Aman         1  0:04   2\n</pre>\n\nLog Logins · Act Actions", $output);
         $this->assertStringNotContainsString('Old Week', $output);
         $this->assertStringNotContainsString('Next Monday', $output);
         $this->assertStringContainsString('Dry-run only. No Telegram messages were sent and no receipts were written.', $output);
@@ -96,9 +96,10 @@ class WeeklyMobileUsageTelegramTest extends TestCase
             $body = $request->data();
 
             return ($body['chat_id'] ?? null) === self::OWNER_CHAT
-                && str_contains((string) ($body['text'] ?? ''), 'Neha Shah | 3 | 2:00 | 8')
-                && str_contains((string) ($body['text'] ?? ''), 'Aman Roy | 1 | 0:04 | 2')
-                && str_starts_with((string) ($body['text'] ?? ''), 'Neha Shah') === false;
+                && ($body['parse_mode'] ?? null) === 'HTML'
+                && str_contains((string) ($body['text'] ?? ''), '1  Neha         3  2:00   8')
+                && str_contains((string) ($body['text'] ?? ''), '2  Aman         1  0:04   2')
+                && str_contains((string) ($body['text'] ?? ''), '<pre>');
         });
         Http::assertNotSent(fn ($request): bool => ($request->data()['chat_id'] ?? null) === self::ADMIN_CHAT);
         Http::assertNotSent(fn ($request): bool => ($request->data()['chat_id'] ?? null) === self::GROUP_CHAT);

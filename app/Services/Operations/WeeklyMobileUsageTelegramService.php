@@ -4,6 +4,7 @@ namespace App\Services\Operations;
 
 use App\Models\AgentPerformanceTelegramReceipt;
 use App\Models\User;
+use App\Services\Operations\AgentPerformance\StaffDisplayNames;
 use App\Services\Telegram\TelegramBotService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -19,10 +20,13 @@ final class WeeklyMobileUsageTelegramService
 {
     private const LOCK_SECONDS = 120;
 
+    private const NAME_WIDTH = 10;
+
     public function __construct(
         private readonly MobileDeskUsageService $usage,
         private readonly SuperAdminTelegramRecipientService $recipients,
         private readonly TelegramBotService $telegram,
+        private readonly StaffDisplayNames $names = new StaffDisplayNames,
     ) {}
 
     /**
@@ -100,20 +104,28 @@ final class WeeklyMobileUsageTelegramService
      */
     public function message(Carbon $start, Carbon $end, array $rows): string
     {
-        $lines = [
-            'Mobile usage · '.$start->format('j M').'–'.$end->format('j M'),
-            '',
-            'Name | Logins | Time (H:MM) | Actions',
-        ];
+        $labels = $this->names->labels(array_map(
+            static fn (array $row): array => ['id' => $row['user_id'], 'name' => $row['name']],
+            $rows,
+        ));
 
-        foreach ($rows as $row) {
-            $lines[] = $row['name']
-                .' | '.$row['logins']
-                .' | '.$this->usage->formatDuration($row['active_seconds'])
-                .' | '.$row['actions'];
+        $table = [$this->tableLine('#', 'Name', 'Log', 'Time', 'Act', header: true)];
+
+        foreach ($rows as $index => $row) {
+            $table[] = $this->tableLine(
+                (string) ($index + 1),
+                $labels[$row['user_id']] ?? $row['name'],
+                (string) $row['logins'],
+                $this->usage->formatDuration($row['active_seconds']),
+                (string) $row['actions'],
+            );
         }
 
-        return implode("\n", $lines);
+        $title = 'Mobile Usage · '.$start->format('j M').'–'.$end->format('j M');
+
+        return $this->escape($title)."\n\n"
+            .'<pre>'."\n".implode("\n", $table)."\n".'</pre>'."\n\n"
+            .'Log Logins · Act Actions';
     }
 
     /**
@@ -142,7 +154,7 @@ final class WeeklyMobileUsageTelegramService
                 return 'skipped';
             }
 
-            $result = $this->telegram->sendMessage($chatId, $message);
+            $result = $this->telegram->sendMessage($chatId, $message, null, 'HTML');
 
             if ($result->skipped || ! $result->success) {
                 Log::warning('Weekly mobile usage Telegram was not delivered.', [
@@ -173,6 +185,66 @@ final class WeeklyMobileUsageTelegramService
         } finally {
             $lock->release();
         }
+    }
+
+    private function tableLine(
+        string $rank,
+        string $name,
+        string $logins,
+        string $time,
+        string $actions,
+        bool $header = false,
+    ): string {
+        $rankText = $this->pad($rank, 2);
+        $nameText = $this->pad($this->clip($name, self::NAME_WIDTH), self::NAME_WIDTH);
+        $loginText = $this->padLeft($logins, 3);
+        $timeText = $this->padLeft($time, 5);
+        $actionText = $this->padLeft($actions, 3);
+
+        $line = $rankText.' '.$this->escape($nameText).' '.$loginText.' '.$timeText.' '.$actionText;
+
+        if (! $header && mb_strlen(strip_tags($line)) > 34) {
+            $nameText = $this->pad($this->clip($name, 8), 8);
+            $line = $rankText.' '.$this->escape($nameText).' '.$loginText.' '.$timeText.' '.$actionText;
+        }
+
+        return $line;
+    }
+
+    private function clip(string $value, int $width): string
+    {
+        if (mb_strlen($value) <= $width) {
+            return $value;
+        }
+
+        return mb_substr($value, 0, $width);
+    }
+
+    private function pad(string $value, int $width): string
+    {
+        $length = mb_strlen($value);
+
+        if ($length >= $width) {
+            return $value;
+        }
+
+        return $value.str_repeat(' ', $width - $length);
+    }
+
+    private function padLeft(string $value, int $width): string
+    {
+        $length = mb_strlen($value);
+
+        if ($length >= $width) {
+            return $value;
+        }
+
+        return str_repeat(' ', $width - $length).$value;
+    }
+
+    private function escape(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     private function hasReceipt(string $weekStart, string $chatId): bool

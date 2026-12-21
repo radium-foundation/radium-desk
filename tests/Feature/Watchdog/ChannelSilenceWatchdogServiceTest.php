@@ -57,9 +57,9 @@ class ChannelSilenceWatchdogServiceTest extends TestCase
         Artisan::call('watchdog:check-channels');
 
         Http::assertSentCount(3);
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), 'BonVoice IVR silent'));
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), 'WhatsApp inbound silent'));
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), 'Email inbound silent'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '📞 Calls silent'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '💬 WA silent'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '✉️ Mail silent'));
         $this->assertTelegramLinesFit();
     }
 
@@ -90,7 +90,7 @@ class ChannelSilenceWatchdogServiceTest extends TestCase
         $this->seedBonvoiceCall(Carbon::parse('2026-12-14 13:40:00', 'Asia/Kolkata'));
         Artisan::call('watchdog:check-channels');
         Http::assertSentCount(2);
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), 'BonVoice IVR resumed'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '📞 Calls resumed'));
 
         Artisan::call('watchdog:check-channels');
         Http::assertSentCount(2);
@@ -105,7 +105,7 @@ class ChannelSilenceWatchdogServiceTest extends TestCase
         $output = Artisan::output();
 
         $this->assertSame(0, $exit);
-        $this->assertStringContainsString('BonVoice IVR silent', $output);
+        $this->assertStringContainsString('📞 Calls silent', $output);
         $this->assertStringContainsString('Dry-run only. No Telegram messages were sent.', $output);
         Http::assertNothingSent();
         $this->assertNull(Cache::get('watchdog:silence:bonvoice:alerted'));

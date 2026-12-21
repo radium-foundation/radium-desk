@@ -26,6 +26,6 @@ return [
 
     // Private owner DM. false is the full all-staff report for daily and weekly.
     // Monthly and FY stay full regardless of this switch.
-    'owner_compact_mode' => (bool) env('AGENT_PERFORMANCE_TELEGRAM_OWNER_COMPACT_MODE', false),
+    'owner_compact_mode' => (bool) env('AGENT_PERFORMANCE_TELEGRAM_OWNER_COMPACT_MODE', true),
 
 ];
