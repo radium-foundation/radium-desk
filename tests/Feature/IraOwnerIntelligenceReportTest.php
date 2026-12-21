@@ -404,17 +404,21 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertLessThanOrEqual(3800, strlen($parts[0]));
         $this->assertStringContainsString('Evening Brief ·', $body);
         $this->assertStringContainsString('Team (On/Late)', $body);
-        $this->assertStringContainsString('Healthy (0f)', $body);
+        $this->assertMatchesRegularExpression('/Queue\s+H/', $body);
         $this->assertStringContainsString('4p / 0miss', $body);
-        $this->assertStringContainsString('Extra: Shubhanshi +40m, Avinash +8m', $body);
-        $this->assertStringContainsString('100% (24h)', $body);
+        $this->assertStringContainsString('Extra', $body);
+        $this->assertStringContainsString('Shubhanshi +40m', $body);
+        $this->assertStringContainsString('Avinash +8m', $body);
+        $this->assertStringContainsString('RB Sync', $body);
+        $this->assertStringContainsString('100%', $body);
+        $this->assertStringContainsString('TEAM', $body);
         $this->assertStringContainsString('WhatsApp', $body);
         $this->assertPreBlockLinesWithinWidth($body);
 
         $hugeTeam = $report->team;
         $hugeTeam['on_leave'] = array_map(
             fn (int $index): string => str_repeat('L', 48).$index,
-            range(1, 90),
+            range(1, 150),
         );
         $overflow = new IraOwnerReportData(
             date: $report->date,

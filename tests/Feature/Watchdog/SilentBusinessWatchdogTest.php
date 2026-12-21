@@ -128,7 +128,7 @@ class SilentBusinessWatchdogTest extends TestCase
         ]);
 
         Http::assertSentCount(1);
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), 'Order drop'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🔴 OD'));
         $this->assertTelegramLinesFit();
 
         Artisan::call('watchdog:check-orders', [
@@ -144,7 +144,7 @@ class SilentBusinessWatchdogTest extends TestCase
         ]);
 
         Http::assertSentCount(2);
-        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), 'Orders recovered'));
+        Http::assertSent(fn ($request): bool => str_contains((string) ($request->data()['text'] ?? ''), '🟢 OR'));
 
         Artisan::call('watchdog:check-orders', [
             '--date' => '2026-12-14',
@@ -167,7 +167,8 @@ class SilentBusinessWatchdogTest extends TestCase
         Http::assertSent(function ($request): bool {
             $text = (string) ($request->data()['text'] ?? '');
 
-            return str_contains($text, 'Order surge')
+            return str_contains($text, '📈 OS')
+                && str_contains($text, '14 Dec 10–12h')
                 && str_contains($text, 'All 30 (avg 10)')
                 && str_contains($text, 'RD Service 30 (avg 10)');
         });
