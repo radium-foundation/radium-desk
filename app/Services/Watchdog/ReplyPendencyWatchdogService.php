@@ -209,6 +209,8 @@ final class ReplyPendencyWatchdogService
     private function whatsAppPending(Carbon $now, int $slaMinutes): array
     {
         $cutoff = $now->copy()->subMinutes($slaMinutes);
+        $lookbackHours = max(1, (int) config('watchdog.wa_pending_lookback_hours', 48));
+        $lookbackStart = $now->copy()->subHours($lookbackHours);
         $spamWaIds = WhatsAppCloudContact::query()
             ->where('is_spam', true)
             ->pluck('wa_id')
@@ -266,6 +268,10 @@ final class ReplyPendencyWatchdogService
                 continue;
             }
 
+            if ($inboundAt->lessThan($lookbackStart)) {
+                continue;
+            }
+
             $dismissedRaw = $dismissedAt->get($waId);
             if ($dismissedRaw !== null) {
                 $dismissed = Carbon::parse((string) $dismissedRaw);
@@ -295,12 +301,15 @@ final class ReplyPendencyWatchdogService
     private function emailPending(Carbon $now, int $slaMinutes): array
     {
         $cutoff = $now->copy()->subMinutes($slaMinutes);
+        $lookbackHours = max(1, (int) config('watchdog.email_pending_lookback_hours', 48));
+        $lookbackStart = $now->copy()->subHours($lookbackHours);
         $repliedIds = OutgoingEmailMessage::query()
             ->whereNotNull('in_reply_to_incoming_email_message_id')
             ->pluck('in_reply_to_incoming_email_message_id')
             ->all();
 
         $query = IncomingEmailMessage::query()
+            ->where('received_at', '>=', $lookbackStart)
             ->where('received_at', '<=', $cutoff)
             ->where(function ($inner): void {
                 $inner->whereIn('status', [

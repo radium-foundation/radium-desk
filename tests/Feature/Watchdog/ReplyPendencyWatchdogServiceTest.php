@@ -118,6 +118,26 @@ class ReplyPendencyWatchdogServiceTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_whatsapp_and_email_older_than_lookback_window_are_excluded_from_pending(): void
+    {
+        $lookbackHours = 48;
+        config([
+            'watchdog.wa_pending_lookback_hours' => $lookbackHours,
+            'watchdog.email_pending_lookback_hours' => $lookbackHours,
+        ]);
+
+        $this->seedWhatsAppPending(30, ($lookbackHours * 60) + 120);
+        $this->seedEmailPending(30, ($lookbackHours * 60) + 120);
+
+        $this->seedWhatsAppPending(14, 40);
+        $this->seedEmailPending(14, 90);
+        $this->seedWhatsAppPending(1, 20);
+
+        Artisan::call('watchdog:check-pendencies');
+
+        Http::assertNothingSent();
+    }
+
     public function test_dry_run_prints_without_sending_or_writing_cache(): void
     {
         $this->seedWhatsAppPending(16, 40);
