@@ -73,7 +73,10 @@ class CashBookEntryService
             $entryDate = Carbon::parse($data['entry_date'])->toDateString();
             $isBackdated = Carbon::parse($entryDate)->startOfDay()->lt(now()->startOfDay());
             $amount = round((float) $data['amount'], 2);
-            $receiptMeta = $this->resolveReceiptMeta($data['receipt'] ?? null);
+            $receiptMeta = $this->resolveReceiptMeta(
+                $data['receipt'] ?? null,
+                $data['receipt_meta'] ?? null,
+            );
             $status = $this->needsApproval($actor, (string) $data['type'], $amount)
                 ? CashBookEntryStatus::PendingApproval
                 : CashBookEntryStatus::Posted;
@@ -390,13 +393,28 @@ class CashBookEntryService
     /**
      * @return array{path: string, disk: string}|null
      */
-    private function resolveReceiptMeta(mixed $receipt): ?array
+    /**
+     * @param  array{path?: string, disk?: string}|null  $receiptMeta
+     * @return array{path: string, disk: string}|null
+     */
+    private function resolveReceiptMeta(mixed $receipt, mixed $receiptMeta = null): ?array
     {
-        if (! $receipt instanceof UploadedFile) {
+        if ($receipt instanceof UploadedFile) {
+            return $this->receipts->storeUploadedReceipt($receipt);
+        }
+
+        if (! is_array($receiptMeta)) {
             return null;
         }
 
-        return $this->receipts->storeUploadedReceipt($receipt);
+        $path = $receiptMeta['path'] ?? null;
+        $disk = $receiptMeta['disk'] ?? null;
+
+        if (! is_string($path) || $path === '' || ! is_string($disk) || $disk === '') {
+            return null;
+        }
+
+        return ['path' => $path, 'disk' => $disk];
     }
 
     private function postJournal(CashBookEntry $entry, User $actor, string $idempotencyKey): ?FinanceJournal

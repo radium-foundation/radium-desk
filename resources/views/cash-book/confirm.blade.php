@@ -63,6 +63,11 @@
                     <dt class="col-sm-4">Back-date Reason</dt>
                     <dd class="col-sm-8">{{ $payload['backdate_reason'] }}</dd>
                 @endif
+
+                @if (filled($receiptName ?? null))
+                    <dt class="col-sm-4">Receipt</dt>
+                    <dd class="col-sm-8">{{ $receiptName }}</dd>
+                @endif
             </dl>
         </div>
     </div>
@@ -70,7 +75,9 @@
     <form method="POST" action="{{ $action }}">
         @csrf
         @foreach ($payload as $key => $value)
-            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+            @if (is_scalar($value))
+                <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+            @endif
         @endforeach
         <input type="hidden" name="confirmed" value="1">
         <div class="d-flex flex-wrap gap-2">

@@ -174,6 +174,66 @@ class CashBookP20RedesignTest extends TestCase
             ->assertOk();
     }
 
+    public function test_two_step_review_then_confirm_persists_staged_pdf_receipt(): void
+    {
+        Storage::fake('local');
+        $this->mock(CloudflareR2Client::class, function ($mock): void {
+            $mock->shouldReceive('isConfigured')->andReturn(false);
+        });
+
+        $expensePayload = [
+            'type' => CashBookEntryType::Expense->value,
+            'amount' => '750.00',
+            'category' => CashBookExpenseCategory::Tea->value,
+            'remark' => 'Tea supplies with PDF bill',
+            'entry_date' => now()->toDateString(),
+            'receipt' => UploadedFile::fake()->create('bill.pdf', 120, 'application/pdf'),
+            'confirmed' => '0',
+        ];
+
+        $reviewResponse = $this->actingAs($this->agent)
+            ->post(route('cash-book.store'), $expensePayload)
+            ->assertOk()
+            ->assertSee('Review Entry')
+            ->assertSee('bill.pdf');
+
+        preg_match('/name="receipt_token" value="([^"]+)"/', $reviewResponse->getContent(), $tokenMatch);
+        $receiptToken = $tokenMatch[1] ?? '';
+        $this->assertNotSame('', $receiptToken);
+
+        $this->actingAs($this->agent)
+            ->post(route('cash-book.store'), [
+                'type' => CashBookEntryType::Expense->value,
+                'amount' => '750.00',
+                'category' => CashBookExpenseCategory::Tea->value,
+                'remark' => 'Tea supplies with PDF bill',
+                'entry_date' => now()->toDateString(),
+                'receipt_token' => $receiptToken,
+                'confirmed' => '1',
+            ])
+            ->assertRedirect(route('cash-book.index'));
+
+        $entry = CashBookEntry::query()->where('amount', '750.00')->firstOrFail();
+        $this->assertNotNull($entry->receipt_path);
+        $this->assertSame('local', $entry->receipt_disk);
+        Storage::disk('local')->assertExists($entry->receipt_path);
+    }
+
+    public function test_two_step_confirm_without_receipt_or_token_fails_validation(): void
+    {
+        $this->actingAs($this->agent)
+            ->from(route('cash-book.create'))
+            ->post(route('cash-book.store'), [
+                'type' => CashBookEntryType::Expense->value,
+                'amount' => '750.00',
+                'category' => CashBookExpenseCategory::Tea->value,
+                'remark' => 'Missing receipt on confirm',
+                'entry_date' => now()->toDateString(),
+                'confirmed' => '1',
+            ])
+            ->assertSessionHasErrors('receipt');
+    }
+
     public function test_high_value_expense_by_agent_pending_until_super_admin_approves(): void
     {
         $this->actingAs($this->agent)

@@ -4,14 +4,15 @@
         Optional below ₹{{ number_format($receiptRequiredThreshold ?? 500) }};
         required for cash expenses of ₹{{ number_format($receiptRequiredThreshold ?? 500) }} or more.
     </p>
+    <input type="file" name="receipt" class="d-none" id="cash-receipt-canonical" accept="image/*,application/pdf">
     <div class="d-flex flex-wrap gap-2 mb-2">
         <label class="btn btn-lg btn-outline-primary flex-fill">
             📷 Take Photo
-            <input type="file" name="receipt" class="d-none" accept="image/*" capture="environment" data-cash-receipt-input>
+            <input type="file" class="d-none" accept="image/*" capture="environment" data-cash-receipt-input>
         </label>
         <label class="btn btn-lg btn-outline-secondary flex-fill">
             📎 Upload File / PDF
-            <input type="file" name="receipt" class="d-none" accept="image/*,application/pdf" data-cash-receipt-input>
+            <input type="file" class="d-none" accept="image/*,application/pdf" data-cash-receipt-input>
         </label>
     </div>
     <div class="d-none align-items-center gap-2 mb-2" id="cash-receipt-preview">
@@ -31,11 +32,11 @@
                 const block = document.getElementById('cash-book-receipt-block');
                 if (!block) return;
 
+                const canonical = document.getElementById('cash-receipt-canonical');
                 const preview = document.getElementById('cash-receipt-preview');
                 const thumb = document.getElementById('cash-receipt-thumb');
                 const filenameEl = document.getElementById('cash-receipt-filename');
                 const removeBtn = document.getElementById('cash-receipt-remove');
-                let activeInput = null;
 
                 const compressImage = (file) => new Promise((resolve) => {
                     if (!file.type.startsWith('image/') || file.size <= 300 * 1024) {
@@ -72,11 +73,16 @@
                     img.src = url;
                 });
 
-                const setFileOnInput = async (input, file) => {
+                const setCanonicalFile = (file) => {
+                    if (!canonical) return;
                     const dt = new DataTransfer();
                     dt.items.add(file);
-                    input.files = dt.files;
-                    activeInput = input;
+                    canonical.files = dt.files;
+                };
+
+                const clearCanonicalFile = () => {
+                    if (!canonical) return;
+                    canonical.value = '';
                 };
 
                 block.querySelectorAll('[data-cash-receipt-input]').forEach((input) => {
@@ -87,7 +93,7 @@
                             if (el !== input) el.value = '';
                         });
                         const processed = await compressImage(file);
-                        await setFileOnInput(input, processed);
+                        setCanonicalFile(processed);
                         filenameEl.textContent = processed.name;
                         preview.classList.remove('d-none');
                         preview.classList.add('d-flex');
@@ -102,9 +108,9 @@
 
                 removeBtn?.addEventListener('click', () => {
                     block.querySelectorAll('[data-cash-receipt-input]').forEach((el) => { el.value = ''; });
+                    clearCanonicalFile();
                     preview.classList.add('d-none');
                     preview.classList.remove('d-flex');
-                    activeInput = null;
                 });
 
                 const typeExpense = document.getElementById('type-expense');
@@ -112,7 +118,7 @@
                     const isExpense = typeExpense?.checked;
                     block.style.display = isExpense ? '' : 'none';
                 };
-                block.querySelectorAll('[name="type"]').forEach((el) => el.addEventListener('change', syncVisibility));
+                document.querySelectorAll('input[name="type"]').forEach((el) => el.addEventListener('change', syncVisibility));
                 syncVisibility();
             })();
         </script>
