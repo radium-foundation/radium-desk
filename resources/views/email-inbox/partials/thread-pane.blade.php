@@ -106,6 +106,18 @@
                                 id="emailInboxComposer"
                                 data-max-attachments="{{ (int) config('inbound_email.inbox.max_attachments', 3) }}"
                                 data-max-attachment-bytes="{{ (int) config('inbound_email.inbox.max_attachment_mb', 10) * 1024 * 1024 }}">
+                            @if(in_array(($activeThread['recipient_role'] ?? ''), ['cc', 'bcc'], true))
+                                <div class="email-inbox-reply-context" role="status">
+                                    Replying on a {{ $activeThread['recipient_role'] === 'bcc' ? 'BCC' : 'CC' }} thread.
+                                    @if(filled($activeThread['to_display'] ?? null))
+                                        To: {{ $activeThread['to_display'] }}.
+                                    @endif
+                                    @if(filled($activeThread['cc_display'] ?? null))
+                                        CC: {{ $activeThread['cc_display'] }}.
+                                    @endif
+                                    Reply goes only to the sender unless you add others outside this inbox.
+                                </div>
+                            @endif
                             <div class="email-inbox-composer-row email-inbox-composer-row--header">
                                 <div class="wa-inbox-composer-tabs" role="group" aria-label="Composer mode">
                                     <button type="button"
