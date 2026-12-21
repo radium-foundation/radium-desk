@@ -25,6 +25,9 @@
                                 {{ $thread['bulk_promo_kind'] === 'update' ? 'Update' : 'Promo' }}
                             </span>
                         @endif
+                        @if(in_array(($thread['recipient_role'] ?? ''), ['cc', 'bcc'], true) && filled($thread['recipient_role_label'] ?? null))
+                            <span class="email-inbox-role-badge email-inbox-role-badge--{{ $thread['recipient_role'] }}" title="{{ $thread['recipient_role_title'] ?? $thread['recipient_role_label'] }}">{{ $thread['recipient_role_label'] }}</span>
+                        @endif
                         {{ $thread['display_title'] }}
                     </span>
                     <span class="wa-inbox-thread-time">{{ $formatInboxTime($thread['sort_at']) }}</span>

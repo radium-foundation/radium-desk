@@ -58,7 +58,7 @@
         @if($message['type'] === 'inbound')
             <article class="email-inbox-stream-card email-inbox-stream-card--inbound" @if(! empty($message['html_url'])) data-email-html-url="{{ $message['html_url'] }}" @endif>
                 <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                    <div class="small text-muted">{{ $message['from_name'] ?: $message['from_email'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
+                    <div class="small text-muted">From: {{ $message['from_name'] ?: $message['from_email'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
                     @if(! empty($message['has_full_html']) && ! empty($message['html_url']))
                         <button type="button"
                                 class="btn btn-sm btn-link px-1 py-0 text-muted email-inbox-view-html-btn"
@@ -70,6 +70,7 @@
                         </button>
                     @endif
                 </div>
+                @include('email-inbox.partials.recipient-header', ['message' => $message])
                 <div class="email-inbox-body email-inbox-body--text">
                     {!! $emailBodyPresenter->renderPlainTextBody((string) ($message['body_text'] ?? '')) !!}
                 </div>

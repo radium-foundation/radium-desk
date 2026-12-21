@@ -47,6 +47,7 @@ class EmailInboxService
         'received_at',
         'attachment_count',
         'headers',
+        'to_emails',
         'labels',
         'status',
         'ignore_reason',
@@ -81,6 +82,7 @@ class EmailInboxService
         private readonly CustomerLastInteractedAgentResolver $customerLastInteractedAgentResolver,
         private readonly InboxAcknowledgmentDetector $inboxAcknowledgmentDetector,
         private readonly EmailInboxMessageHtmlService $messageHtmlService,
+        private readonly IncomingEmailRecipientResolver $recipientResolver,
     ) {}
 
     public function inboxActive(): bool
@@ -288,12 +290,15 @@ class EmailInboxService
             ->all();
 
         $replyTarget = $this->latestExternalInboundMessage($incoming);
+        $replyRecipients = $replyTarget !== null
+            ? $this->recipientResolver->resolve($replyTarget)
+            : $this->emptyRecipientPresentation();
 
         $desk = $this->deskContext($incoming);
         $state = EmailInboxThreadState::query()->where('thread_id', $threadId)->first();
         $fromEmail = strtolower(trim((string) ($index['from_email'] ?? '')));
 
-        return array_merge($index, [
+        return array_merge($index, $replyRecipients, [
             'messages' => $stream,
             'reply_incoming_message_id' => $replyTarget?->id,
             'bucket' => $index['bucket'],
@@ -630,7 +635,7 @@ class EmailInboxService
         $version = (int) Cache::get(self::THREAD_INDEX_VERSION_KEY, 1);
 
         $cached = Cache::remember(
-            'email_inbox:thread_index:v'.$version,
+            'email_inbox:thread_index:v'.$version.':recipients',
             self::THREAD_INDEX_CACHE_SECONDS,
             fn (): array => $this->freezeThreadIndexTimestampsForCache($this->buildThreadIndexUncached()),
         );
@@ -781,8 +786,11 @@ class EmailInboxService
             $desk = $this->deskContextFromPreload($messages, $preload);
             $promoKind = $this->threadBulkPromoKind($messages);
             $preview = $this->threadListPreview($latestExternalInbound, $promoKind);
+            $recipients = $latestExternalInbound !== null
+                ? $this->recipientResolver->resolve($latestExternalInbound)
+                : $this->emptyRecipientPresentation();
 
-            $threads[] = [
+            $threads[] = array_merge([
                 'thread_id' => $threadId,
                 'bucket' => $bucket,
                 'subject' => (string) ($latestExternalInbound?->subject ?? $latestOutboundSubjectByThread[$threadId] ?? ''),
@@ -805,7 +813,7 @@ class EmailInboxService
                 'customer_360_url' => null,
                 'is_other_bucket' => $bucket === 'others',
                 'bulk_promo_kind' => $promoKind,
-            ];
+            ], $recipients);
         }
 
         return $this->dedupeThreadIndexRows(array_merge($threads, $this->zeptomailInboxRows()));
@@ -1716,8 +1724,11 @@ class EmailInboxService
     {
         $outbound = $this->incomingMessageIsOutbound($message);
         $body = $this->streamBodyPresentation($message);
+        $recipients = $outbound
+            ? $this->emptyRecipientPresentation()
+            : $this->recipientResolver->resolve($message);
 
-        return [
+        return array_merge([
             'type' => $outbound ? 'outbound' : 'inbound',
             'direction' => $outbound ? 'outbound' : 'inbound',
             'sort_at' => $message->received_at?->timestamp ?? 0,
@@ -1742,6 +1753,30 @@ class EmailInboxService
                 'incomingEmailMessage' => $message->id,
                 'attachment' => '__ID__',
             ]),
+        ], $recipients);
+    }
+
+    /**
+     * @return array{
+     *     to_recipients: list<array{name: ?string, email: string, display: string}>,
+     *     cc_recipients: list<array{name: ?string, email: string, display: string}>,
+     *     recipient_role: 'unknown',
+     *     recipient_role_label: null,
+     *     recipient_role_title: null,
+     *     to_display: string,
+     *     cc_display: string
+     * }
+     */
+    private function emptyRecipientPresentation(): array
+    {
+        return [
+            'to_recipients' => [],
+            'cc_recipients' => [],
+            'recipient_role' => IncomingEmailRecipientResolver::ROLE_UNKNOWN,
+            'recipient_role_label' => null,
+            'recipient_role_title' => null,
+            'to_display' => '',
+            'cc_display' => '',
         ];
     }
 
