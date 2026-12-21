@@ -138,24 +138,20 @@ class IraOwnerReportFormatter
         $healthRows = $this->systemHealthRows($report->systemHealth);
         $orderPrefixRows = $this->eveningOrderPrefixRows($operations);
 
-        $footer = [];
-        $footer[] = 'Top: '.$this->peopleCompact($people['highlights'] ?? [], highlight: true);
-        $footer[] = 'Watch: '.$this->peopleCompact($people['bottlenecks'] ?? [], highlight: false);
+        $teamSummaryRows = $this->eveningTeamSummaryRows(
+            $people,
+            $team['on_leave'] ?? [],
+            $attendance['extra_working_members'] ?? [],
+        );
 
-        $leaveNames = $this->firstNames($team['on_leave'] ?? []);
-        $leaveLine = 'L: '.($leaveNames === [] ? 'none' : implode(', ', array_map($this->escape(...), $leaveNames)));
-        $extra = $this->extraWorkingCompact($attendance['extra_working_members'] ?? []);
-        if ($extra !== null) {
-            $leaveLine .= ' · Extra: '.$extra;
-        }
-        $footer[] = $leaveLine;
-
-        $preBlocks = $orderPrefixRows === [] ? [$opsRows, $healthRows] : [$opsRows, $orderPrefixRows, $healthRows];
+        $preBlocks = $orderPrefixRows === []
+            ? [$opsRows, $healthRows, $teamSummaryRows]
+            : [$opsRows, $orderPrefixRows, $healthRows, $teamSummaryRows];
 
         return $this->composeHtml(
             header: "Evening Brief · {$dateLabel}",
             preBlocks: $preBlocks,
-            footer: $footer,
+            footer: ['R Recv · M Missed · H Healthy · L Leave'],
         );
     }
 
@@ -214,7 +210,11 @@ class IraOwnerReportFormatter
 
         $queueFailed = (int) ($queue['actionable_failed'] ?? 0);
         $queueStatus = (string) ($queue['status'] ?? 'Unknown');
-        $queueLine = $queueStatus.' ('.$queueFailed.'f)';
+        $queueLine = $queueStatus === 'Healthy' && $queueFailed === 0
+            ? 'H'
+            : ($queueStatus === 'Healthy'
+                ? 'H ('.$queueFailed.'f)'
+                : $queueStatus.' ('.$queueFailed.'f)');
 
         $paid = (int) ($cashfree['successful_payments'] ?? 0);
         $missing = (int) ($cashfree['missing_orders'] ?? 0);
@@ -231,12 +231,84 @@ class IraOwnerReportFormatter
             $this->preRow('Webhooks', $webhookLine),
             $this->preRow(
                 'BonVoice',
-                (int) ($bonvoice['inbound'] ?? 0).'in·'.(int) ($bonvoice['missed'] ?? 0).'msd',
+                (int) ($bonvoice['inbound'] ?? 0).'R·'.(int) ($bonvoice['missed'] ?? 0).'M',
             ),
             $this->preRow('WhatsApp', "{$waSent}s·{$iraReplies} Ira"),
-            $this->preRow('RadiumBox', sprintf('%.0f%% (24h)', $rbRate)),
+            $this->preRow('RB Sync', sprintf('%.0f%%', $rbRate)),
             $this->preRow('Queue', $queueLine),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $people
+     * @param  list<string>  $onLeave
+     * @param  list<array{name: string, overtime_label: string}>  $extraWorking
+     * @return list<string>
+     */
+    private function eveningTeamSummaryRows(array $people, array $onLeave, array $extraWorking): array
+    {
+        $rows = [$this->preRow('TEAM', 'SUMMARY', true)];
+
+        foreach ($this->preRowsForLabel('Top', $this->peopleItemLines($people['highlights'] ?? [], highlight: true)) as $row) {
+            $rows[] = $row;
+        }
+
+        foreach ($this->preRowsForLabel('Watch', $this->peopleItemLines($people['bottlenecks'] ?? [], highlight: false)) as $row) {
+            $rows[] = $row;
+        }
+
+        foreach ($this->preRowsForLabel('L', $this->firstNames($onLeave)) as $row) {
+            $rows[] = $row;
+        }
+
+        $extraLines = $this->extraWorkingLines($extraWorking);
+        if ($extraLines !== []) {
+            foreach ($this->preRowsForLabel('Extra', $extraLines) as $row) {
+                $rows[] = $row;
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  list<string>  $values
+     * @return list<string>
+     */
+    private function preRowsForLabel(string $label, array $values): array
+    {
+        if ($values === []) {
+            return [$this->preRow($label, 'none')];
+        }
+
+        $rows = [];
+        foreach ($values as $index => $value) {
+            $rows[] = $this->preRow($index === 0 ? $label : '', $value);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  list<array{name: string, metric: string, value: int|string}>  $items
+     * @return list<string>
+     */
+    private function peopleItemLines(array $items, bool $highlight): array
+    {
+        if ($items === []) {
+            return [];
+        }
+
+        $lines = [];
+
+        foreach (array_slice($items, 0, 3) as $item) {
+            $name = explode(' ', trim((string) ($item['name'] ?? 'Unknown')))[0] ?? 'Unknown';
+            $value = (int) ($item['value'] ?? 0);
+            $suffix = $this->peopleMetricSuffix((string) ($item['metric'] ?? ''), $highlight);
+            $lines[] = "{$name} ({$value} {$suffix})";
+        }
+
+        return $lines;
     }
 
     /**
@@ -482,23 +554,43 @@ class IraOwnerReportFormatter
      */
     private function extraWorkingCompact(array $members): ?string
     {
-        if ($members === []) {
+        $plain = $this->extraWorkingPlain($members);
+        if ($plain === null) {
             return null;
         }
 
-        $parts = [];
+        return $this->escape($plain);
+    }
+
+    /**
+     * @param  list<array{name: string, overtime_label: string}>  $members
+     */
+    private function extraWorkingPlain(array $members): ?string
+    {
+        $lines = $this->extraWorkingLines($members);
+
+        return $lines === [] ? null : implode(', ', $lines);
+    }
+
+    /**
+     * @param  list<array{name: string, overtime_label: string}>  $members
+     * @return list<string>
+     */
+    private function extraWorkingLines(array $members): array
+    {
+        if ($members === []) {
+            return [];
+        }
+
+        $lines = [];
 
         foreach (array_slice($members, 0, 2) as $member) {
             $name = explode(' ', trim((string) ($member['name'] ?? 'Unknown')))[0] ?? 'Unknown';
             $label = trim((string) ($member['overtime_label'] ?? ''));
-            $segment = $this->escape($name);
-            if ($label !== '') {
-                $segment .= ' '.$this->escape($label);
-            }
-            $parts[] = $segment;
+            $lines[] = $label !== '' ? "{$name} {$label}" : $name;
         }
 
-        return implode(', ', $parts);
+        return $lines;
     }
 
     private function clip(string $value, int $width): string

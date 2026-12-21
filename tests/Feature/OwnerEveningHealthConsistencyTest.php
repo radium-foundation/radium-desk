@@ -144,8 +144,9 @@ class OwnerEveningHealthConsistencyTest extends TestCase
 
         $body = implode("\n", $line);
         $this->assertCount(1, $line);
-        $this->assertStringContainsString('Queue             Healthy (0 fail)', $body);
-        $this->assertStringContainsString('RadiumBox               100% (24h)', $body);
+        $this->assertMatchesRegularExpression('/Queue\s+H/', $body);
+        $this->assertStringContainsString('RB Sync', $body);
+        $this->assertStringContainsString('100%', $body);
         $this->assertStringNotContainsString('Queue            Failed', $body);
     }
 }

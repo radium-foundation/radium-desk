@@ -54,7 +54,7 @@ final class OrderVolumeWatchdogService
         $this->memory = [];
 
         foreach ($windows as $windowKey) {
-            foreach ($this->evaluateWindow($day, $windowKey, $dryRun) as $message) {
+            foreach ($this->evaluateWindow($day, $windowKey, $dryRun, $now) as $message) {
                 $messages[] = $message;
                 if ($this->notifier->send($message, $dryRun)) {
                     $sent++;
@@ -126,7 +126,7 @@ final class OrderVolumeWatchdogService
     /**
      * @return list<string>
      */
-    private function evaluateWindow(Carbon $day, string $windowKey, bool $dryRun): array
+    private function evaluateWindow(Carbon $day, string $windowKey, bool $dryRun, Carbon $referenceNow): array
     {
         [$startHm, $endHm] = self::WINDOWS[$windowKey];
         $label = $startHm.'-'.$endHm;
@@ -170,10 +170,9 @@ final class OrderVolumeWatchdogService
         }
 
         $messages = [];
-        $dateLabel = $day->format('j M');
 
         if ($dropScopes !== []) {
-            $lines = ['🔴 Order drop · '.$dateLabel.' '.$label];
+            $lines = [$this->volumeAlertHeader('🔴', 'OD', $day, $startHm, $endHm, $referenceNow)];
             foreach ($dropScopes as $scope => [$nowCount, $avg]) {
                 $lines[] = $this->scopeLabel($scope).' '.$this->n($nowCount).' (avg '.$this->n($avg).')';
                 $this->markFired($day, $scope, 'drop', $dryRun);
@@ -183,7 +182,7 @@ final class OrderVolumeWatchdogService
         }
 
         if ($surgeScopes !== []) {
-            $lines = ['📈 Order surge · '.$dateLabel.' '.$label];
+            $lines = [$this->volumeAlertHeader('📈', 'OS', $day, $startHm, $endHm, $referenceNow)];
             foreach ($surgeScopes as $scope => [$nowCount, $avg]) {
                 $lines[] = $this->scopeLabel($scope).' '.$this->n($nowCount).' (avg '.$this->n($avg).')';
                 $this->markFired($day, $scope, 'surge', $dryRun);
@@ -192,7 +191,7 @@ final class OrderVolumeWatchdogService
         }
 
         if ($recoveredScopes !== []) {
-            $lines = ['🟢 Orders recovered · '.$dateLabel.' '.$label];
+            $lines = [$this->volumeAlertHeader('🟢', 'OR', $day, $startHm, $endHm, $referenceNow)];
             foreach ($recoveredScopes as $scope => [$nowCount, $avg]) {
                 $lines[] = $this->scopeLabel($scope).' '.$this->n($nowCount).' (avg '.$this->n($avg).')';
                 $this->clearDropActive($day, $scope, $dryRun);
@@ -388,6 +387,43 @@ final class OrderVolumeWatchdogService
         }
 
         return $surges;
+    }
+
+    private function volumeAlertHeader(
+        string $emoji,
+        string $code,
+        Carbon $day,
+        string $startHm,
+        string $endHm,
+        Carbon $referenceNow,
+    ): string {
+        $slot = $this->compactSlotRange($startHm, $endHm);
+        $today = $referenceNow->copy()->timezone(self::TIMEZONE)->startOfDay();
+
+        if ($day->toDateString() === $today->toDateString()) {
+            return "{$emoji} {$code} · T {$slot}";
+        }
+
+        return "{$emoji} {$code} · ".$day->format('j M')." {$slot}";
+    }
+
+    private function compactSlotRange(string $startHm, string $endHm): string
+    {
+        $startMinutes = substr($startHm, 3, 2);
+        $endMinutes = substr($endHm, 3, 2);
+        $startHour = (int) substr($startHm, 0, 2);
+        $endHour = (int) substr($endHm, 0, 2);
+        $enDash = '–';
+
+        if ($startMinutes === '00' && $endMinutes === '00') {
+            return $startHour.$enDash.$endHour.'h';
+        }
+
+        if ($startMinutes === '30' && $endMinutes === '00') {
+            return $startHour.':30'.$enDash.$endHour.'h';
+        }
+
+        return $startHm.'-'.$endHm;
     }
 
     private function scopeLabel(string $scope): string
