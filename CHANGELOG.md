@@ -1,3 +1,12 @@
+## 4.2.216 — 2026-12-21 — Business Watchdog Phase 2 channel silence and reply pendency (P11 / PR #700)
+
+- **P11 (PR #700):** Owner watchdog Phase 2 — BonVoice/WhatsApp/email channel silence detection and WhatsApp/email reply pendency alerts; scheduled every 15 minutes during business hours; no change to Phase 1 order/site alerts.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`. No schema change.
+- DB backup **`20261220T203003Z`** (`cloud_uploaded`, `artifacts_verified=true`).
+- Pre-RIP: **`RIP-211226-0950-radium-desk-pre-p12-watchdog-p2-eac0f49`** (live **`eac0f49c5`** / `v4.2.215`).
+- Rollback target: **v4.2.215** / **`eac0f49c5c10271dc6fe43c20db0b9938fc149fa`** (short **`eac0f49c`**).
+- Application merge (PR #700 squash): **`473ee7e6e84f5fed5577792b6826a3d7583f3497`** (short **`473ee7e6`**).
+
 ## 4.2.215 — 2026-12-20 — Evening Brief order prefix breakdown (P22 / PR #699)
 
 - **P22 (PR #699):** 8:00 PM Evening Brief adds a compact `ORDERS (TODAY)` block with IST-day counts by business order ID prefix (`TO`, `RBP`, `RB`, `RDP`, `RDS`, `RN`, `RNP`, optional `Other`); morning brief unchanged.
