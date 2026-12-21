@@ -8,6 +8,7 @@ use App\Enums\IncidentStatus;
 use App\Enums\ServiceCaseSlaStatus;
 use App\Models\ServiceCaseCloseException;
 use App\Models\ServiceCaseCloseOutcome;
+use App\Services\HardwareFulfilment\HardwareFulfilmentServiceCaseSyncService;
 use App\Services\SerialValidation\SerialPlaceholderService;
 use App\Services\Operations\BusinessHoursSlaCalculator;
 use App\Services\SettingService;
@@ -349,6 +350,10 @@ class Incident extends Model
         }
 
         if (! $this->isPendingAdmin() || $this->created_at === null) {
+            return ServiceCaseSlaStatus::WithinSla;
+        }
+
+        if (app(HardwareFulfilmentServiceCaseSyncService::class)->clearsResponseSla($this)) {
             return ServiceCaseSlaStatus::WithinSla;
         }
 
