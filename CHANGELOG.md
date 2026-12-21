@@ -1,3 +1,10 @@
+## 4.2.226 — 2026-12-21 — Evening Brief shorthand & order volume watchdog headers (P39 / PR #711)
+
+- **P39 (PR #711):** Compact Evening Brief health shorthand and order volume watchdog headers.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`. No schema change.
+- Rollback target: **v4.2.225** / **`4520f5cd`**.
+- Application merge (PR #711): **`2a94fe9b86913623fc0cd68da43ebe8e8871fe87`**.
+
 ## 4.2.225 — 2026-12-21 — Compact Telegram reports + Ira watchdog alerts (P34 / PR #710)
 
 - **P34 (PR #710):** Compact owner Telegram agent-performance and weekly mobile-usage tables (`<pre>` SS1 layout); cleaner Ira watchdog alerts (order surge, reply pendency, channel silence). Default `owner_compact_mode` true in config; `pendency_cooldown_minutes` default 60.
