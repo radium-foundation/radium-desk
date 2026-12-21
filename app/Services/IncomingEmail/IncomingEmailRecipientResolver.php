@@ -228,18 +228,81 @@ class IncomingEmailRecipientResolver
         }
 
         $mailbox = strtolower(trim((string) $mailbox));
-        $toEmails = array_column($toRecipients, 'email');
-        $ccEmails = array_column($ccRecipients, 'email');
 
-        if ($mailbox !== '' && in_array($mailbox, $toEmails, true)) {
+        if ($mailbox !== '' && $this->containsOurAddress($mailbox, $toRecipients)) {
             return self::ROLE_TO;
         }
 
-        if ($mailbox !== '' && in_array($mailbox, $ccEmails, true)) {
+        if ($mailbox !== '' && $this->containsOurAddress($mailbox, $ccRecipients)) {
             return self::ROLE_CC;
         }
 
         return self::ROLE_BCC;
+    }
+
+    /**
+     * @param  list<array{name: ?string, email: string, display: string}>  $recipients
+     */
+    private function containsOurAddress(string $mailbox, array $recipients): bool
+    {
+        foreach ($recipients as $recipient) {
+            if ($this->isOurAddress($recipient['email'], $mailbox)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isOurAddress(string $email, string $mailbox): bool
+    {
+        $email = strtolower(trim($email));
+        $mailbox = strtolower(trim($mailbox));
+
+        if ($email === '' || $mailbox === '') {
+            return false;
+        }
+
+        if ($email === $mailbox) {
+            return true;
+        }
+
+        $emailDomain = $this->emailDomain($email);
+        $mailboxDomain = $this->emailDomain($mailbox);
+
+        if ($emailDomain !== '' && $mailboxDomain !== '' && $emailDomain === $mailboxDomain) {
+            return true;
+        }
+
+        return $emailDomain !== '' && in_array($emailDomain, $this->companyDomains(), true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function companyDomains(): array
+    {
+        $domains = config('inbound_email.recipient_resolver.company_domains');
+
+        if (! is_array($domains) || $domains === []) {
+            return ['radiumbox.com', 'rdservice.in', 'rdservice.net'];
+        }
+
+        return array_values(array_filter(array_map(
+            static fn (mixed $domain): string => strtolower(trim((string) $domain)),
+            $domains,
+        )));
+    }
+
+    private function emailDomain(string $email): string
+    {
+        $at = strrpos($email, '@');
+
+        if ($at === false) {
+            return '';
+        }
+
+        return strtolower(substr($email, $at + 1));
     }
 
     private function roleLabel(string $role): ?string

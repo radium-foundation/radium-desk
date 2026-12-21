@@ -95,6 +95,7 @@ class EmailInboxRecipientVisibilityTest extends TestCase
 
         $this->createIncoming([
             'thread_id' => $threadId,
+            'mailbox' => 'mail@radiumbox.com',
             'from_email' => 'buyer@example.com',
             'from_name' => 'Buyer',
             'subject' => 'Direct question',
@@ -116,9 +117,44 @@ class EmailInboxRecipientVisibilityTest extends TestCase
         $this->assertStringContainsString('Direct (To)', $html);
         $this->assertStringContainsString('email-inbox-role-badge--to', $html);
         $this->assertStringNotContainsString('email-inbox-role-badge--cc', $html);
+        $this->assertStringNotContainsString('email-inbox-role-badge--bcc', $html);
+        $this->assertStringNotContainsString('In BCC', $html);
         $this->assertStringNotContainsString('email-inbox-reply-context', $html);
         $this->assertStringContainsString('To:', $html);
         $this->assertStringContainsString('support@radiumbox.com', $html);
+    }
+
+    public function test_sister_domain_alias_in_to_shows_direct_badge_for_synced_radiumbox_mailbox(): void
+    {
+        $agent = $this->supportAgent();
+        $threadId = 'thr-cross-domain-alias';
+
+        $this->createIncoming([
+            'thread_id' => $threadId,
+            'mailbox' => 'mail@radiumbox.com',
+            'from_email' => 'buyer@example.com',
+            'subject' => 'RD Service question',
+            'headers' => [
+                'to' => 'Help <info@rdservice.in>',
+            ],
+            'to_emails' => ['info@rdservice.in'],
+        ]);
+
+        $detail = app(EmailInboxService::class)->threadDetail($threadId);
+        $this->assertSame('to', $detail['recipient_role']);
+        $this->assertSame('Direct (To)', $detail['recipient_role_label']);
+
+        $html = (string) $this->actingAs($agent)
+            ->get(route('email-inbox.index', [
+                'tab' => 'others',
+                'needs_reply' => 0,
+                'thread_id' => $threadId,
+            ]))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('Direct (To)', $html);
+        $this->assertStringNotContainsString('In BCC', $html);
     }
 
     public function test_in_bcc_thread_shows_bcc_badge_and_reply_context(): void
@@ -128,6 +164,7 @@ class EmailInboxRecipientVisibilityTest extends TestCase
 
         $this->createIncoming([
             'thread_id' => $threadId,
+            'mailbox' => 'mail@radiumbox.com',
             'from_email' => 'buyer@example.com',
             'subject' => 'Quiet copy',
             'headers' => [
