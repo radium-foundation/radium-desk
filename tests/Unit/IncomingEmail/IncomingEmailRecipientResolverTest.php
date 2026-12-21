@@ -119,4 +119,48 @@ class IncomingEmailRecipientResolverTest extends TestCase
         $this->assertSame(['oem@partner.example'], array_column($resolved['to_recipients'], 'email'));
         $this->assertSame(['support@radiumbox.com'], array_column($resolved['cc_recipients'], 'email'));
     }
+
+    public function test_company_alias_in_to_counts_as_direct_when_mailbox_is_primary_sync_address(): void
+    {
+        $resolved = $this->resolver->resolveFromParts(
+            [
+                'to' => 'Radium Support <support@radiumbox.com>',
+            ],
+            ['support@radiumbox.com'],
+            'mail@radiumbox.com',
+        );
+
+        $this->assertSame(IncomingEmailRecipientResolver::ROLE_TO, $resolved['recipient_role']);
+        $this->assertSame('Direct (To)', $resolved['recipient_role_label']);
+        $this->assertSame('support@radiumbox.com', $resolved['to_recipients'][0]['email']);
+    }
+
+    public function test_sister_company_domain_alias_in_to_counts_as_direct(): void
+    {
+        $resolved = $this->resolver->resolveFromParts(
+            [
+                'to' => 'RD Service <support@rdservice.in>',
+            ],
+            ['support@rdservice.in'],
+            'mail@radiumbox.com',
+        );
+
+        $this->assertSame(IncomingEmailRecipientResolver::ROLE_TO, $resolved['recipient_role']);
+        $this->assertSame('support@rdservice.in', $resolved['to_recipients'][0]['email']);
+    }
+
+    public function test_company_alias_in_cc_when_sync_mailbox_is_sibling_address(): void
+    {
+        $resolved = $this->resolver->resolveFromParts(
+            [
+                'to' => 'OEM <oem@partner.example>',
+                'cc' => 'Agents <shubhanshi@radiumbox.com>, Sync <mail@radiumbox.com>',
+            ],
+            ['oem@partner.example', 'shubhanshi@radiumbox.com', 'mail@radiumbox.com'],
+            'support@radiumbox.com',
+        );
+
+        $this->assertSame(IncomingEmailRecipientResolver::ROLE_CC, $resolved['recipient_role']);
+        $this->assertSame('In CC', $resolved['recipient_role_label']);
+    }
 }

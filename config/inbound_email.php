@@ -377,6 +377,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Recipient role resolver (Email Inbox To / CC / BCC badges)
+    |--------------------------------------------------------------------------
+    |
+    | Synced mailboxes (e.g. mail@) may receive mail addressed to company
+    | aliases (support@, info@) on the same or sister domains. Those addresses
+    | count as "our side" when deciding Direct (To) vs In CC vs In BCC.
+    |
+    */
+
+    'recipient_resolver' => [
+        'company_domains' => array_values(array_filter(array_map(
+            static fn (string $domain): string => strtolower(trim($domain)),
+            explode(',', (string) env(
+                'INBOUND_EMAIL_COMPANY_DOMAINS',
+                'radiumbox.com,rdservice.in,rdservice.net',
+            )),
+        ))),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Zoho ZeptoMail outbound tracking (webhook + Desk send log)
     |--------------------------------------------------------------------------
     */
