@@ -106,6 +106,13 @@ class HardwareFulfilmentWorkflowService
             $this->workspaceUpdates->afterStateChange($fresh, $reason);
         }
 
+        if ($to === HardwareFulfilmentState::AwbAssigned
+            || $fresh->state === HardwareFulfilmentState::AwbAssigned
+            || $fresh->state === HardwareFulfilmentState::Shipped
+            || $fresh->state === HardwareFulfilmentState::Synced) {
+            app(HardwareFulfilmentServiceCaseSyncService::class)->syncAfterAwbAssignment($fresh);
+        }
+
         return $fresh;
     }
 
