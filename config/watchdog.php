@@ -45,6 +45,61 @@ return [
 
     'telegram_line_width' => 27,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Phase 2 — channel silence + reply pendency
+    |--------------------------------------------------------------------------
+    |
+    | Still gated by OWNER_WATCHDOG_ENABLED. WhatsApp Red-Emergency mirror stays
+    | off unless OWNER_WATCHDOG_WHATSAPP_MIRROR_ENABLED=true (default false).
+    |
+    */
+
+    'whatsapp_mirror_enabled' => (bool) env('OWNER_WATCHDOG_WHATSAPP_MIRROR_ENABLED', false),
+
+    'business_days' => [1, 2, 3, 4, 5, 6],
+
+    'business_hours_start' => env('OWNER_WATCHDOG_BUSINESS_HOURS_START', '10:00'),
+
+    'silence_business_hours_end' => env('OWNER_WATCHDOG_SILENCE_HOURS_END', '19:00'),
+
+    'pendency_business_hours_end' => env('OWNER_WATCHDOG_PENDENCY_HOURS_END', '19:30'),
+
+    'silence_baseline_days' => (int) env('OWNER_WATCHDOG_SILENCE_BASELINE_DAYS', 90),
+
+    'silence_channels' => [
+        'bonvoice' => [
+            'window_minutes' => (int) env('OWNER_WATCHDOG_BONVOICE_SILENCE_MINUTES', 90),
+            'baseline_floor' => (float) env('OWNER_WATCHDOG_BONVOICE_SILENCE_BASELINE', 3),
+        ],
+        'whatsapp' => [
+            'window_minutes' => (int) env('OWNER_WATCHDOG_WHATSAPP_SILENCE_MINUTES', 90),
+            'baseline_floor' => (float) env('OWNER_WATCHDOG_WHATSAPP_SILENCE_BASELINE', 5),
+        ],
+        'email' => [
+            'window_minutes' => (int) env('OWNER_WATCHDOG_EMAIL_SILENCE_MINUTES', 120),
+            'baseline_floor' => (float) env('OWNER_WATCHDOG_EMAIL_SILENCE_BASELINE', 3),
+        ],
+    ],
+
+    'wa_pending_sla_minutes' => (int) env('OWNER_WATCHDOG_WA_PENDING_SLA_MINUTES', 30),
+
+    'wa_pending_warn_floor' => (int) env('OWNER_WATCHDOG_WA_PENDING_WARN_FLOOR', 15),
+
+    'wa_pending_red_floor' => (int) env('OWNER_WATCHDOG_WA_PENDING_RED_FLOOR', 25),
+
+    'email_pending_sla_minutes' => (int) env('OWNER_WATCHDOG_EMAIL_PENDING_SLA_MINUTES', 60),
+
+    'email_pending_warn_floor' => (int) env('OWNER_WATCHDOG_EMAIL_PENDING_WARN_FLOOR', 15),
+
+    'email_pending_red_floor' => (int) env('OWNER_WATCHDOG_EMAIL_PENDING_RED_FLOOR', 25),
+
+    'pendency_recovery_below' => (int) env('OWNER_WATCHDOG_PENDENCY_RECOVERY_BELOW', 10),
+
+    'pendency_cooldown_minutes' => (int) env('OWNER_WATCHDOG_PENDENCY_COOLDOWN_MINUTES', 180),
+
+    'pendency_worsen_ratio' => (float) env('OWNER_WATCHDOG_PENDENCY_WORSEN_RATIO', 0.50),
+
     'monitored_sites' => [
         [
             'name' => 'radiumbox.com',

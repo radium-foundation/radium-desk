@@ -249,6 +249,32 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/watchdog-check-sites.log'));
 
+        $ownerWatchdogBusinessDays = [1, 2, 3, 4, 5, 6];
+
+        $schedule->command('watchdog:check-channels')
+            ->everyFifteenMinutes()
+            ->timezone('Asia/Kolkata')
+            ->days($ownerWatchdogBusinessDays)
+            ->between(
+                (string) config('watchdog.business_hours_start', '10:00'),
+                (string) config('watchdog.silence_business_hours_end', '19:00'),
+            )
+            ->when($ownerWatchdogEnabled)
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/watchdog-check-channels.log'));
+
+        $schedule->command('watchdog:check-pendencies')
+            ->everyFifteenMinutes()
+            ->timezone('Asia/Kolkata')
+            ->days($ownerWatchdogBusinessDays)
+            ->between(
+                (string) config('watchdog.business_hours_start', '10:00'),
+                (string) config('watchdog.pendency_business_hours_end', '19:30'),
+            )
+            ->when($ownerWatchdogEnabled)
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/watchdog-check-pendencies.log'));
+
         $schedule->command('team-telegram:send-daily-briefings')
             ->everyFifteenMinutes()
             ->when(fn (): bool => (bool) config('team_telegram.enabled', true))
