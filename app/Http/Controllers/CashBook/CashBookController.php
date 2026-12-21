@@ -19,9 +19,11 @@ use App\Services\CashBook\CashBookHolderStripService;
 use App\Services\CashBook\CashBookLedgerQuery;
 use App\Services\CashBook\CashBookPersonalSummaryService;
 use App\Services\CashBook\CashBookSummaryService;
+use App\Services\Finance\FinanceReceiptStorageService;
 use App\Support\CashBook\CashBookAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class CashBookController extends Controller
@@ -128,24 +130,53 @@ class CashBookController extends Controller
 
     public function store(StoreCashBookEntryRequest $request): View|RedirectResponse
     {
-        $data = $request->safe()->except(['confirmed']);
+        $data = $request->safe()->except(['confirmed', 'receipt_token']);
+
+        if ($request->boolean('confirmed')) {
+            if ($request->hasFile('receipt')) {
+                $data['receipt'] = $request->file('receipt');
+            } elseif ($request->filled('receipt_token')) {
+                $token = (string) $request->input('receipt_token');
+                $staged = $request->session()->pull("cash_book.staged_receipt.{$token}");
+
+                if (is_array($staged) && isset($staged['path'], $staged['disk'])) {
+                    $data['receipt_meta'] = [
+                        'path' => (string) $staged['path'],
+                        'disk' => (string) $staged['disk'],
+                    ];
+                }
+            }
+
+            $entry = $this->entries->create($request->user(), $data);
+
+            return redirect()
+                ->route('cash-book.index')
+                ->with('status', 'cash-book-entry-created')
+                ->with('status_entry_no', $entry->entry_no);
+        }
+
+        $receiptName = null;
+
         if ($request->hasFile('receipt')) {
-            $data['receipt'] = $request->file('receipt');
+            $file = $request->file('receipt');
+            $token = (string) Str::uuid();
+            $stored = app(FinanceReceiptStorageService::class)->storeUploadedReceipt($file);
+
+            $request->session()->put("cash_book.staged_receipt.{$token}", [
+                'path' => $stored['path'],
+                'disk' => $stored['disk'],
+                'name' => $file->getClientOriginalName(),
+            ]);
+
+            $data['receipt_token'] = $token;
+            $receiptName = $file->getClientOriginalName();
         }
 
-        if (! $request->boolean('confirmed')) {
-            return view('cash-book.confirm', $this->formOptions([
-                'payload' => $data,
-                'mode' => 'create',
-            ]));
-        }
-
-        $entry = $this->entries->create($request->user(), $data);
-
-        return redirect()
-            ->route('cash-book.index')
-            ->with('status', 'cash-book-entry-created')
-            ->with('status_entry_no', $entry->entry_no);
+        return view('cash-book.confirm', $this->formOptions([
+            'payload' => $data,
+            'mode' => 'create',
+            'receiptName' => $receiptName,
+        ]));
     }
 
     public function editWarning(Request $request, CashBookEntry $cashBookEntry): View

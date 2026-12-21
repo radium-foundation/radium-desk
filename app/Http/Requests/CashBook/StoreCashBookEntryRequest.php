@@ -32,6 +32,7 @@ class StoreCashBookEntryRequest extends FormRequest
             'entry_date' => ['required', 'date'],
             'backdate_reason' => ['nullable', 'string', 'max:500'],
             'confirmed' => ['sometimes', 'boolean'],
+            'receipt_token' => ['nullable', 'string', 'max:100'],
             'receipt' => ['nullable', 'file', 'max:8192', 'mimes:pdf,jpg,jpeg,png,webp'],
         ];
     }
@@ -56,7 +57,9 @@ class StoreCashBookEntryRequest extends FormRequest
                 $amount = (float) $this->input('amount');
                 /** @var CashBookEntryService $entries */
                 $entries = app(CashBookEntryService::class);
-                if ($entries->receiptRequiredForExpenseAmount($amount) && ! $this->hasFile('receipt')) {
+                if ($entries->receiptRequiredForExpenseAmount($amount)
+                    && ! $this->hasFile('receipt')
+                    && ! $this->hasValidStagedReceiptToken()) {
                     $threshold = (int) config('finance.cash_book_receipt_required_threshold', 500);
                     $validator->errors()->add(
                         'receipt',
@@ -81,5 +84,20 @@ class StoreCashBookEntryRequest extends FormRequest
                 }
             }
         });
+    }
+
+    private function hasValidStagedReceiptToken(): bool
+    {
+        $token = $this->input('receipt_token');
+        if (! is_string($token) || $token === '') {
+            return false;
+        }
+
+        $staged = $this->session()->get("cash_book.staged_receipt.{$token}");
+
+        return is_array($staged)
+            && isset($staged['path'], $staged['disk'])
+            && is_string($staged['path'])
+            && is_string($staged['disk']);
     }
 }

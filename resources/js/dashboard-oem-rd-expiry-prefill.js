@@ -76,6 +76,26 @@ export const formatRdExpiryYmdAsAwServiceReference = (ymd) => {
     return `AW-${day}-${month}-${year}`;
 };
 
+/**
+ * @param {string|null|undefined} value Service reference input (e.g. AW-31-12-2099)
+ * @returns {string|null} ISO Y-m-d when value is AW-DD-MM-YYYY; null for other refs
+ */
+export const parseAwServiceReferenceExpiryYmd = (value) => {
+    if (typeof value !== 'string') {
+        return null;
+    }
+
+    const match = /^aw-(\d{2})-(\d{2})-(\d{4})$/i.exec(value.trim());
+    if (!match) {
+        return null;
+    }
+
+    const [, day, month, year] = match;
+    const ymd = `${year}-${month}-${day}`;
+
+    return normalizeRdSubscriptionExpiryYmd(ymd);
+};
+
 const ymdToUtcCalendarDate = (ymd) => {
     const normalized = normalizeRdSubscriptionExpiryYmd(ymd);
     if (!normalized) {
