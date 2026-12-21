@@ -144,7 +144,7 @@ class OutgoingEmailReplyService
 
         $mailbox = strtolower(trim((string) $message->mailbox));
         $toEmail = strtolower(trim((string) $message->from_email));
-        $bodyText = trim(html_entity_decode(strip_tags($bodyHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $bodyText = $this->inboxSignatureService->plainTextFromHtml($bodyHtml);
         $preview = Str::limit($bodyText, 280, '…');
 
         $message->loadMissing('incident');
@@ -266,7 +266,7 @@ class OutgoingEmailReplyService
 
         $mailbox = (string) $gate['mailbox'];
         $toEmail = (string) $gate['to_email'];
-        $bodyText = trim(html_entity_decode(strip_tags($bodyHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $bodyText = $this->inboxSignatureService->plainTextFromHtml($bodyHtml);
         $preview = Str::limit($bodyText, 280, '…');
         $storedTemplateKey = $templateKey !== null && trim($templateKey) !== ''
             ? trim($templateKey)
