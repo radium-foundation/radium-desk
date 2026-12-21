@@ -176,6 +176,13 @@ return [
                 'desk_sku' => 'RBGEMACT30',
                 'notes' => 'Gemalto IDBridge CT30 USB Smart Card Reader',
             ],
+            [
+                'model_id' => 1636,
+                'channel_sku' => '1636',
+                'catalog_sku' => 'RBPIRIUNIZ',
+                'desk_sku' => 'RBIRIUNIV2',
+                'notes' => 'Dual Iris Scanner IriUniverse-Two',
+            ],
         ],
     ],
 
