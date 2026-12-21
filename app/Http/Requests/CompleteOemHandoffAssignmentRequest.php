@@ -31,7 +31,7 @@ class CompleteOemHandoffAssignmentRequest extends FormRequest
     {
         return [
             'service_reference' => ['required', 'string', 'max:100'],
-            'subscription_expiry_date' => ['required', 'date', 'before_or_equal:'.now()->addYears(30)->toDateString()],
+            'subscription_expiry_date' => ['required', 'date', 'before_or_equal:2099-12-31'],
         ];
     }
 

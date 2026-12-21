@@ -124,6 +124,46 @@ class DashboardOemHandoffCompleteAssignmentTest extends TestCase
         $this->assertSame('2026-06-01', $session->confirmed_payload['rd_expiry_date'] ?? null);
     }
 
+    public function test_complete_assignment_accepts_startek_acpl_lifetime_expiry_date(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+        $incident = $this->mantraIncident($admin);
+        $start = $this->draftReadySession($incident, $admin);
+        $this->confirmLegacyVerification($admin, $incident->order);
+
+        $this->actingAs($admin)->postJson(
+            route('dashboard.service-cases.oem-handoff.sessions.complete-assignment', [$incident, $start['session_public_id']]),
+            [
+                'service_reference' => 'AW-31-12-2099',
+                'subscription_expiry_date' => '2099-12-31',
+            ],
+        )->assertOk();
+
+        $this->assertDatabaseHas('service_reference_oem_subscription_expiries', [
+            'service_reference' => 'AW-31-12-2099',
+            'subscription_expiry_date' => '2099-12-31 00:00:00',
+        ]);
+    }
+
+    public function test_complete_assignment_rejects_subscription_expiry_after_acpl_lifetime_cap(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+        $incident = $this->mantraIncident($admin);
+        $start = $this->draftReadySession($incident, $admin);
+        $this->confirmLegacyVerification($admin, $incident->order);
+
+        $this->actingAs($admin)->postJson(
+            route('dashboard.service-cases.oem-handoff.sessions.complete-assignment', [$incident, $start['session_public_id']]),
+            [
+                'service_reference' => 'AW-01-01-2100',
+                'subscription_expiry_date' => '2100-01-01',
+            ],
+        )->assertUnprocessable()
+            ->assertJsonValidationErrors(['subscription_expiry_date']);
+    }
+
     public function test_complete_assignment_requires_both_fields(): void
     {
         $admin = User::factory()->create();

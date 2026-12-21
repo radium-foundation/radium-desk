@@ -4,6 +4,7 @@ import {
     buildEligibleAwServiceReferenceFromMantraRdExpiry,
     formatRdExpiryYmdAsAwServiceReference,
     formatRdExpiryYmdForServiceReferenceInput,
+    parseAwServiceReferenceExpiryYmd,
     getTodayYmdInAsiaKolkata,
     isMantraRdExpiryEligibleForAwPrefill,
     normalizeRdSubscriptionExpiryYmd,
@@ -26,6 +27,19 @@ describe('formatRdExpiryYmdAsAwServiceReference', () => {
 
     it('returns null for invalid input', () => {
         expect(formatRdExpiryYmdAsAwServiceReference('07/08/2026')).toBeNull();
+    });
+});
+
+describe('parseAwServiceReferenceExpiryYmd', () => {
+    it('parses AW-DD-MM-YYYY into Y-m-d', () => {
+        expect(parseAwServiceReferenceExpiryYmd('AW-21-12-2027')).toBe('2027-12-21');
+        expect(parseAwServiceReferenceExpiryYmd('  aw-31-12-2099 ')).toBe('2099-12-31');
+    });
+
+    it('returns null for non-AW references and invalid calendar dates', () => {
+        expect(parseAwServiceReferenceExpiryYmd('SRV-RENEWAL-12345')).toBeNull();
+        expect(parseAwServiceReferenceExpiryYmd('AW-31-02-2027')).toBeNull();
+        expect(parseAwServiceReferenceExpiryYmd('')).toBeNull();
     });
 });
 
