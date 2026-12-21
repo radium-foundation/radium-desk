@@ -46,6 +46,7 @@ trait RadiumboxHardwareSkuMapTestCatalog
             'RBELIMOGPS',
             'RBIBK2121U',
             'RBGEMACT30',
+            'RBIRIUNIV2',
         ];
     }
 
