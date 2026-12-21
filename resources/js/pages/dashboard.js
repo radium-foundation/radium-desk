@@ -42,6 +42,7 @@ import {
     initDashboardOemWarrantyHandoff,
     tryPrefillOemServiceReferenceInput,
 } from '../dashboard-oem-warranty-handoff';
+import { parseAwServiceReferenceExpiryYmd } from '../dashboard-oem-rd-expiry-prefill';
 import {
     bumpInlineSaveGeneration,
     isInlineSaveGenerationCurrent,
@@ -154,7 +155,9 @@ const initDashboardTransactions = ({
         const legacyVerificationUrl = cell.dataset.legacyVerificationUrl;
         const legacyVerificationMode = cell.dataset.legacyVerificationMode ?? 'customer';
         const oemContext = getOemInlineCompletionContext(incidentId);
-        const subscriptionExpiryDate = oemContext?.proposedRdExpiryYmd ?? '';
+        const subscriptionExpiryDate = parseAwServiceReferenceExpiryYmd(transactionId)
+            ?? oemContext?.proposedRdExpiryYmd
+            ?? '';
 
         if (!input || transactionId === '') {
             input?.classList.add('is-invalid');
