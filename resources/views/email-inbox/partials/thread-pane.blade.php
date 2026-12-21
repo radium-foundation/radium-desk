@@ -107,15 +107,21 @@
                                 data-max-attachments="{{ (int) config('inbound_email.inbox.max_attachments', 3) }}"
                                 data-max-attachment-bytes="{{ (int) config('inbound_email.inbox.max_attachment_mb', 10) * 1024 * 1024 }}">
                             @if(in_array(($activeThread['recipient_role'] ?? ''), ['cc', 'bcc'], true))
-                                <div class="email-inbox-reply-context" role="status">
-                                    Replying on a {{ $activeThread['recipient_role'] === 'bcc' ? 'BCC' : 'CC' }} thread.
-                                    @if(filled($activeThread['to_display'] ?? null))
-                                        To: {{ $activeThread['to_display'] }}.
-                                    @endif
-                                    @if(filled($activeThread['cc_display'] ?? null))
-                                        CC: {{ $activeThread['cc_display'] }}.
-                                    @endif
-                                    Reply goes only to the sender unless you add others outside this inbox.
+                                @php
+                                    $replyContextKind = ($activeThread['recipient_role'] ?? '') === 'bcc' ? 'BCC' : 'CC';
+                                    $replyContextTitleParts = [];
+                                    if (filled($activeThread['to_display'] ?? null)) {
+                                        $replyContextTitleParts[] = 'To: '.$activeThread['to_display'];
+                                    }
+                                    if (filled($activeThread['cc_display'] ?? null)) {
+                                        $replyContextTitleParts[] = 'CC: '.$activeThread['cc_display'];
+                                    }
+                                    $replyContextTitle = $replyContextTitleParts !== []
+                                        ? implode(' · ', $replyContextTitleParts)
+                                        : $replyContextKind.' thread — reply goes to sender only';
+                                @endphp
+                                <div class="email-inbox-reply-context" role="status" title="{{ $replyContextTitle }}">
+                                    {{ $replyContextKind }} thread — reply goes to sender only
                                 </div>
                             @endif
                             <div class="email-inbox-composer-row email-inbox-composer-row--header">

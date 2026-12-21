@@ -22,7 +22,7 @@ class OutgoingEmailMimeBuilder
         $altBoundary = 'radium_alt_'.bin2hex(random_bytes(12));
         $messageId = sprintf('<%s@radium-desk.local>', bin2hex(random_bytes(16)));
         $encodedSubject = $this->encodeHeader($subject);
-        $plain = trim(html_entity_decode(strip_tags($bodyHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $plain = app(OutgoingEmailInboxSignatureService::class)->plainTextFromHtml($bodyHtml);
 
         if ($plain === '') {
             $plain = '(no content)';

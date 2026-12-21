@@ -80,12 +80,17 @@ class EmailInboxRecipientVisibilityTest extends TestCase
 
         $this->assertStringContainsString('In CC', $html);
         $this->assertStringContainsString('email-inbox-role-badge--cc', $html);
+        $this->assertStringContainsString('email-inbox-from-meta', $html);
         $this->assertStringContainsString('To:', $html);
         $this->assertStringContainsString('oem@partner.example', $html);
         $this->assertStringContainsString('CC:', $html);
+        $this->assertStringContainsString('email-inbox-recipient-line--cc', $html);
         $this->assertStringContainsString('support@radiumbox.com', $html);
         $this->assertStringContainsString('email-inbox-reply-context', $html);
-        $this->assertStringContainsString('Replying on a CC thread.', $html);
+        $this->assertStringContainsString('CC thread — reply goes to sender only', $html);
+        $this->assertStringContainsString('title="To: Dileep, OEM Support &lt;oem@partner.example&gt; · CC: Radium Support &lt;support@radiumbox.com&gt;"', $html);
+        $this->assertStringNotContainsString('Replying on a CC thread.', $html);
+        $this->assertStringNotContainsString('Direct (To)', $html);
     }
 
     public function test_direct_to_thread_shows_direct_badge_in_detail_without_list_cc_pill(): void
@@ -114,8 +119,10 @@ class EmailInboxRecipientVisibilityTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('Direct (To)', $html);
-        $this->assertStringContainsString('email-inbox-role-badge--to', $html);
+        $this->assertStringNotContainsString('Direct (To)', $html);
+        $this->assertStringContainsString('email-inbox-recipient-label--direct', $html);
+        $this->assertStringContainsString('email-inbox-direct-dot', $html);
+        $this->assertStringNotContainsString('email-inbox-role-badge--to', $html);
         $this->assertStringNotContainsString('email-inbox-role-badge--cc', $html);
         $this->assertStringNotContainsString('email-inbox-role-badge--bcc', $html);
         $this->assertStringNotContainsString('In BCC', $html);
@@ -153,7 +160,8 @@ class EmailInboxRecipientVisibilityTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('Direct (To)', $html);
+        $this->assertStringNotContainsString('Direct (To)', $html);
+        $this->assertStringContainsString('email-inbox-recipient-label--direct', $html);
         $this->assertStringNotContainsString('In BCC', $html);
     }
 
@@ -188,8 +196,11 @@ class EmailInboxRecipientVisibilityTest extends TestCase
 
         $this->assertStringContainsString('In BCC', $html);
         $this->assertStringContainsString('email-inbox-role-badge--bcc', $html);
-        $this->assertStringContainsString('Replying on a BCC thread.', $html);
+        $this->assertStringContainsString('email-inbox-from-meta', $html);
+        $this->assertStringContainsString('BCC thread — reply goes to sender only', $html);
+        $this->assertStringContainsString('email-inbox-reply-context', $html);
         $this->assertStringContainsString('oem@partner.example', $html);
+        $this->assertStringNotContainsString('Replying on a BCC thread.', $html);
     }
 
     public function test_empty_headers_do_not_render_misleading_role_badge(): void

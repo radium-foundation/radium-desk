@@ -54,6 +54,101 @@ class EmailInboxMessageHtmlService
         return trim($text);
     }
 
+    /**
+     * @return array{body: string, signature: ?string}
+     */
+    public function splitOutboundSignature(?string $text): array
+    {
+        if (! is_string($text) || trim($text) === '') {
+            return ['body' => is_string($text) ? $text : '', 'signature' => null];
+        }
+
+        $normalized = preg_replace("/\r\n|\r/", "\n", $text) ?? $text;
+
+        if (preg_match('/^(.*)\n--\n(.+)$/s', $normalized, $matches) === 1) {
+            $body = rtrim($matches[1]);
+            $signature = trim($matches[2]);
+            if ($body !== '' && $signature !== '') {
+                return ['body' => $body, 'signature' => $signature];
+            }
+        }
+
+        $companyMarkers = ['Radium Company', 'Phil Technologies (P) Limited', 'Radium Box Support'];
+        $companyPos = null;
+        foreach ($companyMarkers as $marker) {
+            $pos = strripos($normalized, $marker);
+            if ($pos !== false && ($companyPos === null || $pos > $companyPos)) {
+                $companyPos = $pos;
+            }
+        }
+
+        if ($companyPos === null) {
+            return ['body' => $normalized, 'signature' => null];
+        }
+
+        $tail = substr($normalized, $companyPos);
+        $looksLikeSignature = str_contains($normalized, 'Customer Service')
+            || str_contains($tail, '84343 84343')
+            || str_contains($tail, 'Harmony Mall')
+            || str_contains($tail, 'mail@radiumbox.com');
+        if (! $looksLikeSignature) {
+            return ['body' => $normalized, 'signature' => null];
+        }
+
+        $before = substr($normalized, 0, $companyPos);
+        $splitAt = $companyPos;
+
+        if (preg_match('/\n([^\n]*Customer Service[^\n]*)$/i', $before, $roleMatch, PREG_OFFSET_CAPTURE) === 1) {
+            $splitAt = $roleMatch[1][1];
+            $prefix = substr($normalized, 0, $splitAt);
+            if (preg_match('/\n([^\n]{1,60})\n$/', $prefix, $nameMatch, PREG_OFFSET_CAPTURE) === 1) {
+                $candidate = trim($nameMatch[1][0]);
+                if ($candidate !== '' && preg_match('/[.!?]$/', $candidate) !== 1 && ! str_contains($candidate, '@')) {
+                    $splitAt = $nameMatch[1][1];
+                }
+            }
+        } else {
+            $rolePos = strripos($before, 'Customer Service');
+            if ($rolePos !== false) {
+                $splitAt = $rolePos;
+                $walk = $rolePos;
+                while ($walk > 0 && in_array($normalized[$walk - 1], [' ', ',', "\t"], true)) {
+                    $walk--;
+                }
+                $nameEnd = $walk;
+                while ($walk > 0) {
+                    $previous = $normalized[$walk - 1];
+                    if (preg_match('/[A-Za-z\'-]/', $previous) === 1) {
+                        $walk--;
+                        continue;
+                    }
+                    if ($previous === ' ' && $walk > 1 && preg_match('/[A-Za-z]/', $normalized[$walk - 2]) === 1) {
+                        $walk--;
+                        continue;
+                    }
+                    break;
+                }
+                $name = trim(substr($normalized, $walk, $nameEnd - $walk));
+                if ($name !== '' && preg_match('/^[A-Za-z][A-Za-z\' -]{0,58}$/', $name) === 1) {
+                    $splitAt = $walk;
+                }
+            } else {
+                $newline = strrpos($before, "\n");
+                if ($newline !== false) {
+                    $splitAt = $newline + 1;
+                }
+            }
+        }
+
+        $body = rtrim(substr($normalized, 0, $splitAt));
+        $signature = trim(substr($normalized, $splitAt));
+        if ($body === '' || $signature === '' || strlen($signature) < 12) {
+            return ['body' => $normalized, 'signature' => null];
+        }
+
+        return ['body' => $body, 'signature' => $signature];
+    }
+
     public function renderPlainTextBody(?string $text): string
     {
         if (! is_string($text) || $text === '') {

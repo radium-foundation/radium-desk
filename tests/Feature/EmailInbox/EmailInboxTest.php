@@ -272,18 +272,39 @@ class EmailInboxTest extends TestCase
         $this->assertStringContainsString('Radium Company', $decoded);
         $this->assertStringContainsString('84343 84343', $decoded);
         $this->assertStringContainsString('tel:+918434384343', $decoded);
-        $this->assertStringContainsString('/brand/logo.png', $decoded);
-        $this->assertStringContainsString('width=3D"78"', $decoded);
+        $this->assertStringContainsString('#e5e7eb', $decoded);
+        $this->assertStringContainsString('#1e293b', $decoded);
+        $this->assertStringContainsString('#64748b', $decoded);
         $this->assertStringContainsString('radiumbox.com', $decoded);
         $this->assertStringContainsString('mail@radiumbox.com', $decoded);
         $this->assertStringContainsString('Harmony Mall', $decoded);
         $this->assertStringContainsString('40G, Harmony Mall', $decoded);
-        $this->assertStringContainsString('#e11d48', $decoded);
+        $this->assertStringContainsString('--', $decoded);
+        $this->assertStringNotContainsString('/brand/logo.png', $decoded);
+        $this->assertStringNotContainsString('#e11d48', $decoded);
         $this->assertStringNotContainsString('48435 03425', $decoded);
         $this->assertStringNotContainsString('Phil Technologies (P) Limited', $decoded);
         $this->assertStringNotContainsString('Radium Box, Team', $decoded);
         $this->assertStringNotContainsString('data:image', $decoded);
         $this->assertStringNotContainsString('cid:', $decoded);
+        $this->assertStringNotContainsString('shortly.Asha', $decoded);
+
+        $outgoing = OutgoingEmailMessage::query()->latest('id')->first();
+        $this->assertNotNull($outgoing);
+        $this->assertStringContainsString("We will assist you shortly.\n\n--\n", (string) $outgoing->body_text);
+        $this->assertStringNotContainsString('shortly.Asha', (string) $outgoing->body_text);
+
+        $html = (string) $this->actingAs($agent)
+            ->get(route('email-inbox.index', [
+                'tab' => 'others',
+                'needs_reply' => 0,
+                'thread_id' => 'thr-signature',
+            ]))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('email-inbox-outbound-signature', $html);
+        $this->assertStringContainsString('We will assist you shortly.', $html);
+        $this->assertStringContainsString('Asha Patel', $html);
     }
 
     public function test_inbox_reply_skips_duplicate_signature_when_body_already_branded(): void
@@ -318,7 +339,7 @@ class EmailInboxTest extends TestCase
         $decoded = $this->decodeMime((string) $capturedRaw);
         $this->assertStringNotContainsString('84343 84343', $decoded);
         $this->assertStringNotContainsString('Radium Company', $decoded);
-        $this->assertStringNotContainsString('#e11d48', $decoded);
+        $this->assertStringNotContainsString('#e5e7eb', $decoded);
         $this->assertStringNotContainsString('/brand/logo.png', $decoded);
     }
 

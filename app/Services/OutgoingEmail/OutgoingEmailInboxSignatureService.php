@@ -6,6 +6,8 @@ use App\Models\User;
 
 class OutgoingEmailInboxSignatureService
 {
+    public const HTML_MARKER = '<!--radium-inbox-signature-->';
+
     private const LEGACY_BRAND_LINE = 'Radium Box Support';
 
     private const LEGACY_COMPANY_LINE = 'Phil Technologies (P) Limited';
@@ -51,11 +53,15 @@ class OutgoingEmailInboxSignatureService
             return $bodyHtml;
         }
 
-        return rtrim($bodyHtml).$this->htmlSignatureBlock($this->agentNameForSignature($user));
+        return $this->ensureBodyBlockSeparation($bodyHtml).$this->htmlSignatureBlock($this->agentNameForSignature($user));
     }
 
     public function bodyAlreadyHasSignature(string $bodyHtml): bool
     {
+        if (str_contains($bodyHtml, self::HTML_MARKER)) {
+            return true;
+        }
+
         $text = trim(html_entity_decode(strip_tags($bodyHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         if ($text === '') {
             return false;
@@ -70,6 +76,24 @@ class OutgoingEmailInboxSignatureService
         return false;
     }
 
+    public function plainTextFromHtml(string $bodyHtml): string
+    {
+        $marker = self::HTML_MARKER;
+        if (str_contains($bodyHtml, $marker)) {
+            [$bodyPart, $signaturePart] = explode($marker, $bodyHtml, 2);
+            $bodyPlain = $this->convertHtmlToPlain($bodyPart);
+            $signaturePlain = $this->convertHtmlToPlain($signaturePart);
+            $plain = rtrim($bodyPlain);
+            if ($signaturePlain !== '') {
+                $plain = ($plain !== '' ? $plain."\n\n--\n" : "--\n").$signaturePlain;
+            }
+
+            return trim($plain);
+        }
+
+        return $this->convertHtmlToPlain($bodyHtml);
+    }
+
     /**
      * @return non-empty-string|null
      */
@@ -80,53 +104,68 @@ class OutgoingEmailInboxSignatureService
         return $name !== '' ? $name : null;
     }
 
+    private function ensureBodyBlockSeparation(string $bodyHtml): string
+    {
+        $body = rtrim($bodyHtml);
+        if ($body === '') {
+            return '';
+        }
+
+        if (preg_match('/<(?:br\s*\/?|\/(?:p|div|table|blockquote|ul|ol|li|h[1-6]|pre))\s*>$/i', $body) !== 1) {
+            $body .= '<br>';
+        }
+
+        return $body."\n";
+    }
+
     private function htmlSignatureBlock(?string $agentName): string
     {
-        $logoUrl = htmlspecialchars(
-            rtrim((string) config('app.url'), '/').'/brand/logo.png',
-            ENT_QUOTES,
-            'UTF-8',
-        );
         $mobile = htmlspecialchars(self::MOBILE_DISPLAY, ENT_QUOTES, 'UTF-8');
         $telHref = htmlspecialchars('tel:'.self::MOBILE_TEL, ENT_QUOTES, 'UTF-8');
         $webUrl = htmlspecialchars(self::WEB_URL, ENT_QUOTES, 'UTF-8');
         $webLabel = htmlspecialchars(self::WEB_LABEL, ENT_QUOTES, 'UTF-8');
         $email = htmlspecialchars(self::EMAIL, ENT_QUOTES, 'UTF-8');
         $address = htmlspecialchars(self::ADDRESS, ENT_QUOTES, 'UTF-8');
+        $roleCompany = htmlspecialchars(self::ROLE_LINE.', '.self::COMPANY_LINE, ENT_QUOTES, 'UTF-8');
 
-        $identity = '';
         if ($agentName !== null) {
-            $identity .= '<span style="color:#6b7280;font-weight:600;">'
+            $identity = '<strong style="color:#1e293b;font-weight:600;">'
                 .htmlspecialchars($agentName, ENT_QUOTES, 'UTF-8')
-                .',</span> ';
+                .'</strong> · '.$roleCompany;
+        } else {
+            $identity = '<strong style="color:#1e293b;font-weight:600;">'.$roleCompany.'</strong>';
         }
-        $identity .= '<span style="color:#4b5563;font-weight:600;">'.self::ROLE_LINE.'</span>';
 
+        $linkStyle = 'color:#64748b;text-decoration:underline;';
         $lines = [
             $identity,
-            '<strong style="color:#111827;font-size:14px;">'.self::COMPANY_LINE.'</strong>',
-            '<span style="color:#e11d48;font-weight:600;">m:</span> <a href="'.$telHref.'" style="color:#111827;text-decoration:none;">'.$mobile.'</a>',
-            '<span style="color:#e11d48;font-weight:600;">w:</span> <a href="'.$webUrl.'" style="color:#111827;text-decoration:underline;">'.$webLabel.'</a> &nbsp;<span style="color:#e11d48;font-weight:600;">e:</span> <a href="mailto:'.$email.'" style="color:#111827;text-decoration:underline;">'.$email.'</a>',
-            '<span style="color:#e11d48;font-weight:600;">a:</span> <span style="color:#111827;">'.$address.'</span>',
+            '<a href="'.$telHref.'" style="color:#64748b;text-decoration:none;">'.$mobile.'</a>',
+            '<a href="'.$webUrl.'" style="'.$linkStyle.'">'.$webLabel.'</a> · <a href="mailto:'.$email.'" style="'.$linkStyle.'">'.$email.'</a>',
+            $address,
         ];
 
-        $rightCell = '<td valign="middle" style="font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.55;color:#111827;">'
+        return self::HTML_MARKER
+            .'<div style="border-top:1px solid #e5e7eb;margin-top:16px;padding-top:10px;font-size:12px;line-height:1.5;color:#64748b;font-family:Arial,Helvetica,sans-serif;">'
             .implode("<br>\n", $lines)
-            .'</td>';
+            .'</div>';
+    }
 
-        $inner = '<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">'
-            .'<tr>'
-            .'<td valign="middle"><img src="'.$logoUrl.'" width="78" alt="Radium Box" style="display:block;border:0;"></td>'
-            .'<td width="14" style="width:14px;font-size:1px;line-height:1px;">&nbsp;</td>'
-            .'<td width="3" bgcolor="#e11d48" style="width:3px;background-color:#e11d48;font-size:1px;line-height:1px;">&nbsp;</td>'
-            .'<td width="14" style="width:14px;font-size:1px;line-height:1px;">&nbsp;</td>'
-            .$rightCell
-            .'</tr>'
-            .'</table>';
+    private function convertHtmlToPlain(string $html): string
+    {
+        if (trim($html) === '') {
+            return '';
+        }
 
-        return '<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:16px;">'
-            .'<tr><td style="border-top:1px solid #d1d5db;border-bottom:1px solid #d1d5db;padding:12px 0;">'
-            .$inner
-            .'</td></tr></table>';
+        $normalized = preg_replace('/<(br|hr)\s*\/?>/i', "\n", $html) ?? $html;
+        $normalized = preg_replace('/<\/(p|div|tr|li|h[1-6]|blockquote|table)>/i', "\n", $normalized) ?? $normalized;
+        $normalized = preg_replace('/<(p|div|tr|li|h[1-6]|blockquote)\b[^>]*>/i', "\n", $normalized) ?? $normalized;
+        $normalized = preg_replace('/<\/(td|th)>/i', ' ', $normalized) ?? $normalized;
+        $normalized = str_replace("\xc2\xa0", ' ', $normalized);
+        $text = html_entity_decode(strip_tags($normalized), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = preg_replace("/\r\n|\r/", "\n", $text) ?? $text;
+        $text = preg_replace("/[ \t]+\n/", "\n", $text) ?? $text;
+        $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;
+
+        return trim($text);
     }
 }

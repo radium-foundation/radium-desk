@@ -58,7 +58,12 @@
         @if($message['type'] === 'inbound')
             <article class="email-inbox-stream-card email-inbox-stream-card--inbound" @if(! empty($message['html_url'])) data-email-html-url="{{ $message['html_url'] }}" @endif>
                 <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                    <div class="small text-muted">From: {{ $message['from_name'] ?: $message['from_email'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
+                    <div class="small text-muted email-inbox-from-meta">
+                        <span>From: {{ $message['from_name'] ?: $message['from_email'] }} · {{ $formatInboxTime($message['occurred_at']) }}</span>
+                        @if(in_array(($message['recipient_role'] ?? ''), ['cc', 'bcc'], true) && filled($message['recipient_role_label'] ?? null))
+                            <span class="email-inbox-role-badge email-inbox-role-badge--{{ $message['recipient_role'] }}" title="{{ $message['recipient_role_title'] ?? $message['recipient_role_label'] }}">{{ $message['recipient_role_label'] }}</span>
+                        @endif
+                    </div>
                     @if(! empty($message['has_full_html']) && ! empty($message['html_url']))
                         <button type="button"
                                 class="btn btn-sm btn-link px-1 py-0 text-muted email-inbox-view-html-btn"
@@ -121,13 +126,25 @@
         @elseif($message['type'] === 'outbound')
             <article class="email-inbox-stream-card email-inbox-stream-card--outbound">
                 <div class="small text-muted mb-1">{{ $message['agent_name'] }} · {{ $formatInboxTime($message['occurred_at']) }}</div>
+                @php
+                    $outboundPlain = (string) ($message['body_text'] ?? '');
+                    if (trim($outboundPlain) === '' && ! empty($message['body_html'])) {
+                        $outboundPlain = (string) ($emailBodyPresenter->htmlToPlainText((string) $message['body_html']) ?? '');
+                    }
+                    $outboundParts = $emailBodyPresenter->splitOutboundSignature($outboundPlain);
+                @endphp
                 <div class="email-inbox-body email-inbox-body--text">
-                    @if(! empty($message['body_text']))
-                        {!! $emailBodyPresenter->renderPlainTextBody((string) $message['body_text']) !!}
-                    @elseif(! empty($message['body_html']))
+                    @if(trim($outboundParts['body']) !== '')
+                        {!! $emailBodyPresenter->renderPlainTextBody($outboundParts['body']) !!}
+                    @elseif(! empty($message['body_html']) && empty($outboundParts['signature']))
                         {!! $emailBodyPresenter->presentHtmlFragment((string) $message['body_html']) !!}
                     @endif
                 </div>
+                @if(! empty($outboundParts['signature']))
+                    <div class="email-inbox-outbound-signature">
+                        {!! $emailBodyPresenter->renderPlainTextBody((string) $outboundParts['signature']) !!}
+                    </div>
+                @endif
                 @foreach($message['attachments'] ?? [] as $attachment)
                     <span class="email-inbox-attach-chip">📎 {{ $attachment['filename'] ?? 'Attachment' }}</span>
                 @endforeach
