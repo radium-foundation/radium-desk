@@ -84,11 +84,15 @@ return [
 
     'wa_pending_sla_minutes' => (int) env('OWNER_WATCHDOG_WA_PENDING_SLA_MINUTES', 30),
 
+    'wa_pending_lookback_hours' => (int) env('OWNER_WATCHDOG_WA_PENDING_LOOKBACK_HOURS', 48),
+
     'wa_pending_warn_floor' => (int) env('OWNER_WATCHDOG_WA_PENDING_WARN_FLOOR', 15),
 
     'wa_pending_red_floor' => (int) env('OWNER_WATCHDOG_WA_PENDING_RED_FLOOR', 25),
 
     'email_pending_sla_minutes' => (int) env('OWNER_WATCHDOG_EMAIL_PENDING_SLA_MINUTES', 60),
+
+    'email_pending_lookback_hours' => (int) env('OWNER_WATCHDOG_EMAIL_PENDING_LOOKBACK_HOURS', 48),
 
     'email_pending_warn_floor' => (int) env('OWNER_WATCHDOG_EMAIL_PENDING_WARN_FLOOR', 15),
 
