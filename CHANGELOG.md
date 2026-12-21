@@ -1,3 +1,10 @@
+## 4.2.225 — 2026-12-21 — Compact Telegram reports + Ira watchdog alerts (P34 / PR #710)
+
+- **P34 (PR #710):** Compact owner Telegram agent-performance and weekly mobile-usage tables (`<pre>` SS1 layout); cleaner Ira watchdog alerts (order surge, reply pendency, channel silence). Default `owner_compact_mode` true in config; `pendency_cooldown_minutes` default 60.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`. No schema change.
+- Rollback target: **v4.2.224** / **`a79b109f`**.
+- Application merge (PR #710 merge): **`0ff110ec4cfbeed01470ebd007734158eaa66b36`** (includes squash **`4218cf964`**).
+
 ## 4.2.216 — 2026-12-21 — Business Watchdog Phase 2 channel silence and reply pendency (P11 / PR #700)
 
 - **P11 (PR #700):** Owner watchdog Phase 2 — BonVoice/WhatsApp/email channel silence detection and WhatsApp/email reply pendency alerts; scheduled every 15 minutes during business hours; no change to Phase 1 order/site alerts.
