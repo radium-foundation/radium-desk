@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\RdService;
 
+use App\Data\LegacyOrderPreview;
 use App\Services\RadiumBox\Exceptions\RadiumBoxInvalidResponseException;
 use App\Services\RadiumBox\Exceptions\RadiumBoxOrderNotFoundException;
 use App\Services\RadiumBox\RadiumBoxOrderSearchResponseMapper;
@@ -41,11 +42,47 @@ class RdServiceOrderMapperTest extends TestCase
         $this->expectException(RadiumBoxOrderNotFoundException::class);
 
         $payload = $this->payload();
+        $payload['data']['correlation']['customer_order_id'] = 'RD9999999';
         $payload['data']['correlation']['rdorderid'] = 'RD9999999';
+        $payload['data']['correlation']['cashfree_order_id'] = 'RD9999999';
         $payload['data']['rd_order']['rdorderid'] = 'RD9999999';
         $payload['data']['rd_order']['order_id'] = 'RD9999999';
 
         $this->mapper->map($payload, 'RD3000003');
+    }
+
+    public function test_customer_order_id_lookup_maps_device_serial_and_correlation_ids(): void
+    {
+        $payload = $this->splitCustomerAndGatewayPayload();
+        $enrichment = $this->mapper->map($payload, 'RD218593');
+
+        $this->assertSame('MFS110', $enrichment->deviceModel);
+        $this->assertSame('SN1', $enrichment->serialNumber);
+        $this->assertSame('RD3379180', $enrichment->cashfreeOrderId);
+        $this->assertSame('RD218593', $enrichment->customerOrderId);
+
+        $preview = LegacyOrderPreview::fromEnrichment('RD218593', $enrichment)->toArray();
+
+        $this->assertSame('RD3379180', $preview['cashfree_order_id']);
+        $this->assertSame('RD218593', $preview['customer_order_id']);
+        $this->assertSame('MFS110', $preview['product_model']);
+        $this->assertSame('SN1', $preview['serial_number']);
+    }
+
+    public function test_gateway_order_id_lookup_maps_same_correlation_ids(): void
+    {
+        $payload = $this->splitCustomerAndGatewayPayload();
+        $enrichment = $this->mapper->map($payload, 'RD3379180');
+
+        $this->assertSame('MFS110', $enrichment->deviceModel);
+        $this->assertSame('SN1', $enrichment->serialNumber);
+        $this->assertSame('RD3379180', $enrichment->cashfreeOrderId);
+        $this->assertSame('RD218593', $enrichment->customerOrderId);
+
+        $preview = LegacyOrderPreview::fromEnrichment('RD3379180', $enrichment)->toArray();
+
+        $this->assertSame('RD3379180', $preview['cashfree_order_id']);
+        $this->assertSame('RD218593', $preview['customer_order_id']);
     }
 
     public function test_it_rejects_missing_rd_order(): void
@@ -167,6 +204,28 @@ class RdServiceOrderMapperTest extends TestCase
                 ]],
             ],
         ];
+    }
+
+    /**
+     * Customer-facing RD order ID differs from the Cashfree gateway reference on rd_order.
+     *
+     * @return array<string, mixed>
+     */
+    private function splitCustomerAndGatewayPayload(): array
+    {
+        $payload = $this->payload();
+        $payload['data']['correlation'] = [
+            'customer_order_id' => 'RD218593',
+            'rdorderid' => 'RD3379180',
+            'cashfree_order_id' => 'RD3379180',
+            'cashfree_payment_id' => 'cf-pay-1',
+            'orders_id' => 10,
+            'ordercode' => 'RD10',
+        ];
+        $payload['data']['rd_order']['rdorderid'] = 'RD218593';
+        $payload['data']['rd_order']['order_id'] = 'RD3379180';
+
+        return $payload;
     }
 
     /**

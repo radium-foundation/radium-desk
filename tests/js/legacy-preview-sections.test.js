@@ -35,6 +35,25 @@ describe('legacy preview sections', () => {
         awb: '19041860689453',
     };
 
+    it('shows customer and cashfree order ids when they differ from the search id', () => {
+        const sections = buildLegacyPreviewSections({
+            order_id: 'RD3379180',
+            customer_order_id: 'RD218593',
+            cashfree_order_id: 'RD3379180',
+            payment_method: 'cashfree',
+            payment_status: 'Paid',
+        });
+
+        const orderFields = sections.find((section) => section.title === 'Order')?.fields ?? [];
+        const paymentFields = sections.find((section) => section.title === 'Payment')?.fields ?? [];
+
+        expect(orderFields.slice(0, 2)).toEqual([
+            ['Order ID', 'RD3379180'],
+            ['Customer Order ID', 'RD218593'],
+        ]);
+        expect(paymentFields).toContainEqual(['Cashfree Order ID', 'RD3379180']);
+    });
+
     it('builds grouped preview sections for rde hardware orders', () => {
         const sections = buildLegacyPreviewSections(preview);
 
