@@ -65,7 +65,7 @@ class IdentityCorrectionEligibilityEvaluator
             return 'Correct Order Identity permission required.';
         }
 
-        if (! $order->isCashfreeVerified()) {
+        if (! $order->isCashfreeVerified() && ! $order->isLegacyImported()) {
             return 'Identity correction is only available for paid orders.';
         }
 
