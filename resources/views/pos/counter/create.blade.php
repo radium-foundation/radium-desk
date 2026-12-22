@@ -818,6 +818,19 @@
                     return unitPrice;
                 }
 
+                function exclusiveUnitFromCatalogSellingPrice(catalogPrice, gstRate) {
+                    const price = parseFloat(catalogPrice) || 0;
+                    const rate = parseFloat(gstRate) || 0;
+                    if (price <= 0) {
+                        return 0;
+                    }
+                    if (rate <= 0) {
+                        return moneyValue(price);
+                    }
+
+                    return unitPriceFromInclusiveLine(price, 1, 0, rate);
+                }
+
                 function maxLineGstRate() {
                     let maxRate = 0;
                     cart.forEach(function (item) {
@@ -948,6 +961,7 @@
                     if (existing) {
                         existing.qty += 1;
                     } else {
+                        const catalogPrice = variant ? variant.unit_price : product.unit_price;
                         cart.push({
                             product_id: product.id,
                             variant_id: variantId,
@@ -956,7 +970,7 @@
                             variant_name: variant ? variant.name : '',
                             is_serialized: false,
                             gst_percentage: product.gst_percentage,
-                            unit_price: variant ? variant.unit_price : product.unit_price,
+                            unit_price: exclusiveUnitFromCatalogSellingPrice(catalogPrice, product.gst_percentage),
                             qty: 1,
                             discount: 0,
                             serials: [],
@@ -988,6 +1002,7 @@
                         existing.serials.push(normalized);
                         existing.qty = existing.serials.length;
                     } else {
+                        const catalogPrice = variant ? variant.unit_price : product.unit_price;
                         cart.push({
                             product_id: product.id,
                             variant_id: variantId,
@@ -996,7 +1011,7 @@
                             variant_name: variant ? variant.name : '',
                             is_serialized: true,
                             gst_percentage: product.gst_percentage,
-                            unit_price: variant ? variant.unit_price : product.unit_price,
+                            unit_price: exclusiveUnitFromCatalogSellingPrice(catalogPrice, product.gst_percentage),
                             qty: 1,
                             discount: 0,
                             serials: [normalized],
