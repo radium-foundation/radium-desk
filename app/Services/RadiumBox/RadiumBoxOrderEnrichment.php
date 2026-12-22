@@ -39,7 +39,44 @@ readonly class RadiumBoxOrderEnrichment
         public ?string $productSku = null,
         /** @var array<string, mixed>|null */
         public ?array $deliveryAddress = null,
+        public ?string $cashfreeOrderId = null,
+        public ?string $customerOrderId = null,
     ) {}
+
+    public function withOrderCorrelationIds(?string $cashfreeOrderId, ?string $customerOrderId): self
+    {
+        return new self(
+            serialNumber: $this->serialNumber,
+            deviceModel: $this->deviceModel,
+            activationYear: $this->activationYear,
+            warranty: $this->warranty,
+            amc: $this->amc,
+            radiumboxPaymentStatus: $this->radiumboxPaymentStatus,
+            radiumboxOrderStatus: $this->radiumboxOrderStatus,
+            customerName: $this->customerName,
+            customerPhone: $this->customerPhone,
+            customerEmail: $this->customerEmail,
+            gstNumber: $this->gstNumber,
+            invoiceNumber: $this->invoiceNumber,
+            purchaseYear: $this->purchaseYear,
+            serviceHistory: $this->serviceHistory,
+            amcStatus: $this->amcStatus,
+            amcYear: $this->amcYear,
+            amcDetails: $this->amcDetails,
+            legacyOrderStatus: $this->legacyOrderStatus,
+            legacyOrderDate: $this->legacyOrderDate,
+            paymentMethod: $this->paymentMethod,
+            paymentAmount: $this->paymentAmount,
+            invoiceDate: $this->invoiceDate,
+            shipmentStatus: $this->shipmentStatus,
+            awb: $this->awb,
+            productVariant: $this->productVariant,
+            productSku: $this->productSku,
+            deliveryAddress: $this->deliveryAddress,
+            cashfreeOrderId: $cashfreeOrderId ?? $this->cashfreeOrderId,
+            customerOrderId: $customerOrderId ?? $this->customerOrderId,
+        );
+    }
 
     public function hasData(): bool
     {

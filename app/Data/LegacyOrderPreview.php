@@ -43,6 +43,8 @@ class LegacyOrderPreview
         public readonly ?string $productVariant = null,
         public readonly ?string $productSku = null,
         public readonly ?array $deliveryAddress = null,
+        public readonly ?string $cashfreeOrderId = null,
+        public readonly ?string $customerOrderId = null,
     ) {}
 
     public static function fromEnrichment(string $orderId, RadiumBoxOrderEnrichment $enrichment): self
@@ -72,6 +74,8 @@ class LegacyOrderPreview
             productVariant: $enrichment->productVariant,
             productSku: $enrichment->productSku,
             deliveryAddress: $enrichment->deliveryAddress,
+            cashfreeOrderId: $enrichment->cashfreeOrderId,
+            customerOrderId: $enrichment->customerOrderId,
         );
     }
 
@@ -172,6 +176,8 @@ class LegacyOrderPreview
             'awb' => $this->awb,
             'delivery_address' => $this->deliveryAddress,
             'delivery_address_display' => LegacyOrderDisplay::formatDeliveryAddress($this->deliveryAddress),
+            'cashfree_order_id' => $this->cashfreeOrderId,
+            'customer_order_id' => $this->customerOrderId,
         ];
     }
 }
