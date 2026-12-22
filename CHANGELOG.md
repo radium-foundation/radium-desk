@@ -1,3 +1,9 @@
+## 4.2.234 — 2026-12-22 — POS counter price/line typing without cart re-render (P15)
+
+- **P15:** POS cart **Price** and GST-inclusive **Line** inputs update sibling fields and checkout totals in-place on `input` (no `renderCart()` / focus loss); `toFixed(2)` formatting runs on `blur` only.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.233** / **`23ef1e5f`**.
+
 ## 4.2.233 — 2026-12-22 — Customer 360 order history UI polish + service shipping label fix (P15)
 
 - **P15:** Customer 360 **Order history** matches native stitch card layout (compact two-line rows, channel pills, subtle **Current** marker) and sits **below Payment & invoice**.
