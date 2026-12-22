@@ -908,6 +908,76 @@
                     renderPendingSerials();
                 }
 
+                function cartRowForIndex(index) {
+                    const anchor = cartBody.querySelector('.pos-cart-row input[data-index="' + index + '"]');
+
+                    return anchor ? anchor.closest('tr.pos-cart-row') : null;
+                }
+
+                function parseCartDecimalInput(raw) {
+                    const trimmed = String(raw ?? '').trim();
+                    if (trimmed === '' || trimmed === '.') {
+                        return 0;
+                    }
+
+                    return Math.max(0, parseFloat(trimmed) || 0);
+                }
+
+                function refreshCartRowInPlace(index, activeField) {
+                    const row = cartRowForIndex(index);
+                    const item = cart[index];
+                    if (!row || !item) {
+                        return;
+                    }
+
+                    const totals = lineTotals(item);
+                    const active = activeField || document.activeElement;
+                    const qtyInput = row.querySelector('.pos-qty');
+                    const priceInput = row.querySelector('.pos-price');
+                    const discountInput = row.querySelector('.pos-line-discount');
+                    const lineTotalInput = row.querySelector('.pos-line-total');
+
+                    if (qtyInput && qtyInput !== active) {
+                        qtyInput.value = String(item.qty);
+                    }
+                    if (discountInput && discountInput !== active) {
+                        discountInput.value = money(item.discount);
+                    }
+                    if (priceInput && priceInput !== active) {
+                        priceInput.value = money(item.unit_price);
+                    }
+                    if (lineTotalInput && lineTotalInput !== active) {
+                        lineTotalInput.value = money(totals.lineTotal);
+                    }
+                }
+
+                function formatCartMoneyFieldOnBlur(field) {
+                    const index = parseInt(field.getAttribute('data-index'), 10);
+                    if (Number.isNaN(index) || !cart[index]) {
+                        return;
+                    }
+
+                    const formatted = money(parseCartDecimalInput(field.value));
+                    field.value = formatted;
+
+                    if (field.classList.contains('pos-price')) {
+                        cart[index].unit_price = parseFloat(formatted) || 0;
+                    } else if (field.classList.contains('pos-line-discount')) {
+                        cart[index].discount = parseFloat(formatted) || 0;
+                    } else if (field.classList.contains('pos-line-total')) {
+                        cart[index].unit_price = unitPriceFromInclusiveLine(
+                            parseFloat(formatted) || 0,
+                            cart[index].qty,
+                            cart[index].discount,
+                            cart[index].gst_percentage,
+                        );
+                        refreshCartRowInPlace(index, field);
+                    }
+
+                    renderTotals();
+                    syncFields();
+                }
+
                 function renderTotals() {
                     let subtotal = 0;
                     let lineDiscount = 0;
@@ -1337,37 +1407,57 @@
                     }
                     if (field.classList.contains('pos-qty')) {
                         cart[index].qty = Math.max(1, parseInt(field.value, 10) || 1);
-                        renderCart();
+                        refreshCartRowInPlace(index, field);
+                        renderTotals();
+                        syncFields();
 
                         return;
                     }
                     if (field.classList.contains('pos-price')) {
-                        cart[index].unit_price = Math.max(0, parseFloat(field.value) || 0);
-                        renderCart();
+                        cart[index].unit_price = parseCartDecimalInput(field.value);
+                        refreshCartRowInPlace(index, field);
+                        renderTotals();
+                        syncFields();
 
                         return;
                     }
                     if (field.classList.contains('pos-line-discount')) {
-                        cart[index].discount = Math.max(0, parseFloat(field.value) || 0);
-                        renderCart();
+                        cart[index].discount = parseCartDecimalInput(field.value);
+                        refreshCartRowInPlace(index, field);
+                        renderTotals();
+                        syncFields();
 
                         return;
                     }
                     if (field.classList.contains('pos-line-total')) {
-                        const target = Math.max(0, parseFloat(field.value) || 0);
+                        const target = parseCartDecimalInput(field.value);
                         cart[index].unit_price = unitPriceFromInclusiveLine(
                             target,
                             cart[index].qty,
                             cart[index].discount,
                             cart[index].gst_percentage,
                         );
-                        renderCart();
+                        refreshCartRowInPlace(index, field);
+                        renderTotals();
+                        syncFields();
 
                         return;
                     }
                     renderTotals();
                     syncFields();
                 });
+
+                cartBody.addEventListener('blur', function (event) {
+                    const field = event.target;
+                    if (!field.classList
+                        || (!field.classList.contains('pos-price')
+                            && !field.classList.contains('pos-line-discount')
+                            && !field.classList.contains('pos-line-total'))) {
+                        return;
+                    }
+
+                    formatCartMoneyFieldOnBlur(field);
+                }, true);
 
                 headerDiscount.addEventListener('input', renderTotals);
                 shippingAmount.addEventListener('input', renderTotals);
