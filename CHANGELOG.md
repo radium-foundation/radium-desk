@@ -1,3 +1,12 @@
+## 4.2.230 — 2026-12-22 — Post-RTO hardware fulfilment close actions (P10 / PR #715)
+
+- **P10 (PR #715):** Post-RTO hardware actions on fulfilments stuck in Needs Action / Awaiting Serial after RTO return serial release: **Allocate Replacement Serial & Close** (deduct branch stock, preserve `invoice_serials`) and **Close RTO — No Reship** (required reason, no stock change). Terminal states `rto_replacement_closed` / `rto_closed_no_reship`; metadata audit only.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`. No schema change.
+- **DB backup (reuse):** `20261222T081617Z` (`cloud_uploaded`) — fresh backup not required for this low-risk deploy.
+- **Pre-RIP:** `RIP-221226-1349-radium-desk-post-v4229-p7-pos-wallet-6bfe8d0` (live `6bfe8d01` / v4.2.229).
+- Rollback target: **v4.2.229** / **`6bfe8d01`**.
+- Application merge (PR #715): **`a98f07338aaff2723c4c8534385d6bedf7c10369`** (feature **`d06870ad2`**).
+
 ## 4.2.229 — 2026-12-22 — POS order lookup + Radium Money wallet (P7 / PR #714)
 
 - **P7 (PR #714):** POS Retail Counter customer fetch by previous Order ID (RBP/RD/RDS/POS) or phone; auto-fill billing/GST; live Radium Money balance; full or split wallet payment with Cash/HDFC/INDUS/Unpaid; server-side wallet debit with sale; finance journal integration.
