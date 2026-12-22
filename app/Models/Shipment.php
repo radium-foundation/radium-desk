@@ -13,6 +13,7 @@ class Shipment extends Model
         'shipment_no',
         'commerce_order_id',
         'hardware_fulfilment_id',
+        'inventory_sale_id',
         'provider',
         'status',
         'invoice_number',
@@ -84,6 +85,11 @@ class Shipment extends Model
     public function hardwareFulfilment(): BelongsTo
     {
         return $this->belongsTo(HardwareFulfilment::class, 'hardware_fulfilment_id');
+    }
+
+    public function inventorySale(): BelongsTo
+    {
+        return $this->belongsTo(InventorySale::class, 'inventory_sale_id');
     }
 
     public function events(): HasMany

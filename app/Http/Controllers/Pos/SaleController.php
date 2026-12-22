@@ -82,7 +82,7 @@ class SaleController extends Controller
 
     public function show(Request $request, InventorySale $sale): View
     {
-        $sale->load(['branch', 'customer', 'createdBy', 'lines.product', 'lines.variant', 'lines.serials.serial', 'serials.serial', 'upiIntent.receivingBankAccount']);
+        $sale->load(['branch', 'customer', 'createdBy', 'lines.product', 'lines.variant', 'lines.serials.serial', 'serials.serial', 'upiIntent.receivingBankAccount', 'shiprocketShipment']);
         InventoryBranchScope::assertCanOperate($request->user(), $sale->branch);
 
         $canCorrectPlaceOfSupply = FinanceAccess::allowsInvoiceIssue($request->user())
@@ -108,7 +108,7 @@ class SaleController extends Controller
 
     public function invoice(Request $request, InventorySale $sale): View
     {
-        $sale->load(['branch', 'customer', 'createdBy', 'lines.product', 'lines.variant', 'lines.serials.serial', 'serials.serial', 'upiIntent.receivingBankAccount']);
+        $sale->load(['branch', 'customer', 'createdBy', 'lines.product', 'lines.variant', 'lines.serials.serial', 'serials.serial', 'upiIntent.receivingBankAccount', 'shiprocketShipment']);
         InventoryBranchScope::assertCanOperate($request->user(), $sale->branch);
 
         return view('pos.sales.invoice', [

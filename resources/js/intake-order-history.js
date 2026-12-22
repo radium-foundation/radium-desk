@@ -87,6 +87,23 @@ export const renderIntakeOrderHistory = (container, orderHistory) => {
             ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-intake-apply-serial="${escapeHtml(row.serial_number)}">Use serial on form</button>`
             : '';
 
+        if (row.kind === 'pos') {
+            const invoiceLink = row.statutory_invoice_url
+                ? `<a href="${escapeHtml(row.statutory_invoice_url)}">Invoice</a>`
+                : '';
+            return `
+            <tr>
+                <td><span class="badge text-bg-secondary me-1">POS</span><a href="${escapeHtml(row.pos_sale_url ?? '#')}" class="fw-semibold">${escapeHtml(row.order_id)}</a></td>
+                <td>${escapeHtml(row.order_date ? new Date(row.order_date).toLocaleDateString() : '—')}</td>
+                <td>POS counter</td>
+                <td>${escapeHtml(row.product_service ?? '—')}</td>
+                <td>${row.serial_missing ? '<span class="text-danger fw-semibold">Missing</span>' : escapeHtml(row.serial_number ?? '—')}</td>
+                <td>${escapeHtml(row.payment_summary ?? '—')}</td>
+                <td class="small">${escapeHtml(row.shipping_status ?? '—')}${invoiceLink ? ` · ${invoiceLink}` : ''}</td>
+            </tr>
+        `;
+        }
+
         return `
             <tr class="${row.is_highlighted ? 'table-primary' : ''}">
                 <td class="fw-semibold">${escapeHtml(row.order_id)}</td>

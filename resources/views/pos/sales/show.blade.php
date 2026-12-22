@@ -137,6 +137,8 @@
         </div>
     </div>
 
+    @include('pos.sales.partials.shiprocket-shipping')
+
     <div class="card border-0 shadow-sm mb-3">
         <div class="table-responsive">
             <table class="table mb-0">

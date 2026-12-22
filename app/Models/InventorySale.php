@@ -8,6 +8,7 @@ use App\Support\Inventory\InventorySaleBuyerIdentity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class InventorySale extends Model
 {
@@ -109,6 +110,11 @@ class InventorySale extends Model
     public function upiIntent(): BelongsTo
     {
         return $this->belongsTo(PosPaymentIntent::class, 'upi_intent_id');
+    }
+
+    public function shiprocketShipment(): HasOne
+    {
+        return $this->hasOne(Shipment::class, 'inventory_sale_id');
     }
 
     public function buyerNameForStatutory(): ?string

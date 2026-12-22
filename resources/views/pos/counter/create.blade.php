@@ -93,7 +93,7 @@
                                                 <th scope="col" class="text-end">Qty</th>
                                                 <th scope="col" class="text-end">Price</th>
                                                 <th scope="col" class="text-end">Disc.</th>
-                                                <th scope="col" class="text-end">Line</th>
+                                                <th scope="col" class="text-end" title="GST-inclusive line total">Line (incl. GST)</th>
                                                 <th scope="col"><span class="visually-hidden">Actions</span></th>
                                             </tr>
                                         </thead>
@@ -761,11 +761,61 @@
                     return (Math.round(value * 100) / 100).toFixed(2);
                 }
 
+                function moneyPaise(value) {
+                    return Math.round(moneyValue(value) * 100);
+                }
+
+                function moneyValue(value) {
+                    return Math.round(value * 100) / 100;
+                }
+
                 function lineTotals(item) {
-                    const lineSubtotal = item.unit_price * item.qty;
-                    const taxable = Math.max(0, lineSubtotal - item.discount);
-                    const tax = taxable * (item.gst_percentage / 100);
-                    return { lineSubtotal, tax, lineTotal: taxable + tax };
+                    const lineSubtotal = moneyValue(item.unit_price * item.qty);
+                    const taxable = moneyValue(Math.max(0, lineSubtotal - item.discount));
+                    const tax = moneyValue(taxable * (item.gst_percentage / 100));
+                    return { lineSubtotal, tax, lineTotal: moneyValue(taxable + tax) };
+                }
+
+                function unitPriceFromInclusiveLine(lineInclGst, qty, discount, gstRate) {
+                    const grossPaise = moneyPaise(Math.max(0, lineInclGst));
+                    const rate = parseFloat(gstRate) || 0;
+                    const safeQty = Math.max(1, parseInt(qty, 10) || 1);
+                    if (grossPaise <= 0 || rate <= 0) {
+                        return 0;
+                    }
+                    const taxablePaise = moneyPaise(moneyValue(lineInclGst / (1 + (rate / 100))));
+                    const taxable = taxablePaise / 100;
+                    const lineSubtotalNeeded = moneyValue(taxable + discount);
+                    let unitPrice = moneyValue(lineSubtotalNeeded / safeQty);
+                    let forwardPaise = moneyPaise(lineTotals({
+                        unit_price: unitPrice,
+                        qty: safeQty,
+                        discount: discount,
+                        gst_percentage: rate,
+                    }).lineTotal);
+                    if (Math.abs(forwardPaise - grossPaise) > 1) {
+                        const up = moneyValue(unitPrice + 0.01);
+                        const down = moneyValue(Math.max(0, unitPrice - 0.01));
+                        const upPaise = moneyPaise(lineTotals({
+                            unit_price: up,
+                            qty: safeQty,
+                            discount: discount,
+                            gst_percentage: rate,
+                        }).lineTotal);
+                        const downPaise = moneyPaise(lineTotals({
+                            unit_price: down,
+                            qty: safeQty,
+                            discount: discount,
+                            gst_percentage: rate,
+                        }).lineTotal);
+                        if (Math.abs(upPaise - grossPaise) < Math.abs(forwardPaise - grossPaise)) {
+                            unitPrice = up;
+                        } else if (Math.abs(downPaise - grossPaise) < Math.abs(forwardPaise - grossPaise)) {
+                            unitPrice = down;
+                        }
+                    }
+
+                    return unitPrice;
                 }
 
                 function maxLineGstRate() {
@@ -836,7 +886,7 @@
                             '<td class="text-end"><input type="number" min="1" class="form-control form-control-sm text-end pos-qty" data-index="' + index + '" value="' + item.qty + '"' + (item.is_serialized ? ' readonly' : '') + '></td>' +
                             '<td class="text-end"><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end pos-price" data-index="' + index + '" value="' + money(item.unit_price) + '"></td>' +
                             '<td class="text-end"><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end pos-line-discount" data-index="' + index + '" value="' + money(item.discount) + '"></td>' +
-                            '<td class="text-end">' + money(totals.lineTotal) + '</td>' +
+                            '<td class="text-end"><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end pos-line-total" data-index="' + index + '" value="' + money(totals.lineTotal) + '" title="GST-inclusive line total"></td>' +
                             '<td><button type="button" class="btn btn-sm btn-outline-danger pos-remove" data-index="' + index + '">Remove</button></td>';
                         cartBody.appendChild(row);
                     });
@@ -1272,12 +1322,33 @@
                     }
                     if (field.classList.contains('pos-qty')) {
                         cart[index].qty = Math.max(1, parseInt(field.value, 10) || 1);
+                        renderCart();
+
+                        return;
                     }
                     if (field.classList.contains('pos-price')) {
                         cart[index].unit_price = Math.max(0, parseFloat(field.value) || 0);
+                        renderCart();
+
+                        return;
                     }
                     if (field.classList.contains('pos-line-discount')) {
                         cart[index].discount = Math.max(0, parseFloat(field.value) || 0);
+                        renderCart();
+
+                        return;
+                    }
+                    if (field.classList.contains('pos-line-total')) {
+                        const target = Math.max(0, parseFloat(field.value) || 0);
+                        cart[index].unit_price = unitPriceFromInclusiveLine(
+                            target,
+                            cart[index].qty,
+                            cart[index].discount,
+                            cart[index].gst_percentage,
+                        );
+                        renderCart();
+
+                        return;
                     }
                     renderTotals();
                     syncFields();
