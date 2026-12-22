@@ -90,7 +90,7 @@ class NotificationCenterTest extends TestCase
 
         $response->assertRedirect(route('dashboard'));
 
-        Notification::assertSentTo($agent, ServiceCaseAssignedNotification::class);
+        Notification::assertNotSentTo($agent, ServiceCaseAssignedNotification::class);
         Notification::assertSentTo($agent, HighPriorityServiceCaseNotification::class);
     }
 

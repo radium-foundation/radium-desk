@@ -981,12 +981,14 @@ class ServiceCaseAssignmentService
             return;
         }
 
-        if ($event === 'service_case.assigned') {
-            $assignee->notify(new ServiceCaseAssignedNotification($incident, $actor));
-        }
+        if ($this->shouldSendDeskAssignmentNotification($incident)) {
+            if ($event === 'service_case.assigned') {
+                $assignee->notify(new ServiceCaseAssignedNotification($incident, $actor));
+            }
 
-        if (in_array($event, ['service_case.reassigned', 'service_case.escalated'], true)) {
-            $assignee->notify(new ServiceCaseReassignedNotification($incident, $actor));
+            if (in_array($event, ['service_case.reassigned', 'service_case.escalated'], true)) {
+                $assignee->notify(new ServiceCaseReassignedNotification($incident, $actor));
+            }
         }
 
         $this->sendAssignmentTelegramNotification(
@@ -1054,6 +1056,11 @@ class ServiceCaseAssignmentService
     /**
      * @param  array<string, mixed>  $extraNewValues
      */
+    private function shouldSendDeskAssignmentNotification(Incident $incident): bool
+    {
+        return $incident->assignment_origin === AssignmentOrigin::Manual;
+    }
+
     private function telegramAssignedByLabel(User $actor, array $extraNewValues): string
     {
         if (($extraNewValues['assignment_method'] ?? null) === 'smart'

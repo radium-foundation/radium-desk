@@ -1,3 +1,9 @@
+## 4.2.236 — 2026-12-22 — Stop auto-assigned service case bell noise + Ira system actor (P19)
+
+- Desk assignment/reassignment bell notifications fire only for **manual** (`assignment_origin=manual`) ownership changes; round-robin, intake routing, and other automated assignments no longer flood agent notification inboxes.
+- Service case assigned/reassigned notification copy attributes automation actors as **Ira** (via `AutomationIdentityService`) instead of the system user's human first name (e.g. Ravi).
+- Rollback target: **v4.2.235** / **`b91d2564`**.
+
 ## 4.2.235 — 2026-12-22 — Storefront read-only customer POS orders API (P18)
 
 - **P18:** Authenticated spoke integration **`GET /api/integrations/v1/customer-pos-orders`** (Bearer / `X-Desk-Token`) returns completed POS product sales for a customer `phone` and/or `email` with line items, serials, payment summary (incl. Radium Money), Shiprocket tracking, and 60-minute signed statutory GST invoice PDF URLs.
