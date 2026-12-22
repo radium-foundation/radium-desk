@@ -383,4 +383,26 @@ class CustomerOrderHistoryServiceTest extends TestCase
             ->assertJsonPath('order_history.resolved', true)
             ->assertJsonPath('order_history.orders.0.order_id', 'RD6001');
     }
+
+    public function test_service_row_exposes_channel_pill_and_pending_status_without_shipping(): void
+    {
+        $user = User::factory()->create();
+
+        Order::query()->create([
+            'order_id' => 'RDS17623',
+            'customer_phone' => '9333333333',
+            'serial_number' => '8888888',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        $result = app(CustomerOrderHistoryService::class)->historyForContext(phone: '9333333333');
+        $row = $result['orders'][0];
+
+        $this->assertSame('service', $row['kind']);
+        $this->assertSame('RD Service', $row['channel_pill']);
+        $this->assertFalse($row['shows_shipping']);
+        $this->assertSame('Pending', $row['service_status_badge']);
+        $this->assertSame('Unknown', $row['validity_label']);
+    }
 }

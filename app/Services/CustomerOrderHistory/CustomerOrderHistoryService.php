@@ -4,6 +4,7 @@ namespace App\Services\CustomerOrderHistory;
 
 use App\Data\CustomerOrderHistory\CustomerOrderHistoryIdentityResolution;
 use App\Enums\InventorySaleStatus;
+use App\Enums\OrderStatus;
 use App\Models\InventorySale;
 use App\Models\Order;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentSyncStore;
@@ -212,22 +213,75 @@ class CustomerOrderHistoryService
         }
 
         return [
+            'kind' => 'service',
             'id' => $order->id,
             'order_id' => $order->order_id,
             'order_date' => $order->created_at?->toIso8601String(),
             'spoke' => $parsed['owner'] ?? 'unknown',
             'spoke_label' => $this->spokeLabel($parsed['owner'] ?? null),
+            'channel_pill' => $this->channelPillForParsed($parsed),
             'product_service' => $order->displayDeviceModelName(),
             'serial_number' => $serial,
             'serial_missing' => $serial === null,
             'validity_status' => $validity['status'],
             'validity_label' => $validity['label'],
+            'service_status_badge' => $this->serviceStatusBadge($order, $validity),
+            'shows_shipping' => false,
+            'payment_summary' => $this->deskOrderPaymentSummary($order),
             'warranty' => $validity['warranty'],
             'amc' => $validity['amc'],
             'completion_details' => $completionDetails,
             'is_highlighted' => $highlightOrderDbId !== null && (int) $highlightOrderDbId === (int) $order->id,
             'warnings' => $rowWarnings,
         ];
+    }
+
+    /**
+     * @param  array{prefix:string,kind:string,owner:string,hardware:bool,id:string}|null  $parsed
+     */
+    private function channelPillForParsed(?array $parsed): string
+    {
+        if ($parsed === null) {
+            return 'Desk';
+        }
+
+        if (($parsed['hardware'] ?? false) || $parsed['kind'] === 'product') {
+            return 'Hardware';
+        }
+
+        return 'RD Service';
+    }
+
+    /**
+     * @param  array{status: string, label: string, warranty: ?string, amc: ?string, eligible_for_reference: bool}  $validity
+     */
+    private function serviceStatusBadge(Order $order, array $validity): string
+    {
+        if ($order->status === OrderStatus::Closed) {
+            return 'Completed';
+        }
+
+        return match ($validity['status']) {
+            'active' => 'Active',
+            'expired' => 'Expired',
+            default => 'Pending',
+        };
+    }
+
+    private function deskOrderPaymentSummary(Order $order): ?string
+    {
+        $parts = [];
+
+        $amount = $order->payment_amount;
+        if ($amount !== null && (float) $amount > 0) {
+            $parts[] = '₹'.number_format((float) $amount, 2);
+        }
+
+        if (filled($order->payment_method)) {
+            $parts[] = (string) $order->payment_method;
+        }
+
+        return $parts !== [] ? implode(' · ', $parts) : null;
     }
 
     private function spokeLabel(?string $owner): string
@@ -320,6 +374,8 @@ class CustomerOrderHistoryService
             'order_date' => $sale->completed_at?->toIso8601String(),
             'spoke' => 'pos',
             'spoke_label' => 'POS counter',
+            'channel_pill' => 'POS',
+            'shows_shipping' => true,
             'product_service' => $itemNames !== '' ? $itemNames : 'POS product sale',
             'serial_number' => $serials[0] ?? null,
             'serial_numbers' => $serials,

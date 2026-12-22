@@ -1,3 +1,10 @@
+## 4.2.233 — 2026-12-22 — Customer 360 order history UI polish + service shipping label fix (P15)
+
+- **P15:** Customer 360 **Order history** matches native stitch card layout (compact two-line rows, channel pills, subtle **Current** marker) and sits **below Payment & invoice**.
+- **P15:** RD Service / digital orders no longer show **`Unknown`** as shipping — shipping/AWB badges only on POS (and future hardware) rows; service rows show **Pending / Active / Completed** status badges and separate payment summary when present.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.232** / **`f8a0966d`**.
+
 ## 4.2.232 — 2026-12-22 — Customer 360 order-history render + POS catalog-inclusive add-to-cart (P14 hotfix)
 
 - **P14:** Fix Customer 360 drawer 500 when **Order history** renders ISO-8601 `order_date` strings from `CustomerOrderHistoryService` (POS + service rows) through `AppDateFormatter::date()`.
