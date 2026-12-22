@@ -89,6 +89,18 @@
                 Paid by {{ $sale->payment_method }}
             @endif
         </div>
+        @if((float) ($sale->wallet_amount ?? 0) > 0)
+            <div class="muted">
+                Radium Money {{ number_format((float) $sale->wallet_amount, 2) }}
+                @php($walletRemaining = round((float) $sale->total - (float) $sale->wallet_amount, 2))
+                @if($walletRemaining > 0.001)
+                    · Remaining {{ number_format($walletRemaining, 2) }}
+                    @if($sale->payment_method)
+                        via {{ $sale->payment_method }}
+                    @endif
+                @endif
+            </div>
+        @endif
         @if($sale->upiIntent)
             <div class="muted">
                 UPI {{ $sale->upiIntent->public_ref }}

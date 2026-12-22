@@ -116,6 +116,15 @@
                             </div>
                             <div class="card-body">
                                 @include('pos.partials.customer-identity-conflict')
+                                <div class="mb-2">
+                                    <label class="form-label" for="pos_order_id_lookup">Fetch by Order ID</label>
+                                    <div class="input-group">
+                                        <input type="text" id="pos_order_id_lookup" class="form-control" placeholder="RBP3525, RD…, RDS…, POS-…" autocomplete="off">
+                                        <button type="button" class="btn btn-outline-primary" id="pos-order-id-fetch">Fetch</button>
+                                    </div>
+                                    <p class="small text-muted mb-0 mt-1" id="pos-order-id-status"></p>
+                                </div>
+                                <p class="small mb-2 d-none" id="pos-radium-money-badge"></p>
                                 <div class="row g-2 mb-2">
                                     <div class="col-md-6">
                                         <label class="form-label" for="customer_phone">Phone</label>
@@ -196,6 +205,16 @@
                                 <h2 class="h6 mb-0">Payment</h2>
                             </div>
                             <div class="card-body">
+                                <div class="border rounded p-2 mb-2 d-none" id="pos-wallet-apply-wrap">
+                                    <div class="form-check mb-2">
+                                        <input class="form-check-input" type="checkbox" id="pos-apply-wallet" value="1">
+                                        <label class="form-check-label" for="pos-apply-wallet">Apply Radium Money Wallet</label>
+                                    </div>
+                                    <label class="form-label" for="wallet_amount">Wallet amount</label>
+                                    <input type="number" step="0.01" min="0" name="wallet_amount" id="wallet_amount" class="form-control" value="{{ old('wallet_amount', 0) }}">
+                                    @error('wallet_amount')<div class="text-danger small">{{ $message }}</div>@enderror
+                                    <p class="small text-muted mb-0 mt-1" id="pos-wallet-remaining">Remaining payable: ₹0.00</p>
+                                </div>
                                 <div class="row g-2 mb-2">
                                     <div class="col-md-6">
                                         <label class="form-label" for="payment_method">Payment method</label>
@@ -340,6 +359,183 @@
                     });
                 }
                 syncPaymentMethod();
+
+                const lookupUrl = @json(route('pos.customers.lookup'));
+                const radiumMoneyMethod = @json(\App\Http\Controllers\Pos\CounterController::POS_PAYMENT_METHOD_RADIUM_MONEY);
+                const orderIdInput = document.getElementById('pos_order_id_lookup');
+                const orderIdFetch = document.getElementById('pos-order-id-fetch');
+                const orderIdStatus = document.getElementById('pos-order-id-status');
+                const walletBadge = document.getElementById('pos-radium-money-badge');
+                const walletWrap = document.getElementById('pos-wallet-apply-wrap');
+                const applyWallet = document.getElementById('pos-apply-wallet');
+                const walletAmountInput = document.getElementById('wallet_amount');
+                const walletRemaining = document.getElementById('pos-wallet-remaining');
+                let liveWalletBalance = 0;
+
+                function moneyNumber(value) {
+                    const parsed = parseFloat(String(value || '0').replace(/,/g, ''));
+                    return Number.isFinite(parsed) ? parsed : 0;
+                }
+
+                function cartTotal() {
+                    return moneyNumber(document.getElementById('pos-total')?.textContent);
+                }
+
+                function ensureRadiumMoneyOption(enabled) {
+                    if (!paymentMethod) {
+                        return;
+                    }
+                    const existing = Array.from(paymentMethod.options).find((option) => option.value === radiumMoneyMethod);
+                    if (enabled && !existing) {
+                        const option = document.createElement('option');
+                        option.value = radiumMoneyMethod;
+                        option.textContent = radiumMoneyMethod;
+                        paymentMethod.appendChild(option);
+                    }
+                    if (!enabled && existing) {
+                        existing.remove();
+                    }
+                }
+
+                function syncWalletUi() {
+                    const total = cartTotal();
+                    const showWallet = liveWalletBalance > 0.001;
+                    if (walletBadge) {
+                        walletBadge.classList.toggle('d-none', !showWallet && liveWalletBalance <= 0);
+                        walletBadge.textContent = 'Radium Money balance: ₹' + liveWalletBalance.toFixed(2);
+                        walletBadge.classList.toggle('d-none', liveWalletBalance <= 0 && !showWallet);
+                        if (liveWalletBalance > 0) {
+                            walletBadge.classList.remove('d-none');
+                        }
+                    }
+                    if (walletWrap) {
+                        walletWrap.classList.toggle('d-none', !showWallet);
+                    }
+                    if (!showWallet) {
+                        if (applyWallet) {
+                            applyWallet.checked = false;
+                        }
+                        if (walletAmountInput) {
+                            walletAmountInput.value = '0';
+                        }
+                        ensureRadiumMoneyOption(false);
+                        return;
+                    }
+                    const applied = !!(applyWallet && applyWallet.checked);
+                    let walletAmount = applied ? moneyNumber(walletAmountInput?.value) : 0;
+                    const cap = Math.min(liveWalletBalance, total);
+                    if (walletAmount > cap) {
+                        walletAmount = cap;
+                    }
+                    if (applied && walletAmountInput && moneyNumber(walletAmountInput.value) !== walletAmount) {
+                        walletAmountInput.value = walletAmount.toFixed(2);
+                    }
+                    if (!applied && walletAmountInput) {
+                        walletAmountInput.value = '0.00';
+                    }
+                    const remaining = Math.max(0, total - walletAmount);
+                    if (walletRemaining) {
+                        walletRemaining.textContent = 'Remaining payable: ₹' + remaining.toFixed(2);
+                    }
+                    const fullWallet = applied && walletAmount > 0 && remaining <= 0.001;
+                    ensureRadiumMoneyOption(fullWallet);
+                    if (fullWallet && paymentMethod) {
+                        paymentMethod.value = radiumMoneyMethod;
+                    }
+                }
+
+                window.posOnCustomerApplied = function (data) {
+                    liveWalletBalance = moneyNumber(data?.radium_money_balance);
+                    if (applyWallet) {
+                        applyWallet.checked = liveWalletBalance > 0;
+                    }
+                    if (walletAmountInput && liveWalletBalance > 0) {
+                        walletAmountInput.value = Math.min(liveWalletBalance, cartTotal() || liveWalletBalance).toFixed(2);
+                    }
+                    syncWalletUi();
+                };
+
+                function applyLookupPayload(data) {
+                    if (!data || !data.found) {
+                        return false;
+                    }
+                    const setValue = function (id, value) {
+                        const el = document.getElementById(id);
+                        if (el) {
+                            el.value = value || '';
+                        }
+                    };
+                    setValue('customer_name', data.name);
+                    setValue('customer_phone', data.phone);
+                    setValue('customer_email', data.email);
+                    setValue('buyer_gstin', data.gstin);
+                    setValue('billing_address', data.billing_address);
+                    setValue('billing_city', data.billing_city);
+                    setValue('billing_state', data.billing_state);
+                    setValue('billing_pincode', data.billing_pincode);
+                    setValue('place_of_supply_state', data.place_of_supply_state);
+                    window.posOnCustomerApplied(data);
+                    return true;
+                }
+
+                function fetchByOrderId() {
+                    const orderId = (orderIdInput?.value || '').trim();
+                    if (!orderId) {
+                        if (orderIdStatus) {
+                            orderIdStatus.textContent = 'Enter a previous Order ID.';
+                        }
+                        return;
+                    }
+                    if (orderIdStatus) {
+                        orderIdStatus.textContent = 'Looking up order…';
+                    }
+                    fetch(lookupUrl + '?order_id=' + encodeURIComponent(orderId), {
+                        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    })
+                        .then(function (response) {
+                            if (!response.ok) {
+                                throw new Error('order-lookup-failed');
+                            }
+                            return response.json();
+                        })
+                        .then(function (data) {
+                            if (applyLookupPayload(data)) {
+                                if (orderIdStatus) {
+                                    orderIdStatus.textContent = 'Customer loaded from ' + orderId + '.';
+                                }
+                            } else if (orderIdStatus) {
+                                orderIdStatus.textContent = 'No customer found for that Order ID.';
+                            }
+                        })
+                        .catch(function () {
+                            if (orderIdStatus) {
+                                orderIdStatus.textContent = 'Could not look up that Order ID. Try again.';
+                            }
+                        });
+                }
+
+                if (orderIdFetch) {
+                    orderIdFetch.addEventListener('click', fetchByOrderId);
+                }
+                if (orderIdInput) {
+                    orderIdInput.addEventListener('keydown', function (event) {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            fetchByOrderId();
+                        }
+                    });
+                }
+                if (applyWallet) {
+                    applyWallet.addEventListener('change', function () {
+                        if (applyWallet.checked && walletAmountInput) {
+                            walletAmountInput.value = Math.min(liveWalletBalance, cartTotal()).toFixed(2);
+                        }
+                        syncWalletUi();
+                    });
+                }
+                if (walletAmountInput) {
+                    walletAmountInput.addEventListener('input', syncWalletUi);
+                }
 
                 const buyerGstin = document.getElementById('buyer_gstin');
                 const billingState = document.getElementById('billing_state');
@@ -669,6 +865,7 @@
                     document.getElementById('pos-shipping').textContent = money(shipping);
                     document.getElementById('pos-tax').textContent = money(tax + shippingTax);
                     document.getElementById('pos-total').textContent = money(Math.max(0, total));
+                    syncWalletUi();
                 }
 
                 function syncFields() {

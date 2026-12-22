@@ -10,6 +10,7 @@ use App\Models\InventorySerial;
 use App\Models\InventoryStockBalance;
 use App\Services\Inventory\PosSaleService;
 use App\Services\Pos\PosCustomerIdentityResolver;
+use App\Services\Pos\PosRadiumMoneyWalletService;
 use App\Services\Pos\PosUpiIntentService;
 use App\Services\StatutoryInvoice\BuyerGstin;
 use App\Services\StatutoryInvoice\StatutoryLocationSeries;
@@ -34,6 +35,8 @@ class CounterController extends Controller
 {
     public const POS_PAYMENT_METHOD_UNPAID = 'Unpaid';
 
+    public const POS_PAYMENT_METHOD_RADIUM_MONEY = PosRadiumMoneyWalletService::PAYMENT_METHOD;
+
     /** @var list<string> */
     public const POS_COUNTER_PAYMENT_METHODS = [
         self::POS_PAYMENT_METHOD_UNPAID,
@@ -46,6 +49,7 @@ class CounterController extends Controller
     public function __construct(
         private readonly PosSaleService $sales,
         private readonly PosUpiIntentService $upiIntents,
+        private readonly PosRadiumMoneyWalletService $radiumMoney,
     ) {
         $this->middleware(function ($request, $next) {
             abort_unless(PosAccess::allows($request->user()), 403);
@@ -119,6 +123,7 @@ class CounterController extends Controller
             ])],
             'payment_method' => ['nullable', 'string', 'max:64'],
             'payment_reference' => ['nullable', 'string', 'max:128'],
+            'wallet_amount' => ['nullable', 'numeric', 'min:0'],
             'receiving_bank_account_id' => ['nullable', 'integer', 'exists:finance_bank_accounts,id'],
             'discount' => ['nullable', 'numeric', 'min:0'],
             'shipping_amount' => ['nullable', 'numeric', 'min:0'],
@@ -164,6 +169,8 @@ class CounterController extends Controller
             $data['payment_status'] = PosSalePaymentState::PAYMENT_STATUS_PENDING;
             $paymentMethodInput = '';
         }
+
+        $walletAmount = round((float) ($data['wallet_amount'] ?? 0), 2);
 
         $branch = InventoryBranchScope::requireBranchId($data['branch_id'], $request->user());
         $request->session()->put('pos.operating_branch_id', $branch->id);
@@ -211,6 +218,34 @@ class CounterController extends Controller
             'place_of_supply_state' => $data['place_of_supply_state'] ?? null,
         ];
 
+        $quote = $this->sales->quoteTotals(
+            $lines,
+            (float) ($data['discount'] ?? 0),
+            (float) ($data['shipping_amount'] ?? 0),
+        );
+        $cartTotal = round((float) $quote['total'], 2);
+
+        if ($walletAmount > 0) {
+            $liveBalance = $this->radiumMoney->postedBalance(
+                $customer['phone'],
+                $customer['email'] ?? null,
+            );
+            if ($walletAmount - (float) $liveBalance > 0.001) {
+                throw ValidationException::withMessages([
+                    'wallet_amount' => 'Radium Money amount cannot exceed the live wallet balance of ₹'.$liveBalance.'.',
+                ]);
+            }
+            if ($walletAmount - $cartTotal > 0.001) {
+                throw ValidationException::withMessages([
+                    'wallet_amount' => 'Radium Money amount cannot exceed the cart total.',
+                ]);
+            }
+            if (abs($walletAmount - $cartTotal) <= 0.001) {
+                $paymentMethodInput = self::POS_PAYMENT_METHOD_RADIUM_MONEY;
+                $data['payment_status'] = PosSalePaymentState::PAYMENT_STATUS_PAID;
+            }
+        }
+
         if ($data['payment_status'] === PosSalePaymentState::PAYMENT_STATUS_PAID
             && $paymentMethodInput === '') {
             throw ValidationException::withMessages([
@@ -232,6 +267,7 @@ class CounterController extends Controller
                 saleIdempotencyKey: $data['idempotency_key'] ?? null,
                 statutory: $statutory,
                 customerIdentityResolution: $data['customer_identity_resolution'] ?? null,
+                walletAmount: $walletAmount,
             );
 
             return redirect()->route('pos.upi.intents.show', $intent)
@@ -254,6 +290,7 @@ class CounterController extends Controller
             statutory: $statutory,
             paymentReceived: $paymentReceived,
             customerIdentityResolution: $data['customer_identity_resolution'] ?? null,
+            walletAmount: $walletAmount,
         );
 
         $message = $paymentReceived

@@ -13,6 +13,7 @@ export function initPosCustomerLookup(config) {
         minLength = 2,
         selectedMessage = 'Existing customer selected.',
         noResultsMessage = 'No matching customers found.',
+        onCustomerApplied = null,
         searchErrorMessage = 'Could not search customers. Try again.',
         loadErrorMessage = 'Could not load that customer. Try again.',
     } = config;
@@ -98,6 +99,9 @@ export function initPosCustomerLookup(config) {
 
         hideResults();
         setStatus(selectedMessage);
+        if (typeof onCustomerApplied === 'function') {
+            onCustomerApplied(data);
+        }
     }
 
     function showCustomerResults(customers) {

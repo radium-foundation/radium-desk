@@ -61,10 +61,17 @@ class PosSaleJournalService
             return null;
         }
 
+        $walletAmount = round((float) ($sale->wallet_amount ?? 0), 2);
+        $remaining = round($amount - $walletAmount, 2);
         $cashOrBank = $this->settlementAccount($sale);
+        $walletLiability = $walletAmount > 0.001 ? $this->walletLiabilityAccount() : null;
         $revenue = $this->settings->defaultRevenueAccount();
 
-        if ($cashOrBank === null || $revenue === null) {
+        $accountsMissing = $revenue === null
+            || ($remaining > 0.001 && $cashOrBank === null)
+            || ($walletAmount > 0.001 && $walletLiability === null);
+
+        if ($accountsMissing) {
             Log::warning('[Finance] POS sale journal accounts missing.', [
                 'sale_id' => $sale->id,
             ]);
@@ -82,16 +89,22 @@ class PosSaleJournalService
             return null;
         }
 
+        $lines = [];
+        if ($walletAmount > 0.001 && $walletLiability !== null) {
+            $lines[] = JournalLineDraft::debit($walletLiability->id, $walletAmount, 'POS Radium Money '.$sale->sale_no);
+        }
+        if ($remaining > 0.001 && $cashOrBank !== null) {
+            $lines[] = JournalLineDraft::debit($cashOrBank->id, $remaining, 'POS collection '.$sale->payment_method);
+        }
+        $lines[] = JournalLineDraft::credit($revenue->id, $amount, 'Retail sale '.$sale->invoice_number);
+
         $journal = $this->journals->post(
             sourceType: FinanceJournalSourceType::PosSale,
             sourceId: $sale->id,
             idempotencyKey: 'pos_sale:'.$sale->id,
             memo: 'POS sale '.$sale->sale_no,
             entryDate: $entryDate,
-            lines: [
-                JournalLineDraft::debit($cashOrBank->id, $amount, 'POS collection '.$sale->payment_method),
-                JournalLineDraft::credit($revenue->id, $amount, 'Retail sale '.$sale->invoice_number),
-            ],
+            lines: $lines,
             actor: $actor ?? $sale->createdBy,
         );
 
@@ -189,5 +202,13 @@ class PosSaleJournalService
         }
 
         return $this->settings->defaultBankClearingAccount() ?? $this->settings->defaultCashAccount();
+    }
+
+    private function walletLiabilityAccount(): ?FinanceAccount
+    {
+        return FinanceAccount::query()
+            ->where('code', '2100')
+            ->where('is_active', true)
+            ->first();
     }
 }

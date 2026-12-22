@@ -26,6 +26,13 @@ class CustomerLookupController extends Controller
 
     public function lookup(Request $request): JsonResponse
     {
+        $orderId = $request->string('order_id')->trim()->toString();
+        if ($orderId !== '') {
+            return response()->json(
+                $this->customerLookup->resolveByOrderId($orderId),
+            );
+        }
+
         return response()->json(
             $this->customerLookup->resolveByPhone($request->string('phone')->trim()->toString()),
         );

@@ -91,7 +91,9 @@ class PosUpiVerificationService
                 $headerDiscount = (float) ($payload['discount'] ?? 0);
                 $shippingAmount = (float) ($payload['shipping_amount'] ?? 0);
                 $quote = $this->sales->quoteTotals($lines, $headerDiscount, $shippingAmount);
-                $quoted = PosUpiUriBuilder::formatAmount($quote['total']);
+                $walletAmount = round((float) ($payload['wallet_amount'] ?? 0), 2);
+                $quotedRemaining = round((float) $quote['total'] - $walletAmount, 2);
+                $quoted = PosUpiUriBuilder::formatAmount($walletAmount > 0 ? $quotedRemaining : $quote['total']);
                 $expected = PosUpiUriBuilder::formatAmount($locked->amount);
 
                 if ($quoted !== $expected) {
@@ -132,9 +134,13 @@ class PosUpiVerificationService
                     customerIdentityResolution: is_string($payload['customer_identity_resolution'] ?? null)
                         ? $payload['customer_identity_resolution']
                         : null,
+                    walletAmount: $walletAmount,
                 );
 
-                if (PosUpiUriBuilder::formatAmount($sale->total) !== $expected) {
+                $completedComparable = $walletAmount > 0
+                    ? round((float) $sale->total - $walletAmount, 2)
+                    : $sale->total;
+                if (PosUpiUriBuilder::formatAmount($completedComparable) !== $expected) {
                     throw ValidationException::withMessages([
                         'amount' => 'The completed sale total does not match this UPI intent.',
                     ]);
