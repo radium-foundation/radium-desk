@@ -1,3 +1,10 @@
+## 4.2.228 — 2026-12-22 — Split-tender PSC wallet refund cap (P5 / PR #713)
+
+- **P5 (PR #713):** Permanent split-tender pre-shipment cancellation and wallet refund cap: infer wallet tender when `commerce_orders.wallet_tender_amount` is NULL; wallet refunds may use combined paid total; Cashfree/OPM stays capped at external leg; channel ingest persists storefront wallet/tenders into `wallet_tender_amount`.
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`. No schema change.
+- Rollback target: **v4.2.227** / **`61a41bf1`**.
+- Application merge (PR #713): **`cfc12683336a984b6466047fae940033267c22c1`**.
+
 ## 4.2.227 — 2026-12-22 — Legacy Order Preview Cashfree + customer order ID (P2 / PR #712)
 
 - **P2 (PR #712):** Legacy Order Preview shows Cashfree order ID and customer order ID; RD-service lookup correlates customer-facing IDs with gateway IDs so device model and serial render when customer ID differs from Cashfree ID (e.g. RD218593 vs RD3379180).
