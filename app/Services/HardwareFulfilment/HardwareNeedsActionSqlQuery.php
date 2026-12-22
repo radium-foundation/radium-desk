@@ -318,6 +318,8 @@ final class HardwareNeedsActionSqlQuery
                 HardwareFulfilmentState::Synced->value,
                 HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
                 HardwareFulfilmentState::CancelledPreShipment->value,
+                HardwareFulfilmentState::RtoReplacementClosed->value,
+                HardwareFulfilmentState::RtoClosedNoReship->value,
             ]);
         $this->whereNotExcludedByBlockingRefund($query);
         $this->applyFulfilmentSearch($query, $search);
@@ -357,6 +359,8 @@ final class HardwareNeedsActionSqlQuery
             HardwareFulfilmentState::Synced->value,
             HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
             HardwareFulfilmentState::CancelledPreShipment->value,
+            HardwareFulfilmentState::RtoReplacementClosed->value,
+            HardwareFulfilmentState::RtoClosedNoReship->value,
         ])->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
 
         $this->whereHasAllocatedSerial($query);
@@ -631,6 +635,8 @@ final class HardwareNeedsActionSqlQuery
         $query->whereIn('hardware_fulfilments.state', [
             HardwareFulfilmentState::Shipped->value,
             HardwareFulfilmentState::Synced->value,
+            HardwareFulfilmentState::RtoReplacementClosed->value,
+            HardwareFulfilmentState::RtoClosedNoReship->value,
         ]);
         $this->applyFulfilmentSearch($query, $search);
 
@@ -664,6 +670,8 @@ final class HardwareNeedsActionSqlQuery
                 HardwareFulfilmentState::Synced->value,
                 HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
                 HardwareFulfilmentState::CancelledPreShipment->value,
+                HardwareFulfilmentState::RtoReplacementClosed->value,
+                HardwareFulfilmentState::RtoClosedNoReship->value,
             ])
             ->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
         $this->whereNotExcludedByBlockingRefund($query);
@@ -680,6 +688,8 @@ final class HardwareNeedsActionSqlQuery
                 HardwareFulfilmentState::Synced->value,
                 HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
                 HardwareFulfilmentState::CancelledPreShipment->value,
+                HardwareFulfilmentState::RtoReplacementClosed->value,
+                HardwareFulfilmentState::RtoClosedNoReship->value,
             ])
             ->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
         $this->whereNotExcludedByBlockingRefund($query);
@@ -1385,6 +1395,8 @@ final class HardwareNeedsActionSqlQuery
             HardwareFulfilmentState::Synced->value,
             HardwareFulfilmentState::CancelledHistoricalDuplicate->value,
             HardwareFulfilmentState::CancelledPreShipment->value,
+            HardwareFulfilmentState::RtoReplacementClosed->value,
+            HardwareFulfilmentState::RtoClosedNoReship->value,
         ])->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
 
         $this->whereHasAllocatedSerial($query);

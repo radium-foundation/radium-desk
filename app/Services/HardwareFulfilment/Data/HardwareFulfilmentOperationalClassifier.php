@@ -122,6 +122,26 @@ final class HardwareFulfilmentOperationalClassifier
             return $this->cancelledHistoricalDuplicateRow($fulfilment);
         }
 
+        if ($fulfilment->state === HardwareFulfilmentState::RtoReplacementClosed) {
+            return $this->postRtoResolutionRow(
+                $fulfilment,
+                $ready,
+                statusLabel: 'RTO Replacement Closed',
+                fulfilmentStatus: 'RTO REPLACEMENT CLOSED',
+                blocker: $this->postRtoReplacementBlocker($fulfilment),
+            );
+        }
+
+        if ($fulfilment->state === HardwareFulfilmentState::RtoClosedNoReship) {
+            return $this->postRtoResolutionRow(
+                $fulfilment,
+                $ready,
+                statusLabel: 'RTO Closed — No Reship',
+                fulfilmentStatus: 'RTO CLOSED — NO RESHIP',
+                blocker: $this->postRtoNoReshipBlocker($fulfilment),
+            );
+        }
+
         $order = $fulfilment->commerceOrder;
         $date = $order?->ordered_at ?? $order?->paid_at ?? $fulfilment->ingested_at ?? $fulfilment->created_at;
         $ist = $date?->copy()->timezone(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
@@ -654,5 +674,83 @@ final class HardwareFulfilmentOperationalClassifier
             productStatusLabel: null,
             isB2bCustomer: $this->isB2bCommerce($order),
         );
+    }
+
+    private function postRtoResolutionRow(
+        HardwareFulfilment $fulfilment,
+        HardwareShipmentReadiness $ready,
+        string $statusLabel,
+        string $fulfilmentStatus,
+        string $blocker,
+    ): HardwareFulfilmentOperationalRow {
+        $order = $fulfilment->commerceOrder;
+        $date = $order?->ordered_at ?? $fulfilment->ingested_at ?? $fulfilment->created_at;
+        $ist = $date?->copy()->timezone(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+        $catalog = HardwareFulfilmentProductLines::resolve($order, $fulfilment->supportOrder);
+        $replacementSerial = trim((string) ($fulfilment->metadata['replacement_serial'] ?? ''));
+        $serialStatus = $replacementSerial !== ''
+            ? $replacementSerial
+            : ($ready->serials !== [] ? implode(', ', $ready->serials) : 'Not allocated');
+
+        return new HardwareFulfilmentOperationalRow(
+            sourceId: (string) $fulfilment->source_id,
+            orderDateIst: $ist?->format('Y-m-d H:i') ?? '—',
+            lastActionDateIst: HardwareFulfilmentActivityTimestamps::lastActionIstForFulfilment($fulfilment),
+            customer: $ready->customer ?: ($order?->customer_name ?: '—'),
+            product: $catalog['compact'],
+            sku: $this->presentedSku($catalog),
+            quantity: $catalog['quantity'] !== ''
+                ? $catalog['quantity']
+                : ($ready->quantity !== null ? (string) $ready->quantity : '—'),
+            payment: $ready->payment,
+            fulfilmentStatus: $fulfilmentStatus,
+            serialStatus: $serialStatus,
+            invoiceStatus: $ready->invoice ?: 'None',
+            shipmentStatus: $ready->status,
+            awbStatus: $ready->awb ?: 'Not assigned',
+            stage: HardwareFulfilmentOperationalStage::Completed,
+            nextAction: 'View',
+            nextUrl: route('inventory.hardware-fulfilments.show', $fulfilment),
+            blocker: $blocker,
+            fulfilmentId: (int) $fulfilment->id,
+            supportOrderId: $fulfilment->support_order_id !== null ? (int) $fulfilment->support_order_id : null,
+            hasFulfilment: true,
+            source: $this->sourcePrefix((string) $fulfilment->source_id),
+            section: HardwareOperationsSection::fromStage(HardwareFulfilmentOperationalStage::Completed),
+            nextAnchor: null,
+            mutatingAction: false,
+            packagePhotoRecorded: $ready->packagePhotoRecorded(),
+            statusLabel: $statusLabel,
+            productLines: $catalog['lines'],
+            productMissing: $catalog['missing'],
+            allocatedSerialNumbers: $ready->serials,
+            expectedSerialQuantity: $ready->quantity,
+            productStatusLabel: null,
+            isB2bCustomer: $this->isB2bCommerce($order),
+        );
+    }
+
+    private function postRtoReplacementBlocker(HardwareFulfilment $fulfilment): string
+    {
+        $parts = ['Post-RTO replacement serial recorded and fulfilment closed out of Needs Action.'];
+        $serial = trim((string) ($fulfilment->metadata['replacement_serial'] ?? ''));
+        if ($serial !== '') {
+            $parts[] = 'Replacement serial: '.$serial.'.';
+        }
+        $note = trim((string) ($fulfilment->metadata['replacement_note'] ?? ''));
+        if ($note !== '') {
+            $parts[] = $note;
+        }
+
+        return implode(' ', $parts);
+    }
+
+    private function postRtoNoReshipBlocker(HardwareFulfilment $fulfilment): string
+    {
+        $reason = trim((string) ($fulfilment->metadata['close_reason'] ?? ''));
+
+        return $reason !== ''
+            ? 'Closed without reship: '.$reason
+            : 'Closed without reship. Stock unchanged.';
     }
 }

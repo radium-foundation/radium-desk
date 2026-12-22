@@ -242,6 +242,13 @@
                     ])
                 @endif
 
+                @if($canPostRtoActions ?? false)
+                    @include('inventory.hardware-fulfilments.fragments.post-rto-actions', [
+                        'fulfilmentId' => $fulfilment->id,
+                        'serialRequirements' => $postRtoSerialRequirements ?? [],
+                    ])
+                @endif
+
                 @if($canAllocate)
                     <div class="hf-show-card hf-show-active mb-3">
                         <p class="hf-show-kicker">Active step</p>
@@ -1321,6 +1328,68 @@
                         }
                     }, 1200);
                 });
+            });
+        })();
+
+        (function () {
+            document.querySelectorAll('[data-post-rto-picker]').forEach(function (card) {
+                const searchUrl = card.getAttribute('data-search-url');
+                const itemId = card.getAttribute('data-item-id');
+                const input = card.querySelector('.js-post-rto-serial-query');
+                const results = card.querySelector('.js-post-rto-serial-results');
+                const target = card.querySelector('input[name="replacement_serial"]');
+                if (!input || !results || !target || !searchUrl || !itemId) {
+                    return;
+                }
+
+                let timer = null;
+
+                function render(serials) {
+                    results.innerHTML = '';
+                    if (!serials.length) {
+                        results.textContent = 'No available serials.';
+                        return;
+                    }
+
+                    serials.forEach(function (row) {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = 'list-group-item list-group-item-action';
+                        button.textContent = row.serial_number + (row.branch_code ? ' · ' + row.branch_code : '');
+                        button.addEventListener('click', function () {
+                            target.value = row.serial_number;
+                        });
+                        results.appendChild(button);
+                    });
+                }
+
+                function search() {
+                    const url = new URL(searchUrl, window.location.origin);
+                    url.searchParams.set('commerce_order_item_id', itemId);
+                    url.searchParams.set('q', input.value.trim());
+                    fetch(url.toString(), { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                        .then(function (response) {
+                            return response.json().then(function (payload) {
+                                return { ok: response.ok, payload: payload };
+                            });
+                        })
+                        .then(function (result) {
+                            if (!result.ok) {
+                                results.textContent = 'Search failed.';
+                                return;
+                            }
+                            render(result.payload.serials || []);
+                        })
+                        .catch(function () {
+                            results.textContent = 'Search failed.';
+                        });
+                }
+
+                input.addEventListener('input', function () {
+                    window.clearTimeout(timer);
+                    timer = window.setTimeout(search, 250);
+                });
+                search();
             });
         })();
     </script>
