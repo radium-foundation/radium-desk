@@ -1,3 +1,9 @@
+## 4.2.237 — 2026-12-22 — High-signal notification routing matrix + IVR bell cleanup (P19)
+
+- Config-backed recipient routing for refund manual review, late-login blocks, low stock, and Shiprocket RTO; ACPL sync-failure alerts debounce until repeated failures in a rolling window.
+- Self-assignment no longer creates assignment bell/telegram side-effects; incoming call screen-pop stays live without persistent `New Caller` / `Incoming Call` database bell rows (opt-in via `DESK_NOTIFY_IVR_PERSISTENT_BELL`).
+- Rollback target: **v4.2.236** / **`152b457af`**.
+
 ## 4.2.236 — 2026-12-22 — Stop auto-assigned service case bell noise + Ira system actor (P19)
 
 - Desk assignment/reassignment bell notifications fire only for **manual** (`assignment_origin=manual`) ownership changes; round-robin, intake routing, and other automated assignments no longer flood agent notification inboxes.

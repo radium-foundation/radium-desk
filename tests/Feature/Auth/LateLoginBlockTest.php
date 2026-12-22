@@ -129,7 +129,7 @@ class LateLoginBlockTest extends TestCase
         $this->assertSame(5, $row->monthly_late_count);
         $this->assertSame(1, LateLoginUnblock::query()->count());
         Notification::assertSentToTimes($shipra, LateLoginGateNotification::class, 1);
-        Notification::assertSentToTimes($superadmin, LateLoginGateNotification::class, 1);
+        Notification::assertNotSentTo($superadmin, LateLoginGateNotification::class);
 
         $notifiedAt = LateLoginUnblock::query()->firstOrFail()->notified_at?->toIso8601String();
 
@@ -142,7 +142,7 @@ class LateLoginBlockTest extends TestCase
         $this->assertSame('2026-12-09 09:18:00', $row->last_attempt_at?->timezone('Asia/Kolkata')->format('Y-m-d H:i:s'));
         $this->assertSame(0, WorkSession::query()->where('user_id', $agent->id)->count());
         Notification::assertSentToTimes($shipra, LateLoginGateNotification::class, 1);
-        Notification::assertSentToTimes($superadmin, LateLoginGateNotification::class, 1);
+        Notification::assertNotSentTo($superadmin, LateLoginGateNotification::class);
     }
 
     public function test_first_late_login_at_30_minutes_blocks_as_severe(): void

@@ -16,6 +16,7 @@ use App\Services\CommunicationActions\CommunicationActionRegistry;
 use App\Services\CommunicationActions\CommunicationActionVariableResolver;
 use App\Services\Notifications\NotificationAuthorityService;
 use App\Services\Notifications\NotificationDispatcher;
+use App\Services\Notifications\NotificationRecipientResolver;
 use App\Services\Telegram\TelegramBotService;
 use App\Data\Telegram\TelegramOutboundMessage;
 use App\Support\Telegram\TelegramOperationalLinkFormatter;
@@ -36,6 +37,7 @@ class RefundNotificationService
         private readonly CommunicationActionLifecycleService $lifecycleService,
         private readonly NotificationDispatcher $notificationDispatcher,
         private readonly TelegramOperationalLinkFormatter $operationalLinkFormatter,
+        private readonly NotificationRecipientResolver $recipientResolver,
     ) {}
 
     public function notifyApproversOfSubmission(RefundRequest $refund): void
@@ -316,6 +318,12 @@ class RefundNotificationService
      */
     private function eligibleApprovers(): Collection
     {
+        $routed = $this->recipientResolver->refundManualReviewRecipients();
+
+        if ($routed->isNotEmpty()) {
+            return $routed;
+        }
+
         return User::query()
             ->where('is_active', true)
             ->whereHas('roles', fn ($query) => $query->whereIn('name', [

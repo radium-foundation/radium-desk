@@ -10,6 +10,75 @@ use Illuminate\Support\Collection;
 class NotificationRecipientResolver
 {
     /**
+     * @param  list<string>|string|null  $emails
+     * @return Collection<int, User>
+     */
+    public function activeUsersForEmails(array|string|null $emails): Collection
+    {
+        if ($emails === null) {
+            return collect();
+        }
+
+        if (is_string($emails)) {
+            $emails = array_values(array_filter(array_map(
+                static fn (string $email): string => strtolower(trim($email)),
+                explode(',', $emails),
+            )));
+        }
+
+        $normalized = array_values(array_unique(array_filter(array_map(
+            static fn (string $email): string => strtolower(trim($email)),
+            $emails,
+        ))));
+
+        if ($normalized === []) {
+            return collect();
+        }
+
+        return User::query()
+            ->where('is_active', true)
+            ->where(function ($query) use ($normalized): void {
+                foreach ($normalized as $email) {
+                    $query->orWhereRaw('LOWER(email) = ?', [$email]);
+                }
+            })
+            ->get()
+            ->unique(fn (User $user): int => $user->id)
+            ->values();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function refundManualReviewRecipients(): Collection
+    {
+        return $this->activeUsersForEmails(config('desk_notification_routing.refund_manual_review_emails', []));
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function lateLoginBlockedRecipients(): Collection
+    {
+        return $this->activeUsersForEmails(config('desk_notification_routing.late_login_blocked_emails', []));
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function lowStockRecipients(): Collection
+    {
+        return $this->activeUsersForEmails(config('desk_notification_routing.low_stock_emails', []));
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function shiprocketRtoRecipients(): Collection
+    {
+        return $this->activeUsersForEmails(config('desk_notification_routing.shiprocket_rto_emails', []));
+    }
+    /**
      * Superadmin owners who receive daily briefings, risk alerts, and system health signals.
      *
      * @return Collection<int, User>

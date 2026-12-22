@@ -13,6 +13,7 @@ use App\Models\WorkforceAttendanceDay;
 use App\Models\WorkSession;
 use App\Notifications\LateLoginGateNotification;
 use App\Services\AuditLogService;
+use App\Services\Notifications\NotificationRecipientResolver;
 use App\Services\Telegram\TelegramBotService;
 use App\Services\Workforce\AutoLeaveAutoResolver;
 use Database\Seeders\RolePermissionSeeder;
@@ -363,15 +364,9 @@ class LateLoginGateService
      */
     private function blockRecipients(): Collection
     {
-        return $this->shipraRecipients()
-            ->merge(
-                User::query()
-                    ->role(RolePermissionSeeder::ROLE_SUPERADMIN)
-                    ->where('is_active', true)
-                    ->get()
-            )
-            ->unique('id')
-            ->values();
+        $routed = app(NotificationRecipientResolver::class)->lateLoginBlockedRecipients();
+
+        return $routed->isNotEmpty() ? $routed : $this->shipraRecipients();
     }
 
     /**

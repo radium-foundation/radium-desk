@@ -195,6 +195,8 @@ class DynamicLowStockDelhiAlertTest extends TestCase
 
         $hooks->acplLowBalance(1000, 5000);
         $hooks->acplApiFailure('lookup', 'Startek ACPL lookup failed.');
+        $hooks->acplApiFailure('lookup', 'Startek ACPL lookup failed.');
+        $hooks->acplApiFailure('lookup', 'Startek ACPL lookup failed.');
 
         $urls = $admin->notifications()
             ->where('type', OperationalAcplNotification::class)

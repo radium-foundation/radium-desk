@@ -22,6 +22,8 @@ class OperationalAlertHooks
     public function __construct(
         private readonly OperationalAlertDispatcher $dispatcher,
         private readonly InventoryLowStockThresholdService $lowStockThresholds,
+        private readonly AcplSyncFailureAlertGate $acplSyncFailureAlertGate,
+        private readonly NotificationRecipientResolver $recipientResolver,
     ) {}
 
     public function lowStockAfterDeduction(
@@ -85,7 +87,11 @@ class OperationalAlertHooks
             default => 'Shiprocket Exception: '.($shipment->awb ?: $shipment->shipment_no),
         };
 
-        $this->afterCommitOrNow(function () use ($title, $detail, $actionUrl, $dedupeKey, $actor): void {
+        $this->afterCommitOrNow(function () use ($title, $detail, $actionUrl, $dedupeKey, $actor, $state): void {
+            $forcedRecipients = $state === 'rto'
+                ? $this->recipientResolver->shiprocketRtoRecipients()
+                : null;
+
             $this->dispatcher->dispatchSafely(
                 OperationalAlertType::ShiprocketException,
                 new OperationalShiprocketExceptionNotification(
@@ -97,6 +103,7 @@ class OperationalAlertHooks
                 $dedupeKey,
                 OperationalShiprocketExceptionNotification::class,
                 $actor?->id,
+                $forcedRecipients?->isNotEmpty() ? $forcedRecipients : null,
             );
         });
     }
@@ -121,6 +128,10 @@ class OperationalAlertHooks
 
     public function acplApiFailure(string $operation, string $detail): void
     {
+        if (! $this->acplSyncFailureAlertGate->shouldDispatchSyncFailedAlert()) {
+            return;
+        }
+
         $dedupeKey = 'acpl:api_error:'.$operation;
 
         $this->dispatcher->dispatchSafely(
