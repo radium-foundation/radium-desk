@@ -32,6 +32,8 @@ class InventorySale extends Model
         'total',
         'payment_method',
         'payment_reference',
+        'wallet_amount',
+        'wallet_ledger_entry_id',
         'upi_intent_id',
         'finance_handoff_status',
         'finance_journal_id',
@@ -53,6 +55,7 @@ class InventorySale extends Model
             'tax' => 'decimal:2',
             'shipping_amount' => 'decimal:2',
             'total' => 'decimal:2',
+            'wallet_amount' => 'decimal:2',
             'completed_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];

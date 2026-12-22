@@ -16,6 +16,8 @@ class FinanceChartOfAccountsSeeder extends Seeder
 
     public const CODE_BANK_CLEARING = '1100';
 
+    public const CODE_RADIUM_MONEY_LIABILITY = '2100';
+
     public const CODE_OPENING_EQUITY = '3000';
 
     public const CODE_SALES_INCOME = '4000';
@@ -39,6 +41,7 @@ class FinanceChartOfAccountsSeeder extends Seeder
         $accounts = [
             [self::CODE_CASH_ON_HAND, 'Cash on Hand', FinanceAccountType::Asset, 'Primary cash drawer GL'],
             [self::CODE_BANK_CLEARING, 'Bank / Payment Clearing', FinanceAccountType::Asset, 'Cashfree and bank receipts clearing'],
+            [self::CODE_RADIUM_MONEY_LIABILITY, 'Radium Money Wallet Liability', FinanceAccountType::Liability, 'Customer Radium Money balances spent at POS'],
             [self::CODE_OPENING_EQUITY, 'Opening Balance Equity', FinanceAccountType::Equity, 'Opening balance offset'],
             [self::CODE_SALES_INCOME, 'Sales / RD Income', FinanceAccountType::Income, 'Customer order collections'],
             [self::CODE_REFUND_EXPENSE, 'Customer Refunds', FinanceAccountType::Expense, 'Completed customer refunds'],

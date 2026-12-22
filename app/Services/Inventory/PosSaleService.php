@@ -17,6 +17,8 @@ use App\Models\User;
 use App\Services\Finance\PosSaleJournalService;
 use App\Services\ProductPosReferenceService;
 use App\Services\Pos\PosCustomerIdentityResolver;
+use App\Services\Pos\PosRadiumMoneyWalletService;
+use App\Support\Money\WalletMoney;
 use App\Services\StatutoryInvoice\BuyerGstin;
 use App\Services\StatutoryInvoice\PosStatutoryInvoiceIssuer;
 use App\Services\StatutoryInvoice\StatutoryInvoiceAccountingPolicy;
@@ -43,6 +45,7 @@ class PosSaleService
         private readonly PosStatutoryInvoiceIssuer $posInvoices,
         private readonly ProductPosReferenceService $productPosReferences,
         private readonly PosCustomerIdentityResolver $customerIdentity,
+        private readonly PosRadiumMoneyWalletService $radiumMoney,
     ) {}
 
     /**
@@ -72,6 +75,7 @@ class PosSaleService
         array $statutory = [],
         bool $paymentReceived = true,
         ?string $customerIdentityResolution = null,
+        float $walletAmount = 0,
     ): InventorySale {
         $this->statutoryAccounting->assertMustNotAutoIssueOnPosComplete();
         $this->lastStatutoryIssueWarning = null;
@@ -103,6 +107,7 @@ class PosSaleService
         }
 
         $shippingAmount = round(max(0, $shippingAmount), 2);
+        $walletAmount = round(max(0, $walletAmount), 2);
 
         $idempotencyKey = $idempotencyKey !== null && trim($idempotencyKey) !== ''
             ? trim($idempotencyKey)
@@ -124,6 +129,7 @@ class PosSaleService
                 $statutory,
                 $paymentReceived,
                 $customerIdentityResolution,
+                $walletAmount,
             ): InventorySale {
                 if ($idempotencyKey !== null) {
                     // Do not lockForUpdate a missing unique key: InnoDB gap-locks the
@@ -355,12 +361,34 @@ class PosSaleService
                     'total' => $total,
                 ]);
 
+                if ($walletAmount > 0) {
+                    $normalizedWallet = WalletMoney::normalize($walletAmount) ?? '0.00';
+                    $normalizedTotal = WalletMoney::normalize($total) ?? '0.00';
+                    if (bccomp($normalizedWallet, $normalizedTotal, 2) > 0) {
+                        throw ValidationException::withMessages([
+                            'wallet_amount' => 'Radium Money amount cannot exceed the cart total.',
+                        ]);
+                    }
+
+                    $ledgerEntryId = $this->radiumMoney->debitForSale(
+                        $sale->fresh() ?? $sale,
+                        $normalizedWallet,
+                        (string) ($customer['phone'] ?? ''),
+                        isset($customer['email']) && is_string($customer['email']) ? $customer['email'] : null,
+                    );
+
+                    $sale->update([
+                        'wallet_amount' => $normalizedWallet,
+                        'wallet_ledger_entry_id' => $ledgerEntryId,
+                    ]);
+                }
+
                 if ($reservation !== null) {
                     $reservation->update(['sale_id' => $sale->id]);
                     $this->stock->consumeReservation($reservation);
                 }
 
-                $this->journals->postForSale($sale, $actor, failClosed: true);
+                $this->journals->postForSale($sale->fresh() ?? $sale, $actor, failClosed: true);
 
                 InventorySaleCompleted::dispatch($sale->fresh() ?? $sale);
 
@@ -475,6 +503,7 @@ class PosSaleService
             }
 
             $this->journals->reverseForSale($sale, $actor, failClosed: true);
+            $this->radiumMoney->reverseForSale($sale);
 
             $sale->update([
                 'status' => $toStatus,

@@ -65,6 +65,7 @@ class PosUpiIntentService
         ?string $saleIdempotencyKey = null,
         array $statutory = [],
         ?string $customerIdentityResolution = null,
+        float $walletAmount = 0,
     ): PosPaymentIntent {
         if (! $branch->is_active) {
             throw ValidationException::withMessages([
@@ -96,7 +97,19 @@ class PosUpiIntentService
         }
 
         $quote = $this->sales->quoteTotals($lines, $headerDiscount, $shippingAmount);
-        $amount = PosUpiUriBuilder::formatAmount($quote['total']);
+        $walletAmount = round(max(0, $walletAmount), 2);
+        $remaining = round((float) $quote['total'] - $walletAmount, 2);
+        if ($walletAmount > 0 && $remaining <= 0.001) {
+            throw ValidationException::withMessages([
+                'wallet_amount' => 'Full Radium Money sales do not need a UPI payment.',
+            ]);
+        }
+        if ($remaining < 0) {
+            throw ValidationException::withMessages([
+                'wallet_amount' => 'Radium Money amount cannot exceed the cart total.',
+            ]);
+        }
+        $amount = PosUpiUriBuilder::formatAmount($walletAmount > 0 ? $remaining : $quote['total']);
 
         $account = FinanceBankAccount::query()
             ->with('upiProfile')
@@ -133,6 +146,7 @@ class PosUpiIntentService
             $minutes,
             $statutory,
             $customerIdentityResolution,
+            $walletAmount,
         ): PosPaymentIntent {
             $reservation = $this->stock->reserveForCart(
                 $branch,
@@ -171,6 +185,7 @@ class PosUpiIntentService
                     'shipping_amount' => $shippingAmount,
                     'notes' => $notes,
                     'payment_method' => 'UPI',
+                    'wallet_amount' => $walletAmount,
                     'statutory' => [
                         'buyer_gstin' => $statutory['buyer_gstin'] ?? ($customer['gstin'] ?? null),
                         'billing_address' => $statutory['billing_address'] ?? null,

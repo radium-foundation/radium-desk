@@ -5,8 +5,10 @@ namespace App\Services\Pos;
 use App\Enums\InventorySaleStatus;
 use App\Enums\ServiceOrderStatus;
 use App\Enums\ServiceQuoteStatus;
+use App\Models\CommerceOrder;
 use App\Models\InventoryCustomer;
 use App\Models\InventorySale;
+use App\Models\Order;
 use App\Models\ServiceOrder;
 use App\Models\ServiceQuote;
 use Carbon\CarbonInterface;
@@ -23,6 +25,10 @@ final class PosCustomerLookupService
     private const SOURCE_RANK_QUOTE = 2;
 
     private const SOURCE_RANK_SALE = 1;
+
+    public function __construct(
+        private readonly PosRadiumMoneyWalletService $radiumMoney,
+    ) {}
 
     /**
      * @return list<array{id: int, name: string, phone: string, email: ?string, gstin: ?string}>
@@ -76,7 +82,7 @@ final class PosCustomerLookupService
     }
 
     /**
-     * @return array{found: bool, id?: int, name?: string, phone?: string, email?: ?string, gstin?: ?string, billing_address?: ?string, billing_city?: ?string, billing_state?: ?string, billing_pincode?: ?string, place_of_supply_state?: ?string}
+     * @return array{found: bool, id?: int, name?: string, phone?: string, email?: ?string, gstin?: ?string, billing_address?: ?string, billing_city?: ?string, billing_state?: ?string, billing_pincode?: ?string, place_of_supply_state?: ?string, radium_money_balance?: string}
      */
     public function resolveById(int $customerId): array
     {
@@ -86,7 +92,92 @@ final class PosCustomerLookupService
     }
 
     /**
-     * @return array{found: true, id: int, name: string, phone: string, email: ?string, gstin: ?string, billing_address: ?string, billing_city: ?string, billing_state: ?string, billing_pincode: ?string, place_of_supply_state: ?string}
+     * Resolve a POS customer from any previous Desk / commerce / POS order identifier.
+     *
+     * @return array{found: bool, id?: int|null, name?: string, phone?: string, email?: ?string, gstin?: ?string, billing_address?: ?string, billing_city?: ?string, billing_state?: ?string, billing_pincode?: ?string, place_of_supply_state?: ?string, radium_money_balance?: string, order_id?: string}
+     */
+    public function resolveByOrderId(string $orderId): array
+    {
+        $orderId = strtoupper(trim($orderId));
+        if ($orderId === '') {
+            return ['found' => false];
+        }
+
+        $sale = InventorySale::query()
+            ->with('customer')
+            ->whereRaw('UPPER(sale_no) = ?', [$orderId])
+            ->first();
+        if ($sale !== null) {
+            return $this->payloadFromPosSale($sale, $orderId);
+        }
+
+        $commerce = CommerceOrder::query()
+            ->where(function ($query) use ($orderId): void {
+                $query->whereRaw('UPPER(order_no) = ?', [$orderId])
+                    ->orWhereRaw('UPPER(source_order_id) = ?', [$orderId]);
+            })
+            ->orderByDesc('id')
+            ->first();
+
+        $deskOrder = Order::query()
+            ->whereRaw('UPPER(order_id) = ?', [$orderId])
+            ->first();
+
+        if ($commerce === null && $deskOrder === null) {
+            return ['found' => false];
+        }
+
+        $phone = $this->firstNonEmpty([
+            $commerce?->customer_phone,
+            $deskOrder?->customer_phone,
+        ]);
+        $name = $this->firstNonEmpty([
+            $commerce?->customer_name,
+            $deskOrder?->customer_name,
+        ]);
+        $email = $this->firstNonEmpty([
+            $commerce?->customer_email,
+            $deskOrder?->customer_email,
+        ]);
+        $gstin = $this->firstNonEmpty([
+            $commerce?->buyer_gstin,
+            $deskOrder?->gst_number,
+        ]);
+
+        if ($phone === null || $name === null) {
+            return ['found' => false];
+        }
+
+        $normalizedPhone = preg_replace('/\s+/', '', $phone) ?? $phone;
+        $customer = InventoryCustomer::query()->where('phone', $normalizedPhone)->first();
+        $billing = $this->billingFromCommerceOrder($commerce);
+        if ($this->isVacuousBillingSnapshot($billing) && $customer !== null) {
+            $billing = $this->latestBillingSnapshot($customer);
+        }
+
+        return [
+            'found' => true,
+            'id' => $customer?->id,
+            'name' => $customer?->name ?: $name,
+            'phone' => $customer?->phone ?: $normalizedPhone,
+            'email' => $customer?->email ?: $email,
+            'gstin' => $customer?->gstin ?: $gstin,
+            'billing_address' => $billing['billing_address'],
+            'billing_city' => $billing['billing_city'],
+            'billing_state' => $billing['billing_state'],
+            'billing_pincode' => $billing['billing_pincode'],
+            'place_of_supply_state' => $billing['place_of_supply_state']
+                ?: ($commerce?->place_of_supply_state ?: null),
+            'radium_money_balance' => $this->radiumMoney->postedBalance(
+                $customer?->phone ?: $normalizedPhone,
+                $customer?->email ?: $email,
+            ),
+            'order_id' => $orderId,
+        ];
+    }
+
+    /**
+     * @return array{found: true, id: int, name: string, phone: string, email: ?string, gstin: ?string, billing_address: ?string, billing_city: ?string, billing_state: ?string, billing_pincode: ?string, place_of_supply_state: ?string, radium_money_balance: string}
      */
     private function payloadForCustomer(InventoryCustomer $customer): array
     {
@@ -104,7 +195,78 @@ final class PosCustomerLookupService
             'billing_state' => $snapshot['billing_state'],
             'billing_pincode' => $snapshot['billing_pincode'],
             'place_of_supply_state' => $snapshot['place_of_supply_state'],
+            'radium_money_balance' => $this->radiumMoney->postedBalance($customer->phone, $customer->email),
         ];
+    }
+
+    /**
+     * @return array{found: true, id: int|null, name: string, phone: string, email: ?string, gstin: ?string, billing_address: ?string, billing_city: ?string, billing_state: ?string, billing_pincode: ?string, place_of_supply_state: ?string, radium_money_balance: string, order_id: string}
+     */
+    private function payloadFromPosSale(InventorySale $sale, string $orderId): array
+    {
+        $customer = $sale->customer;
+        $structured = is_array($sale->billing_address_structured) ? $sale->billing_address_structured : [];
+        $phone = (string) ($customer?->phone ?? '');
+        $email = $customer?->email;
+        $name = (string) ($sale->buyer_name ?: $customer?->name ?: '');
+
+        if ($phone === '' || $name === '') {
+            return ['found' => false];
+        }
+
+        return [
+            'found' => true,
+            'id' => $customer?->id,
+            'name' => $name,
+            'phone' => $phone,
+            'email' => $email,
+            'gstin' => $sale->buyer_gstin ?: $customer?->gstin,
+            'billing_address' => $sale->billing_address ?: ($structured['line1'] ?? null),
+            'billing_city' => $structured['city'] ?? null,
+            'billing_state' => $structured['state'] ?? null,
+            'billing_pincode' => $structured['pincode'] ?? null,
+            'place_of_supply_state' => $sale->place_of_supply_state,
+            'radium_money_balance' => $this->radiumMoney->postedBalance($phone, $email),
+            'order_id' => $orderId,
+        ];
+    }
+
+    /**
+     * @return array{billing_address: ?string, billing_city: ?string, billing_state: ?string, billing_pincode: ?string, place_of_supply_state: ?string}
+     */
+    private function billingFromCommerceOrder(?CommerceOrder $commerce): array
+    {
+        if ($commerce === null) {
+            return $this->emptyBillingSnapshot();
+        }
+
+        $structured = is_array($commerce->billing_address_structured) ? $commerce->billing_address_structured : [];
+
+        return [
+            'billing_address' => $commerce->billing_address ?: ($structured['line1'] ?? null),
+            'billing_city' => $structured['city'] ?? null,
+            'billing_state' => $structured['state'] ?? $commerce->billing_state,
+            'billing_pincode' => $structured['pincode'] ?? null,
+            'place_of_supply_state' => $commerce->place_of_supply_state,
+        ];
+    }
+
+    /**
+     * @param  list<mixed>  $values
+     */
+    private function firstNonEmpty(array $values): ?string
+    {
+        foreach ($values as $value) {
+            if (! is_string($value) && ! is_numeric($value)) {
+                continue;
+            }
+            $trimmed = trim((string) $value);
+            if ($trimmed !== '') {
+                return $trimmed;
+            }
+        }
+
+        return null;
     }
 
     /**

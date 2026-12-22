@@ -96,6 +96,20 @@
                             · {{ $sale->payment_method }}
                         @endif
                     </div>
+                    @if((float) ($sale->wallet_amount ?? 0) > 0)
+                        <div class="small mt-2">
+                            Radium Money ₹{{ number_format((float) $sale->wallet_amount, 2) }}
+                            @php($walletRemaining = round((float) $sale->total - (float) $sale->wallet_amount, 2))
+                            @if($walletRemaining > 0.001)
+                                · Remaining ₹{{ number_format($walletRemaining, 2) }}
+                                @if($sale->payment_method)
+                                    via {{ $sale->payment_method }}
+                                @endif
+                            @else
+                                · Paid in full from wallet
+                            @endif
+                        </div>
+                    @endif
                     @if($sale->upiIntent)
                         <div class="small mt-2">
                             UPI {{ $sale->upiIntent->public_ref }}

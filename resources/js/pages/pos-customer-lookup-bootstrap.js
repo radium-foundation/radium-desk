@@ -31,5 +31,8 @@ if (root) {
             .filter(Boolean),
         selectedMessage: config.selectedMessage || undefined,
         noResultsMessage: config.noResultsMessage || undefined,
+        onCustomerApplied: typeof window.posOnCustomerApplied === 'function'
+            ? window.posOnCustomerApplied
+            : null,
     });
 }
