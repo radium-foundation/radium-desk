@@ -1,3 +1,10 @@
+## 4.2.227 — 2026-12-22 — Legacy Order Preview Cashfree + customer order ID (P2 / PR #712)
+
+- **P2 (PR #712):** Legacy Order Preview shows Cashfree order ID and customer order ID; RD-service lookup correlates customer-facing IDs with gateway IDs so device model and serial render when customer ID differs from Cashfree ID (e.g. RD218593 vs RD3379180).
+- **Migrations:** `DEPLOY_RUN_MIGRATIONS=0`. `DEPLOY_RUN_ROLE_PERMISSION_SEED=0`. No schema change.
+- Rollback target: **v4.2.226** / **`2e39f996`**.
+- Application merge (PR #712): **`7760350eff909b37f49ddc9bc2b73b2ef96d711d`** (includes feature **`1fc3ac38`**).
+
 ## 4.2.226 — 2026-12-21 — Evening Brief shorthand & order volume watchdog headers (P39 / PR #711)
 
 - **P39 (PR #711):** Compact Evening Brief health shorthand and order volume watchdog headers.
