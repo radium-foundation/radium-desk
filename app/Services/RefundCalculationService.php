@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Data\Refunds\RefundCalculationResult;
+use App\Enums\ApprovedRefundMethod;
 use App\Enums\RefundDeductionProfile;
 use App\Enums\RefundDifferenceReason;
 use App\Enums\RefundStatus;
 use App\Models\Order;
 use App\Models\RefundRequest;
+use App\Services\Orders\OrderPaymentTenderResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -15,11 +17,20 @@ class RefundCalculationService
 {
     public function __construct(
         private readonly RefundProfileRegistry $profileRegistry,
+        private readonly OrderPaymentTenderResolver $tenders,
     ) {}
 
     public function totalPaidAmount(Order $order): float
     {
-        return round((float) ($order->payment_amount ?? 0), 2);
+        $deskPaid = round((float) ($order->payment_amount ?? 0), 2);
+        $resolved = $this->tenders->resolve($order);
+        if ($resolved !== null && $resolved['walletTender'] >= 0.01) {
+            $combined = round($resolved['externalTender'] + $resolved['walletTender'], 2);
+
+            return min($resolved['orderTotal'], $combined);
+        }
+
+        return $deskPaid;
     }
 
     public function alreadyRefundedAmount(Order $order, ?RefundRequest $exclude = null): float
@@ -160,5 +171,65 @@ class RefundCalculationService
                 ]);
             }
         }
+    }
+
+    public function maximumExternalRefundable(Order $order, ?RefundRequest $exclude = null): float
+    {
+        $resolved = $this->tenders->resolve($order);
+        if ($resolved === null || $resolved['walletTender'] < 0.01) {
+            return $this->maximumRefundable($order, $exclude);
+        }
+
+        $alreadyExternal = $this->alreadyRefundedExternalAmount($order, $exclude);
+
+        return max(0, round($resolved['externalTender'] - $alreadyExternal, 2));
+    }
+
+    public function assertExternalRefundWithinCashfreeLeg(
+        Order $order,
+        float $refundAmount,
+        ?RefundRequest $exclude = null,
+    ): void {
+        $resolved = $this->tenders->resolve($order);
+        if ($resolved === null || ! $resolved['splitTender']) {
+            return;
+        }
+
+        $cap = min(
+            $this->maximumExternalRefundable($order, $exclude),
+            $this->maximumRefundable($order, $exclude),
+        );
+        if ($refundAmount > $cap + 0.001) {
+            throw ValidationException::withMessages([
+                'refund_amount' => 'Cashfree/OPM refund cannot exceed the external payment leg.',
+            ]);
+        }
+    }
+
+    public function isExternalRefundMethod(?ApprovedRefundMethod $method): bool
+    {
+        return $method !== null && $method !== ApprovedRefundMethod::Wallet;
+    }
+
+    private function alreadyRefundedExternalAmount(Order $order, ?RefundRequest $exclude = null): float
+    {
+        $query = $order->refundRequests()
+            ->whereIn('status', array_map(
+                fn (RefundStatus $status): string => $status->value,
+                array_filter(
+                    RefundStatus::cases(),
+                    fn (RefundStatus $status): bool => $status->countsTowardAlreadyRefunded(),
+                ),
+            ))
+            ->where(function ($inner): void {
+                $inner->whereNull('approved_refund_method')
+                    ->orWhere('approved_refund_method', '!=', ApprovedRefundMethod::Wallet->value);
+            });
+
+        if ($exclude !== null && $exclude->exists) {
+            $query->where('id', '!=', $exclude->id);
+        }
+
+        return round((float) $query->sum(DB::raw('COALESCE(refund_amount, amount)')), 2);
     }
 }

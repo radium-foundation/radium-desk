@@ -47,6 +47,7 @@ final class ChannelOrderIngestRequest
         public readonly ?array $shippingAddressStructured = null,
         public readonly ?array $parcel = null,
         public readonly array $tenders = [],
+        public readonly ?float $walletAmount = null,
     ) {}
 
     public function idempotencyKey(): string

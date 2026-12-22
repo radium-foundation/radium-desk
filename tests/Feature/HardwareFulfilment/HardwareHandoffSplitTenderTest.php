@@ -68,6 +68,29 @@ class HardwareHandoffSplitTenderTest extends TestCase
         $this->assertSame(0, HardwareFulfilmentPaymentEvidence::query()->count());
     }
 
+    public function test_wallet_amount_without_tenders_persists_wallet_tender(): void
+    {
+        $sourceId = 'RDE900812';
+        Order::query()->create([
+            'order_id' => $sourceId,
+            'product_name' => null,
+            'status' => 'active',
+            'cashfree_payment_id' => 'cf_pay_900812',
+            'payment_amount' => 2000,
+            'payment_method' => 'UPI',
+        ]);
+
+        $payload = $this->splitPayload($sourceId, cashfreeAmount: 2000, walletAmount: 499, cashfreeReference: 'cf_pay_900812');
+        unset($payload['tenders']);
+        $payload['wallet_amount'] = 499;
+
+        $this->isolated->run(identifier: $sourceId, step: 'ingest', payload: $payload);
+
+        $order = CommerceOrder::query()->where('source_id', $sourceId)->firstOrFail();
+        $this->assertSame('2499.00', $order->order_value);
+        $this->assertSame('499.00', $order->wallet_tender_amount);
+    }
+
     public function test_split_tender_persists_wallet_and_keeps_cashfree_and_line_intact(): void
     {
         $sourceId = 'RDE900802';

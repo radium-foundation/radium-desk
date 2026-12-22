@@ -272,6 +272,8 @@ class ChannelIngestPayloadHasher
         $tenders = (new HardwareHandoffTenderContract)->canonical($request);
         if ($tenders !== []) {
             $canonical['tenders'] = $tenders;
+        } elseif ($request->walletAmount !== null && $request->walletAmount >= 0.01) {
+            $canonical['wallet_amount'] = round($request->walletAmount, 2);
         }
 
         return $canonical;
