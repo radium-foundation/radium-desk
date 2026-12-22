@@ -121,10 +121,6 @@
             </section>
         @endunless
 
-        @include('customer-360.partials.customer-order-history', [
-            'customerOrderHistory' => $customerOrderHistory ?? null,
-        ])
-
         <section class="c360-stitch-card" data-c360-stitch-card="payment" data-customer-360-section="payment">
             <h3 class="c360-stitch-card-title">Payment & invoice</h3>
             @if($order && filled($referenceNumber))
@@ -195,6 +191,10 @@
                 </details>
             @endif
         </section>
+
+        @include('customer-360.partials.customer-order-history', [
+            'customerOrderHistory' => $customerOrderHistory ?? null,
+        ])
 
         @if($isHardwareOrder)
             <section class="c360-stitch-card" data-c360-stitch-card="shipment" data-customer-360-section="shipment">
