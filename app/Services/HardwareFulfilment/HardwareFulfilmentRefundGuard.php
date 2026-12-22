@@ -41,6 +41,12 @@ final class HardwareFulfilmentRefundGuard
             $fresh->setRelation('commerceOrder', $commerce);
         }
 
+        if ($fresh->state?->isPostRtoResolution() === true) {
+            throw ValidationException::withMessages([
+                'fulfilment' => 'This RTO fulfilment is closed. Forward hardware actions are blocked.',
+            ]);
+        }
+
         $preShipmentStopped = $fresh->state === HardwareFulfilmentState::CancelledPreShipment
             || ($commerce !== null && $commerce->hardware_fulfilment_blocked_at !== null);
         $refund = self::blockingRefund($fresh);

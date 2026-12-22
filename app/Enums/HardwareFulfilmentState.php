@@ -17,6 +17,8 @@ enum HardwareFulfilmentState: string
     case RetryPending = 'retry_pending';
     case CancelledHistoricalDuplicate = 'cancelled_historical_duplicate';
     case CancelledPreShipment = 'cancelled_pre_shipment';
+    case RtoReplacementClosed = 'rto_replacement_closed';
+    case RtoClosedNoReship = 'rto_closed_no_reship';
 
     /**
      * Owner-locked hardware sequence. SERIALS_ALLOCATED precedes INVOICE_ISSUED.
@@ -50,13 +52,19 @@ enum HardwareFulfilmentState: string
             self::AwbAssigned => 6,
             self::Shipped => 7,
             self::Synced => 8,
-            self::Failed, self::RetryPending, self::CancelledHistoricalDuplicate, self::CancelledPreShipment => -1,
+            self::Failed, self::RetryPending, self::CancelledHistoricalDuplicate, self::CancelledPreShipment, self::RtoReplacementClosed, self::RtoClosedNoReship => -1,
         };
     }
 
     public function isTerminal(): bool
     {
-        return in_array($this, [self::Synced, self::CancelledHistoricalDuplicate, self::CancelledPreShipment], true);
+        return in_array($this, [
+            self::Synced,
+            self::CancelledHistoricalDuplicate,
+            self::CancelledPreShipment,
+            self::RtoReplacementClosed,
+            self::RtoClosedNoReship,
+        ], true);
     }
 
     /**
@@ -71,17 +79,24 @@ enum HardwareFulfilmentState: string
             self::Paid => [self::Ingested, self::CancelledPreShipment, self::Failed, self::RetryPending],
             self::Ingested => [self::ReadyForFulfilment, self::CancelledPreShipment, self::Failed, self::RetryPending],
             self::ReadyForFulfilment => [self::SerialsAllocated, self::CancelledPreShipment, self::Failed, self::RetryPending],
-            self::SerialsAllocated => [self::InvoiceIssued, self::Failed, self::RetryPending, self::CancelledHistoricalDuplicate],
-            self::InvoiceIssued => [self::ShipmentCreated, self::Failed, self::RetryPending, self::CancelledHistoricalDuplicate],
-            self::ShipmentCreated => [self::AwbAssigned, self::Failed, self::RetryPending, self::CancelledHistoricalDuplicate],
-            self::AwbAssigned => [self::Shipped, self::Failed, self::RetryPending],
+            self::SerialsAllocated => [self::InvoiceIssued, self::Failed, self::RetryPending, self::CancelledHistoricalDuplicate, self::RtoReplacementClosed, self::RtoClosedNoReship],
+            self::InvoiceIssued => [self::ShipmentCreated, self::Failed, self::RetryPending, self::CancelledHistoricalDuplicate, self::RtoReplacementClosed, self::RtoClosedNoReship],
+            self::ShipmentCreated => [self::AwbAssigned, self::Failed, self::RetryPending, self::CancelledHistoricalDuplicate, self::RtoReplacementClosed, self::RtoClosedNoReship],
+            self::AwbAssigned => [self::Shipped, self::Failed, self::RetryPending, self::RtoReplacementClosed, self::RtoClosedNoReship],
             self::Shipped => [self::Synced, self::Failed, self::RetryPending],
             self::Synced => [self::Synced, self::Failed, self::RetryPending],
             self::Failed => [self::RetryPending],
             self::RetryPending => [self::Failed],
             self::CancelledHistoricalDuplicate => [],
             self::CancelledPreShipment => [],
+            self::RtoReplacementClosed => [],
+            self::RtoClosedNoReship => [],
         };
+    }
+
+    public function isPostRtoResolution(): bool
+    {
+        return in_array($this, [self::RtoReplacementClosed, self::RtoClosedNoReship], true);
     }
 
     public function canTransitionTo(self $next): bool

@@ -73,6 +73,7 @@ use App\Http\Controllers\Inventory\BranchController as InventoryBranchController
 use App\Http\Controllers\Inventory\HardwareFulfilmentBulkDocumentsController as InventoryHardwareFulfilmentBulkDocumentsController;
 use App\Http\Controllers\Inventory\HardwareFulfilmentBulkDownloadController as InventoryHardwareFulfilmentBulkDownloadController;
 use App\Http\Controllers\Inventory\HardwareFulfilmentConsolidatedManifestController as InventoryHardwareFulfilmentConsolidatedManifestController;
+use App\Http\Controllers\Inventory\HardwareFulfilmentPostRtoController as InventoryHardwareFulfilmentPostRtoController;
 use App\Http\Controllers\Inventory\HardwareFulfilmentReturnSerialController as InventoryHardwareFulfilmentReturnSerialController;
 use App\Http\Controllers\Inventory\HardwareFulfilmentSerialController as InventoryHardwareFulfilmentSerialController;
 use App\Http\Controllers\Inventory\InterBranchTransferController;
@@ -885,6 +886,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('hardware-fulfilments/awaiting/{order}/open', [InventoryHardwareFulfilmentSerialController::class, 'storeOpen'])->name('hardware-fulfilments.awaiting.open');
         Route::get('hardware-fulfilments/{fulfilment}', [InventoryHardwareFulfilmentSerialController::class, 'show'])->name('hardware-fulfilments.show');
         Route::post('hardware-fulfilments/{fulfilment}/return-serials', [InventoryHardwareFulfilmentReturnSerialController::class, 'store'])->name('hardware-fulfilments.return-serials.store');
+        Route::post('hardware-fulfilments/{fulfilment}/post-rto/replacement-close', [InventoryHardwareFulfilmentPostRtoController::class, 'storeReplacement'])->name('hardware-fulfilments.post-rto.replacement-close');
+        Route::post('hardware-fulfilments/{fulfilment}/post-rto/no-reship-close', [InventoryHardwareFulfilmentPostRtoController::class, 'storeNoReship'])->name('hardware-fulfilments.post-rto.no-reship-close');
         Route::get('hardware-fulfilments/{fulfilment}/action-dialog', [InventoryHardwareFulfilmentSerialController::class, 'actionDialog'])->name('hardware-fulfilments.action-dialog');
         Route::get('hardware-fulfilments/{fulfilment}/serials/search', [InventoryHardwareFulfilmentSerialController::class, 'search'])->name('hardware-fulfilments.serials.search');
         Route::post('hardware-fulfilments/{fulfilment}/ready', [InventoryHardwareFulfilmentSerialController::class, 'storeReady'])->name('hardware-fulfilments.ready.store');

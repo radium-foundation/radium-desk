@@ -53,6 +53,7 @@ use App\Services\HardwareFulfilment\HardwareOpenFulfilmentAssigneeFilter;
 use App\Services\HardwareFulfilment\HardwareOpenFulfilmentQueue;
 use App\Services\HardwareFulfilment\HardwareOpenFulfilmentWaitingReasonFilter;
 use App\Services\HardwareFulfilment\HardwarePhysicalStockCommitment;
+use App\Services\HardwareFulfilment\HardwarePostRtoActionEligibility;
 use App\Services\HardwareFulfilment\HardwareReturnSerialReleaseEligibility;
 use App\Services\HardwareFulfilment\HardwareSerialAllocationService;
 use App\Services\HardwareFulfilment\HardwareShipmentCourierOptionsService;
@@ -65,6 +66,7 @@ use App\Services\CustomerCorrection\CustomerCorrectionEligibilityService;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\StatutoryInvoice\BuyerGstin;
 use App\Support\HardwareFulfilment\HardwareFulfilmentAccess;
+use App\Support\HardwareFulfilment\HardwarePostRtoActionAccess;
 use App\Support\HardwareFulfilment\HardwareReturnSerialReleaseAccess;
 use App\Support\Inventory\InventoryBranchScope;
 use Illuminate\Http\JsonResponse;
@@ -404,7 +406,12 @@ class HardwareFulfilmentSerialController extends Controller
         ]);
     }
 
-    public function show(Request $request, HardwareFulfilment $fulfilment, HardwareReturnSerialReleaseEligibility $returnRelease): View
+    public function show(
+        Request $request,
+        HardwareFulfilment $fulfilment,
+        HardwareReturnSerialReleaseEligibility $returnRelease,
+        HardwarePostRtoActionEligibility $postRto,
+    ): View
     {
         $this->assertCanOperateFulfilment($request, $fulfilment);
         $fulfilment->load([
@@ -457,6 +464,9 @@ class HardwareFulfilmentSerialController extends Controller
             'canReceiveReturn' => HardwareReturnSerialReleaseAccess::allows($request->user())
                 && $returnRelease->isEligible($fulfilment),
             'receiveReturnSerials' => $returnRelease->allocatedSerials($fulfilment),
+            'canPostRtoActions' => HardwarePostRtoActionAccess::allows($request->user())
+                && $postRto->isEligible($fulfilment),
+            'postRtoSerialRequirements' => $postRto->isEligible($fulfilment) ? $requirements : [],
         ]);
     }
 
