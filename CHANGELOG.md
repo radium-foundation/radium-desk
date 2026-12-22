@@ -1,3 +1,10 @@
+## 4.2.232 — 2026-12-22 — Customer 360 order-history render + POS catalog-inclusive add-to-cart (P14 hotfix)
+
+- **P14:** Fix Customer 360 drawer 500 when **Order history** renders ISO-8601 `order_date` strings from `CustomerOrderHistoryService` (POS + service rows) through `AppDateFormatter::date()`.
+- **P14:** POS counter add-to-cart treats catalog **selling price as GST-inclusive** — new lines back-calculate ex-GST **Price** via `PosRetailInclusiveLineGst` (e.g. ₹599 → ₹507.63 + ₹91.37 tax = ₹599 total).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.231** / **`bdd3f2cd`**.
+
 ## 4.2.231 — 2026-12-22 — POS GST-inclusive line, Shiprocket dispatch, C360 POS history (P12 / PR #716)
 
 - **P12 (PR #716):** POS counter **Line (incl. GST)** two-way sync with ex-GST **Price** (paise-safe `PosRetailInclusiveLineGst`); completed POS sales **Ship via Shiprocket** from sale detail (AWB, label, tracking refresh); Customer 360 **Order history** includes POS product sales by phone/email.

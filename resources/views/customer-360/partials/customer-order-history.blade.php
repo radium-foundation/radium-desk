@@ -30,7 +30,15 @@
                                         <span class="fw-semibold">{{ $row['order_id'] }}</span>
                                     @endif
                                 </td>
-                                <td class="small">{{ filled($row['order_date'] ?? null) ? \App\Support\AppDateFormatter::date($row['order_date']) : '—' }}</td>
+                                <td class="small">
+                                    @php
+                                        $rawOrderDate = $row['order_date'] ?? null;
+                                        $orderDateForDisplay = $rawOrderDate instanceof \Carbon\CarbonInterface
+                                            ? $rawOrderDate
+                                            : (filled($rawOrderDate) ? \Illuminate\Support\Carbon::parse($rawOrderDate) : null);
+                                    @endphp
+                                    {{ $orderDateForDisplay !== null ? \App\Support\AppDateFormatter::date($orderDateForDisplay) : '—' }}
+                                </td>
                                 <td class="small">{{ $row['product_service'] ?? '—' }}</td>
                                 <td class="small font-monospace">{{ $row['serial_number'] ?? '—' }}</td>
                                 <td class="small">
