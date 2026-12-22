@@ -1,3 +1,11 @@
+## 4.2.231 — 2026-12-22 — POS GST-inclusive line, Shiprocket dispatch, C360 POS history (P12 / PR #716)
+
+- **P12 (PR #716):** POS counter **Line (incl. GST)** two-way sync with ex-GST **Price** (paise-safe `PosRetailInclusiveLineGst`); completed POS sales **Ship via Shiprocket** from sale detail (AWB, label, tracking refresh); Customer 360 **Order history** includes POS product sales by phone/email.
+- **Migrations:** `2026_12_22_150000_add_inventory_sale_id_to_shipments_table`; `2026_12_22_150001_allow_shipments_without_commerce_order_for_pos` (nullable `shipments.commerce_order_id`, unique `inventory_sale_id`).
+- **DB backup:** fresh verified backup required before migrate (medium-risk).
+- Rollback target: **v4.2.230** / **`0b0f5ec0b`**.
+- Application merge (PR #716): **`aa733f23e652f20ce024f97595dbe1b309841bf7`** (feature **`f5b06d27c`**).
+
 ## 4.2.230 — 2026-12-22 — Post-RTO hardware fulfilment close actions (P10 / PR #715)
 
 - **P10 (PR #715):** Post-RTO hardware actions on fulfilments stuck in Needs Action / Awaiting Serial after RTO return serial release: **Allocate Replacement Serial & Close** (deduct branch stock, preserve `invoice_serials`) and **Close RTO — No Reship** (required reason, no stock change). Terminal states `rto_replacement_closed` / `rto_closed_no_reship`; metadata audit only.
