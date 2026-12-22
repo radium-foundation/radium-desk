@@ -1,3 +1,9 @@
+## 4.2.235 — 2026-12-22 — Storefront read-only customer POS orders API (P18)
+
+- **P18:** Authenticated spoke integration **`GET /api/integrations/v1/customer-pos-orders`** (Bearer / `X-Desk-Token`) returns completed POS product sales for a customer `phone` and/or `email` with line items, serials, payment summary (incl. Radium Money), Shiprocket tracking, and 60-minute signed statutory GST invoice PDF URLs.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.234** / **`5b345b28`**.
+
 ## 4.2.234 — 2026-12-22 — POS counter price/line typing without cart re-render (P15)
 
 - **P15:** POS cart **Price** and GST-inclusive **Line** inputs update sibling fields and checkout totals in-place on `input` (no `renderCart()` / focus loss); `toFixed(2)` formatting runs on `blur` only.
