@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\HardwareFulfilmentStatusController;
 use App\Http\Controllers\Api\Integrations\CustomerCommunicationIngestController;
+use App\Http\Controllers\Api\Integrations\StorefrontCustomerPosOrdersController;
+use App\Http\Controllers\Api\Integrations\StorefrontPosSaleStatutoryInvoicePdfController;
 use App\Http\Controllers\Api\V1\ChannelOrderIngestController;
 use App\Http\Controllers\Webhooks\BonvoiceWebhookController;
 use App\Http\Controllers\Webhooks\CashfreeWebhookController;
@@ -48,4 +50,14 @@ Route::middleware('spoke.integration')
     ->group(function (): void {
         Route::post('customer-communications', [CustomerCommunicationIngestController::class, 'store'])
             ->name('api.integrations.v1.customer-communications.store');
+
+        Route::get('customer-pos-orders', [StorefrontCustomerPosOrdersController::class, 'index'])
+            ->name('api.integrations.v1.customer-pos-orders.index');
     });
+
+Route::get(
+    'integrations/v1/storefront-pos-sales/{sale}/statutory-invoice-pdf',
+    StorefrontPosSaleStatutoryInvoicePdfController::class,
+)
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('api.integrations.v1.storefront-pos-sales.statutory-invoice-pdf');
