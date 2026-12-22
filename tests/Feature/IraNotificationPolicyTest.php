@@ -198,6 +198,7 @@ class IraNotificationPolicyTest extends TestCase
             assignee: $assignee,
             actor: $admin,
             auditContext: ['assignment_method' => 'manual'],
+            assignmentOrigin: \App\Enums\AssignmentOrigin::Manual,
         );
 
         $this->assertSame($assignee->id, $result->assigned_to_user_id);
