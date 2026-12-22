@@ -152,6 +152,21 @@ export const formatPreviewFieldValue = (label, value, preview = {}) => {
     return formatPreviewDisplayValue(value);
 };
 
+const legacyPreviewCustomerOrderIdField = (preview = {}) => {
+    const customerOrderId = preview.customer_order_id;
+    const orderId = preview.order_id;
+
+    if (! customerOrderId || ! orderId) {
+        return [];
+    }
+
+    if (String(customerOrderId).toLowerCase() === String(orderId).toLowerCase()) {
+        return [];
+    }
+
+    return [['Customer Order ID', customerOrderId]];
+};
+
 export const buildLegacyPreviewSections = (preview = {}) => {
     const sections = [
         {
@@ -161,6 +176,7 @@ export const buildLegacyPreviewSections = (preview = {}) => {
                     ? [['Order type', preview.order_type_label ?? preview.order_type]]
                     : []),
                 ['Order ID', preview.order_id],
+                ...legacyPreviewCustomerOrderIdField(preview),
                 ['Order date', preview.legacy_order_date],
                 ['Status', preview.legacy_order_status],
                 ...previewField('Order year', preview.purchase_year),
@@ -196,6 +212,7 @@ export const buildLegacyPreviewSections = (preview = {}) => {
                     ? [['Payment status', preview.payment_status ?? null, preview]]
                     : []),
                 ...previewField('Payment method', preview.payment_method),
+                ...previewField('Cashfree Order ID', preview.cashfree_order_id),
                 ...previewField('Amount paid', preview.payment_amount_display ?? preview.payment_amount),
             ],
         },

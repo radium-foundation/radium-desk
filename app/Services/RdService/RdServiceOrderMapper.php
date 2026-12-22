@@ -51,13 +51,15 @@ class RdServiceOrderMapper
 
         $this->assertCorrelationMatches($data, $rdOrder, $expectedOrderId);
 
-        $mapped = $this->adminMapper->map($payload, $expectedOrderId);
+        $mapped = $this->adminMapper->map($payload);
 
-        return $this->overlaySnapshot(
+        $enrichment = $this->overlaySnapshot(
             $mapped,
             is_array($data['snapshot'] ?? null) ? $data['snapshot'] : [],
             is_array($data['order'] ?? null) ? $data['order'] : [],
         );
+
+        return $this->applyCorrelationIds($enrichment, $data, $rdOrder);
     }
 
     /**
@@ -67,22 +69,58 @@ class RdServiceOrderMapper
     private function assertCorrelationMatches(array $data, array $rdOrder, string $expectedOrderId): void
     {
         $correlation = is_array($data['correlation'] ?? null) ? $data['correlation'] : [];
+        $candidates = [
+            $correlation['customer_order_id'] ?? null,
+            $correlation['rdorderid'] ?? null,
+            $correlation['cashfree_order_id'] ?? null,
+            $rdOrder['rdorderid'] ?? null,
+            $rdOrder['order_id'] ?? null,
+        ];
 
-        $responseOrderId = $correlation['rdorderid']
-            ?? $correlation['cashfree_order_id']
-            ?? $rdOrder['rdorderid']
-            ?? $rdOrder['order_id']
-            ?? null;
+        $normalizedExpected = trim($expectedOrderId);
+        $hasCandidate = false;
 
-        if (! is_string($responseOrderId) || trim($responseOrderId) === '') {
+        foreach ($candidates as $candidate) {
+            if (! is_string($candidate) || trim($candidate) === '') {
+                continue;
+            }
+
+            $hasCandidate = true;
+
+            if (strcasecmp(trim($candidate), $normalizedExpected) === 0) {
+                return;
+            }
+        }
+
+        if (! $hasCandidate) {
             return;
         }
 
-        if (strcasecmp(trim($responseOrderId), trim($expectedOrderId)) !== 0) {
-            throw new RadiumBoxOrderNotFoundException(
-                'RDService returned data for a different order.',
-            );
-        }
+        throw new RadiumBoxOrderNotFoundException(
+            'RDService returned data for a different order.',
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $rdOrder
+     */
+    private function applyCorrelationIds(
+        RadiumBoxOrderEnrichment $enrichment,
+        array $data,
+        array $rdOrder,
+    ): RadiumBoxOrderEnrichment {
+        $correlation = is_array($data['correlation'] ?? null) ? $data['correlation'] : [];
+
+        $cashfreeOrderId = $this->adminMapper->normalizeOptionalString($correlation['cashfree_order_id'] ?? null)
+            ?? $this->adminMapper->normalizeOptionalString($correlation['rdorderid'] ?? null)
+            ?? $this->adminMapper->normalizeOptionalString($rdOrder['rdorderid'] ?? null)
+            ?? $this->adminMapper->normalizeOptionalString($rdOrder['order_id'] ?? null);
+
+        $customerOrderId = $this->adminMapper->normalizeOptionalString($correlation['customer_order_id'] ?? null)
+            ?? $this->adminMapper->normalizeOptionalString($rdOrder['rdorderid'] ?? null);
+
+        return $enrichment->withOrderCorrelationIds($cashfreeOrderId, $customerOrderId);
     }
 
     /**
@@ -161,6 +199,8 @@ class RdServiceOrderMapper
             productSku: $mapped->productSku
                 ?? $this->adminMapper->normalizeOptionalString($snapshot['product_sku'] ?? null),
             deliveryAddress: $deliveryAddress,
+            cashfreeOrderId: $mapped->cashfreeOrderId,
+            customerOrderId: $mapped->customerOrderId,
         );
     }
 
