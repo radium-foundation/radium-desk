@@ -266,7 +266,9 @@ class BonvoiceLiveCallAssistService
                 return;
             }
 
-            $agent->notify(new IncomingCallAssistNotification($alert));
+            if (config('desk_notification_routing.ivr_persistent_bell_enabled')) {
+                $agent->notify(new IncomingCallAssistNotification($alert));
+            }
         } catch (Throwable $exception) {
             Log::error('[BonVoice Live Call Assist] Notification failed', [
                 'call_id' => $alert->call_id,
@@ -294,11 +296,13 @@ class BonvoiceLiveCallAssistService
             interaction: is_array($payload['interaction'] ?? null) ? $payload['interaction'] : null,
         );
 
+        $persistHistory = (bool) config('desk_notification_routing.ivr_persistent_bell_enabled');
+
         $this->operatorAlertDispatcher->dispatch(
             alert: $operatorAlert,
             recipients: $agent,
             historyNotification: $historyNotification,
-            persistHistory: true,
+            persistHistory: $persistHistory,
             deliverTelegram: true,
             telegramMessage: $this->incomingCallTelegramMessageBuilder->build(
                 $alert,

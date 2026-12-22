@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\Notification as NotificationFacade;
 
 class OperationalAlertDispatcher
 {
+    public function __construct(
+        private readonly NotificationRecipientResolver $recipientResolver,
+    ) {}
     /**
      * @param  class-string<Notification>  $notificationClass
      */
@@ -24,6 +27,7 @@ class OperationalAlertDispatcher
         string $dedupeKey,
         string $notificationClass,
         ?int $actorUserId = null,
+        ?Collection $forcedRecipients = null,
     ): void {
         if ($dedupeKey === '') {
             return;
@@ -39,7 +43,7 @@ class OperationalAlertDispatcher
             return;
         }
 
-        $recipients = $this->resolveRecipients($type, $actorUserId);
+        $recipients = $forcedRecipients ?? $this->resolveRecipients($type, $actorUserId);
 
         if ($recipients->isEmpty()) {
             return;
@@ -61,6 +65,14 @@ class OperationalAlertDispatcher
      */
     public function resolveRecipients(OperationalAlertType $type, ?int $actorUserId = null): Collection
     {
+        $routingConfigKey = config('desk_notification_routing.operational_alerts.'.$type->value);
+        if (is_string($routingConfigKey) && $routingConfigKey !== '') {
+            $routed = $this->recipientResolver->activeUsersForEmails(config($routingConfigKey, []));
+            if ($routed->isNotEmpty()) {
+                return $this->filterActorFromRecipients($routed, $type, $actorUserId);
+            }
+        }
+
         $configuredRoles = config('operational_role_alerts.roles.'.$type->value, []);
         $fallbackRoles = config('operational_role_alerts.fallback_roles', []);
         $roleNames = array_values(array_unique(array_merge(
@@ -74,7 +86,7 @@ class OperationalAlertDispatcher
 
         $excluded = config('operational_role_alerts.excluded_roles', []);
 
-        return User::query()
+        $recipients = User::query()
             ->where('is_active', true)
             ->whereHas('roles', fn ($query) => $query->whereIn('name', $roleNames))
             ->whereDoesntHave('roles', function ($query) use ($excluded): void {
@@ -82,7 +94,21 @@ class OperationalAlertDispatcher
                     $query->whereIn('name', $excluded);
                 }
             })
-            ->get()
+            ->get();
+
+        return $this->filterActorFromRecipients($recipients, $type, $actorUserId);
+    }
+
+    /**
+     * @param  Collection<int, User>  $recipients
+     * @return Collection<int, User>
+     */
+    private function filterActorFromRecipients(
+        Collection $recipients,
+        OperationalAlertType $type,
+        ?int $actorUserId,
+    ): Collection {
+        return $recipients
             ->filter(function (User $user) use ($type, $actorUserId): bool {
                 if ($actorUserId !== null && (int) $user->id === $actorUserId) {
                     return false;
@@ -140,9 +166,10 @@ class OperationalAlertDispatcher
         string $dedupeKey,
         string $notificationClass,
         ?int $actorUserId = null,
+        ?Collection $forcedRecipients = null,
     ): void {
         try {
-            $this->dispatch($type, $notification, $dedupeKey, $notificationClass, $actorUserId);
+            $this->dispatch($type, $notification, $dedupeKey, $notificationClass, $actorUserId, $forcedRecipients);
         } catch (\Throwable $exception) {
             Log::warning('operational_role_alert.dispatch_failed', [
                 'alert_type' => $type->value,

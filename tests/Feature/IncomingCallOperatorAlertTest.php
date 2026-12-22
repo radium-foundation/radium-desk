@@ -45,6 +45,7 @@ class IncomingCallOperatorAlertTest extends TestCase
             'operator_alerts.desktop_enabled' => true,
             'operator_alerts.sound_enabled' => true,
             'services.telegram.bot_token' => 'test-bot-token',
+            'desk_notification_routing.ivr_persistent_bell_enabled' => false,
         ]);
 
         Carbon::setTestNow(Carbon::parse('2026-07-18 10:15:00', 'Asia/Kolkata'));
@@ -77,7 +78,7 @@ class IncomingCallOperatorAlertTest extends TestCase
             eventId: 'evt-oa-known-001',
         ))->assertOk();
 
-        Notification::assertSentToTimes($agent, IncomingCallAssistNotification::class, 1);
+        Notification::assertNotSentTo($agent, IncomingCallAssistNotification::class);
         Event::assertDispatched(OperatorAlertRaised::class, function (OperatorAlertRaised $event) use ($agent): bool {
             $payload = $event->broadcastWith();
 
@@ -103,7 +104,10 @@ class IncomingCallOperatorAlertTest extends TestCase
 
     public function test_flag_disabled_keeps_legacy_notify_path_without_operator_alert_or_telegram(): void
     {
-        config(['operator_alerts.enabled' => false]);
+        config([
+            'operator_alerts.enabled' => false,
+            'desk_notification_routing.ivr_persistent_bell_enabled' => false,
+        ]);
 
         Notification::fake();
         Event::fake([OperatorAlertRaised::class]);
@@ -117,7 +121,7 @@ class IncomingCallOperatorAlertTest extends TestCase
             eventId: 'evt-oa-legacy-001',
         ))->assertOk();
 
-        Notification::assertSentTo($agent, IncomingCallAssistNotification::class);
+        Notification::assertNotSentTo($agent, IncomingCallAssistNotification::class);
         Event::assertNotDispatched(OperatorAlertRaised::class);
         Http::assertNothingSent();
     }
@@ -147,7 +151,7 @@ class IncomingCallOperatorAlertTest extends TestCase
             eventId: 'evt-oa-dup-2',
         ))->assertOk();
 
-        Notification::assertSentToTimes($agent, IncomingCallAssistNotification::class, 1);
+        Notification::assertNotSentTo($agent, IncomingCallAssistNotification::class);
         Event::assertDispatchedTimes(OperatorAlertRaised::class, 1);
         Http::assertSentCount(1);
         $this->assertDatabaseHas('bonvoice_call_alerts', [
@@ -172,12 +176,12 @@ class IncomingCallOperatorAlertTest extends TestCase
             eventId: 'evt-oa-no-tg-001',
         ))->assertOk();
 
-        Notification::assertSentToTimes($agent, IncomingCallAssistNotification::class, 1);
+        Notification::assertNotSentTo($agent, IncomingCallAssistNotification::class);
         Event::assertDispatchedTimes(OperatorAlertRaised::class, 1);
         Http::assertNothingSent();
     }
 
-    public function test_history_notification_created_suppresses_desktop_when_operator_alerts_enabled(): void
+    public function test_persistent_bell_disabled_skips_notification_created_event(): void
     {
         Event::fake([OperatorAlertRaised::class, NotificationCreated::class]);
         Http::fake([
@@ -196,11 +200,7 @@ class IncomingCallOperatorAlertTest extends TestCase
         ))->assertOk();
 
         Event::assertDispatched(OperatorAlertRaised::class);
-        Event::assertDispatched(NotificationCreated::class, function (NotificationCreated $event): bool {
-            return $event->suppressDesktopNotification === true
-                && $event->bellHtml !== ''
-                && $event->title !== '';
-        });
+        Event::assertNotDispatched(NotificationCreated::class);
     }
 
     private function createTelegramAgentWithKnownCustomer(): User

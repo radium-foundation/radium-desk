@@ -981,6 +981,10 @@ class ServiceCaseAssignmentService
             return;
         }
 
+        if ((int) $assignee->id === (int) $actor->id) {
+            return;
+        }
+
         if ($this->shouldSendDeskAssignmentNotification($incident)) {
             if ($event === 'service_case.assigned') {
                 $assignee->notify(new ServiceCaseAssignedNotification($incident, $actor));

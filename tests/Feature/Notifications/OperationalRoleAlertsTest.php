@@ -53,6 +53,12 @@ class OperationalRoleAlertsTest extends TestCase
 
     public function test_operational_alerts_route_only_to_configured_roles(): void
     {
+        config([
+            'desk_notification_routing.low_stock_emails' => [],
+            'desk_notification_routing.operational_alerts.low_stock' => null,
+            'desk_notification_routing.shiprocket_rto_emails' => [],
+        ]);
+
         $agent = $this->userWithRole(RolePermissionSeeder::ROLE_AGENT);
         $hardware = $this->userWithRole(RolePermissionSeeder::ROLE_HARDWARE_TEAM);
         $opsAdmin = $this->userWithRole(RolePermissionSeeder::ROLE_OPERATIONS_ADMIN);
@@ -132,7 +138,10 @@ class OperationalRoleAlertsTest extends TestCase
 
         Cache::flush();
 
-        app(OperationalAlertHooks::class)->acplApiFailure('wallet', 'Wallet sync failed');
+        $hooks = app(OperationalAlertHooks::class);
+        $hooks->acplApiFailure('wallet', 'Wallet sync failed');
+        $hooks->acplApiFailure('wallet', 'Wallet sync failed');
+        $hooks->acplApiFailure('wallet', 'Wallet sync failed');
 
         $row = $admin->notifications()->first();
         $this->assertNotNull($row);
