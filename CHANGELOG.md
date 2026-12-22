@@ -1,3 +1,13 @@
+## 4.2.229 — 2026-12-22 — POS order lookup + Radium Money wallet (P7 / PR #714)
+
+- **P7 (PR #714):** POS Retail Counter customer fetch by previous Order ID (RBP/RD/RDS/POS) or phone; auto-fill billing/GST; live Radium Money balance; full or split wallet payment with Cash/HDFC/INDUS/Unpaid; server-side wallet debit with sale; finance journal integration.
+- **Migrations:**  —  (nullable , ; finance account **2100** Radium Money Wallet Liability if missing).
+- **Seeder:** .
+- **DB backup:** **** () before migration.
+- **Pre-RIP:** **** (live **** / ).
+- Rollback target: **v4.2.228** / ****.
+- Application merge (PR #714): ****.
+
 ## 4.2.228 — 2026-12-22 — Split-tender PSC wallet refund cap (P5 / PR #713)
 
 - **P5 (PR #713):** Permanent split-tender pre-shipment cancellation and wallet refund cap: infer wallet tender when `commerce_orders.wallet_tender_amount` is NULL; wallet refunds may use combined paid total; Cashfree/OPM stays capped at external leg; channel ingest persists storefront wallet/tenders into `wallet_tender_amount`.
