@@ -226,7 +226,9 @@ class Order extends Model
 
     public function isAgentCorrectableIdentityOrder(): bool
     {
-        return $this->isRemoteSupportOrder();
+        return ($this->isCashfreeVerified() || $this->isLegacyImported())
+            && ! $this->isInquiryOrder()
+            && ! $this->isProductOrder();
     }
 
     /**

@@ -1,3 +1,9 @@
+## 4.2.238 — 2026-12-22 — Correct Device Identity on legacy imported service orders (P22)
+
+- **P22:** Customer 360 **Correct Device Identity** is available for legacy imported RD service orders (`legacy_source` set, no Cashfree payment id) with the same agent permission, live serial validation, model-switch confirmation, and audit trail as Cashfree-paid orders; inquiry, hardware, and unpaid non-legacy orders stay blocked.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.237** / **`4c1f1f09`**.
+
 ## 4.2.237 — 2026-12-22 — High-signal notification routing matrix + IVR bell cleanup (P19)
 
 - Config-backed recipient routing for refund manual review, late-login blocks, low stock, and Shiprocket RTO; ACPL sync-failure alerts debounce until repeated failures in a rolling window.
