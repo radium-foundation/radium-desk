@@ -120,12 +120,39 @@ class ChannelIngestPayloadValidator
             billingAddressStructured: $billingComposed['structured'],
             shippingAddressStructured: $shippingComposed['structured'],
             parcel: $this->structuredParcel($data['parcel'] ?? $payload['parcel'] ?? null),
-            tenders: $this->tenders->parse($data['tenders'] ?? $payload['tenders'] ?? null),
+            tenders: $this->resolveIngestTenders($data, $payload, $lines),
+            walletAmount: $this->nullableFloat($data['wallet_amount'] ?? $payload['wallet_amount'] ?? null),
         );
 
         $this->tenders->assertPayload($request);
 
         return $request;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $payload
+     * @param  list<ChannelOrderLineDraft>  $lines
+     * @return list<\App\Services\ChannelIngest\Data\ChannelOrderTenderDraft>
+     */
+    private function resolveIngestTenders(array $data, array $payload, array $lines): array
+    {
+        $tenders = $this->tenders->parse($data['tenders'] ?? $payload['tenders'] ?? null);
+        if ($tenders !== []) {
+            return $tenders;
+        }
+
+        $walletAmount = $this->nullableFloat($data['wallet_amount'] ?? $payload['wallet_amount'] ?? null);
+        if ($walletAmount === null || $walletAmount < 0.01) {
+            return [];
+        }
+
+        return $this->tenders->tendersFromWalletAmount(
+            walletAmount: $walletAmount,
+            lines: $lines,
+            discount: $this->nullableFloat($data['discount'] ?? $payload['discount'] ?? null),
+            cashfreeReference: null,
+        );
     }
 
     /**
@@ -176,6 +203,7 @@ class ChannelIngestPayloadValidator
             'tenders.*.type' => ['required_with:tenders', 'string', 'in:cashfree,wallet'],
             'tenders.*.amount' => ['required_with:tenders', 'numeric', 'min:0.01'],
             'tenders.*.reference' => ['nullable', 'string', 'max:128'],
+            'wallet_amount' => ['nullable', 'numeric', 'min:0'],
             'shipping_address.line1' => ['nullable', 'string', 'max:500'],
             'shipping_address.line2' => ['nullable', 'string', 'max:500'],
             'shipping_address.city' => ['nullable', 'string', 'max:128'],

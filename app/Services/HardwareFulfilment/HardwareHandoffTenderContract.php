@@ -201,7 +201,60 @@ final class HardwareHandoffTenderContract
 
     public function walletAmount(ChannelOrderIngestRequest $request): ?float
     {
-        return $this->find($request, ChannelOrderTenderDraft::TYPE_WALLET)?->amount;
+        $fromTenders = $this->find($request, ChannelOrderTenderDraft::TYPE_WALLET)?->amount;
+        if ($fromTenders !== null) {
+            return $fromTenders;
+        }
+
+        return $request->walletAmount !== null && $request->walletAmount >= 0.01
+            ? round($request->walletAmount, 2)
+            : null;
+    }
+
+    /**
+     * Build split tenders from a storefront wallet_amount when `tenders` is omitted.
+     *
+     * @param  list<ChannelOrderLineDraft>  $lines
+     * @return list<ChannelOrderTenderDraft>
+     */
+    public function tendersFromWalletAmount(
+        float $walletAmount,
+        array $lines,
+        ?float $discount,
+        ?string $cashfreeReference,
+    ): array {
+        $walletAmount = round($walletAmount, 2);
+        if ($walletAmount < 0.01) {
+            return [];
+        }
+
+        $orderValue = 0.0;
+        foreach ($lines as $line) {
+            if (! $line instanceof ChannelOrderLineDraft || $line->lineTotal === null) {
+                return [];
+            }
+            $orderValue += $line->lineTotal;
+        }
+        $orderValue = round($orderValue - ($discount ?? 0), 2);
+        $cashfreeAmount = round($orderValue - $walletAmount, 2);
+        if ($orderValue < 0.01 || $cashfreeAmount < 0.01) {
+            return [];
+        }
+
+        $reference = $cashfreeReference !== null ? trim($cashfreeReference) : '';
+
+        return [
+            new ChannelOrderTenderDraft(
+                type: ChannelOrderTenderDraft::TYPE_CASHFREE,
+                amount: $cashfreeAmount,
+                reference: $reference === '' ? null : $reference,
+            ),
+            new ChannelOrderTenderDraft(
+                type: ChannelOrderTenderDraft::TYPE_WALLET,
+                amount: $walletAmount,
+                reference: null,
+            ),
+        ];
     }
 
     public function walletReference(ChannelOrderIngestRequest $request): ?string

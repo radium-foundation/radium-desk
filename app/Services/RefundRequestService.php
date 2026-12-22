@@ -90,6 +90,9 @@ class RefundRequestService
 
             $calculation = $this->calculationService->calculate($order, $calculationInput);
             $this->calculationService->assertValid($calculation);
+            if ($preferredMethod === CustomerPreferredRefundMethod::Opm) {
+                $this->calculationService->assertExternalRefundWithinCashfreeLeg($order, $calculation->refundAmount);
+            }
 
             $channels = $this->normalizeChannels($data['communication_channels'] ?? ['email', 'whatsapp']);
 
@@ -287,6 +290,13 @@ class RefundRequestService
             }
 
             $this->calculationService->assertValid($calculation);
+            if ($this->calculationService->isExternalRefundMethod($method)) {
+                $this->calculationService->assertExternalRefundWithinCashfreeLeg(
+                    $order,
+                    $calculation->refundAmount,
+                    $locked,
+                );
+            }
 
             return $this->promoteRefundToPendingExecution(
                 locked: $locked,
@@ -426,6 +436,16 @@ class RefundRequestService
             : null;
 
         $data = RefundExecutionInputGuard::sanitizeForCompletion($lockedForExecution, $data);
+
+        $executionOrder = $lockedForExecution->order ?? $lockedForExecution->order()->first();
+        if ($executionOrder !== null
+            && $this->calculationService->isExternalRefundMethod($lockedForExecution->approved_refund_method)) {
+            $this->calculationService->assertExternalRefundWithinCashfreeLeg(
+                $executionOrder,
+                (float) ($lockedForExecution->refund_amount ?? $lockedForExecution->amount),
+                $lockedForExecution,
+            );
+        }
 
         try {
             $execution = $this->executorResolver->execute($lockedForExecution, $user, [
