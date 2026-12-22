@@ -30,6 +30,7 @@ use App\Services\CommunicationActions\CommunicationActionEligibilityService;
 use App\Services\ConversationWorkspace\ConversationWorkspaceModeResolver;
 use App\Services\ConversationWorkspace\ConversationWorkspaceSessionService;
 use App\Services\Customer360\Customer360ActionVisibilityService;
+use App\Services\CustomerOrderHistory\CustomerOrderHistoryService;
 use App\Services\Customer360\Customer360MissingInvoiceReasonPresenter;
 use App\Services\Customer360\Customer360RecentCommunicationService;
 use App\Services\Customer360\Customer360StatutoryInvoicePresenter;
@@ -308,6 +309,13 @@ class Customer360Service
                 : null,
             'communicationActions' => $this->communicationActionEligibilityService->menuItems($incident, auth()->user()),
             'communicationActionStatuses' => $communicationActionStatuses,
+            'customerOrderHistory' => auth()->user()?->can('orders.view')
+                ? app(CustomerOrderHistoryService::class)->historyForContext(
+                    phone: $order->customer_phone,
+                    email: $order->customer_email,
+                    highlightOrderDbId: $order->id,
+                )
+                : null,
             ...$this->overflowMenuPayload(
                 $incident,
                 $order,
@@ -1252,6 +1260,7 @@ class Customer360Service
             ],
             'customerOrdersList' => [],
             'customerOrdersOverflow' => 0,
+            'customerOrderHistory' => null,
             'healthCard' => [
                 'name' => null,
                 'phone' => null,

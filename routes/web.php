@@ -110,6 +110,7 @@ use App\Http\Controllers\Pos\CustomerLookupController as PosCustomerLookupContro
 use App\Http\Controllers\Pos\PosSaleSerialExchangePdfController;
 use App\Http\Controllers\Pos\PosSaleSerialSwapController;
 use App\Http\Controllers\Pos\PosSaleStatutoryInvoiceController;
+use App\Http\Controllers\Pos\PosSaleShiprocketController;
 use App\Http\Controllers\Pos\SaleController as PosSaleController;
 use App\Http\Controllers\Pos\UpiIntentController as PosUpiIntentController;
 use App\Http\Controllers\Pos\UpiPaymentVerificationController as PosUpiPaymentVerificationController;
@@ -1005,6 +1006,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('sales/{sale}/return', [PosSaleController::class, 'returnSale'])->name('sales.return');
         Route::post('sales/{sale}/place-of-supply', [PosSaleController::class, 'correctPlaceOfSupply'])->name('sales.correct-place-of-supply');
         Route::post('sales/{sale}/place-of-supply/tax-review', [PosSaleController::class, 'acknowledgePlaceOfSupplyTaxReview'])->name('sales.acknowledge-place-of-supply-tax-review');
+        Route::post('sales/{sale}/shiprocket/dispatch', [PosSaleShiprocketController::class, 'store'])->name('sales.shiprocket.dispatch');
+        Route::post('sales/{sale}/shiprocket/refresh-tracking', [PosSaleShiprocketController::class, 'refreshTracking'])->name('sales.shiprocket.refresh-tracking');
         Route::get('upi/intents', [PosUpiIntentController::class, 'index'])->name('upi.intents.index');
         Route::get('upi/intents/{intent}', [PosUpiIntentController::class, 'show'])->name('upi.intents.show');
         Route::post('upi/intents/{intent}/abandon', [PosUpiIntentController::class, 'abandon'])->name('upi.intents.abandon');

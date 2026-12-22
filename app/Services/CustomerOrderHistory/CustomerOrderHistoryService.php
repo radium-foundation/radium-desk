@@ -3,6 +3,8 @@
 namespace App\Services\CustomerOrderHistory;
 
 use App\Data\CustomerOrderHistory\CustomerOrderHistoryIdentityResolution;
+use App\Enums\InventorySaleStatus;
+use App\Models\InventorySale;
 use App\Models\Order;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentSyncStore;
 use App\Support\BusinessOrderId;
@@ -78,6 +80,17 @@ class CustomerOrderHistoryService
                 $warnings[] = $warning;
             }
         }
+
+        foreach ($this->posSalesForIdentity($identity) as $sale) {
+            $rows[] = $this->presentPosSale($sale);
+        }
+
+        usort($rows, function (array $left, array $right): int {
+            $leftTs = strtotime((string) ($left['order_date'] ?? '')) ?: 0;
+            $rightTs = strtotime((string) ($right['order_date'] ?? '')) ?: 0;
+
+            return $rightTs <=> $leftTs;
+        });
 
         $validPriorReference = $this->priorRdCompletionReference->referenceForHighlight(
             $orders,
@@ -226,5 +239,107 @@ class CustomerOrderHistoryService
             'radiumsign.com' => 'Radium Sign',
             default => 'Unknown spoke',
         };
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, InventorySale>
+     */
+    private function posSalesForIdentity(CustomerOrderHistoryIdentityResolution $identity): Collection
+    {
+        if ($identity->phones === [] && $identity->emails === []) {
+            return collect();
+        }
+
+        return InventorySale::query()
+            ->with(['customer', 'lines.product', 'serials.serial', 'statutoryInvoice', 'shiprocketShipment'])
+            ->where('status', InventorySaleStatus::Completed)
+            ->where(function ($builder) use ($identity): void {
+                $applied = false;
+
+                if ($identity->phones !== []) {
+                    $builder->whereHas('customer', fn ($customer) => $customer->whereIn('phone', $identity->phones));
+                    $applied = true;
+                }
+
+                if ($identity->emails !== []) {
+                    $method = $applied ? 'orWhereHas' : 'whereHas';
+                    $builder->{$method}('customer', function ($customer) use ($identity): void {
+                        foreach ($identity->emails as $index => $email) {
+                            if ($index === 0) {
+                                $customer->whereRaw('LOWER(TRIM(email)) = ?', [$email]);
+                            } else {
+                                $customer->orWhereRaw('LOWER(TRIM(email)) = ?', [$email]);
+                            }
+                        }
+                    });
+                }
+            })
+            ->orderByDesc('completed_at')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function presentPosSale(InventorySale $sale): array
+    {
+        $sale->loadMissing(['lines.product', 'serials.serial', 'statutoryInvoice', 'shiprocketShipment']);
+
+        $serials = $sale->serials
+            ->map(fn ($row) => $row->serial?->serial_number)
+            ->filter()
+            ->values()
+            ->all();
+
+        $itemNames = $sale->lines
+            ->map(fn ($line) => $line->product?->name)
+            ->filter()
+            ->unique()
+            ->values()
+            ->implode(', ');
+
+        $walletAmount = (float) ($sale->wallet_amount ?? 0);
+        $paymentParts = [];
+        if ($walletAmount > 0) {
+            $paymentParts[] = 'Radium Money ₹'.number_format($walletAmount, 2);
+        }
+        if (filled($sale->payment_method)) {
+            $paymentParts[] = (string) $sale->payment_method;
+        }
+
+        $shipment = $sale->shiprocketShipment;
+        $shippingLabel = ($shipment !== null && filled($shipment->awb))
+            ? trim(($shipment->courier_name ?: 'Shiprocket').' · AWB '.$shipment->awb)
+            : 'Counter / Not shipped';
+
+        return [
+            'kind' => 'pos',
+            'id' => $sale->id,
+            'order_id' => $sale->sale_no,
+            'order_date' => $sale->completed_at?->toIso8601String(),
+            'spoke' => 'pos',
+            'spoke_label' => 'POS counter',
+            'product_service' => $itemNames !== '' ? $itemNames : 'POS product sale',
+            'serial_number' => $serials[0] ?? null,
+            'serial_numbers' => $serials,
+            'serial_missing' => $serials === [],
+            'validity_status' => 'not_applicable',
+            'validity_label' => 'Retail sale',
+            'warranty' => null,
+            'amc' => null,
+            'completion_details' => null,
+            'is_highlighted' => false,
+            'warnings' => [],
+            'pos_sale_url' => route('pos.sales.show', $sale),
+            'statutory_invoice_number' => $sale->statutoryInvoice?->invoice_number,
+            'statutory_invoice_url' => $sale->statutoryInvoice
+                ? route('pos.sales.invoice', $sale)
+                : route('pos.sales.invoice', $sale),
+            'total_amount' => (float) $sale->total,
+            'payment_summary' => $paymentParts !== [] ? implode(' · ', $paymentParts) : '—',
+            'shipping_status' => $shippingLabel,
+            'wallet_amount' => $walletAmount > 0 ? $walletAmount : null,
+        ];
     }
 }

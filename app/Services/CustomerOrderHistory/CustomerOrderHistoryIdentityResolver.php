@@ -3,6 +3,7 @@
 namespace App\Services\CustomerOrderHistory;
 
 use App\Data\CustomerOrderHistory\CustomerOrderHistoryIdentityResolution;
+use App\Models\InventoryCustomer;
 use App\Models\Order;
 use App\Services\Interakt\InteraktCustomerMatcher;
 use Illuminate\Support\Collection;
@@ -23,7 +24,7 @@ class CustomerOrderHistoryIdentityResolver
         $seedOrders = $this->seedOrders($phone, $email, $businessOrderId, $serialNumber);
 
         if ($seedOrders->isEmpty()) {
-            return CustomerOrderHistoryIdentityResolution::unresolved();
+            return $this->resolveFromInventoryCustomersOnly($phone, $email);
         }
 
         $customerIds = $this->distinctCustomerIds($seedOrders);
@@ -192,5 +193,57 @@ class CustomerOrderHistoryIdentityResolver
         $normalized = strtoupper(trim($serial));
 
         return $normalized === '' ? null : $normalized;
+    }
+
+    private function resolveFromInventoryCustomersOnly(?string $phone, ?string $email): CustomerOrderHistoryIdentityResolution
+    {
+        $phones = [];
+        $phone = $this->nullableTrim($phone);
+        if ($phone !== null) {
+            $phones = $this->customerMatcher->matchingStoredPhones(null, $phone);
+        }
+
+        $email = $this->normalizeEmail($email);
+        $customers = InventoryCustomer::query()
+            ->where(function ($query) use ($phones, $email): void {
+                if ($phones !== []) {
+                    $query->whereIn('phone', $phones);
+                }
+                if ($email !== null) {
+                    if ($phones !== []) {
+                        $query->orWhereRaw('LOWER(TRIM(email)) = ?', [$email]);
+                    } else {
+                        $query->whereRaw('LOWER(TRIM(email)) = ?', [$email]);
+                    }
+                }
+            })
+            ->get();
+
+        if ($customers->isEmpty()) {
+            return CustomerOrderHistoryIdentityResolution::unresolved();
+        }
+
+        foreach ($customers as $customer) {
+            $storedPhones = $this->customerMatcher->matchingStoredPhones(null, (string) $customer->phone);
+            $phones = array_values(array_unique(array_merge($phones, $storedPhones)));
+            $normalized = $this->normalizeEmail($customer->email);
+            if ($normalized !== null) {
+                $email = $email ?? $normalized;
+            }
+        }
+
+        $phones = array_values(array_filter(array_unique($phones)));
+
+        if ($phones === [] && $email === null) {
+            return CustomerOrderHistoryIdentityResolution::unresolved();
+        }
+
+        return new CustomerOrderHistoryIdentityResolution(
+            resolved: true,
+            ambiguous: false,
+            customerIds: [],
+            phones: $phones,
+            emails: $email !== null ? [$email] : [],
+        );
     }
 }
