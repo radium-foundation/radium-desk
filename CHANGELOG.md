@@ -1,3 +1,9 @@
+## 4.2.244 — 2026-12-23 — RDS commerce serial sync, backfill command, Order History Completed badge (P11 / PR #729)
+
+- Project `RDS*` commerce `serial_no` onto `orders.serial_number` (ingest + RadiumBox sync).
+- `desk:backfill-rds-missing-serials` for one-time restoration of missing RDS serials.
+- Order History **Completed** badge when service cases are closed.
+
 ## 4.2.243 — 2026-12-23 — RadiumBox SKU map for RBP3697 (P9)
 
 - Owner-approved `radiumbox_com` map: `1744 → RBIRIUNIV1` (legacy catalog `RBPBIOIRI1`) for hardware order **RBP3697** / **CO-039439** (Single Iris Scanner IriUniverse-One).
