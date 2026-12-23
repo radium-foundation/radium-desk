@@ -1,3 +1,10 @@
+## 4.2.242 — 2026-12-23 — Customer 360 header Order No. + global search polish (P7)
+
+- Customer 360 operations header shows linked **order_id** for product orders; inquiry / no commerce order number uses **`#SC…`** via `display_reference`.
+- Navbar universal search polish: rounded input group, dashboard-only live suggestions (min 5 chars), Enter on email/WhatsApp inbox opens Customer 360 drawer on single exact match.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.241** / **`bbf860ee`**.
+
 ## 4.2.241 — 2026-12-23 — RadiumBox SKU maps for RBP3713 (P6)
 
 - Owner-approved `radiumbox_com` maps: `615 → RBMORPHS60` (PMTMORPH60) and `676 → RBADAPTBIO` (PMORXADAPT) for hardware order **RBP3713** / **CO-039652**.
