@@ -11,9 +11,9 @@
           data-search-url="{{ route('search.index') }}"
           data-dashboard-url="{{ route('dashboard') }}"
           data-universal-search-debounce-ms="{{ (int) config('dashboard.universal_search_debounce_ms', 350) }}"
-          data-universal-search-min-length="{{ (int) config('dashboard.universal_search_min_length', 3) }}">
+          data-universal-search-min-length="{{ (int) config('dashboard.universal_search_min_length', 5) }}">
         <div class="input-group">
-            <span class="input-group-text bg-white border-end-0" data-universal-search-control>
+            <span class="input-group-text bg-white border-end-0 rounded-start" data-universal-search-control>
                 <span data-universal-search-icon aria-hidden="true">
                     <i class="bi bi-search text-muted"></i>
                 </span>
@@ -22,15 +22,12 @@
                 type="search"
                 name="q"
                 id="global-search-input"
-                class="form-control border-start-0"
+                class="form-control border-start-0 rounded-end"
                 placeholder="Search phone, order ID, serial, case ID, customer..."
                 value=""
                 aria-label="Universal search"
                 autocomplete="off"
             >
-            <button type="submit" class="btn btn-outline-secondary d-none d-md-inline-flex">
-                Search
-            </button>
         </div>
     </form>
 

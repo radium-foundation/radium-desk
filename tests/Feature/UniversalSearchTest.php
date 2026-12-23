@@ -510,6 +510,21 @@ class UniversalSearchTest extends TestCase
             ->assertSee('data-dashboard-url', false);
     }
 
+    public function test_navbar_global_search_uses_five_char_min_length_and_no_submit_button(): void
+    {
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+        $this->withoutVite();
+
+        $html = $this->actingAs($agent)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('data-universal-search-min-length="5"', $html);
+        $this->assertStringNotContainsString('>Search</button>', $html);
+    }
+
     public function test_hardware_default_search_without_workspace_mounts_service_cases(): void
     {
         $operator = User::factory()->create();

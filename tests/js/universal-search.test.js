@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     initUniversalSearch,
+    resolveOpenableSearchIncidentId,
     resolveUniqueExactOrderIdIncidentId,
 } from '../../resources/js/universal-search';
 import { resetDashboardSearchMode } from '../../resources/js/dashboard-search-mode';
@@ -269,15 +270,26 @@ describe('initUniversalSearch', () => {
         });
 
         const input = document.getElementById('global-search-input');
-        input.value = 'RD3';
+        input.value = 'RD12';
         input.dispatchEvent(new Event('input', { bubbles: true }));
 
         expect(fetch).not.toHaveBeenCalled();
 
+        input.value = 'RD123';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+
+        expect(fetch).not.toHaveBeenCalled();
+
+        input.value = 'RD1234';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+
         await vi.advanceTimersByTimeAsync(399);
         expect(fetch).not.toHaveBeenCalled();
 
-        await vi.advanceTimersByTimeAsync(1);
+        input.value = 'RD12345';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+
+        await vi.advanceTimersByTimeAsync(400);
         expect(fetch).toHaveBeenCalledTimes(1);
 
         vi.useRealTimers();
@@ -907,5 +919,153 @@ describe('initUniversalSearch', () => {
         });
 
         expect(fetch.mock.calls.filter(([url]) => String(url).startsWith('/search'))).toHaveLength(1);
+    });
+
+    it('does not fetch live suggestions without dashboard integration', async () => {
+        vi.useFakeTimers();
+
+        document.body.innerHTML = `
+            <form data-universal-search-form
+                  data-search-url="/search"
+                  data-universal-search-debounce-ms="200"
+                  data-universal-search-min-length="5">
+                <input id="global-search-input" type="search" value="">
+            </form>
+        `;
+
+        initUniversalSearch({ dashboardIntegration: null });
+
+        const input = document.getElementById('global-search-input');
+        input.value = 'RD12345';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+
+        await vi.advanceTimersByTimeAsync(250);
+
+        expect(fetch).not.toHaveBeenCalled();
+
+        vi.useRealTimers();
+    });
+
+    it('opens inbox Customer 360 drawer on Enter for a single exact match', async () => {
+        fetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                match_count: 1,
+                incident_ids: [88],
+                results: [
+                    {
+                        type: 'service_case',
+                        incident_id: 88,
+                        order_id: 'RBP3689',
+                        service_case: 'SC00088',
+                        actions: { display_reference: 'SC00088' },
+                    },
+                ],
+            }),
+        });
+
+        const assign = vi.fn();
+        Object.defineProperty(window, 'location', {
+            configurable: true,
+            value: {
+                assign,
+                search: '',
+                href: 'http://localhost/email-inbox',
+                origin: 'http://localhost',
+                pathname: '/email-inbox',
+            },
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form
+                  data-search-url="/search"
+                  data-dashboard-url="/dashboard">
+                <input id="global-search-input" type="search" value="">
+            </form>
+        `;
+
+        const openDrawer = vi.fn();
+
+        initUniversalSearch({
+            dashboardIntegration: null,
+            inboxIntegration: { openDrawer },
+        });
+
+        document.getElementById('global-search-input').value = 'RBP3689';
+        document.querySelector('[data-universal-search-form]')?.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+
+        await vi.waitFor(() => {
+            expect(openDrawer).toHaveBeenCalledTimes(1);
+        });
+
+        expect(openDrawer.mock.calls[0]?.[0]).toBe(88);
+        expect(openDrawer.mock.calls[0]?.[1]).toBe('SC00088');
+        expect(assign).not.toHaveBeenCalled();
+    });
+
+    it('redirects inbox Enter search to dashboard when matches are ambiguous', async () => {
+        fetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                match_count: 2,
+                incident_ids: [10, 11],
+                results: [
+                    { type: 'service_case', incident_id: 10, order_id: 'RD3475715' },
+                    { type: 'service_case', incident_id: 11, order_id: 'RD3475715' },
+                ],
+            }),
+        });
+
+        const assign = vi.fn();
+        Object.defineProperty(window, 'location', {
+            configurable: true,
+            value: {
+                assign,
+                search: '',
+                href: 'http://localhost/whatsapp-inbox',
+                origin: 'http://localhost',
+                pathname: '/whatsapp-inbox',
+            },
+        });
+
+        document.body.innerHTML = `
+            <form data-universal-search-form
+                  data-search-url="/search"
+                  data-dashboard-url="/dashboard">
+                <input id="global-search-input" type="search" value="">
+            </form>
+        `;
+
+        const openDrawer = vi.fn();
+
+        initUniversalSearch({
+            dashboardIntegration: null,
+            inboxIntegration: { openDrawer },
+        });
+
+        document.getElementById('global-search-input').value = 'RD3475715';
+        document.querySelector('[data-universal-search-form]')?.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+
+        await vi.waitFor(() => {
+            expect(assign).toHaveBeenCalledTimes(1);
+        });
+
+        expect(openDrawer).not.toHaveBeenCalled();
+        expect(assign.mock.calls[0]?.[0]).toContain('/dashboard?');
+        expect(assign.mock.calls[0]?.[0]).toContain('q=RD3475715');
+    });
+});
+
+describe('resolveOpenableSearchIncidentId', () => {
+    it('prefers a single match from incident ids', () => {
+        expect(resolveOpenableSearchIncidentId({
+            match_count: 1,
+            incident_ids: [5],
+            results: [],
+        }, 'RD9001')).toBe(5);
     });
 });
