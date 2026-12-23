@@ -12,7 +12,7 @@ final class Customer360CompactStatusBarPresenter
     /**
      * @param  array<string, mixed>|null  $commercialState
      * @param  array<string, mixed>|null  $waitingStateCard
-     * @return array{line: string, variant: string}
+     * @return array{line: string, variant: string, visible: bool}
      */
     public function present(
         Incident $incident,
@@ -23,10 +23,10 @@ final class Customer360CompactStatusBarPresenter
         $state = is_array($commercialState) ? ($commercialState['state'] ?? null) : null;
 
         if ($state === CommercialState::CaseClosed->value) {
-            return [
-                'line' => $this->closedLine($commercialState),
-                'variant' => 'closed',
-            ];
+            return $this->visibleBar(
+                $this->closedLine($commercialState),
+                'closed',
+            );
         }
 
         if (is_array($waitingStateCard) || $isWaitingForCustomer) {
@@ -34,10 +34,10 @@ final class Customer360CompactStatusBarPresenter
                 ? ($waitingStateCard['reason_label'] ?? 'Waiting for customer')
                 : 'Waiting for customer';
 
-            return [
-                'line' => 'Waiting · '.$reason,
-                'variant' => 'waiting',
-            ];
+            return $this->visibleBar(
+                'Waiting · '.$reason,
+                'waiting',
+            );
         }
 
         if (is_array($commercialState) && (bool) ($commercialState['show_banner'] ?? false)) {
@@ -45,25 +45,73 @@ final class Customer360CompactStatusBarPresenter
             $summary = trim((string) ($commercialState['summary'] ?? ''));
             $line = $summary !== '' ? $headline.' — '.$summary : $headline;
 
-            return [
-                'line' => $line,
-                'variant' => (string) ($commercialState['banner_variant'] ?? 'warning'),
-            ];
+            return $this->visibleBar(
+                $line,
+                (string) ($commercialState['banner_variant'] ?? 'warning'),
+            );
         }
 
         if (in_array($incident->status, [IncidentStatus::Closed, IncidentStatus::Resolved], true)) {
-            return [
-                'line' => 'Closed',
-                'variant' => 'closed',
-            ];
+            return $this->visibleBar('Closed', 'closed');
         }
 
-        $issue = trim((string) ($incident->title ?: $incident->description ?: 'Open case'));
+        $issue = trim((string) ($incident->title ?: $incident->description ?: ''));
 
+        if ($issue === '' || $this->isRedundantCashfreePlaceholder($incident, $issue)) {
+            return $this->hiddenBar();
+        }
+
+        return $this->visibleBar($issue, 'open');
+    }
+
+    /**
+     * @return array{line: string, variant: string, visible: bool}
+     */
+    private function visibleBar(string $line, string $variant): array
+    {
         return [
-            'line' => $issue,
-            'variant' => 'open',
+            'line' => $line,
+            'variant' => $variant,
+            'visible' => true,
         ];
+    }
+
+    /**
+     * @return array{line: string, variant: string, visible: bool}
+     */
+    private function hiddenBar(): array
+    {
+        return [
+            'line' => '',
+            'variant' => 'open',
+            'visible' => false,
+        ];
+    }
+
+    private function isRedundantCashfreePlaceholder(Incident $incident, string $issueLine): bool
+    {
+        $title = trim((string) $incident->title);
+        if ($title === '') {
+            return false;
+        }
+
+        if (preg_match('/^Cashfree payment(?:\s*[—\-]\s*(.+))?$/iu', $title, $matches) !== 1) {
+            return false;
+        }
+
+        $suffix = isset($matches[1]) ? trim((string) $matches[1]) : '';
+        $orderId = $incident->order?->order_id;
+        if ($suffix !== '' && $orderId !== null && strcasecmp($suffix, $orderId) !== 0) {
+            return false;
+        }
+
+        $description = trim((string) $incident->description);
+        if ($description !== '' && ! str_starts_with($description, 'Automatically created from Cashfree payment webhook')) {
+            return false;
+        }
+
+        return strcasecmp(trim($issueLine), $title) === 0
+            || str_starts_with(strtolower($issueLine), 'cashfree payment');
     }
 
     /**
