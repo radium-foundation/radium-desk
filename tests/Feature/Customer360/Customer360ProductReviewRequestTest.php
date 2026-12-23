@@ -282,6 +282,102 @@ class Customer360ProductReviewRequestTest extends TestCase
             ->assertJsonPath('channel', 'copy');
     }
 
+    public function test_copy_accepts_stale_signed_query_params_when_refetch_returns_fresh_link(): void
+    {
+        [$operator] = $this->fixture();
+        [$staleUrl, $freshUrl] = $this->staleAndFreshReviewUrls();
+
+        $response = $this->actingAs($operator)
+            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
+                'channel' => 'copy',
+                'product_id' => '22',
+                'signed_review_url' => $staleUrl,
+                'confirm_undelivered' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('channel', 'copy');
+
+        $this->assertStringContainsString($freshUrl, (string) $response->json('message'));
+        $this->assertStringNotContainsString('signature=stale', (string) $response->json('message'));
+    }
+
+    public function test_whatsapp_accepts_stale_signed_query_params_when_refetch_returns_fresh_link(): void
+    {
+        [$operator] = $this->fixture();
+        [$staleUrl, $freshUrl] = $this->staleAndFreshReviewUrls();
+
+        $response = $this->actingAs($operator)
+            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
+                'channel' => 'whatsapp',
+                'product_id' => '22',
+                'signed_review_url' => $staleUrl,
+                'confirm_undelivered' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('channel', 'whatsapp');
+
+        $this->assertStringContainsString(rawurlencode($freshUrl), (string) $response->json('whatsapp_url'));
+    }
+
+    public function test_email_accepts_stale_signed_query_params_when_refetch_returns_fresh_link(): void
+    {
+        [$operator] = $this->fixture(customerEmail: 'buyer@example.com');
+        [$staleUrl, $freshUrl] = $this->staleAndFreshReviewUrls();
+
+        $this->actingAs($operator)
+            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
+                'channel' => 'email',
+                'product_id' => '22',
+                'signed_review_url' => $staleUrl,
+                'confirm_undelivered' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('channel', 'email');
+
+        Mail::assertSent(ProductReviewRequestMail::class, function (ProductReviewRequestMail $mail): bool {
+            $html = $mail->render();
+
+            return str_contains($html, '/review/order/abc123')
+                && str_contains($html, 'signature=fresh')
+                && ! str_contains($html, 'signature=stale');
+        });
+    }
+
+    public function test_send_rejects_mismatched_product_path_or_unknown_product(): void
+    {
+        [$operator] = $this->fixture();
+        $freshUrl = self::REVIEW_URL.'?expires=1730000001&signature=fresh';
+
+        Http::fake([
+            'https://radiumbox.com/api/integrations/v1/orders/'.self::ORDER_CODE.'/review-links' => Http::response([
+                'order_code' => self::ORDER_CODE,
+                'products' => [
+                    $this->productWithUrl('22', 'BluPrints SAMPANN', $freshUrl, submitted: false),
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($operator)
+            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
+                'channel' => 'copy',
+                'product_id' => '99',
+                'signed_review_url' => self::REVIEW_URL.'?expires=1730000000&signature=stale',
+                'confirm_undelivered' => true,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'The review link does not match this order.');
+
+        $this->actingAs($operator)
+            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
+                'channel' => 'copy',
+                'product_id' => '22',
+                'signed_review_url' => 'https://radiumbox.com/review/order/other-order?expires=1&signature=x',
+                'confirm_undelivered' => true,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'The review link does not match this order.');
+    }
+
     public function test_google_business_row_is_omitted_until_configured(): void
     {
         [$operator] = $this->fixture();
@@ -340,14 +436,42 @@ class Customer360ProductReviewRequestTest extends TestCase
     }
 
     /**
+     * @return array{0: string, 1: string}
+     */
+    private function staleAndFreshReviewUrls(): array
+    {
+        $staleUrl = self::REVIEW_URL.'?expires=1730000000&signature=stale';
+        $freshUrl = self::REVIEW_URL.'?expires=1730000001&signature=fresh';
+
+        Http::fake([
+            'https://radiumbox.com/api/integrations/v1/orders/'.self::ORDER_CODE.'/review-links' => Http::response([
+                'order_code' => self::ORDER_CODE,
+                'products' => [
+                    $this->productWithUrl('22', 'BluPrints SAMPANN', $freshUrl, submitted: false),
+                ],
+            ], 200),
+        ]);
+
+        return [$staleUrl, $freshUrl];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function product(string $id, string $name, bool $submitted, ?int $rating = null): array
     {
+        return $this->productWithUrl($id, $name, self::REVIEW_URL, $submitted, $rating);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function productWithUrl(string $id, string $name, string $url, bool $submitted, ?int $rating = null): array
+    {
         return [
             'product_id' => $id,
             'product_name' => $name,
-            'signed_review_url' => self::REVIEW_URL,
+            'signed_review_url' => $url,
             'review_submitted' => $submitted,
             'rating' => $rating,
         ];

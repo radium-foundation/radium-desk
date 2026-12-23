@@ -163,7 +163,12 @@ final class Customer360ProductReviewService
                 continue;
             }
 
-            if ($candidate['signed_review_url'] !== null && hash_equals($candidate['signed_review_url'], $submittedUrl)) {
+            $freshUrl = $candidate['signed_review_url'];
+            if (
+                $freshUrl !== null
+                && $this->allowlist->allows($freshUrl)
+                && $this->signedReviewUrlsReferToSameLink($submittedUrl, $freshUrl)
+            ) {
                 $product = $candidate;
             }
 
@@ -182,7 +187,8 @@ final class Customer360ProductReviewService
             ]);
         }
 
-        $message = ProductReviewRequestMessage::forProduct($product['product_name'], (string) $order->order_id, $submittedUrl);
+        $freshSignedReviewUrl = (string) $product['signed_review_url'];
+        $message = ProductReviewRequestMessage::forProduct($product['product_name'], (string) $order->order_id, $freshSignedReviewUrl);
         if (! ProductReviewRequestMessage::isPolicySafe($message)) {
             throw ValidationException::withMessages([
                 'message' => 'This review request cannot be sent.',
@@ -197,8 +203,33 @@ final class Customer360ProductReviewService
             productId: $product['product_id'],
             productName: $product['product_name'],
             message: $message,
-            reviewUrl: $submittedUrl,
+            reviewUrl: $freshSignedReviewUrl,
         );
+    }
+
+    private function signedReviewUrlsReferToSameLink(string $submittedUrl, string $freshUrl): bool
+    {
+        $submittedParts = parse_url($submittedUrl);
+        $freshParts = parse_url($freshUrl);
+
+        if (! is_array($submittedParts) || ! is_array($freshParts)) {
+            return false;
+        }
+
+        $submittedScheme = strtolower((string) ($submittedParts['scheme'] ?? ''));
+        $freshScheme = strtolower((string) ($freshParts['scheme'] ?? ''));
+        $submittedHost = strtolower((string) ($submittedParts['host'] ?? ''));
+        $freshHost = strtolower((string) ($freshParts['host'] ?? ''));
+
+        if ($submittedScheme === '' || $freshScheme === '' || $submittedHost === '' || $freshHost === '') {
+            return false;
+        }
+
+        if ($submittedScheme !== $freshScheme || $submittedHost !== $freshHost) {
+            return false;
+        }
+
+        return ($submittedParts['path'] ?? '') === ($freshParts['path'] ?? '');
     }
 
     /**
