@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Models\Incident;
 use App\Models\InventorySale;
 use App\Models\Order;
+use App\Support\Orders\OrderCommerceDisplaySerialResolver;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentSyncStore;
 use App\Support\BusinessOrderId;
 use App\Support\Orders\OrderSerialOwnership;
@@ -20,6 +21,7 @@ class CustomerOrderHistoryService
         private readonly SpokeOrderServiceValidityEvaluator $validityEvaluator,
         private readonly PriorRdCompletionReferenceService $priorRdCompletionReference,
         private readonly RadiumBoxOrderEnrichmentSyncStore $enrichmentSyncStore,
+        private readonly OrderCommerceDisplaySerialResolver $displaySerialResolver,
     ) {}
 
     /**
@@ -71,11 +73,21 @@ class CustomerOrderHistoryService
             ? $orders->firstWhere('id', $highlightOrderDbId)
             : ($businessOrderId !== null ? $orders->firstWhere('order_id', strtoupper(trim($businessOrderId))) : null);
 
+        $commerceSerials = $this->displaySerialResolver->commerceSerialsBySupportOrderIds(
+            $orders->pluck('id')->all(),
+        );
+        $drawerIncidents = $this->latestIncidentIdsForOrders($orders->pluck('id')->all());
+
         $rows = [];
         $warnings = [];
 
         foreach ($orders as $order) {
-            $row = $this->presentOrder($order, $highlightOrderDbId);
+            $row = $this->presentOrder(
+                $order,
+                $highlightOrderDbId,
+                $commerceSerials[$order->id] ?? null,
+                $drawerIncidents[$order->id] ?? null,
+            );
             $rows[] = $row;
 
             foreach ($row['warnings'] as $warning) {
@@ -162,13 +174,17 @@ class CustomerOrderHistoryService
     /**
      * @return array<string, mixed>
      */
-    private function presentOrder(Order $order, ?int $highlightOrderDbId): array
-    {
+    private function presentOrder(
+        Order $order,
+        ?int $highlightOrderDbId,
+        ?string $commerceSerial = null,
+        ?int $drawerIncidentId = null,
+    ): array {
         $parsed = BusinessOrderId::parse($order->order_id);
         $metadata = $this->enrichmentSyncStore->metadata($order->id) ?? [];
         $validity = $this->validityEvaluator->evaluate($order, $metadata);
 
-        $serial = OrderSerialOwnership::normalizeSerial($order->serial_number);
+        $serial = $this->displaySerialResolver->displaySerialForOrder($order, $commerceSerial);
         $rowWarnings = [];
 
         if ($serial === null) {
@@ -221,8 +237,10 @@ class CustomerOrderHistoryService
             'spoke' => $parsed['owner'] ?? 'unknown',
             'spoke_label' => $this->spokeLabel($parsed['owner'] ?? null),
             'channel_pill' => $this->channelPillForParsed($parsed),
+            'type_badge' => $this->typeBadgeForParsed($parsed),
             'product_service' => $order->displayDeviceModelName(),
             'serial_number' => $serial,
+            'drawer_incident_id' => $drawerIncidentId,
             'serial_missing' => $serial === null,
             'validity_status' => $validity['status'],
             'validity_label' => $validity['label'],
@@ -251,6 +269,46 @@ class CustomerOrderHistoryService
         }
 
         return 'RD Service';
+    }
+
+    /**
+     * @param  array{prefix:string,kind:string,owner:string,hardware:bool,id:string}|null  $parsed
+     */
+    private function typeBadgeForParsed(?array $parsed): string
+    {
+        if ($parsed === null) {
+            return 'S';
+        }
+
+        if (($parsed['hardware'] ?? false) || $parsed['kind'] === 'product') {
+            return 'P';
+        }
+
+        return 'S';
+    }
+
+    /**
+     * @param  list<int>  $orderDbIds
+     * @return array<int, int>
+     */
+    private function latestIncidentIdsForOrders(array $orderDbIds): array
+    {
+        if ($orderDbIds === []) {
+            return [];
+        }
+
+        $rows = Incident::query()
+            ->selectRaw('order_id, MAX(id) as latest_incident_id')
+            ->whereIn('order_id', $orderDbIds)
+            ->groupBy('order_id')
+            ->pluck('latest_incident_id', 'order_id');
+
+        $map = [];
+        foreach ($rows as $orderId => $incidentId) {
+            $map[(int) $orderId] = (int) $incidentId;
+        }
+
+        return $map;
     }
 
     /**
@@ -387,6 +445,8 @@ class CustomerOrderHistoryService
 
         return [
             'kind' => 'pos',
+            'type_badge' => 'P',
+            'drawer_incident_id' => null,
             'id' => $sale->id,
             'order_id' => $sale->sale_no,
             'order_date' => $sale->completed_at?->toIso8601String(),

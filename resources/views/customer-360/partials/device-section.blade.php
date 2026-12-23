@@ -8,5 +8,6 @@
         'device' => $device,
         'activeServices' => $activeServices ?? [],
         'order' => $order ?? null,
+        'compact' => (bool) ($compact ?? false),
     ])
 </div>

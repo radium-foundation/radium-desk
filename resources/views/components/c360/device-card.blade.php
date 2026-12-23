@@ -2,6 +2,7 @@
     'device' => [],
     'activeServices' => [],
     'order' => null,
+    'compact' => false,
 ])
 
 @php
@@ -35,17 +36,21 @@
     };
 @endphp
 
-<section {{ $attributes->merge(['class' => 'c360-device-card']) }}
+<section {{ $attributes->merge(['class' => 'c360-device-card'.($compact ? ' c360-device-card--compact' : '')]) }}
          data-customer-360-section="device"
          aria-labelledby="c360-device-card-heading">
-    <div class="c360-device-card-header">
-        <div class="c360-device-card-icon" aria-hidden="true">
-            <i class="bi bi-hdd-stack"></i>
+    @unless($compact)
+        <div class="c360-device-card-header">
+            <div class="c360-device-card-icon" aria-hidden="true">
+                <i class="bi bi-hdd-stack"></i>
+            </div>
+            <div class="c360-device-card-title-wrap">
+                <h3 class="c360-device-card-heading" id="c360-device-card-heading">Current device</h3>
+            </div>
         </div>
-        <div class="c360-device-card-title-wrap">
-            <h3 class="c360-device-card-heading" id="c360-device-card-heading">Current device</h3>
-        </div>
-    </div>
+    @else
+        <h3 class="visually-hidden" id="c360-device-card-heading">Current device</h3>
+    @endunless
 
     @php
         $rdService = collect($activeServices)->firstWhere('label', 'RD Service');
@@ -67,34 +72,36 @@
                 <p class="c360-device-card-model-canonical mb-0">{{ $modelCanonical }}</p>
             @endif
         </div>
-        <div class="c360-product-order">
-            <span>{{ ($device['is_inquiry'] ?? false) ? 'Case:' : 'Order:' }}</span>
-            @if($device['is_inquiry'] ?? false)
-                @if(filled($device['case_reference'] ?? null))
+        @unless($compact)
+            <div class="c360-product-order">
+                <span>{{ ($device['is_inquiry'] ?? false) ? 'Case:' : 'Order:' }}</span>
+                @if($device['is_inquiry'] ?? false)
+                    @if(filled($device['case_reference'] ?? null))
+                        <x-customer-360-inline-copy
+                            :value="$device['case_reference']"
+                            label="Case"
+                            copy-key="case-reference"
+                        />
+                    @else
+                        <x-c360.unavailable-pill />
+                    @endif
+                @elseif($order !== null && ! $order->isInquiryOrder())
+                    <x-order-identifier
+                        :order="$order"
+                        :href="route('orders.show', $order)"
+                        class="font-monospace"
+                    />
+                @elseif(filled($device['order_id'] ?? null))
                     <x-customer-360-inline-copy
-                        :value="$device['case_reference']"
-                        label="Case"
-                        copy-key="case-reference"
+                        :value="$device['order_id']"
+                        label="Order ID"
+                        copy-key="order-id"
                     />
                 @else
                     <x-c360.unavailable-pill />
                 @endif
-            @elseif($order !== null && ! $order->isInquiryOrder())
-                <x-order-identifier
-                    :order="$order"
-                    :href="route('orders.show', $order)"
-                    class="font-monospace"
-                />
-            @elseif(filled($device['order_id'] ?? null))
-                <x-customer-360-inline-copy
-                    :value="$device['order_id']"
-                    label="Order ID"
-                    copy-key="order-id"
-                />
-            @else
-                <x-c360.unavailable-pill />
-            @endif
-        </div>
+            </div>
+        @endunless
     </div>
 
     <div class="c360-v2-kv-grid c360-product-facts" data-customer-360-section="active-services">
@@ -161,7 +168,7 @@
                 class="c360-chip--compact"
             />
         @endif
-        @if(filled($device['service_reference'] ?? null))
+        @if(! $compact && filled($device['service_reference'] ?? null))
             <x-c360.chip :value="$device['service_reference']" variant="info" class="c360-chip--compact" />
         @endif
         @if($device['is_inquiry'] ?? false)

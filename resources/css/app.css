@@ -24945,6 +24945,132 @@ body.customer-360-drawer-open .app-sidebar {
     white-space: nowrap;
 }
 
+.c360-compact-top-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.c360-compact-status-bar {
+    display: flex;
+    align-items: center;
+    min-height: 1.75rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.35;
+}
+
+.c360-compact-status-bar__text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.c360-compact-status-bar--closed {
+    background: rgba(22, 163, 74, 0.1);
+    color: #15803d;
+}
+
+.c360-compact-status-bar--open {
+    background: #f8fafc;
+    color: #334155;
+}
+
+.c360-compact-status-bar--waiting,
+.c360-compact-status-bar--warning {
+    background: rgba(245, 158, 11, 0.12);
+    color: #b45309;
+}
+
+.c360-device-card--compact {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.c360-compact-top-card .c360-product-heading {
+    margin-bottom: 0.35rem;
+}
+
+.c360-other-orders {
+    margin-top: 0.15rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--dashboard-border-subtle, #e5e7eb);
+}
+
+.c360-other-orders-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+}
+
+.c360-other-orders-title {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+
+.c360-other-orders-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.c360-other-orders-link {
+    display: block;
+    width: 100%;
+    padding: 0.2rem 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    color: inherit;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.c360-other-orders-link:hover,
+.c360-other-orders-link:focus-visible {
+    color: #1d4ed8;
+}
+
+.c360-other-orders-link--static {
+    cursor: default;
+}
+
+.c360-other-orders-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.1rem;
+    height: 1.1rem;
+    margin-right: 0.25rem;
+    border-radius: 0.2rem;
+    background: #e2e8f0;
+    color: #334155;
+    font-size: 0.65rem;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.c360-other-orders-sep {
+    margin: 0 0.2rem;
+    color: #94a3b8;
+}
+
 .c360-last-scan-steps {
     margin: 0;
 }

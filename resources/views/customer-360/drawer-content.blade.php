@@ -74,52 +74,20 @@
         />
     @endif
 
-    @php
-        $mintFailed = is_array($statutoryMintOutbox ?? null) && filled($statutoryMintOutbox['failure_reason'] ?? null);
-        $showCommercial = is_array($commercialState ?? null) && (bool) ($commercialState['show_banner'] ?? false);
-        $showAppointments = ($supportAppointments ?? collect())->isNotEmpty();
-        $showAlert = is_array($waitingStateCard ?? null) || $mintFailed || $showCommercial || $showAppointments;
-    @endphp
-
     <div class="c360-stitch-scroll" data-c360-stitch-scroll>
-        @if($showAlert)
-            <section class="c360-stitch-card" data-c360-stitch-card="issue" data-customer-360-section="reported-issue">
-                <h3 class="c360-stitch-card-title">Reported issue</h3>
-                @include('customer-360.partials.waiting-state-card', ['waitingStateCard' => $waitingStateCard ?? null])
-                @if($mintFailed)
-                    <p class="c360-v2-alert-note" role="status">Statutory invoice mint failed. {{ $statutoryMintOutbox['failure_reason'] }}</p>
-                @endif
-                <x-c360.commercial-state
-                    :commercial-state="$commercialState ?? null"
-                    :incident="$incident"
-                />
-                @if($showAppointments)
-                    <hr class="c360-stitch-divider">
-                    <h4 class="c360-stitch-subtitle">Scheduled support</h4>
-                    @foreach($supportAppointments as $appointment)
-                        <dl class="c360-stitch-kv">
-                            <div><dt>Booked</dt><dd>{{ \App\Support\AppDateFormatter::datetime($appointment->created_at) }}</dd></div>
-                            <div><dt>Date</dt><dd>{{ \App\Support\AppDateFormatter::date($appointment->preferred_date) }}</dd></div>
-                            <div><dt>Time Slot</dt><dd>{{ $appointment->preferred_time_slot->label() }}</dd></div>
-                            @if(filled($appointment->additional_notes))
-                                <div><dt>Notes</dt><dd>{{ $appointment->additional_notes }}</dd></div>
-                            @endif
-                        </dl>
-                    @endforeach
-                @endif
-            </section>
-        @endif
-
-        @unless($isProductOrder)
-            <section class="c360-stitch-card" data-c360-stitch-card="product">
-                <h3 class="c360-stitch-card-title">Product & service</h3>
-                @include('customer-360.partials.device-section', [
-                    'device' => $device,
-                    'order' => $order,
-                    'activeServices' => $activeServicesList,
-                ])
-            </section>
-        @endunless
+        @include('customer-360.partials.compact-top-card', [
+            'incident' => $incident,
+            'order' => $order,
+            'device' => $device,
+            'activeServices' => $activeServicesList,
+            'commercialState' => $commercialState ?? null,
+            'waitingStateCard' => $waitingStateCard ?? null,
+            'isWaitingForCustomer' => $isWaitingForCustomer ?? false,
+            'isProductOrder' => $isProductOrder,
+            'supportAppointments' => $supportAppointments ?? collect(),
+            'statutoryMintOutbox' => $statutoryMintOutbox ?? null,
+            'customerOrderHistory' => $customerOrderHistory ?? null,
+        ])
 
         <section class="c360-stitch-card" data-c360-stitch-card="payment" data-customer-360-section="payment">
             <h3 class="c360-stitch-card-title">Payment & invoice</h3>
@@ -191,10 +159,6 @@
                 </details>
             @endif
         </section>
-
-        @include('customer-360.partials.customer-order-history', [
-            'customerOrderHistory' => $customerOrderHistory ?? null,
-        ])
 
         @if($isHardwareOrder)
             <section class="c360-stitch-card" data-c360-stitch-card="shipment" data-customer-360-section="shipment">
