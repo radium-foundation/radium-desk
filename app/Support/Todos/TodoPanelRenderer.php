@@ -231,4 +231,35 @@ class TodoPanelRenderer
         $response->headers->set('X-Todo-Open-Count', (string) $counts['open_count']);
         $response->headers->set('X-Todo-Overdue-Count', (string) $counts['overdue_count']);
     }
+
+    /**
+     * Due-segment counts for filter pills (ignores active `due` query param).
+     *
+     * @return array{all: int, overdue: int, today: int}
+     */
+    public static function dueSegmentCounts(Request $request, User $user): array
+    {
+        $withoutDue = $request->duplicate();
+        $withoutDue->query->set('due', '');
+        $withoutDue->request->set('due', '');
+
+        $base = self::applyIndexScopes(Todo::query(), $withoutDue, $user);
+        $timezone = (string) config('app.timezone');
+        $start = Carbon::now($timezone)->startOfDay();
+        $end = Carbon::now($timezone)->endOfDay();
+
+        return [
+            'all' => (clone $base)->count(),
+            'overdue' => (clone $base)
+                ->whereIn('status', TodoStatus::activeValues())
+                ->whereNotNull('due_at')
+                ->where('due_at', '<', now())
+                ->count(),
+            'today' => (clone $base)
+                ->whereIn('status', TodoStatus::activeValues())
+                ->whereNotNull('due_at')
+                ->whereBetween('due_at', [$start, $end])
+                ->count(),
+        ];
+    }
 }
