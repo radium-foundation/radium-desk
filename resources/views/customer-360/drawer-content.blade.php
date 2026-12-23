@@ -84,6 +84,9 @@
             'waitingStateCard' => $waitingStateCard ?? null,
             'isWaitingForCustomer' => $isWaitingForCustomer ?? false,
             'isProductOrder' => $isProductOrder,
+            'isHardwareOrder' => $isHardwareOrder,
+            'hardwareFulfilment' => $hardwareFulfilment ?? null,
+            'shipmentJourney' => $shipmentJourney ?? null,
             'supportAppointments' => $supportAppointments ?? collect(),
             'statutoryMintOutbox' => $statutoryMintOutbox ?? null,
             'customerOrderHistory' => $customerOrderHistory ?? null,
@@ -159,20 +162,6 @@
                 </details>
             @endif
         </section>
-
-        @if($isHardwareOrder)
-            <section class="c360-stitch-card" data-c360-stitch-card="shipment" data-customer-360-section="shipment">
-                <h3 class="c360-stitch-card-title">Shipment details</h3>
-                @include('customer-360.partials.hardware-fulfilment', [
-                    'hardwareFulfilment' => $hardwareFulfilment ?? null,
-                ])
-                @if(is_array($shipmentJourney ?? null))
-                    @include('customer-360.partials.shipment-journey', [
-                        'journey' => $shipmentJourney,
-                    ])
-                @endif
-            </section>
-        @endif
 
         <section class="c360-stitch-card" data-c360-stitch-card="conversations" data-customer-360-section="conversations">
             <h3 class="c360-stitch-card-title">Recent conversations</h3>

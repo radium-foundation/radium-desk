@@ -98,7 +98,7 @@ class Customer360CompactTopCardTest extends TestCase
         $this->assertStringContainsString('data-c360-stitch-card="context"', $html);
         $this->assertStringContainsString('c360-compact-status-bar', $html);
         $this->assertStringContainsString('data-c360-other-orders-strip', $html);
-        $this->assertStringContainsString('title="RD Service"', $html);
+        $this->assertStringContainsString('title="RD Service ·', $html);
         $this->assertStringContainsString('RDS16542', $html);
         $this->assertStringContainsString('9479908', $html);
         $this->assertStringNotContainsString('data-c360-stitch-card="order-history"', $html);
@@ -247,5 +247,79 @@ class Customer360CompactTopCardTest extends TestCase
         $this->assertStringContainsString('Closed ·', $html);
         $this->assertStringContainsString('Avinash', $html);
         $this->assertStringNotContainsString('c360-commercial-state--success', $html);
+    }
+
+    public function test_hardware_drawer_hides_cashfree_placeholder_status_and_keeps_shipment_and_other_orders_in_top_card(): void
+    {
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $highlight = Order::query()->create([
+            'order_id' => 'RBP3700',
+            'customer_phone' => '9000003700',
+            'serial_number' => 'SN-3700',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'status' => 'active',
+            'created_by' => $agent->id,
+        ]);
+
+        $other = Order::query()->create([
+            'order_id' => 'RDS10875',
+            'customer_phone' => '9000003700',
+            'serial_number' => '9641340',
+            'product_name' => 'MFS 110',
+            'device_model' => 'MFS 110',
+            'payment_amount' => 499,
+            'payment_method' => 'UPI',
+            'status' => 'active',
+            'created_by' => $agent->id,
+        ]);
+
+        $incident = Incident::query()->create([
+            'order_id' => $highlight->id,
+            'order_record_id' => $highlight->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::Cashfree,
+            'title' => 'Cashfree payment — RBP3700',
+            'description' => 'Automatically created from Cashfree payment webhook. Awaiting product details.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $agent->id,
+            'updated_by' => $agent->id,
+            'assigned_to_user_id' => $agent->id,
+        ]);
+
+        Incident::query()->create([
+            'order_id' => $other->id,
+            'order_record_id' => $other->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Renewal',
+            'description' => 'Renewal.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $agent->id,
+            'updated_by' => $agent->id,
+        ]);
+
+        $html = $this->actingAs($agent)
+            ->get(route('dashboard.service-cases.customer-360', $incident))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('Cashfree payment — RBP3700', $html);
+        $this->assertStringNotContainsString('c360-compact-status-bar', $html);
+        $this->assertStringContainsString('data-c360-stitch-card="context"', $html);
+        $this->assertStringContainsString('data-c360-other-orders-strip', $html);
+        $this->assertStringContainsString('RDS10875', $html);
+        $this->assertStringContainsString('Shipment details', $html);
+        $this->assertStringContainsString('data-c360-stitch-card="shipment"', $html);
+
+        $context = strpos($html, 'data-c360-stitch-card="context"');
+        $payment = strpos($html, 'data-c360-stitch-card="payment"');
+        $this->assertNotFalse($context);
+        $this->assertNotFalse($payment);
+        $this->assertLessThan($payment, strpos($html, 'data-c360-stitch-card="shipment"', $context));
     }
 }

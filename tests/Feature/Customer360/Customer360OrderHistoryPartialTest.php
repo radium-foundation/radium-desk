@@ -37,6 +37,7 @@ class Customer360OrderHistoryPartialTest extends TestCase
                         'shows_shipping' => false,
                         'is_highlighted' => false,
                         'type_badge' => 'S',
+                        'payment_summary' => '₹499.00 · UPI',
                     ],
                 ],
             ],
@@ -44,11 +45,14 @@ class Customer360OrderHistoryPartialTest extends TestCase
 
         $this->assertStringNotContainsString('POS-6952', $html);
         $this->assertStringContainsString('RD6001', $html);
-        $this->assertStringContainsString('01 Jun 2026', $html);
-        $this->assertStringNotContainsString('22 Dec 2026', $html);
+        $this->assertStringContainsString('1 Jun', $html);
+        $this->assertStringNotContainsString('Jun 2026', $html);
         $this->assertStringContainsString('data-c360-other-orders-strip', $html);
-        $this->assertStringContainsString('title="RD Service"', $html);
-        $this->assertStringContainsString('Active', $html);
+        $this->assertStringContainsString('title="RD Service · Active"', $html);
+        $this->assertStringContainsString('c360-other-orders-badge--yellow', $html);
+        $this->assertStringContainsString('₹499', $html);
+        $this->assertStringNotContainsString('UPI', $html);
+        $this->assertStringNotContainsString('c360-other-orders-status', $html);
         $this->assertStringNotContainsString('>Unknown<', $html);
     }
 
@@ -76,8 +80,38 @@ class Customer360OrderHistoryPartialTest extends TestCase
         ])->render();
 
         $this->assertStringContainsString('RDS17623', $html);
-        $this->assertStringContainsString('Pending', $html);
+        $this->assertStringContainsString('title="RD Service · Pending"', $html);
+        $this->assertStringContainsString('c360-other-orders-badge--yellow', $html);
+        $this->assertStringNotContainsString('>Pending<', $html);
         $this->assertStringNotContainsString('Shipping', $html);
         $this->assertStringNotContainsString('Unknown', $html);
+    }
+
+    public function test_delivered_product_row_uses_green_badge_tone(): void
+    {
+        $html = view('customer-360.partials.other-orders-strip', [
+            'customerOrderHistory' => [
+                'resolved' => true,
+                'orders' => [
+                    [
+                        'kind' => 'pos',
+                        'order_id' => 'POS-9001',
+                        'order_date' => '2025-11-02T10:00:00+05:30',
+                        'product_service' => 'MFS 110',
+                        'serial_number' => '111',
+                        'pos_sale_url' => 'https://desk.test/pos/sales/2',
+                        'total_amount' => 499,
+                        'shipping_status' => 'Delivered',
+                        'is_highlighted' => false,
+                        'type_badge' => 'P',
+                    ],
+                ],
+            ],
+        ])->render();
+
+        $this->assertStringContainsString('title="Product · Delivered"', $html);
+        $this->assertStringContainsString('c360-other-orders-badge--green', $html);
+        $this->assertStringContainsString('2 Nov', $html);
+        $this->assertStringContainsString('25', $html);
     }
 }
