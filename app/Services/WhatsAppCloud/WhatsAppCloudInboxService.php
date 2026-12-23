@@ -62,6 +62,15 @@ class WhatsAppCloudInboxService
         'completed',
     ];
 
+    /**
+     * @var null|array{
+     *     key: string,
+     *     messages_by_wa_id: Collection<string, WhatsAppCloudMessage>,
+     *     last_at_by_wa_id: Collection<string, string>,
+     * }
+     */
+    private ?array $actionableInboundMemo = null;
+
     public function __construct(
         private readonly WhatsAppCloudPhoneNormalizer $phoneNormalizer,
         private readonly WhatsAppCloudClient $whatsAppCloudClient,
@@ -131,7 +140,6 @@ class WhatsAppCloudInboxService
         }
 
         $classification = $this->classifyThreads($latestMessages);
-        $ownerFilter = $this->normalizeOwnerFilter($ownerFilter);
 
         $tabCounts = ['customers' => 0, 'unknown' => 0, 'auto' => 0, 'spam' => 0];
         foreach ($classification['bucket_by_wa_id'] as $bucket) {
@@ -149,6 +157,61 @@ class WhatsAppCloudInboxService
         }
 
         $waIds = $latestMessages->pluck('wa_id')->unique()->values()->all();
+
+        $this->inboxAcknowledgmentDetector->preloadWhatsAppHumanOutboundsForWaIds($waIds);
+
+        try {
+            return $this->buildThreadsPayload(
+                $latestMessages,
+                $classification,
+                $waIds,
+                $search,
+                $tab,
+                $needsReplyOnly,
+                $limit,
+                $preferredWaId,
+                $inferTabFromPreferredWaId,
+                $viewer,
+                $ownerFilter,
+                $tabCounts,
+            );
+        } finally {
+            $this->inboxAcknowledgmentDetector->clearWhatsAppHumanOutboundPreload();
+            $this->actionableInboundMemo = null;
+        }
+    }
+
+    /**
+     * @param  Collection<int, WhatsAppCloudMessage>  $latestMessages
+     * @param  array{
+     *     bucket_by_wa_id: array<string, string>,
+     *     desk_by_wa_id: array<string, array{customer_name: ?string, reference: ?string}>,
+     *     case_owner_by_wa_id: array<string, array{case_owner_name: ?string, case_owner_initials: ?string, case_owner_user_id: ?int}>,
+     * }  $classification
+     * @param  list<string>  $waIds
+     * @param  array{customers: int, unknown: int, auto: int, spam: int}  $tabCounts
+     * @return array{
+     *     threads: list<array<string, mixed>>,
+     *     tab_counts: array{customers: int, unknown: int, auto: int, spam: int},
+     *     active_tab: string,
+     *     needs_reply_count: int,
+     * }
+     */
+    private function buildThreadsPayload(
+        Collection $latestMessages,
+        array $classification,
+        array $waIds,
+        string $search,
+        string $tab,
+        bool $needsReplyOnly,
+        int $limit,
+        ?string $preferredWaId,
+        bool $inferTabFromPreferredWaId,
+        ?User $viewer,
+        ?string $ownerFilter,
+        array $tabCounts,
+    ): array {
+        $ownerFilter = $this->normalizeOwnerFilter($ownerFilter);
 
         $lastInboundQuery = WhatsAppCloudMessage::query()
             ->selectRaw('wa_id, MAX(created_at) as last_inbound_at')
@@ -294,8 +357,9 @@ class WhatsAppCloudInboxService
             }
         }
 
-        $previewInboundByWaId = $this->latestActionableInboundMessagesByWaId($waIds);
-        $displayMessageByWaId = $this->latestThreadDisplayMessagesByWaId($waIds);
+        $previewInboundByWaId = $this->actionableInboundDataForWaIds($waIds)['messages_by_wa_id'];
+        $displayWaIds = $filtered->pluck('wa_id')->unique()->values()->all();
+        $displayMessageByWaId = $this->latestThreadDisplayMessagesByWaId($displayWaIds);
 
         $threads = $filtered
             ->values()
@@ -1187,47 +1251,89 @@ class WhatsAppCloudInboxService
 
     /**
      * @param  list<string>  $waIds
-     * @return Collection<string, WhatsAppCloudMessage>
+     * @return array{
+     *     messages_by_wa_id: Collection<string, WhatsAppCloudMessage>,
+     *     last_at_by_wa_id: Collection<string, string>,
+     * }
      */
-    private function latestActionableInboundMessagesByWaId(array $waIds): Collection
+    private function actionableInboundDataForWaIds(array $waIds): array
     {
         if ($waIds === []) {
-            return collect();
+            return [
+                'messages_by_wa_id' => collect(),
+                'last_at_by_wa_id' => collect(),
+            ];
         }
 
-        $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
-        $this->applyInboxNotBefore($query);
+        $memoKey = $this->waIdsMemoKey($waIds);
+        if ($this->actionableInboundMemo !== null && $this->actionableInboundMemo['key'] === $memoKey) {
+            return [
+                'messages_by_wa_id' => $this->actionableInboundMemo['messages_by_wa_id'],
+                'last_at_by_wa_id' => $this->actionableInboundMemo['last_at_by_wa_id'],
+            ];
+        }
 
-        return $this->needsReplyActionableInboundMessagesForWaIds($waIds)
-            ->unique('wa_id')
-            ->keyBy('wa_id');
+        $ownedPreload = false;
+        if (! $this->inboxAcknowledgmentDetector->hasWhatsAppHumanOutboundPreload()) {
+            $this->inboxAcknowledgmentDetector->preloadWhatsAppHumanOutboundsForWaIds($waIds);
+            $ownedPreload = true;
+        }
+
+        try {
+            $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
+            $this->applyInboxNotBefore($query);
+
+            $picked = [];
+            foreach ($query->where('direction', 'inbound')->orderByDesc('id')->cursor() as $message) {
+                if (isset($picked[$message->wa_id])) {
+                    continue;
+                }
+
+                if ($this->whatsAppInboundNeedsReplyNoiseFilter->isNeedsReplyActionable($message)) {
+                    $picked[$message->wa_id] = $message;
+                }
+            }
+
+            $messagesByWaId = collect($picked);
+            $lastAtByWaId = $messagesByWaId->mapWithKeys(
+                fn (WhatsAppCloudMessage $message): array => [(string) $message->wa_id => (string) $message->created_at],
+            );
+
+            $this->actionableInboundMemo = [
+                'key' => $memoKey,
+                'messages_by_wa_id' => $messagesByWaId,
+                'last_at_by_wa_id' => $lastAtByWaId,
+            ];
+
+            return [
+                'messages_by_wa_id' => $messagesByWaId,
+                'last_at_by_wa_id' => $lastAtByWaId,
+            ];
+        } finally {
+            if ($ownedPreload) {
+                $this->inboxAcknowledgmentDetector->clearWhatsAppHumanOutboundPreload();
+            }
+        }
     }
 
     /**
      * @param  list<string>  $waIds
-     * @return Collection<int, WhatsAppCloudMessage>
      */
-    private function needsReplyActionableInboundMessagesForWaIds(array $waIds): Collection
+    private function waIdsMemoKey(array $waIds): string
     {
-        if ($waIds === []) {
-            return collect();
-        }
+        $sorted = $waIds;
+        sort($sorted);
 
-        $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
-        $this->applyInboxNotBefore($query);
+        return hash('xxh3', implode("\0", $sorted));
+    }
 
-        $picked = [];
-        foreach ($query->where('direction', 'inbound')->orderByDesc('id')->cursor() as $message) {
-            if (isset($picked[$message->wa_id])) {
-                continue;
-            }
-
-            if ($this->whatsAppInboundNeedsReplyNoiseFilter->isNeedsReplyActionable($message)) {
-                $picked[$message->wa_id] = $message;
-            }
-        }
-
-        return collect(array_values($picked));
+    /**
+     * @param  list<string>  $waIds
+     * @return Collection<string, WhatsAppCloudMessage>
+     */
+    private function latestActionableInboundMessagesByWaId(array $waIds): Collection
+    {
+        return $this->actionableInboundDataForWaIds($waIds)['messages_by_wa_id'];
     }
 
     /**
@@ -1242,18 +1348,33 @@ class WhatsAppCloudInboxService
             return collect();
         }
 
-        $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
-        $this->applyInboxNotBefore($query);
+        $latestDisplayIdSub = WhatsAppCloudMessage::query()
+            ->whereIn('wa_id', $waIds);
+        $this->applyInboxNotBefore($latestDisplayIdSub);
 
-        return $query
+        $latestDisplayIdSub = $latestDisplayIdSub
             ->where(function (Builder $inner): void {
                 $inner->where('direction', '!=', 'inbound')
                     ->orWhereNull('message_type')
                     ->orWhereNotIn('message_type', WhatsAppCloudMessage::NON_ACTIONABLE_INBOUND_TYPES);
             })
-            ->orderByDesc('id')
-            ->get()
-            ->unique('wa_id')
+            ->selectRaw('wa_id, MAX(id) as latest_display_id')
+            ->groupBy('wa_id');
+
+        return WhatsAppCloudMessage::query()
+            ->joinSub($latestDisplayIdSub, 'display_threads', function ($join): void {
+                $join->on('whatsapp_cloud_messages.id', '=', 'display_threads.latest_display_id');
+            })
+            ->get([
+                'whatsapp_cloud_messages.id',
+                'whatsapp_cloud_messages.wa_id',
+                'whatsapp_cloud_messages.direction',
+                'whatsapp_cloud_messages.is_auto_reply',
+                'whatsapp_cloud_messages.message_type',
+                'whatsapp_cloud_messages.body',
+                'whatsapp_cloud_messages.media_mime',
+                'whatsapp_cloud_messages.created_at',
+            ])
             ->keyBy('wa_id');
     }
 
@@ -1263,19 +1384,7 @@ class WhatsAppCloudInboxService
      */
     private function lastActionableInboundAtByWaId(array $waIds): Collection
     {
-        if ($waIds === []) {
-            return collect();
-        }
-
-        $query = WhatsAppCloudMessage::query()->whereIn('wa_id', $waIds);
-        $this->applyInboxNotBefore($query);
-
-        $map = [];
-        foreach ($this->needsReplyActionableInboundMessagesForWaIds($waIds) as $message) {
-            $map[$message->wa_id] = $message->created_at;
-        }
-
-        return collect($map);
+        return $this->actionableInboundDataForWaIds($waIds)['last_at_by_wa_id'];
     }
 
     /**
