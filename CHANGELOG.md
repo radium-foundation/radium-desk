@@ -1,3 +1,10 @@
+## 4.2.246 — 2026-12-23 — Unified Customer 360 layout & 1-line other orders (P15 / PR #731)
+
+- Unified top card for hardware and RD Service orders; shipment embedded in card 1; suppressed redundant Cashfree status placeholders.
+- Other orders: single-line rows with status-colored S/P pills; no trailing status text; whole-rupee amounts; dates without current year.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.245** / **`c6f6c375`**.
+
 ## 4.2.245 — 2026-12-23 — Compact Customer 360 top card + commerce serial fallback (P12 / PR #730)
 
 - Merged Customer 360 context card (status bar, device facts, other orders with S/P badges).
