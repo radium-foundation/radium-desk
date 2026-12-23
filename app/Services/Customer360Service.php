@@ -764,7 +764,9 @@ class Customer360Service
     {
         $syncStatus = $this->enrichmentSyncStore->status($order->id);
         $metadata = $this->enrichmentSyncStore->metadata($order->id) ?? [];
-        $hasSerial = filled($order->serial_number);
+        $displaySerial = app(\App\Support\Orders\OrderCommerceDisplaySerialResolver::class)
+            ->displaySerialForOrder($order);
+        $hasSerial = filled($displaySerial);
         $lastAttemptAt = $this->resolveLastAttemptAt($order);
 
         $lastSyncedAt = $order->radiumbox_last_sync_at;
@@ -776,7 +778,7 @@ class Customer360Service
                 ? null
                 : (filled($order->product_name) ? $order->product_name : $fullModelName),
             'service_plan' => $this->servicePlanLabel($order),
-            'serial_number' => $order->serial_number,
+            'serial_number' => $displaySerial,
             'serial_sync_status' => $syncStatus->value,
             'sync_status_label' => $syncStatus->label(),
             'sync_attempts' => $this->enrichmentSyncStore->attemptCount($order->id),

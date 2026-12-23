@@ -6,6 +6,7 @@ use App\Data\CustomerOrderHistory\CustomerOrderHistoryIdentityResolution;
 use App\Models\InventoryCustomer;
 use App\Models\Order;
 use App\Services\Interakt\InteraktCustomerMatcher;
+use App\Support\Orders\OrderCommerceDisplaySerialResolver;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -13,6 +14,7 @@ class CustomerOrderHistoryIdentityResolver
 {
     public function __construct(
         private readonly InteraktCustomerMatcher $customerMatcher,
+        private readonly OrderCommerceDisplaySerialResolver $displaySerialResolver,
     ) {}
 
     public function resolve(
@@ -80,6 +82,13 @@ class CustomerOrderHistoryIdentityResolver
             $orders = $orders->merge(
                 Order::query()->where('serial_number', $serialNumber)->get(),
             );
+
+            $commerceOwnerIds = $this->displaySerialResolver->supportOrderIdsMatchingCommerceSerial($serialNumber);
+            if ($commerceOwnerIds !== []) {
+                $orders = $orders->merge(
+                    Order::query()->whereIn('id', $commerceOwnerIds)->get(),
+                );
+            }
         }
 
         $phone = $this->nullableTrim($phone);

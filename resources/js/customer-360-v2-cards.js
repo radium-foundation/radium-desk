@@ -59,6 +59,21 @@ export function bindC360V2Cards(root, { onClose } = {}) {
             return;
         }
 
+        const otherOrdersToggle = event.target.closest('[data-c360-other-orders-toggle]');
+        if (otherOrdersToggle) {
+            const strip = otherOrdersToggle.closest('[data-c360-other-orders-strip]');
+            const collapsed = strip?.querySelectorAll('[data-c360-other-orders-collapsed]') ?? [];
+            const expanded = otherOrdersToggle.getAttribute('aria-expanded') === 'true';
+            collapsed.forEach((row) => {
+                row.classList.toggle('d-none', expanded);
+            });
+            otherOrdersToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+            const total = Number(otherOrdersToggle.dataset.totalCount ?? collapsed.length);
+            otherOrdersToggle.textContent = expanded ? `Show all (${total})` : 'Show less';
+
+            return;
+        }
+
         const feedToggle = event.target.closest('[data-c360-v2-feed-toggle]');
         if (!feedToggle) {
             return;

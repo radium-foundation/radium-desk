@@ -6,6 +6,7 @@ use App\Models\Incident;
 use App\Models\InteraktMessage;
 use App\Models\User;
 use App\Support\BusinessOrderId;
+use App\Support\Orders\OrderCommerceDisplaySerialResolver;
 use App\Support\StatutoryInvoice\StatutoryInvoiceNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -33,6 +34,7 @@ class UniversalSearchService
 
     public function __construct(
         private readonly SettingService $settingService,
+        private readonly OrderCommerceDisplaySerialResolver $displaySerialResolver,
     ) {}
 
     /**
@@ -66,14 +68,14 @@ class UniversalSearchService
             $builder->where(function (Builder $incidentQuery) use ($token, $like, $exactOrderIdentifier, $useExactOrderFilters): void {
                 $incidentQuery->where(function (Builder $referenceQuery) use ($token): void {
                     $referenceQuery->matchingReference($token);
-                })->orWhereHas('order', function (Builder $orderQuery) use ($like, $exactOrderIdentifier, $useExactOrderFilters): void {
+                })->orWhereHas('order', function (Builder $orderQuery) use ($token, $like, $exactOrderIdentifier, $useExactOrderFilters): void {
                     if ($useExactOrderFilters && $exactOrderIdentifier !== null) {
                         $this->applyOrderSearchFiltersForExactOrderIdentifier($orderQuery, $exactOrderIdentifier);
 
                         return;
                     }
 
-                    $this->applyOrderSearchFilters($orderQuery, $like);
+                    $this->applyOrderSearchFilters($orderQuery, $like, $token);
                 })
                     ->orWhereHas('closeExceptions', fn (Builder $exceptionQuery) => $exceptionQuery
                         ->where('exception_id', 'like', $like));
@@ -395,9 +397,9 @@ class UniversalSearchService
         return array_slice(Incident::referenceMatchVariants($sequence), 0, 4);
     }
 
-    public function applyOrderSearchFilters(Builder $orderQuery, string $like): void
+    public function applyOrderSearchFilters(Builder $orderQuery, string $like, ?string $token = null): void
     {
-        $orderQuery->where(function (Builder $builder) use ($like): void {
+        $orderQuery->where(function (Builder $builder) use ($like, $token): void {
             $applied = false;
 
             if ($this->settingService->getBool('search.mobile_enabled', true)) {
@@ -413,6 +415,14 @@ class UniversalSearchService
             if ($this->settingService->getBool('search.serial_number_enabled', true)) {
                 $applied ? $builder->orWhere('serial_number', 'like', $like) : $builder->where('serial_number', 'like', $like);
                 $applied = true;
+
+                $commerceOrderIds = $this->displaySerialResolver->supportOrderIdsMatchingCommerceSerial(
+                    $token ?? trim($like, '%'),
+                );
+                if ($commerceOrderIds !== []) {
+                    $applied ? $builder->orWhereIn('id', $commerceOrderIds) : $builder->whereIn('id', $commerceOrderIds);
+                    $applied = true;
+                }
             }
 
             if ($this->settingService->getBool('search.transaction_id_enabled', true)) {
@@ -471,6 +481,12 @@ class UniversalSearchService
             if ($this->settingService->getBool('search.serial_number_enabled', true)) {
                 $applied ? $builder->orWhere('serial_number', 'like', $containsLike) : $builder->where('serial_number', 'like', $containsLike);
                 $applied = true;
+
+                $commerceOrderIds = $this->displaySerialResolver->supportOrderIdsMatchingCommerceSerial($canonicalOrderId);
+                if ($commerceOrderIds !== []) {
+                    $applied ? $builder->orWhereIn('id', $commerceOrderIds) : $builder->whereIn('id', $commerceOrderIds);
+                    $applied = true;
+                }
             }
 
             if ($this->settingService->getBool('search.transaction_id_enabled', true)) {
