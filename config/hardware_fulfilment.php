@@ -183,6 +183,20 @@ return [
                 'desk_sku' => 'RBIRIUNIV2',
                 'notes' => 'Dual Iris Scanner IriUniverse-Two',
             ],
+            [
+                'model_id' => 615,
+                'channel_sku' => '615',
+                'catalog_sku' => 'PMTMORPH60',
+                'desk_sku' => 'RBMORPHS60',
+                'notes' => 'Mantra MORPHS-60 Slap Fingerprint Scanner (legacy PMTMORPH60 → RBMORPHS60; Owner RBP3713)',
+            ],
+            [
+                'model_id' => 676,
+                'channel_sku' => '676',
+                'catalog_sku' => 'PMORXADAPT',
+                'desk_sku' => 'RBADAPTBIO',
+                'notes' => 'ADAPTOR 12V/2A for multi device - Morx (legacy PMORXADAPT → RBADAPTBIO; Owner RBP3713)',
+            ],
         ],
     ],
 
