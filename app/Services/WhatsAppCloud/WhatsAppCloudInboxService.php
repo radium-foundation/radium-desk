@@ -1728,6 +1728,7 @@ class WhatsAppCloudInboxService
         }
 
         $waIds = $latestMessages->pluck('wa_id')->unique()->values()->all();
+        $this->inboxAcknowledgmentDetector->preloadWhatsAppHumanOutboundsForWaIds($waIds);
         $lastActionableInboundByWaId = $this->lastActionableInboundAtByWaId($waIds);
         $lastHumanOutboundByWaId = $this->lastHumanOutboundAtByWaId($waIds);
         $dismissedAtByWaId = WhatsAppCloudContact::query()

@@ -7,10 +7,17 @@ use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 class CustomerVerificationService
 {
+    /** @var array<int, bool> */
+    private array $legacyVerifiedByOrderId = [];
+
+    /** @var array<int, bool> */
+    private array $legacyImportFulfillmentVerifiedByOrderId = [];
+
     public function __construct(
         private readonly CustomerIntakeSearchService $searchService,
         private readonly AuditLogService $auditLogService,
@@ -158,7 +165,11 @@ class CustomerVerificationService
 
     public function isLegacyVerified(Order $order): bool
     {
-        return AuditLog::query()
+        if (array_key_exists($order->id, $this->legacyVerifiedByOrderId)) {
+            return $this->legacyVerifiedByOrderId[$order->id];
+        }
+
+        return $this->legacyVerifiedByOrderId[$order->id] = AuditLog::query()
             ->where('auditable_type', $order->getMorphClass())
             ->where('auditable_id', $order->id)
             ->where('event', 'legacy.verification_completed')
@@ -167,10 +178,59 @@ class CustomerVerificationService
 
     public function isLegacyImportFulfillmentVerified(Order $order): bool
     {
-        return AuditLog::query()
+        if (array_key_exists($order->id, $this->legacyImportFulfillmentVerifiedByOrderId)) {
+            return $this->legacyImportFulfillmentVerifiedByOrderId[$order->id];
+        }
+
+        return $this->legacyImportFulfillmentVerifiedByOrderId[$order->id] = AuditLog::query()
             ->where('auditable_type', $order->getMorphClass())
             ->where('auditable_id', $order->id)
             ->where('event', 'legacy_order.verified_for_fulfillment')
             ->exists();
+    }
+
+    /**
+     * @param  Collection<int, Order>  $orders
+     */
+    public function warmLegacyVerificationForOrders(Collection $orders): void
+    {
+        $morphClass = (new Order)->getMorphClass();
+        $pendingLegacy = [];
+        $pendingImport = [];
+
+        foreach ($orders as $order) {
+            if (! array_key_exists($order->id, $this->legacyVerifiedByOrderId)) {
+                $pendingLegacy[] = $order->id;
+            }
+            if (! array_key_exists($order->id, $this->legacyImportFulfillmentVerifiedByOrderId)) {
+                $pendingImport[] = $order->id;
+            }
+        }
+
+        $pendingIds = array_values(array_unique([...$pendingLegacy, ...$pendingImport]));
+        if ($pendingIds === []) {
+            return;
+        }
+
+        foreach ($pendingIds as $orderId) {
+            $this->legacyVerifiedByOrderId[$orderId] = false;
+            $this->legacyImportFulfillmentVerifiedByOrderId[$orderId] = false;
+        }
+
+        $rows = AuditLog::query()
+            ->where('auditable_type', $morphClass)
+            ->whereIn('auditable_id', $pendingIds)
+            ->whereIn('event', ['legacy.verification_completed', 'legacy_order.verified_for_fulfillment'])
+            ->get(['auditable_id', 'event']);
+
+        foreach ($rows as $row) {
+            $orderId = (int) $row->auditable_id;
+            if ($row->event === 'legacy.verification_completed') {
+                $this->legacyVerifiedByOrderId[$orderId] = true;
+            }
+            if ($row->event === 'legacy_order.verified_for_fulfillment') {
+                $this->legacyImportFulfillmentVerifiedByOrderId[$orderId] = true;
+            }
+        }
     }
 }
