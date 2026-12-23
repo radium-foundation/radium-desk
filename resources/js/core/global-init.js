@@ -122,7 +122,12 @@ export const initGlobalShell = () => {
     initGlobalWorkspace();
     initHardwareActionDialog({ showToast: showAppToast });
 
-    if (!getDashboardConfig()) {
+    const isInboxCustomer360HostPage = () => (
+        document.getElementById('email-inbox-page') !== null
+        || document.getElementById('whatsapp-inbox-page') !== null
+    );
+
+    if (!getDashboardConfig() && !isInboxCustomer360HostPage()) {
         void import('../universal-search').then(({ initUniversalSearch }) => {
             initUniversalSearch({ showToast: showAppToast, dashboardIntegration: null });
         });

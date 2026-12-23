@@ -1,4 +1,5 @@
 import { initCustomer360Drawer } from '../customer-360-drawer';
+import { initUniversalSearch } from '../universal-search';
 import { initWhatsAppInboxLive } from '../whatsapp-inbox-live';
 import { initInboxThreadSwap } from '../inbox-thread-swap';
 import { initWaComposerControls } from '../whatsapp-inbox-composer';
@@ -559,10 +560,22 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
     }
 
-    initCustomer360Drawer({
+    const customer360Drawer = initCustomer360Drawer({
         pageRoot,
         showToast: showAppToast,
         initTooltips,
+    });
+
+    initUniversalSearch({
+        showToast: showAppToast,
+        dashboardIntegration: null,
+        inboxIntegration: {
+            openDrawer: (incidentId, referenceLabel, options) => (
+                options?.historicalInvoice
+                    ? customer360Drawer?.open(incidentId, referenceLabel, options)
+                    : customer360Drawer?.open(incidentId, referenceLabel)
+            ),
+        },
     });
 
     initWhatsAppInboxLive(pageRoot);

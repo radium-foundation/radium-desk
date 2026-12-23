@@ -298,6 +298,49 @@ const normalizeSearchOrderId = (value) => {
     return value.trim().toUpperCase();
 };
 
+export const resolveOpenableSearchIncidentId = (data, query) => {
+    const incidentIds = (Array.isArray(data?.incident_ids) ? data.incident_ids : []).map(Number);
+    const matchCount = data?.match_count ?? 0;
+    const results = Array.isArray(data?.results) ? data.results : [];
+
+    if (matchCount === 1 && incidentIds.length === 1) {
+        return incidentIds[0];
+    }
+
+    return resolveUniqueExactOrderIdIncidentId(results, query);
+};
+
+const referenceLabelFromSearchResult = (results, incidentId) => {
+    const matched = results.find(
+        (result) => Number(result?.incident_id) === Number(incidentId),
+    );
+
+    const fromActions = matched?.actions?.display_reference;
+
+    if (typeof fromActions === 'string' && fromActions.trim() !== '') {
+        return fromActions.trim();
+    }
+
+    const serviceCase = matched?.service_case;
+
+    if (typeof serviceCase === 'string' && serviceCase.trim() !== '') {
+        return serviceCase.trim();
+    }
+
+    return '';
+};
+
+const historicalInvoiceFromSearchResult = (results, incidentId) => {
+    const matched = results.find(
+        (result) => Number(result?.incident_id) === Number(incidentId),
+    );
+    const historicalInvoice = matched?.actions?.historical_invoice;
+
+    return typeof historicalInvoice === 'string' && historicalInvoice !== ''
+        ? historicalInvoice
+        : null;
+};
+
 export const resolveUniqueExactOrderIdIncidentId = (results, query) => {
     const normalizedQuery = normalizeSearchOrderId(query);
 
@@ -330,6 +373,7 @@ export const resolveUniqueExactOrderIdIncidentId = (results, query) => {
 
 export const initUniversalSearch = ({
     dashboardIntegration = null,
+    inboxIntegration = null,
     showToast = null,
 } = {}) => {
     const form = document.querySelector('[data-universal-search-form]');
@@ -405,6 +449,68 @@ export const initUniversalSearch = ({
         }
 
         return !deskSearchResultsMounted();
+    };
+
+    const canRunDashboardLiveSuggestions = () => (
+        Boolean(dashboardIntegration)
+        && !shouldLeaveInPageUniversalSearch()
+    );
+
+    const runInboxExactMatchSearch = async (trimmedQuery) => {
+        if (!searchUrl || !inboxIntegration?.openDrawer) {
+            redirectToDashboardSearch(trimmedQuery);
+
+            return;
+        }
+
+        setSearchLoading(true);
+
+        const params = new URLSearchParams({ q: trimmedQuery });
+
+        try {
+            const response = await fetch(`${searchUrl}?${params.toString()}`, {
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+
+            const searchAuth = await handleHttpAuthStatus(response);
+
+            if (searchAuth.action === 'redirect' || searchAuth.action === 'reload') {
+                return;
+            }
+
+            if (!response.ok) {
+                redirectToDashboardSearch(trimmedQuery);
+
+                return;
+            }
+
+            const data = await response.json();
+            const incidentId = resolveOpenableSearchIncidentId(data, trimmedQuery);
+
+            if (incidentId === null || incidentId === undefined || incidentId === '') {
+                redirectToDashboardSearch(trimmedQuery);
+
+                return;
+            }
+
+            const results = Array.isArray(data.results) ? data.results : [];
+            const referenceLabel = referenceLabelFromSearchResult(results, incidentId);
+            const historicalInvoice = historicalInvoiceFromSearchResult(results, incidentId);
+
+            if (historicalInvoice) {
+                await inboxIntegration.openDrawer(incidentId, referenceLabel, { historicalInvoice });
+            } else {
+                await inboxIntegration.openDrawer(incidentId, referenceLabel);
+            }
+        } catch {
+            redirectToDashboardSearch(trimmedQuery);
+        } finally {
+            setSearchLoading(false);
+        }
     };
 
     const hideIntakeFallback = (card) => {
@@ -687,11 +793,10 @@ export const initUniversalSearch = ({
         let autoOpenIncidentId = null;
 
         if (!suppressNextAutoOpen) {
-            if (matchCount === 1 && incidentIds.length === 1) {
-                autoOpenIncidentId = incidentIds[0];
-            } else {
-                autoOpenIncidentId = resolveUniqueExactOrderIdIncidentId(results, query);
-            }
+            autoOpenIncidentId = resolveOpenableSearchIncidentId(
+                { match_count: matchCount, incident_ids: incidentIds, results },
+                query,
+            );
         }
 
         if (autoOpenIncidentId !== null) {
@@ -772,6 +877,12 @@ export const initUniversalSearch = ({
         liveSearchTimer = null;
 
         if (!dashboardIntegration || shouldLeaveInPageUniversalSearch()) {
+            if (inboxIntegration?.openDrawer) {
+                await runInboxExactMatchSearch(trimmedQuery);
+
+                return;
+            }
+
             setSearchLoading(false);
             redirectToDashboardSearch(trimmedQuery);
 
@@ -996,7 +1107,7 @@ export const initUniversalSearch = ({
     };
 
     const searchDebounceMs = parseDebounceMs(form?.dataset.universalSearchDebounceMs, 350);
-    const searchMinLength = parseDebounceMs(form?.dataset.universalSearchMinLength, 3);
+    const searchMinLength = parseDebounceMs(form?.dataset.universalSearchMinLength, 5);
     window.clearTimeout(liveSearchTimer);
 
     globalInput?.addEventListener('input', () => {
@@ -1010,7 +1121,7 @@ export const initUniversalSearch = ({
             return;
         }
 
-        if (!dashboardIntegration || trimmed.length < searchMinLength) {
+        if (!canRunDashboardLiveSuggestions() || trimmed.length < searchMinLength) {
             return;
         }
 

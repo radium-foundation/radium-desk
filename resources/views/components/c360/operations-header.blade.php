@@ -147,6 +147,10 @@
     if ($phone !== '' && ! filled($directWhatsappInboxUrl) && (bool) config('whatsapp_cloud.enabled')) {
         $directWhatsappInboxUrl = app(\App\Services\WhatsAppCloud\WhatsAppCloudCustomerPhoneMatcher::class)->inboxUrlForPhone($phone);
     }
+
+    $headerPrimaryLabel = filled($orderId)
+        ? $orderId
+        : '#'.$incident->display_reference;
 @endphp
 
 <header {{ $attributes->merge(['class' => 'c360-stitch-header']) }}
@@ -154,7 +158,7 @@
         data-c360-stitch-header
         aria-label="Service case overview">
     <div class="c360-stitch-header-row">
-        <span class="c360-ops-header-sc font-monospace">#{{ $incident->display_reference }}</span>
+        <span class="c360-ops-header-sc font-monospace">{{ $headerPrimaryLabel }}</span>
         @if(is_array($statusAction))
             <button type="button"
                     @class(['c360-stitch-status-control', 'c360-stitch-status-control--closed' => $caseIsClosed, 'c360-stitch-status-control--icon-only'])

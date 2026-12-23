@@ -192,7 +192,7 @@ return [
     'hardware_rows_inflight_ttl_seconds' => max(5, (int) env('DASHBOARD_HARDWARE_ROWS_INFLIGHT_TTL_SECONDS', 30)),
 
     'universal_search_debounce_ms' => max(0, (int) env('DASHBOARD_UNIVERSAL_SEARCH_DEBOUNCE_MS', 350)),
-    'universal_search_min_length' => max(1, (int) env('DASHBOARD_UNIVERSAL_SEARCH_MIN_LENGTH', 3)),
+    'universal_search_min_length' => max(1, (int) env('DASHBOARD_UNIVERSAL_SEARCH_MIN_LENGTH', 5)),
 
     /*
     |--------------------------------------------------------------------------
