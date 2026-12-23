@@ -197,6 +197,13 @@ return [
                 'desk_sku' => 'RBADAPTBIO',
                 'notes' => 'ADAPTOR 12V/2A for multi device - Morx (legacy PMORXADAPT → RBADAPTBIO; Owner RBP3713)',
             ],
+            [
+                'model_id' => 1744,
+                'channel_sku' => '1744',
+                'catalog_sku' => 'RBPBIOIRI1',
+                'desk_sku' => 'RBIRIUNIV1',
+                'notes' => 'Single Iris Scanner IriUniverse-One (legacy RBPBIOIRI1 → RBIRIUNIV1; Owner RBP3697)',
+            ],
         ],
     ],
 

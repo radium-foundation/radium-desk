@@ -269,6 +269,26 @@ class RadiumboxHardwareSkuMapResolutionTest extends TestCase
         }
     }
 
+    public function test_rbp3697_resolves_model_1744_to_rbriuniv1(): void
+    {
+        $product = app(HardwareSkuMapService::class)->requireProduct(
+            StatutoryInvoiceChannel::RadiumBoxCom,
+            1744,
+        );
+
+        $this->assertSame('RBIRIUNIV1', $product->sku);
+        $this->assertTrue($product->is_serialized);
+
+        $map = ChannelSkuMap::query()->where('model_id', 1744)->firstOrFail();
+        $this->assertSame('RBPBIOIRI1', $map->catalog_sku);
+        $this->assertSame('1744', $map->channel_sku);
+
+        $row = $this->classifyReadyFulfilment('RBP3697', 1744, $product->is_serialized);
+
+        $this->assertSame('Allocate Serial', $row->nextAction);
+        $this->assertNotSame('Product mapping required', $row->operatorStatus());
+    }
+
     public function test_unmapped_model_id_still_shows_product_mapping_required(): void
     {
         $row = $this->classifyReadyFulfilment('RBP999', 99999, true);
