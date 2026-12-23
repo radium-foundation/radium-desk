@@ -1,3 +1,9 @@
+## 4.2.243 — 2026-12-23 — RadiumBox SKU map for RBP3697 (P9)
+
+- Owner-approved `radiumbox_com` map: `1744 → RBIRIUNIV1` (legacy catalog `RBPBIOIRI1`) for hardware order **RBP3697** / **CO-039439** (Single Iris Scanner IriUniverse-One).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.242** / **`7bef16407`**.
+
 ## 4.2.242 — 2026-12-23 — Customer 360 header Order No. + global search polish (P7)
 
 - Customer 360 operations header shows linked **order_id** for product orders; inquiry / no commerce order number uses **`#SC…`** via `display_reference`.
