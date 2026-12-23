@@ -5,9 +5,12 @@ namespace App\Services\Inbox;
 use App\Models\OutgoingEmailMessage;
 use App\Models\WhatsAppCloudMessage;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 class InboxAcknowledgmentDetector
 {
+    /** @var null|Collection<string, list<string>> */
+    private ?Collection $preloadedWhatsAppHumanOutboundAtByWaId = null;
     /** @var list<string> */
     private const CLOSING_EMOJIS = [
         '👍', '👍🏻', '👍🏼', '👍🏽', '👍🏾', '👍🏿',
@@ -78,6 +81,44 @@ class InboxAcknowledgmentDetector
         return $this->isClosingAckBody((string) $latestMessage->body);
     }
 
+    /**
+     * @param  list<string>  $waIds
+     */
+    public function preloadWhatsAppHumanOutboundsForWaIds(array $waIds): void
+    {
+        if ($waIds === []) {
+            $this->preloadedWhatsAppHumanOutboundAtByWaId = collect();
+
+            return;
+        }
+
+        $rows = WhatsAppCloudMessage::query()
+            ->whereIn('wa_id', $waIds)
+            ->where('direction', 'outbound')
+            ->where('is_auto_reply', false)
+            ->orderByDesc('created_at')
+            ->get(['wa_id', 'created_at']);
+
+        /** @var array<string, list<string>> $grouped */
+        $grouped = [];
+        foreach ($rows as $row) {
+            $waId = (string) $row->wa_id;
+            $grouped[$waId][] = (string) $row->created_at;
+        }
+
+        $this->preloadedWhatsAppHumanOutboundAtByWaId = collect($grouped);
+    }
+
+    public function clearWhatsAppHumanOutboundPreload(): void
+    {
+        $this->preloadedWhatsAppHumanOutboundAtByWaId = null;
+    }
+
+    public function hasWhatsAppHumanOutboundPreload(): bool
+    {
+        return $this->preloadedWhatsAppHumanOutboundAtByWaId !== null;
+    }
+
     public function isEmailClosingAck(
         string $threadId,
         string $latestInboundBody,
@@ -113,6 +154,20 @@ class InboxAcknowledgmentDetector
     private function hasWhatsAppDeskReplyWithin24Hours(string $waId, Carbon $inboundAt): bool
     {
         $windowStart = $inboundAt->copy()->subHours(24);
+
+        if ($this->preloadedWhatsAppHumanOutboundAtByWaId !== null) {
+            /** @var list<string> $outboundAts */
+            $outboundAts = $this->preloadedWhatsAppHumanOutboundAtByWaId->get($waId, []);
+
+            foreach ($outboundAts as $outboundAtRaw) {
+                $outboundAt = Carbon::parse($outboundAtRaw);
+                if ($outboundAt->greaterThanOrEqualTo($windowStart) && $outboundAt->lessThanOrEqualTo($inboundAt)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         return WhatsAppCloudMessage::query()
             ->where('wa_id', $waId)
