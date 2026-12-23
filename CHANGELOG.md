@@ -1,3 +1,10 @@
+## 4.2.248 — 2026-12-23 — Customer 360 product review signed URL match (P20 / PR #733)
+
+- Compare submitted review links to storefront refetch by scheme, host, and path (ignore rotating `expires` / `signature` query params).
+- Copy, WhatsApp, and email dispatch use the freshest signed URL from the integration response.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.247** / **`40bfd249`**.
+
 ## 4.2.245 — 2026-12-23 — Compact Customer 360 top card + commerce serial fallback (P12 / PR #730)
 
 - Merged Customer 360 context card (status bar, device facts, other orders with S/P badges).
