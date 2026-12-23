@@ -47,6 +47,8 @@ trait RadiumboxHardwareSkuMapTestCatalog
             'RBIBK2121U',
             'RBGEMACT30',
             'RBIRIUNIV2',
+            'RBMORPHS60',
+            'RBADAPTBIO',
         ];
     }
 

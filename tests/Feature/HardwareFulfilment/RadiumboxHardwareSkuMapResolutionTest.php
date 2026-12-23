@@ -227,6 +227,48 @@ class RadiumboxHardwareSkuMapResolutionTest extends TestCase
         $this->assertNotSame('Product mapping required', $row->operatorStatus());
     }
 
+    public function test_rbp3713_lines_resolve_owner_approved_morph_and_adaptor_skus(): void
+    {
+        $expected = [
+            615 => [
+                'desk_sku' => 'RBMORPHS60',
+                'catalog_sku' => 'PMTMORPH60',
+                'serialized' => true,
+                'next_action' => 'Allocate Serial',
+            ],
+            676 => [
+                'desk_sku' => 'RBADAPTBIO',
+                'catalog_sku' => 'PMORXADAPT',
+                'serialized' => true,
+                'next_action' => 'Allocate Serial',
+            ],
+            1749 => [
+                'desk_sku' => 'RBBIOC600C',
+                'catalog_sku' => 'RBBIOC600C',
+                'serialized' => true,
+                'next_action' => 'Allocate Serial',
+            ],
+        ];
+
+        foreach ($expected as $modelId => $row) {
+            $product = app(HardwareSkuMapService::class)->requireProduct(
+                StatutoryInvoiceChannel::RadiumBoxCom,
+                $modelId,
+            );
+
+            $this->assertSame($row['desk_sku'], $product->sku, "model {$modelId}");
+            $this->assertSame($row['serialized'], $product->is_serialized, "model {$modelId}");
+
+            $map = ChannelSkuMap::query()->where('model_id', $modelId)->firstOrFail();
+            $this->assertSame($row['catalog_sku'], $map->catalog_sku, "model {$modelId}");
+            $this->assertSame((string) $modelId, $map->channel_sku, "model {$modelId}");
+
+            $classified = $this->classifyReadyFulfilment('RBP3713-'.$modelId, $modelId, $row['serialized']);
+            $this->assertSame($row['next_action'], $classified->nextAction, "model {$modelId}");
+            $this->assertNotSame('Product mapping required', $classified->operatorStatus(), "model {$modelId}");
+        }
+    }
+
     public function test_unmapped_model_id_still_shows_product_mapping_required(): void
     {
         $row = $this->classifyReadyFulfilment('RBP999', 99999, true);

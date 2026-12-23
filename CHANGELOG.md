@@ -1,3 +1,9 @@
+## 4.2.241 — 2026-12-23 — RadiumBox SKU maps for RBP3713 (P6)
+
+- Owner-approved `radiumbox_com` maps: `615 → RBMORPHS60` (PMTMORPH60) and `676 → RBADAPTBIO` (PMORXADAPT) for hardware order **RBP3713** / **CO-039652**.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.240** / **`8128fb1f`**.
+
 ## 4.2.240 — 2026-12-23 — Dashboard live refresh query storm + F5 KPI cache (P5)
 
 - Request-scoped `InboxAcknowledgmentDetector` shared across WhatsApp inbox + noise filter (eliminates ~1.7k closing-ack `EXISTS` on `/dashboard/live` cold refresh).
