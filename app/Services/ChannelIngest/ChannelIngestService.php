@@ -14,6 +14,7 @@ use App\Models\StatutoryInvoice;
 use App\Services\ChannelIngest\Data\ChannelIngestResult;
 use App\Services\ChannelIngest\Data\ChannelOrderIngestRequest;
 use App\Services\HardwareFulfilment\HardwareFulfilmentFoundationService;
+use App\Services\Orders\RdsDeskCommerceSerialSyncService;
 use App\Services\HardwareFulfilment\HardwareHandoffTenderContract;
 use App\Services\HardwareFulfilment\HardwareRinIngestContract;
 use App\Services\HardwareFulfilment\HardwareRnpIngestContract;
@@ -45,6 +46,7 @@ class ChannelIngestService
         private readonly HardwareRinIngestContract $rinHardware,
         private readonly HardwareRnpIngestContract $rnpHardware,
         private readonly CommerceOrderBuyerGstVerificationService $buyerGstVerification,
+        private readonly RdsDeskCommerceSerialSyncService $rdsCommerceSerialSync,
     ) {}
 
     /**
@@ -132,6 +134,7 @@ class ChannelIngestService
                     }
 
                     $this->hardwareFulfilments->ensureIngested($existing, $request);
+                    $this->rdsCommerceSerialSync->syncFromCommerceOrder($existing->load('items'), 'channel_ingest_duplicate');
 
                     $result = new ChannelIngestResult(
                         outcome: ChannelIngestOutcome::Duplicate,
@@ -146,6 +149,7 @@ class ChannelIngestService
 
                 $order = $this->createOrder($request, $hash);
                 $this->hardwareFulfilments->ensureIngested($order, $request);
+                $this->rdsCommerceSerialSync->syncFromCommerceOrder($order, 'channel_ingest_accepted');
                 $this->assertNoFinanceOrInvoiceSideEffects($order);
 
                 $result = new ChannelIngestResult(
@@ -161,6 +165,7 @@ class ChannelIngestService
             $existing = $this->findBySource($request);
             if ($existing !== null && $this->hasher->matchesStored((string) $existing->payload_hash, $request)) {
                 $this->hardwareFulfilments->ensureIngested($existing, $request);
+                $this->rdsCommerceSerialSync->syncFromCommerceOrder($existing->load('items'), 'channel_ingest_race_duplicate');
                 $result = new ChannelIngestResult(
                     outcome: ChannelIngestOutcome::Duplicate,
                     httpStatus: 200,
