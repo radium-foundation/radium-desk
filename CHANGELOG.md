@@ -1,3 +1,10 @@
+## 4.2.245 — 2026-12-23 — Compact Customer 360 top card + commerce serial fallback (P12 / PR #730)
+
+- Merged Customer 360 context card (status bar, device facts, other orders with S/P badges).
+- `OrderCommerceDisplaySerialResolver` falls back to linked commerce metadata for display and universal search serials.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.244** / **`95576428`**.
+
 ## 4.2.244 — 2026-12-23 — RDS commerce serial sync, backfill command, Order History Completed badge (P11 / PR #729)
 
 - Project `RDS*` commerce `serial_no` onto `orders.serial_number` (ingest + RadiumBox sync).
