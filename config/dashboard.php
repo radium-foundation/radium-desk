@@ -98,6 +98,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Live refresh KPI / queue chip cache (F5 burst protection)
+    |--------------------------------------------------------------------------
+    |
+    | Shared global filter-chip counts and operational open/waiting KPIs during
+    | GET /dashboard/live polls. TTL is clamped to 10–15 seconds. Keys include
+    | viewer and assignee so scoped "My Work" counts never leak across users.
+    |
+    */
+
+    'live_refresh_kpi_cache_seconds' => (int) env('DASHBOARD_LIVE_REFRESH_KPI_CACHE_SECONDS', 12),
+
+    /*
+    |--------------------------------------------------------------------------
     | Slow-Changing Dashboard Scalars Cache
     |--------------------------------------------------------------------------
     |

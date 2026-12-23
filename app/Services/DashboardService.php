@@ -15,6 +15,7 @@ use App\ReadModels\Cases\CaseQueueReadModel;
 use App\Services\Commercial\CommercialStateResolver;
 use App\Services\Dashboard\AgentNextAppointmentResolver;
 use App\Services\Dashboard\DashboardKpiAggregator;
+use App\Services\Dashboard\DashboardLiveRefreshMetricsCache;
 use App\Services\Dashboard\DashboardSnapshot;
 use App\Services\Dashboard\DashboardSnapshotStore;
 use App\Services\Dashboard\LiveReverbMetricsBatch;
@@ -220,10 +221,14 @@ class DashboardService
         $snapshot = $this->snapshot();
         $activeIncidents = $snapshot->activeIncidents();
         $activeKpis = $this->kpiAggregator->activeIncidentKpis($activeIncidents, $user);
-        $operationalKpis = $this->caseQueue()->operationalKpiCounts(
-            $this->resolveKpiScopeUser($user),
-            $snapshot,
-        );
+        $scopeUser = $this->resolveKpiScopeUser($user);
+        $metricsCache = app(DashboardLiveRefreshMetricsCache::class);
+        $operationalKpis = $leanForKpiStrip
+            ? $metricsCache->rememberOperationalKpis(
+                $scopeUser,
+                fn (): array => $this->caseQueue()->operationalKpiCounts($scopeUser, $snapshot),
+            )
+            : $this->caseQueue()->operationalKpiCounts($scopeUser, $snapshot);
         $roles = app(OperationsRoleService::class);
 
         $stats = [
@@ -669,6 +674,7 @@ class DashboardService
             ->filter(fn (mixed $order): bool => $order instanceof Order);
 
         app(RadiumBoxOrderEnrichmentSyncStore::class)->warmFromOrders($orders);
+        app(CustomerVerificationService::class)->warmLegacyVerificationForOrders($orders);
 
         return $cases
             ->map(fn (Incident $serviceCase): array => [
@@ -921,8 +927,13 @@ class DashboardService
         $stats = $this->applyCachedHardwareStuckOrdersStats($fast, $user);
         app(Dashboard\DashboardLastCapturedKpiStore::class)->capture($user, $stats);
 
+        $metricsCache = app(DashboardLiveRefreshMetricsCache::class);
         $filterCounts = $user->can('incidents.view')
-            ? $this->dashboardChipCounts($assignedTo, $user)
+            ? $metricsCache->rememberChipCounts(
+                $user,
+                $assignedTo,
+                fn (): array => $this->dashboardChipCounts($assignedTo, $user),
+            )
             : [];
         $onlineUsers = $this->onlineUsersPayload($stats);
 
