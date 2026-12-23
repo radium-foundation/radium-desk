@@ -1,3 +1,10 @@
+## 4.2.247 — 2026-12-23 — Minimal icon-driven To-Dos panel UI (P19 / PR #732)
+
+- Icon row actions (Start, Snooze, Nudge) with accessible labels; compact overdue/priority metadata; Self assignment line.
+- Filter badges show due-segment counts; preserves quick-add, filters, and existing POST routes/policy gates.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.246** / **`ec2deb2f`**.
+
 ## 4.2.245 — 2026-12-23 — Compact Customer 360 top card + commerce serial fallback (P12 / PR #730)
 
 - Merged Customer 360 context card (status bar, device facts, other orders with S/P badges).
