@@ -1,3 +1,10 @@
+## 4.2.240 — 2026-12-23 — Dashboard live refresh query storm + F5 KPI cache (P5)
+
+- Request-scoped `InboxAcknowledgmentDetector` shared across WhatsApp inbox + noise filter (eliminates ~1.7k closing-ack `EXISTS` on `/dashboard/live` cold refresh).
+- Short TTL cache for live operational KPIs + queue chip counts (`DashboardLiveRefreshMetricsCache`); batched legacy verification preload before service-case row render.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.239** / **`8be6e7cb`**.
+
 ## 4.2.239 — 2026-12-23 — WhatsApp inbox threads() query optimization (P2/P3)
 
 - Batch human-outbound preload for closing-ack / 24h desk-reply checks; memoize actionable-inbound scan; hydrate display previews only for visible inbox rows (bounded SQL vs prior ~3,541-query storm).
