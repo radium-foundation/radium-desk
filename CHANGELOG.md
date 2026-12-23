@@ -1,3 +1,9 @@
+## 4.2.239 — 2026-12-23 — WhatsApp inbox threads() query optimization (P2/P3)
+
+- Batch human-outbound preload for closing-ack / 24h desk-reply checks; memoize actionable-inbound scan; hydrate display previews only for visible inbox rows (bounded SQL vs prior ~3,541-query storm).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.238** / **`b3d81fba`**.
+
 ## 4.2.238 — 2026-12-22 — Correct Device Identity on legacy imported service orders (P22)
 
 - **P22:** Customer 360 **Correct Device Identity** is available for legacy imported RD service orders (`legacy_source` set, no Cashfree payment id) with the same agent permission, live serial validation, model-switch confirmation, and audit trail as Cashfree-paid orders; inquiry, hardware, and unpaid non-legacy orders stay blocked.
