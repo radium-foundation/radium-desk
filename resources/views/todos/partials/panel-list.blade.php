@@ -1,9 +1,11 @@
 @php
+    use App\Support\Todos\TodoListFormat;
     /** @var \Illuminate\Contracts\Pagination\LengthAwarePaginator<\App\Models\Todo> $todos */
     /** @var array{status: string, scope: string, due: string, assignee_id: string} $filters */
     $assignableUsers = $assignableUsers ?? collect();
     $managerFilterUsers = $managerFilterUsers ?? collect();
     $teamAccountability = $teamAccountability ?? collect();
+    $dueSegmentCounts = $dueSegmentCounts ?? ['all' => 0, 'overdue' => 0, 'today' => 0];
     $lastListGroup = null;
     $resolveListGroup = static function (\App\Models\Todo $todo): string {
         if (! $todo->isActive()) {
@@ -20,11 +22,18 @@
 
         return 'upcoming';
     };
-    $listGroupLabels = [
-        'overdue' => 'Overdue',
-        'today' => 'Due Today',
-        'upcoming' => 'Upcoming / Other',
+    $listGroupMeta = [
+        'overdue' => ['label' => 'Overdue', 'modifier' => 'overdue'],
+        'today' => ['label' => 'Due Today', 'modifier' => 'today'],
+        'upcoming' => ['label' => 'Upcoming', 'modifier' => 'upcoming'],
     ];
+    $listGroupCounts = [];
+    foreach ($todos as $todoForCount) {
+        $groupKey = $resolveListGroup($todoForCount);
+        if (isset($listGroupMeta[$groupKey])) {
+            $listGroupCounts[$groupKey] = ($listGroupCounts[$groupKey] ?? 0) + 1;
+        }
+    }
     $buildFilterUrl = static function (array $filters, array $overrides = []): string {
         $params = array_filter(array_merge($filters, $overrides), static fn ($value) => $value !== null && $value !== '');
 
@@ -125,7 +134,11 @@
                 href="{{ $buildFilterUrl($filters, ['due' => '']) }}"
                 @class(['todo-panel__segment', 'todo-panel__segment--active' => $activeDue === ''])
                 data-todo-panel-nav
-            >All</a>
+            >All
+                @if(($dueSegmentCounts['all'] ?? 0) > 0)
+                    <span class="todo-panel__segment-count">{{ $dueSegmentCounts['all'] }}</span>
+                @endif
+            </a>
             <a
                 href="{{ $buildFilterUrl($filters, ['due' => 'overdue']) }}"
                 @class([
@@ -134,12 +147,20 @@
                     'todo-panel__segment--overdue-active' => $activeDue === 'overdue',
                 ])
                 data-todo-panel-nav
-            >Overdue</a>
+            >Overdue
+                @if(($dueSegmentCounts['overdue'] ?? 0) > 0)
+                    <span class="todo-panel__segment-count">{{ $dueSegmentCounts['overdue'] }}</span>
+                @endif
+            </a>
             <a
                 href="{{ $buildFilterUrl($filters, ['due' => 'today']) }}"
                 @class(['todo-panel__segment', 'todo-panel__segment--active' => $activeDue === 'today'])
                 data-todo-panel-nav
-            >Today</a>
+            >Today
+                @if(($dueSegmentCounts['today'] ?? 0) > 0)
+                    <span class="todo-panel__segment-count">{{ $dueSegmentCounts['today'] }}</span>
+                @endif
+            </a>
         </div>
 
         <form method="GET" action="{{ route('todos.index') }}" class="todo-panel__filters" data-todo-panel-nav>
@@ -186,13 +207,27 @@
                 $listGroup = $resolveListGroup($todo);
                 $needsCompletionNote = $todo->isDelegated() && $todo->priority->isElevated();
             @endphp
-            @if($listGroup !== $lastListGroup && isset($listGroupLabels[$listGroup]))
+            @if($listGroup !== $lastListGroup && isset($listGroupMeta[$listGroup]))
+                @php $groupMeta = $listGroupMeta[$listGroup]; @endphp
                 <div @class([
                     'todo-panel__group-label',
-                    'todo-panel__group-label--overdue' => $listGroup === 'overdue',
-                    'todo-panel__group-label--today' => $listGroup === 'today',
+                    'todo-panel__group-label--'.$groupMeta['modifier'],
                 ])>
-                    {{ $listGroupLabels[$listGroup] }}
+                    @if($listGroup === 'overdue')
+                        <svg class="todo-panel__group-icon" width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+                            <circle cx="6.5" cy="6.5" r="5.25" stroke="currentColor" stroke-width="1.1"/>
+                            <path d="M6.5 3.5v3.1l2 1.2" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+                        </svg>
+                    @else
+                        <svg class="todo-panel__group-icon" width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+                            <rect x="2" y="3" width="9" height="8" rx="1.25" stroke="currentColor" stroke-width="1.1"/>
+                            <path d="M4 2v2M9 2v2M2 5.5h9" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+                        </svg>
+                    @endif
+                    <span>{{ $groupMeta['label'] }}</span>
+                    @if(($listGroupCounts[$listGroup] ?? 0) > 0)
+                        <span class="todo-panel__group-count">{{ $listGroupCounts[$listGroup] }}</span>
+                    @endif
                 </div>
                 @php $lastListGroup = $listGroup; @endphp
             @endif
@@ -242,25 +277,30 @@
                                 @include('todos.partials.priority-badge', ['priority' => $todo->priority, 'variant' => 'list'])
                                 <span class="todo-panel__meta-sep" aria-hidden="true">·</span>
                             @endif
-                            @if($todo->isActive())
-                                <span class="todo-panel__status-pill">{{ $todo->status->label() }}</span>
+                            @if($todo->status === \App\Enums\TodoStatus::InProgress)
+                                <span class="todo-panel__status-dot" title="In Progress" aria-label="In Progress"></span>
                                 <span class="todo-panel__meta-sep" aria-hidden="true">·</span>
                             @endif
-                            <span>{{ $todo->creator?->name ?? 'Unknown' }} → {{ $todo->assignee?->name ?? 'Unassigned' }}</span>
+                            <span>{{ TodoListFormat::assignmentLine($todo) }}</span>
                             @if($todo->due_at)
                                 <span class="todo-panel__meta-sep" aria-hidden="true">·</span>
-                                <span @class([
-                                    'todo-panel__due',
-                                    'todo-panel__due--overdue' => $isOverdue,
-                                    'todo-panel__due--today' => $isDueToday,
-                                ])>
-                                    @if($isOverdue)
-                                        <i class="bi bi-clock" aria-hidden="true"></i>
-                                        Overdue {{ $todo->due_at->diffForHumans(now(), true) }}
-                                    @else
+                                @if($isOverdue)
+                                    @php $overdueCompact = TodoListFormat::overdueCompact($todo->due_at); @endphp
+                                    <span class="todo-panel__due todo-panel__due--overdue" title="{{ $overdueCompact['title'] }}">
+                                        <svg class="todo-panel__due-clock" width="11" height="11" viewBox="0 0 11 11" fill="none" aria-hidden="true">
+                                            <circle cx="5.5" cy="5.5" r="4.5" stroke="currentColor" stroke-width="1"/>
+                                            <path d="M5.5 3v2.5l1.75 1" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+                                        </svg>
+                                        {{ $overdueCompact['short'] }}
+                                    </span>
+                                @else
+                                    <span @class([
+                                        'todo-panel__due',
+                                        'todo-panel__due--today' => $isDueToday,
+                                    ])>
                                         Due {{ display_app_datetime_24($todo->due_at) }}
-                                    @endif
-                                </span>
+                                    </span>
+                                @endif
                             @endif
                             @if($pendingReminder?->remind_at)
                                 <span class="todo-panel__meta-sep" aria-hidden="true">·</span>
@@ -276,17 +316,33 @@
                                 @csrf
                                 <input type="hidden" name="quick" value="1">
                                 <input type="hidden" name="panel" value="1">
-                                <button type="submit" class="btn btn-outline-primary btn-sm py-0 px-1">Start</button>
+                                <button type="submit" class="todo-panel__icon-btn todo-panel__icon-btn--start" title="Start task" aria-label="Start task">
+                                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                                        <path d="M4.25 3.1v7.8c0 .55.61.88 1.07.57l5.9-3.74a.7.7 0 0 0 0-1.18l-5.9-3.75c-.46-.3-1.07.02-1.07.57Z" fill="currentColor"/>
+                                    </svg>
+                                </button>
                             </form>
                         @endcan
                     @endif
                     @if($todo->isActive())
                         @can('update', $todo)
-                            <div class="dropdown">
-                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-1 dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                                    Snooze
+                            <div class="dropdown todo-panel__snooze-drop">
+                                <button
+                                    type="button"
+                                    class="todo-panel__icon-btn todo-panel__icon-btn--snooze dropdown-toggle dropdown-toggle-no-caret"
+                                    data-bs-toggle="dropdown"
+                                    data-bs-popper-config='{"strategy":"fixed"}'
+                                    aria-expanded="false"
+                                    title="Snooze reminder"
+                                    aria-label="Snooze reminder"
+                                >
+                                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                                        <path d="M9.5 9.25a4.25 4.25 0 1 0-8.5 0v.9c0 .19.08.36.21.48l.75.68a.55.55 0 0 1 .19.4v.54h5.5v-.54c0-.15.07-.3.19-.4l.75-.68c.13-.12.21-.29.21-.48v-.9Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+                                        <path d="M5.25 2.15a3.1 3.1 0 0 1 3.65 2.85M3 11.75h7" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+                                        <path d="M8.65 1.2l.55-.85M10.85 2.9l1-.45" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+                                    </svg>
                                 </button>
-                                <ul class="dropdown-menu dropdown-menu-end">
+                                <ul class="dropdown-menu dropdown-menu-end todo-panel__snooze-menu">
                                     @foreach(['1h' => '+1h', '3h' => '+3h', 'tomorrow_10am' => 'Tomorrow 10 AM'] as $preset => $label)
                                         <li>
                                             <form method="POST" action="{{ route('todos.snooze', $todo) }}">
@@ -306,7 +362,12 @@
                                 @csrf
                                 <input type="hidden" name="quick" value="1">
                                 <input type="hidden" name="panel" value="1">
-                                <button type="submit" class="btn btn-outline-warning btn-sm py-0 px-1" title="Nudge assignee">Nudge</button>
+                                <button type="submit" class="todo-panel__icon-btn todo-panel__icon-btn--nudge" title="Nudge assignee (sends Telegram)" aria-label="Nudge assignee">
+                                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                                        <path d="M7 2.25c-2.21 0-4 1.62-4 3.62v3.01c0 .35-.12.7-.34.98l-.53.64a.55.55 0 0 0 .42.9h8.9a.55.55 0 0 0 .42-.9l-.53-.64a1.5 1.5 0 0 1-.34-.98V5.87c0-2-1.79-3.62-4-3.62Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+                                        <path d="M6.15 10.75a1.15 1.15 0 0 0 1.7 0" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+                                    </svg>
+                                </button>
                             </form>
                         @endcan
                     @endif

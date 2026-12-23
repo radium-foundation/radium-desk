@@ -331,6 +331,7 @@ class TodoController extends Controller
             'filters' => $filters,
             'assignableUsers' => $this->panelRenderer->assignableUsers($user),
             'managerFilterUsers' => $this->panelRenderer->managerFilterUsers($user),
+            'dueSegmentCounts' => TodoPanelRenderer::dueSegmentCounts($request, $user),
             'teamAccountability' => $user->can('todos.manage')
                 ? TodoTeamAccountability::rows()
                 : collect(),
