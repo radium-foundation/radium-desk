@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Services\OrderIdentityLifecycleService;
 use App\Services\OrderIdentityProtectionService;
 use App\Services\OrderLookup\OrderEnrichmentLookupService;
+use App\Services\Orders\RdsDeskCommerceSerialSyncService;
 use App\Services\RdService\RdServiceClient;
 use App\Services\RdService\RdServiceFetchResult;
 use Illuminate\Support\Facades\Log;
@@ -40,6 +41,7 @@ class RadiumBoxService
         private readonly RdServiceClient $rdServiceClient,
         private readonly OrderEnrichmentLookupService $orderLookup,
         private readonly RadiumBoxOrderEnrichmentSyncStore $enrichmentSyncStore,
+        private readonly RdsDeskCommerceSerialSyncService $rdsCommerceSerialSync,
     ) {}
 
     public function enrichOrderForWorkspace(Order $order): Order
@@ -91,6 +93,9 @@ class RadiumBoxService
      */
     public function enrichOrderFromBackgroundSync(Order $order): array
     {
+        $this->rdsCommerceSerialSync->syncForSupportOrder($order, 'radiumbox_background_sync');
+        $order = $order->fresh() ?? $order;
+
         $rdOutcome = $this->enrichFromRdService($order);
 
         if ($rdOutcome !== null && $rdOutcome['fetch_result']->retriable) {

@@ -5,6 +5,7 @@ namespace App\Services\CustomerOrderHistory;
 use App\Data\CustomerOrderHistory\CustomerOrderHistoryIdentityResolution;
 use App\Enums\InventorySaleStatus;
 use App\Enums\OrderStatus;
+use App\Models\Incident;
 use App\Models\InventorySale;
 use App\Models\Order;
 use App\Services\RadiumBox\RadiumBoxOrderEnrichmentSyncStore;
@@ -143,7 +144,7 @@ class CustomerOrderHistoryService
             }
         });
 
-        return $query->get()->filter(function (Order $order): bool {
+        return $query->with(['incidents:id,order_record_id,status'])->get()->filter(function (Order $order): bool {
             if ($order->isInquiryOrder()) {
                 return false;
             }
@@ -261,11 +262,28 @@ class CustomerOrderHistoryService
             return 'Completed';
         }
 
+        if ($this->serviceCaseWorkflowIsComplete($order)) {
+            return 'Completed';
+        }
+
         return match ($validity['status']) {
             'active' => 'Active',
             'expired' => 'Expired',
             default => 'Pending',
         };
+    }
+
+    private function serviceCaseWorkflowIsComplete(Order $order): bool
+    {
+        $incidents = $order->relationLoaded('incidents')
+            ? $order->incidents
+            : $order->incidents()->get(['id', 'status']);
+
+        if ($incidents->isEmpty()) {
+            return false;
+        }
+
+        return $incidents->every(fn (Incident $incident): bool => ! $incident->isActive());
     }
 
     private function deskOrderPaymentSummary(Order $order): ?string

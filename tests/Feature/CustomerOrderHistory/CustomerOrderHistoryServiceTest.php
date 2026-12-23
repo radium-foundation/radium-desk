@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\CustomerOrderHistory;
 
+use App\Enums\IncidentSource;
+use App\Enums\IncidentStatus;
+use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\CustomerOrderHistory\CustomerOrderHistoryService;
@@ -382,6 +385,36 @@ class CustomerOrderHistoryServiceTest extends TestCase
             ->assertOk()
             ->assertJsonPath('order_history.resolved', true)
             ->assertJsonPath('order_history.orders.0.order_id', 'RD6001');
+    }
+
+    public function test_closed_service_case_shows_completed_status_badge_in_order_history(): void
+    {
+        $user = User::factory()->create();
+
+        $order = Order::query()->create([
+            'order_id' => 'RD3499986',
+            'customer_phone' => '9444444444',
+            'serial_number' => '9479908',
+            'status' => 'active',
+            'created_by' => $user->id,
+        ]);
+
+        Incident::query()->create([
+            'order_id' => $order->id,
+            'order_record_id' => $order->id,
+            'reference_no' => 'SC-TEST-RD3499986',
+            'category' => 'General',
+            'source' => IncidentSource::Cashfree,
+            'status' => IncidentStatus::Closed,
+            'title' => 'Cashfree payment — RD3499986',
+            'description' => 'Paid',
+            'created_by' => $user->id,
+            'updated_by' => $user->id,
+        ]);
+
+        $row = app(CustomerOrderHistoryService::class)->historyForContext(phone: '9444444444')['orders'][0];
+
+        $this->assertSame('Completed', $row['service_status_badge']);
     }
 
     public function test_service_row_exposes_channel_pill_and_pending_status_without_shipping(): void
