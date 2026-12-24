@@ -1,0 +1,328 @@
+<?php
+
+namespace App\Services\Upi;
+
+use App\Enums\UpiPaymentRequestStatus;
+use App\Models\FinanceBankAccount;
+use App\Models\UpiPaymentRequest;
+use App\Models\User;
+use App\Services\Pos\PosUpiVerificationService;
+use App\Services\WhatsAppCloud\WhatsAppCloudClient;
+use App\Support\Pos\PosUpiUriBuilder;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+class UpiPaymentRequestService
+{
+    public function __construct(
+        private readonly PosUpiUriBuilder $uris,
+        private readonly UpiQrCardRenderer $qrCards,
+        private readonly WhatsAppCloudClient $whatsApp,
+    ) {}
+
+    /**
+     * @return Collection<int, FinanceBankAccount>
+     */
+    public function enabledReceivingAccounts(): \Illuminate\Support\Collection
+    {
+        return FinanceBankAccount::query()
+            ->where('is_active', true)
+            ->whereHas('upiProfile', fn ($query) => $query->where('is_enabled', true))
+            ->with('upiProfile')
+            ->ordered()
+            ->get();
+    }
+
+    public function defaultReceivingAccount(): ?FinanceBankAccount
+    {
+        return $this->enabledReceivingAccounts()->first();
+    }
+
+    public function createRequest(
+        User $actor,
+        string $customerName,
+        string $customerPhone,
+        float|string $amount,
+        ?int $financeBankAccountId = null,
+        ?int $orderId = null,
+        ?string $note = null,
+    ): UpiPaymentRequest {
+        $customerName = trim($customerName);
+        $customerPhone = preg_replace('/\s+/', '', trim($customerPhone)) ?? '';
+        $amountFloat = round((float) $amount, 2);
+
+        if ($customerName === '' || $customerPhone === '') {
+            throw ValidationException::withMessages([
+                'customer_phone' => 'Customer name and phone are required.',
+            ]);
+        }
+
+        if ($amountFloat < 0.01) {
+            throw ValidationException::withMessages([
+                'amount' => 'Enter a positive amount.',
+            ]);
+        }
+
+        $amountFormatted = PosUpiUriBuilder::formatAmount($amountFloat);
+
+        $accountQuery = FinanceBankAccount::query()
+            ->with('upiProfile')
+            ->where('is_active', true);
+
+        if ($financeBankAccountId !== null) {
+            $accountQuery->whereKey($financeBankAccountId);
+        }
+
+        $account = $accountQuery
+            ->whereHas('upiProfile', fn ($query) => $query->where('is_enabled', true))
+            ->ordered()
+            ->first();
+
+        if ($account === null || $account->upiProfile === null || ! $account->upiProfile->is_enabled) {
+            throw ValidationException::withMessages([
+                'finance_bank_account_id' => 'Select an active UPI receiving account.',
+            ]);
+        }
+
+        $profile = $account->upiProfile;
+        $minutes = (int) config('pos.upi_intent_expires_minutes', 60);
+
+        return DB::transaction(function () use (
+            $actor,
+            $customerName,
+            $customerPhone,
+            $amountFormatted,
+            $account,
+            $profile,
+            $orderId,
+            $note,
+            $minutes,
+        ): UpiPaymentRequest {
+            $tr = 'RD'.strtoupper(bin2hex(random_bytes(8)));
+            $uri = $this->uris->build($profile->vpa, $profile->payee_name, $amountFormatted, $tr);
+
+            $request = UpiPaymentRequest::query()->create([
+                'public_ref' => 'UPI-TMP-'.strtoupper(bin2hex(random_bytes(6))),
+                'tr' => $tr,
+                'status' => UpiPaymentRequestStatus::Pending,
+                'finance_bank_account_id' => $account->id,
+                'upi_profile_id' => $profile->id,
+                'vpa_snapshot' => $profile->vpa,
+                'payee_name_snapshot' => $profile->payee_name,
+                'amount' => $amountFormatted,
+                'currency' => 'INR',
+                'upi_uri' => $uri,
+                'order_id' => $orderId,
+                'customer_name' => $customerName,
+                'customer_phone' => $customerPhone,
+                'note' => $note !== null && trim($note) !== '' ? trim($note) : null,
+                'created_by' => $actor->id,
+                'expires_at' => $minutes > 0 ? now()->addMinutes($minutes) : null,
+            ]);
+
+            $suffix = strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
+            $request->update([
+                'public_ref' => sprintf('UPI-%s-%s', now()->format('Ymd'), $suffix),
+            ]);
+
+            Log::info('UPI payment request created', [
+                'request_id' => $request->id,
+                'public_ref' => $request->public_ref,
+                'created_by' => $actor->id,
+            ]);
+
+            return $request->fresh() ?? $request;
+        });
+    }
+
+    public function renderQrPng(UpiPaymentRequest $request): string
+    {
+        return $this->qrCards->render(
+            $request->upi_uri,
+            (string) $request->amount,
+            $request->vpa_snapshot,
+            $request->public_ref,
+        );
+    }
+
+    public function sendViaWhatsApp(UpiPaymentRequest $request, User $actor): UpiPaymentRequest
+    {
+        $request = $this->refreshExpiry($request);
+        if ($request->status !== UpiPaymentRequestStatus::Pending) {
+            throw ValidationException::withMessages([
+                'request' => 'Only pending UPI payment requests can be sent on WhatsApp.',
+            ]);
+        }
+
+        $png = $this->renderQrPng($request);
+        $caption = UpiWhatsappCaption::forPayment(
+            (string) $request->amount,
+            $request->vpa_snapshot,
+            $request->public_ref,
+        );
+        $filename = $request->public_ref.'.png';
+
+        try {
+            $message = $this->whatsApp->sendMedia(
+                $request->customer_phone,
+                'image',
+                $png,
+                'image/png',
+                $filename,
+                $caption,
+                $actor->id,
+            );
+        } catch (Throwable $e) {
+            Log::warning('UPI QR WhatsApp send failed', [
+                'request_id' => $request->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            throw ValidationException::withMessages([
+                'whatsapp' => $this->friendlyWhatsAppError($e),
+            ]);
+        }
+
+        $request->update([
+            'sent_via' => 'whatsapp',
+            'whatsapp_message_id' => $message->wamid,
+        ]);
+
+        return $request->fresh() ?? $request;
+    }
+
+    public function verifyPayment(
+        UpiPaymentRequest $request,
+        User $actor,
+        string $utr,
+        float|string $confirmedAmount,
+        bool $bankChecked,
+    ): UpiPaymentRequest {
+        if (! $actor->can(RolePermissionSeeder::PERMISSION_POS_PAYMENTS_VERIFY)) {
+            abort(403);
+        }
+
+        $utr = PosUpiVerificationService::normalizeUtr($utr);
+        if ($utr === '') {
+            throw ValidationException::withMessages([
+                'utr' => 'Enter the UTR / bank reference.',
+            ]);
+        }
+
+        if (! $bankChecked) {
+            throw ValidationException::withMessages([
+                'bank_checked' => 'Confirm that you checked the live bank account for this credit.',
+            ]);
+        }
+
+        $request = $this->refreshExpiry($request);
+
+        try {
+            return DB::transaction(function () use ($request, $actor, $utr, $confirmedAmount): UpiPaymentRequest {
+                $locked = UpiPaymentRequest::query()->lockForUpdate()->findOrFail($request->id);
+
+                if ($locked->status === UpiPaymentRequestStatus::Verified) {
+                    return $locked;
+                }
+
+                if ($locked->status !== UpiPaymentRequestStatus::Pending) {
+                    throw ValidationException::withMessages([
+                        'request' => $locked->status === UpiPaymentRequestStatus::Expired
+                            ? 'This UPI payment request expired before it was verified.'
+                            : 'This UPI payment request is no longer pending.',
+                    ]);
+                }
+
+                if ($locked->expires_at !== null && $locked->expires_at->isPast()) {
+                    throw ValidationException::withMessages([
+                        'request' => 'This UPI payment request expired before it was verified.',
+                    ]);
+                }
+
+                $duplicate = UpiPaymentRequest::query()
+                    ->where('utr', $utr)
+                    ->where('id', '!=', $locked->id)
+                    ->exists();
+                if ($duplicate) {
+                    throw ValidationException::withMessages([
+                        'utr' => 'That UTR is already recorded on another verified UPI payment.',
+                    ]);
+                }
+
+                $expected = PosUpiUriBuilder::formatAmount($locked->amount);
+                $confirmed = PosUpiUriBuilder::formatAmount($confirmedAmount);
+                if ($confirmed !== $expected) {
+                    throw ValidationException::withMessages([
+                        'confirmed_amount' => 'Confirmed amount must exactly match the requested amount ('.$expected.').',
+                    ]);
+                }
+
+                $locked->update([
+                    'status' => UpiPaymentRequestStatus::Verified,
+                    'utr' => $utr,
+                    'verified_by' => $actor->id,
+                    'verified_at' => now(),
+                    'bank_checked_at' => now(),
+                ]);
+
+                return $locked->fresh() ?? $locked;
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages([
+                'utr' => 'That UTR is already recorded on another verified UPI payment.',
+            ]);
+        }
+    }
+
+    public function cancel(UpiPaymentRequest $request, User $actor, ?string $reason = null): UpiPaymentRequest
+    {
+        if ($request->status !== UpiPaymentRequestStatus::Pending) {
+            throw ValidationException::withMessages([
+                'request' => 'Only pending requests can be cancelled.',
+            ]);
+        }
+
+        $request->update([
+            'status' => UpiPaymentRequestStatus::Cancelled,
+            'cancelled_at' => now(),
+            'cancel_reason' => $reason !== null && trim($reason) !== '' ? trim($reason) : 'Cancelled',
+        ]);
+
+        return $request->fresh() ?? $request;
+    }
+
+    public function refreshExpiry(UpiPaymentRequest $request): UpiPaymentRequest
+    {
+        if ($request->status !== UpiPaymentRequestStatus::Pending) {
+            return $request;
+        }
+
+        if ($request->expires_at === null || $request->expires_at->isFuture()) {
+            return $request;
+        }
+
+        $request->update([
+            'status' => UpiPaymentRequestStatus::Expired,
+        ]);
+
+        return $request->fresh() ?? $request;
+    }
+
+    private function friendlyWhatsAppError(Throwable $e): string
+    {
+        $message = trim($e->getMessage());
+        if ($message === '') {
+            return 'WhatsApp could not deliver the QR image. You can still download the PNG or copy the UPI ID.';
+        }
+
+        if (str_contains(strtolower($message), '24') || str_contains(strtolower($message), 'window')) {
+            return 'WhatsApp 24-hour reply window is closed for this customer. Download the QR PNG or copy the UPI details instead.';
+        }
+
+        return 'WhatsApp could not deliver the QR image: '.$message.' You can still download the PNG or copy the UPI ID.';
+    }
+}

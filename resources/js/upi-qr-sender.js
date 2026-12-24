@@ -1,0 +1,269 @@
+import { showAppToast } from './core/toast';
+
+let lastRequest = null;
+
+const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+
+const readJsonError = async (response, fallback) => {
+    try {
+        const data = await response.json();
+        if (data?.message) {
+            return String(data.message);
+        }
+        if (data?.errors && typeof data.errors === 'object') {
+            const key = Object.keys(data.errors)[0];
+            const first = key ? data.errors[key] : null;
+            if (Array.isArray(first) && first[0]) {
+                return String(first[0]);
+            }
+        }
+    } catch {
+        // ignore
+    }
+
+    return fallback;
+};
+
+const populateAccounts = (accounts, defaultId) => {
+    const select = document.getElementById('upiQrBankAccount');
+    if (!select) {
+        return;
+    }
+
+    select.innerHTML = '';
+    (accounts ?? []).forEach((account) => {
+        const option = document.createElement('option');
+        option.value = String(account.id);
+        option.textContent = account.label;
+        if (String(defaultId) === String(account.id)) {
+            option.selected = true;
+        }
+        select.appendChild(option);
+    });
+};
+
+const renderRecent = (requests) => {
+    const host = document.getElementById('upiQrRecentRequests');
+    if (!host) {
+        return;
+    }
+
+    if (!requests || requests.length === 0) {
+        host.hidden = true;
+        host.textContent = '';
+
+        return;
+    }
+
+    host.hidden = false;
+    host.innerHTML = `<strong>Recent requests</strong><ul class="mb-0 ps-3">${requests
+        .map((row) => `<li>${row.public_ref} · Rs ${row.amount} · <span class="badge bg-light text-dark border">${row.status_label}</span></li>`)
+        .join('')}</ul>`;
+};
+
+const collectFormPayload = (sendWhatsApp = false) => {
+    const form = document.getElementById('upiQrSenderForm');
+    if (!form) {
+        return null;
+    }
+
+    const orderRaw = document.getElementById('upiQrOrderId')?.value?.trim?.() ?? '';
+    const payload = {
+        customer_name: document.getElementById('upiQrCustomerName')?.value?.trim?.() ?? '',
+        customer_phone: document.getElementById('upiQrCustomerPhone')?.value?.trim?.() ?? '',
+        amount: document.getElementById('upiQrAmount')?.value ?? '',
+        finance_bank_account_id: document.getElementById('upiQrBankAccount')?.value ?? '',
+        note: document.getElementById('upiQrNote')?.value?.trim?.() ?? '',
+        send_whatsapp: sendWhatsApp,
+    };
+
+    if (orderRaw !== '') {
+        payload.order_id = Number.parseInt(orderRaw, 10);
+    }
+
+    return payload;
+};
+
+const createRequest = async (sendWhatsApp) => {
+    const payload = collectFormPayload(sendWhatsApp);
+    if (!payload) {
+        return null;
+    }
+
+    const response = await fetch('/upi/payment-requests', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': csrfToken(),
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+        throw new Error(await readJsonError(response, 'Could not create UPI payment request.'));
+    }
+
+    const data = await response.json();
+    lastRequest = data.request ?? null;
+
+    const downloadBtn = document.getElementById('upiQrDownloadBtn');
+    const copyBtn = document.getElementById('upiQrCopyDetailsBtn');
+    if (downloadBtn && lastRequest?.download_url) {
+        downloadBtn.disabled = false;
+        downloadBtn.dataset.downloadUrl = lastRequest.download_url;
+    }
+    if (copyBtn && lastRequest) {
+        copyBtn.disabled = false;
+    }
+
+    return data;
+};
+
+const loadRecent = async (phone, orderId) => {
+    const params = new URLSearchParams({ phone });
+    if (orderId) {
+        params.set('order_id', String(orderId));
+    }
+
+    const response = await fetch(`/upi/payment-requests/recent?${params.toString()}`, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+    });
+
+    if (!response.ok) {
+        return;
+    }
+
+    const data = await response.json();
+    populateAccounts(data.accounts, data.default_account_id);
+    renderRecent(data.requests);
+};
+
+const openModal = async ({ name, phone, orderId } = {}) => {
+    const modalEl = document.getElementById('upiQrSenderModal');
+    if (!modalEl || !window.bootstrap?.Modal) {
+        return;
+    }
+
+    const form = document.getElementById('upiQrSenderForm');
+    if (form) {
+        form.reset();
+    }
+
+    const nameInput = document.getElementById('upiQrCustomerName');
+    const phoneInput = document.getElementById('upiQrCustomerPhone');
+    const orderInput = document.getElementById('upiQrOrderId');
+    if (nameInput) nameInput.value = name ?? '';
+    if (phoneInput) phoneInput.value = phone ?? '';
+    if (orderInput) orderInput.value = orderId ?? '';
+
+    lastRequest = null;
+    const downloadBtn = document.getElementById('upiQrDownloadBtn');
+    const copyBtn = document.getElementById('upiQrCopyDetailsBtn');
+    if (downloadBtn) {
+        downloadBtn.disabled = true;
+        delete downloadBtn.dataset.downloadUrl;
+    }
+    if (copyBtn) copyBtn.disabled = true;
+
+    const errorEl = document.getElementById('upiQrSenderError');
+    if (errorEl) {
+        errorEl.classList.add('d-none');
+        errorEl.textContent = '';
+    }
+
+    await loadRecent(phone ?? '', orderId ?? '');
+
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+};
+
+const bindModalActions = () => {
+    const modalEl = document.getElementById('upiQrSenderModal');
+    if (!modalEl || modalEl.dataset.upiQrBound === '1') {
+        return;
+    }
+
+    modalEl.dataset.upiQrBound = '1';
+
+    document.getElementById('upiQrSendWhatsAppBtn')?.addEventListener('click', async () => {
+        const errorEl = document.getElementById('upiQrSenderError');
+        try {
+            await createRequest(true);
+            showAppToast('UPI QR sent on WhatsApp.', { variant: 'success' });
+            if (errorEl) {
+                errorEl.classList.add('d-none');
+            }
+        } catch (error) {
+            if (errorEl) {
+                errorEl.textContent = error.message;
+                errorEl.classList.remove('d-none');
+            }
+        }
+    });
+
+    document.getElementById('upiQrDownloadBtn')?.addEventListener('click', async () => {
+        const errorEl = document.getElementById('upiQrSenderError');
+        try {
+            if (!lastRequest?.download_url) {
+                await createRequest(false);
+            }
+            const url = lastRequest?.download_url ?? document.getElementById('upiQrDownloadBtn')?.dataset.downloadUrl;
+            if (url) {
+                window.open(url, '_blank');
+            }
+        } catch (error) {
+            if (errorEl) {
+                errorEl.textContent = error.message;
+                errorEl.classList.remove('d-none');
+            }
+        }
+    });
+
+    document.getElementById('upiQrCopyDetailsBtn')?.addEventListener('click', async () => {
+        const errorEl = document.getElementById('upiQrSenderError');
+        try {
+            if (!lastRequest) {
+                await createRequest(false);
+            }
+            if (!lastRequest) {
+                return;
+            }
+            const text = [
+                'Radium · Phil Technologies',
+                `Amount: Rs ${lastRequest.amount}`,
+                `UPI ID: ${lastRequest.vpa}`,
+                `Reference: ${lastRequest.public_ref}`,
+            ].join('\n');
+            await navigator.clipboard.writeText(text);
+            showAppToast('UPI details copied.', { variant: 'success' });
+        } catch (error) {
+            if (errorEl) {
+                errorEl.textContent = error.message;
+                errorEl.classList.remove('d-none');
+            }
+        }
+    });
+};
+
+export const initUpiQrSender = (root = document) => {
+    bindModalActions();
+
+    root.addEventListener('click', (event) => {
+        const trigger = event.target.closest('[data-upi-qr-open]');
+        if (!trigger) {
+            return;
+        }
+
+        event.preventDefault();
+        openModal({
+            name: trigger.getAttribute('data-upi-qr-name') ?? '',
+            phone: trigger.getAttribute('data-upi-qr-phone') ?? '',
+            orderId: trigger.getAttribute('data-upi-qr-order') ?? '',
+        });
+    });
+};
+
+export const openUpiQrSenderModal = openModal;

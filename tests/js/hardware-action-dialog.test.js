@@ -1,5 +1,18 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const hardwareDashboardMocks = vi.hoisted(() => ({
+    refreshHardwareWorkspacePreservingOperatorState: vi.fn(async () => ({ ok: true })),
+    clearHardwarePageCache: vi.fn(),
+}));
+
+vi.mock('../../resources/js/hardware-dashboard-async', () => ({
+    refreshHardwareWorkspacePreservingOperatorState: hardwareDashboardMocks.refreshHardwareWorkspacePreservingOperatorState,
+}));
+
+vi.mock('../../resources/js/hardware-dashboard-page-cache', () => ({
+    clearHardwarePageCache: hardwareDashboardMocks.clearHardwarePageCache,
+}));
+
 vi.mock('../../resources/js/workspace/http', () => ({
     csrfToken: () => 'test-csrf',
     workspaceFetchHeaders: () => ({ Accept: 'application/json' }),
@@ -369,6 +382,7 @@ describe('hardware issue invoice popup', () => {
 
     it('closes the modal when the invoice JSON contract succeeds', async () => {
         mountInvoiceForm();
+        document.body.insertAdjacentHTML('beforeend', '<div data-hardware-workspace data-hardware-scope="active"></div>');
         workspaceFetch.mockResolvedValueOnce({
             ok: true,
             json: async () => ({
@@ -387,6 +401,8 @@ describe('hardware issue invoice popup', () => {
             expect(window.bootstrap.Modal.getOrCreateInstance).toHaveBeenCalled();
         });
         expect(document.querySelector('[data-hardware-action-error]')).toBeNull();
+        expect(hardwareDashboardMocks.clearHardwarePageCache).toHaveBeenCalledTimes(1);
+        expect(hardwareDashboardMocks.refreshHardwareWorkspacePreservingOperatorState).toHaveBeenCalledWith(document);
     });
 
     it('ignores a repeated click while the invoice request is in flight', async () => {

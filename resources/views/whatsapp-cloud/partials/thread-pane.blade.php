@@ -272,6 +272,7 @@
                                 </label>
                                 <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waQuickRepliesBtn" title="Quick replies" aria-label="Quick replies">⚡</button>
                                 <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waTemplatesBtn" title="Templates" aria-label="Templates">📄</button>
+                                <button type="button" class="btn btn-outline-success wa-icon-btn" id="waUpiQrBtn" title="UPI QR" aria-label="UPI QR">₹</button>
                                 <button type="submit" class="btn btn-success" id="waComposerSendBtn">Send</button>
                             </div>
                             <div class="wa-inbox-composer-actions d-none" id="waComposerNoteActions">

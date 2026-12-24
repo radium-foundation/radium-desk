@@ -109,10 +109,11 @@ use App\Http\Controllers\Pos\CounterController as PosCounterController;
 use App\Http\Controllers\Pos\CustomerLookupController as PosCustomerLookupController;
 use App\Http\Controllers\Pos\PosSaleSerialExchangePdfController;
 use App\Http\Controllers\Pos\PosSaleSerialSwapController;
-use App\Http\Controllers\Pos\PosSaleStatutoryInvoiceController;
 use App\Http\Controllers\Pos\PosSaleShiprocketController;
+use App\Http\Controllers\Pos\PosSaleStatutoryInvoiceController;
 use App\Http\Controllers\Pos\SaleController as PosSaleController;
 use App\Http\Controllers\Pos\UpiIntentController as PosUpiIntentController;
+use App\Http\Controllers\Pos\UpiIntentQrController as PosUpiIntentQrController;
 use App\Http\Controllers\Pos\UpiPaymentVerificationController as PosUpiPaymentVerificationController;
 use App\Http\Controllers\PosReturnRefundRequestController;
 use App\Http\Controllers\PresenceHeartbeatController;
@@ -157,6 +158,8 @@ use App\Http\Controllers\TeamPerformanceController;
 use App\Http\Controllers\TeamTelegramBroadcastController;
 use App\Http\Controllers\TeamWorkScheduleController;
 use App\Http\Controllers\TodoController;
+use App\Http\Controllers\Upi\UpiPaymentRequestController;
+use App\Http\Controllers\Upi\UpiPaymentRequestVerificationController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserTelegramSettingsController;
 use App\Http\Controllers\WhatsAppAutoReplyRuleController;
@@ -1012,9 +1015,22 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('upi/intents/{intent}', [PosUpiIntentController::class, 'show'])->name('upi.intents.show');
         Route::post('upi/intents/{intent}/abandon', [PosUpiIntentController::class, 'abandon'])->name('upi.intents.abandon');
         Route::post('upi/intents/{intent}/cancel', [PosUpiIntentController::class, 'cancel'])->name('upi.intents.cancel');
+        Route::get('upi/intents/{intent}/qr.png', [PosUpiIntentQrController::class, 'downloadQr'])->name('upi.intents.qr');
+        Route::post('upi/intents/{intent}/whatsapp', [PosUpiIntentQrController::class, 'sendWhatsApp'])->name('upi.intents.whatsapp');
         Route::get('upi/payments', [PosUpiPaymentVerificationController::class, 'index'])->name('upi.payments.index');
         Route::get('upi/payments/{intent}', [PosUpiPaymentVerificationController::class, 'show'])->name('upi.payments.show');
         Route::post('upi/payments/{intent}/verify', [PosUpiPaymentVerificationController::class, 'confirm'])->name('upi.payments.verify');
+        Route::get('upi/customer-requests', [UpiPaymentRequestVerificationController::class, 'index'])->name('upi.customer-requests.index');
+        Route::get('upi/customer-requests/{paymentRequest}', [UpiPaymentRequestVerificationController::class, 'show'])->name('upi.customer-requests.show');
+        Route::post('upi/customer-requests/{paymentRequest}/verify', [UpiPaymentRequestVerificationController::class, 'verify'])->name('upi.customer-requests.verify');
+        Route::post('upi/customer-requests/{paymentRequest}/cancel', [UpiPaymentRequestVerificationController::class, 'cancel'])->name('upi.customer-requests.cancel');
+    });
+
+    Route::middleware('auth')->prefix('upi')->name('upi.')->group(function () {
+        Route::post('payment-requests', [UpiPaymentRequestController::class, 'store'])->name('payment-requests.store');
+        Route::get('payment-requests/recent', [UpiPaymentRequestController::class, 'recentForCustomer'])->name('payment-requests.recent');
+        Route::post('payment-requests/{paymentRequest}/whatsapp', [UpiPaymentRequestController::class, 'sendWhatsApp'])->name('payment-requests.whatsapp');
+        Route::get('payment-requests/{paymentRequest}/qr.png', [UpiPaymentRequestController::class, 'downloadQr'])->name('payment-requests.qr');
     });
 
     Route::get('/my-performance', [MyPerformanceController::class, 'index'])->name('my-performance.index');

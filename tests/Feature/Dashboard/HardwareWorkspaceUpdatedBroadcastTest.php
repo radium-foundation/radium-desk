@@ -4,6 +4,7 @@ namespace Tests\Feature\Dashboard;
 
 use App\Enums\HardwareFulfilmentState;
 use App\Events\Dashboard\HardwareWorkspaceUpdated;
+use App\Models\Shipment;
 use App\Models\User;
 use App\Services\HardwareFulfilment\HardwareFulfilmentWorkflowService;
 use Database\Seeders\RolePermissionSeeder;
@@ -55,6 +56,26 @@ class HardwareWorkspaceUpdatedBroadcastTest extends TestCase
                 && ! array_key_exists('html', $payload)
                 && is_string($encoded)
                 && ! str_contains($encoded, '<');
+        });
+    }
+
+    public function test_mark_shipped_transition_broadcasts_ready_for_pickup_reason(): void
+    {
+        Event::fake([HardwareWorkspaceUpdated::class]);
+        $this->onlineAdmin();
+        $this->seedCatalog();
+        $fulfilment = $this->fulfilment('RDE990104', HardwareFulfilmentState::AwbAssigned, awb: 'AWB990104');
+        $fulfilment->forceFill(['provider_awb' => 'AWB990104'])->save();
+        $shipment = Shipment::query()->where('hardware_fulfilment_id', $fulfilment->id)->first();
+        if ($shipment !== null) {
+            $shipment->forceFill(['awb' => 'AWB990104'])->save();
+        }
+
+        app(HardwareFulfilmentWorkflowService::class)->markShipped($fulfilment->fresh(['shipment']), 'user', 1);
+
+        Event::assertDispatched(HardwareWorkspaceUpdated::class, function (HardwareWorkspaceUpdated $event) use ($fulfilment): bool {
+            return $event->broadcastWith()['fulfilment_id'] === $fulfilment->id
+                && $event->broadcastWith()['reason'] === 'isolated_mark_shipped';
         });
     }
 

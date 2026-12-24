@@ -3,6 +3,8 @@ import { initCorrectCustomerDetailsDialog } from './workspace/correct-customer-d
 import { WORKSPACE_LOADING_HTML } from './workspace/busy-state';
 import { setActiveWorkspaceContext } from './workspace/context';
 import { initWorkspaceDialogShell } from './workspace/dialog-shell';
+import { refreshHardwareWorkspacePreservingOperatorState } from './hardware-dashboard-async';
+import { clearHardwarePageCache } from './hardware-dashboard-page-cache';
 import { csrfToken, workspaceFetch, workspaceFetchHeaders } from './workspace/http';
 
 export const SERIAL_ALLOCATE_MESSAGES = {
@@ -534,6 +536,14 @@ let showToast = () => {};
 
 const handleSuccess = (payload) => {
     closeModal();
+
+    if (payload.ok === true) {
+        const workspace = document.querySelector('[data-hardware-workspace]');
+        if (workspace) {
+            clearHardwarePageCache(workspace);
+        }
+        void refreshHardwareWorkspacePreservingOperatorState(document);
+    }
 
     if (payload.refresh_customer360 && payload.incident_id) {
         document.dispatchEvent(new CustomEvent('customer360:refresh', {

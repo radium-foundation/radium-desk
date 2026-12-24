@@ -8,6 +8,7 @@
         'sales' => 'product_sales',
         'upi' => 'upi',
         'upi-verify' => 'upi_verify',
+        'upi-customer-requests' => 'upi_customer_requests',
         default => $active,
     };
 @endphp
