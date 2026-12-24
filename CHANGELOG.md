@@ -1,3 +1,12 @@
+## 4.2.256 — 2026-12-24 — Hardware post-RTO support-order serial sync & close-gate trust (P11)
+
+- Post-RTO replacement close updates the linked support `Order` serial to the replacement unit, backfills blank `product_name` / `device_model` from commerce lines, and records a case remark for open service cases.
+- Hardware fulfilment AWB sync backfills blank support-order product/model fields from commerce.
+- Service-case close no longer blocks on IRA serial warnings when the support-order serial matches Desk inventory / post-RTO replacement allocation (RD-Service self-entered serial rules unchanged).
+- New idempotent repair artisan: `desk:hardware-sync-support-orders` (`--dry-run`, `--apply`, `--order=`, `--all-open`).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.255** / **`bf93b7d4`**.
+
 ## 4.2.255 — 2026-12-24 — Dynamic UPI QR v2: copy fix, wallet credit, Finance nav, Shipra UX, WA utility template (P9)
 
 - Send UPI QR modal: embedded receiving accounts, client-side validation, JSON-safe `/upi/payment-requests*` errors (no HTML parse failures).
