@@ -75,6 +75,53 @@ describe('upi qr sender modal', () => {
         delete document.documentElement.dataset.upiQrDocBound;
     });
 
+    it('opens #upiQrSenderModal when a stopPropagation panel wraps the trigger', async () => {
+        document.body.innerHTML = `
+            <meta name="csrf-token" content="test-csrf">
+            <div class="customer-360-drawer-panel">
+                <button type="button"
+                        data-upi-qr-open
+                        data-upi-qr-name="Grace Hopper"
+                        data-upi-qr-phone="9123456789">
+                    Send UPI QR
+                </button>
+            </div>
+            <div class="modal fade" id="upiQrSenderModal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <form id="upiQrSenderForm">
+                            <input id="upiQrCustomerName">
+                            <input id="upiQrCustomerPhone">
+                            <input id="upiQrOrderId">
+                            <input id="upiQrAmount" value="100">
+                            <select id="upiQrBankAccount"></select>
+                            <input id="upiQrNote">
+                        </form>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.querySelector('.customer-360-drawer-panel').addEventListener('click', (event) => {
+            if (event.target.closest('[data-workspace-trigger]')) {
+                return;
+            }
+
+            event.stopPropagation();
+        });
+
+        bindUpiQrSenderDocumentDelegation();
+        initUpiQrSender();
+
+        document.querySelector('[data-upi-qr-open]').click();
+        await vi.waitFor(() => {
+            expect(modalShow).toHaveBeenCalled();
+        });
+
+        expect(Modal.getOrCreateInstance).toHaveBeenCalled();
+        expect(document.getElementById('upiQrCustomerName').value).toBe('Grace Hopper');
+    });
+
     it('opens #upiQrSenderModal via bootstrap.Modal when window.bootstrap is undefined', async () => {
         mountModal();
         bindUpiQrSenderDocumentDelegation();

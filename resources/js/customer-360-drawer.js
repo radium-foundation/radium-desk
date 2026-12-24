@@ -2778,7 +2778,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     });
 
     panel?.addEventListener('click', (event) => {
-        if (event.target.closest('[data-workspace-trigger]')) {
+        if (event.target.closest('[data-workspace-trigger], [data-upi-qr-open]')) {
             return;
         }
 
