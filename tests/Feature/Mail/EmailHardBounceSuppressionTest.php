@@ -23,12 +23,14 @@ class EmailHardBounceSuppressionTest extends TestCase
         config([
             'mail.default' => 'array',
             'mail.hard_bounce_suppression_enabled' => true,
+            'mail.soft_bounce_cooldown_enabled' => true,
+            'mail.soft_bounce_cooldown_days' => 14,
             'mail.nxdomain_guard_enabled' => false,
             'inbound_email.zeptomail.webhook_secret' => 'test-webhook-secret',
         ]);
     }
 
-    public function test_hard_bounce_webhook_creates_suppression_row_and_soft_bounce_does_not(): void
+    public function test_hard_bounce_webhook_creates_suppression_row_and_greylist_soft_bounce_does_not(): void
     {
         $this->postJson(route('webhooks.zeptomail'), $this->hardBouncePayload(), $this->authHeaders())
             ->assertOk();
@@ -212,9 +214,10 @@ class EmailHardBounceSuppressionTest extends TestCase
                             'object' => 'softbounce',
                             'details' => [
                                 [
-                                    'reason' => 'relaying-issues',
+                                    'reason' => 'greylisted',
                                     'bounced_recipient' => 'buyer@example.com',
                                     'time' => '2026-12-11T10:10:00Z',
+                                    'diagnostic_message' => '451 4.7.1 Try again later',
                                 ],
                             ],
                         ],

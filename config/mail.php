@@ -36,6 +36,10 @@ return [
 
     'hard_bounce_suppression_enabled' => env('MAIL_HARD_BOUNCE_SUPPRESSION_ENABLED', true),
 
+    'soft_bounce_cooldown_enabled' => (bool) env('MAIL_SOFT_BOUNCE_COOLDOWN_ENABLED', true),
+
+    'soft_bounce_cooldown_days' => max(1, (int) env('MAIL_SOFT_BOUNCE_COOLDOWN_DAYS', 14)),
+
     'nxdomain_guard_enabled' => env('MAIL_NXDOMAIN_GUARD_ENABLED', true),
 
     'suppression' => [

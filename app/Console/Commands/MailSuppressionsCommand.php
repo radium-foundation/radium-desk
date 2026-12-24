@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\EmailSuppression;
 use App\Models\ZeptomailOutboundEmail;
 use App\Services\Mail\EmailSuppressionService;
 use Illuminate\Console\Attributes\Description;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\File;
     {--import-zoho-csv= : Path to Zoho SuppressionList.csv}
     {--release= : Release (re-enable) a suppressed email address}
     {--backfill-from-zeptomail : Seed suppressions from zeptomail_outbound_emails hard_bounce rows}
+    {--backfill-soft-bounces : Seed mailbox-full soft_bounce cooldown rows from zeptomail_outbound_emails}
+    {--days=14 : Lookback window for --backfill-soft-bounces}
     {--dry-run : Preview changes without writing (default)}
     {--apply : Persist changes}')]
 #[Description('Manage outbound email suppressions (Zoho CSV import, ZeptoMail backfill, release)')]
@@ -41,7 +44,11 @@ class MailSuppressionsCommand extends Command
             return $this->handleZeptomailBackfill();
         }
 
-        $this->error('Provide --import-zoho-csv, --release, or --backfill-from-zeptomail.');
+        if ((bool) $this->option('backfill-soft-bounces')) {
+            return $this->handleSoftBounceBackfill();
+        }
+
+        $this->error('Provide --import-zoho-csv, --release, --backfill-from-zeptomail, or --backfill-soft-bounces.');
 
         return self::FAILURE;
     }
@@ -154,6 +161,76 @@ class MailSuppressionsCommand extends Command
 
         $mode = $apply ? 'apply' : 'dry-run';
         $this->info(sprintf('ZeptoMail backfill %s: %d row(s) eligible, %d written.', $mode, $processed, $written));
+
+        return self::SUCCESS;
+    }
+
+    private function handleSoftBounceBackfill(): int
+    {
+        $apply = $this->shouldApply();
+        $days = max(1, (int) $this->option('days'));
+        $since = now()->subDays($days);
+
+        $scanned = 0;
+        $added = 0;
+        $skipped = 0;
+
+        ZeptomailOutboundEmail::query()
+            ->where('event_status', ZeptomailOutboundEmail::STATUS_SOFT_BOUNCE)
+            ->where('bounced_at', '>=', $since)
+            ->orderBy('id')
+            ->chunkById(500, function ($rows) use ($apply, &$scanned, &$added, &$skipped): void {
+                foreach ($rows as $row) {
+                    $email = (string) $row->to_email;
+                    if ($this->emailSuppressionService->isExemptRecipient($email)) {
+                        continue;
+                    }
+
+                    ++$scanned;
+
+                    if (! $this->emailSuppressionService->isMailboxFullDiagnostic($row->bounce_reason)) {
+                        ++$skipped;
+
+                        continue;
+                    }
+
+                    $active = EmailSuppression::query()
+                        ->where('email', $this->emailSuppressionService->normalizeEmail($email))
+                        ->active()
+                        ->first();
+
+                    if ($active !== null && in_array($active->reason, [
+                        EmailSuppression::REASON_HARD_BOUNCE,
+                        EmailSuppression::REASON_NXDOMAIN,
+                        EmailSuppression::REASON_ZOHO_IMPORT,
+                        EmailSuppression::REASON_MANUAL,
+                    ], true)) {
+                        ++$skipped;
+
+                        continue;
+                    }
+
+                    ++$added;
+
+                    if ($apply) {
+                        $this->emailSuppressionService->recordSoftBounceMailboxFullFromWebhook(
+                            $email,
+                            $row->bounce_reason,
+                            $row->bounced_at,
+                        );
+                    }
+                }
+            });
+
+        $mode = $apply ? 'apply' : 'dry-run';
+        $this->info(sprintf(
+            'Soft-bounce backfill %s (last %d day(s)): scanned=%d, added=%d, skipped=%d.',
+            $mode,
+            $days,
+            $scanned,
+            $added,
+            $skipped,
+        ));
 
         return self::SUCCESS;
     }
