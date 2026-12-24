@@ -2501,4 +2501,28 @@ class WhatsAppCloudInboxService
             ? "{$minutes}m {$remainingSeconds}s"
             : "{$minutes}m";
     }
+
+    public function customerPhoneWithin24HourServiceWindow(string $customerPhone): bool
+    {
+        $digits = preg_replace('/\D+/', '', trim($customerPhone)) ?? '';
+        if (strlen($digits) > 10) {
+            $digits = substr($digits, -10);
+        }
+
+        if (strlen($digits) < 10) {
+            return false;
+        }
+
+        $lastInboundAt = WhatsAppCloudMessage::query()
+            ->where(function ($query) use ($digits): void {
+                $query->where('customer_phone', 'like', '%'.$digits)
+                    ->orWhere('wa_id', 'like', '%'.$digits);
+            })
+            ->where('direction', 'inbound')
+            ->orderByDesc('id')
+            ->value('created_at');
+
+        return $lastInboundAt !== null
+            && Carbon::parse($lastInboundAt)->greaterThanOrEqualTo(now()->subHours(24));
+    }
 }

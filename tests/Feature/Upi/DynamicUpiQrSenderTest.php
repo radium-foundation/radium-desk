@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\Upi\UpiPaymentRequestService;
 use App\Services\WhatsAppCloud\WhatsAppCloudClient;
+use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -55,20 +56,23 @@ class DynamicUpiQrSenderTest extends TestCase
 
     public function test_staff_can_create_and_download_dynamic_upi_qr_with_mocked_whatsapp(): void
     {
-        $mock = Mockery::mock(WhatsAppCloudClient::class);
-        $mock->shouldReceive('sendMedia')->once()->andReturn(
-            WhatsAppCloudMessage::query()->create([
-                'wamid' => 'wamid.test',
-                'phone_number_id' => '1',
-                'wa_id' => '919999999999',
-                'customer_phone' => '9999999999',
-                'direction' => 'outbound',
-                'message_type' => 'image',
-                'media_status' => 'none',
-                'delivery_status' => 'sent',
-            ])
-        );
-        $this->app->instance(WhatsAppCloudClient::class, $mock);
+        $message = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.test',
+            'phone_number_id' => '1',
+            'wa_id' => '919999999999',
+            'customer_phone' => '9999999999',
+            'direction' => 'outbound',
+            'message_type' => 'image',
+            'media_status' => 'none',
+            'delivery_status' => 'sent',
+        ]);
+        $inbox = Mockery::mock(WhatsAppCloudInboxService::class);
+        $inbox->shouldReceive('customerPhoneWithin24HourServiceWindow')->once()->andReturnTrue();
+        $this->app->instance(WhatsAppCloudInboxService::class, $inbox);
+
+        $client = Mockery::mock(WhatsAppCloudClient::class);
+        $client->shouldReceive('sendMedia')->once()->andReturn($message);
+        $this->app->instance(WhatsAppCloudClient::class, $client);
 
         $service = app(UpiPaymentRequestService::class);
         $request = $service->createRequest(
@@ -83,7 +87,7 @@ class DynamicUpiQrSenderTest extends TestCase
         $this->assertStringStartsWith('upi://pay?', $request->upi_uri);
 
         $sent = $service->sendViaWhatsApp($request, $this->staff);
-        $this->assertSame('whatsapp', $sent->sent_via);
+        $this->assertSame('whatsapp_direct_media', $sent->sent_via);
         $this->assertSame('wamid.test', $sent->whatsapp_message_id);
 
         $pngResponse = $this->actingAs($this->staff)
@@ -193,5 +197,17 @@ class DynamicUpiQrSenderTest extends TestCase
             'order_id' => $order->id,
             'customer_phone' => '9999999999',
         ]);
+    }
+
+    public function test_store_returns_json_validation_error_when_amount_missing(): void
+    {
+        $this->actingAs($this->staff)
+            ->postJson(route('upi.payment-requests.store'), [
+                'customer_name' => 'Test',
+                'customer_phone' => '9999999999',
+                'finance_bank_account_id' => $this->account->id,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonStructure(['message', 'errors']);
     }
 }

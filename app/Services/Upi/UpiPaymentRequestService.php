@@ -7,7 +7,6 @@ use App\Models\FinanceBankAccount;
 use App\Models\UpiPaymentRequest;
 use App\Models\User;
 use App\Services\Pos\PosUpiVerificationService;
-use App\Services\WhatsAppCloud\WhatsAppCloudClient;
 use App\Support\Pos\PosUpiUriBuilder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -21,8 +20,23 @@ class UpiPaymentRequestService
     public function __construct(
         private readonly PosUpiUriBuilder $uris,
         private readonly UpiQrCardRenderer $qrCards,
-        private readonly WhatsAppCloudClient $whatsApp,
+        private readonly UpiWhatsappQrDeliveryService $whatsappDelivery,
+        private readonly UpiPaymentRequestWalletCreditor $walletCreditor,
     ) {}
+
+    /**
+     * @return array<int, array{id: int, label: string, vpa: string|null}>
+     */
+    public function receivingAccountsPayload(): array
+    {
+        return $this->enabledReceivingAccounts()->map(fn (FinanceBankAccount $account) => [
+            'id' => $account->id,
+            'label' => trim((string) $account->bank_name)
+                .(trim((string) $account->account_name) !== '' ? ' · '.trim((string) $account->account_name) : '')
+                .' (•••• '.trim((string) $account->last_four).')',
+            'vpa' => $account->upiProfile?->vpa,
+        ])->values()->all();
+    }
 
     /**
      * @return Collection<int, FinanceBankAccount>
@@ -159,22 +173,16 @@ class UpiPaymentRequestService
         }
 
         $png = $this->renderQrPng($request);
-        $caption = UpiWhatsappCaption::forPayment(
-            (string) $request->amount,
-            $request->vpa_snapshot,
-            $request->public_ref,
-        );
-        $filename = $request->public_ref.'.png';
 
         try {
-            $message = $this->whatsApp->sendMedia(
+            $delivered = $this->whatsappDelivery->deliver(
                 $request->customer_phone,
-                'image',
                 $png,
-                'image/png',
-                $filename,
-                $caption,
-                $actor->id,
+                (string) $request->amount,
+                $request->vpa_snapshot,
+                $request->public_ref,
+                $request->customer_name,
+                $actor,
             );
         } catch (Throwable $e) {
             Log::warning('UPI QR WhatsApp send failed', [
@@ -187,8 +195,13 @@ class UpiPaymentRequestService
             ]);
         }
 
+        $message = $delivered['message'];
+        $sentVia = $delivered['mode'] === 'utility_template'
+            ? 'whatsapp_utility_template'
+            : 'whatsapp_direct_media';
+
         $request->update([
-            'sent_via' => 'whatsapp',
+            'sent_via' => $sentVia,
             'whatsapp_message_id' => $message->wamid,
         ]);
 
@@ -201,6 +214,7 @@ class UpiPaymentRequestService
         string $utr,
         float|string $confirmedAmount,
         bool $bankChecked,
+        bool $creditRadiumMoneyWallet = true,
     ): UpiPaymentRequest {
         if (! $actor->can(RolePermissionSeeder::PERMISSION_POS_PAYMENTS_VERIFY)) {
             abort(403);
@@ -222,7 +236,7 @@ class UpiPaymentRequestService
         $request = $this->refreshExpiry($request);
 
         try {
-            return DB::transaction(function () use ($request, $actor, $utr, $confirmedAmount): UpiPaymentRequest {
+            return DB::transaction(function () use ($request, $actor, $utr, $confirmedAmount, $creditRadiumMoneyWallet): UpiPaymentRequest {
                 $locked = UpiPaymentRequest::query()->lockForUpdate()->findOrFail($request->id);
 
                 if ($locked->status === UpiPaymentRequestStatus::Verified) {
@@ -269,7 +283,13 @@ class UpiPaymentRequestService
                     'bank_checked_at' => now(),
                 ]);
 
-                return $locked->fresh() ?? $locked;
+                $locked = $locked->fresh() ?? $locked;
+
+                if ($creditRadiumMoneyWallet) {
+                    $this->walletCreditor->creditVerifiedRequest($locked);
+                }
+
+                return $locked;
             });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages([

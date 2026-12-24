@@ -1030,6 +1030,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('payment-requests', [UpiPaymentRequestController::class, 'store'])->name('payment-requests.store');
         Route::get('payment-requests/recent', [UpiPaymentRequestController::class, 'recentForCustomer'])->name('payment-requests.recent');
         Route::post('payment-requests/{paymentRequest}/whatsapp', [UpiPaymentRequestController::class, 'sendWhatsApp'])->name('payment-requests.whatsapp');
+        Route::post('payment-requests/{paymentRequest}/ping-verifier', [UpiPaymentRequestController::class, 'pingVerifier'])->name('payment-requests.ping-verifier');
         Route::get('payment-requests/{paymentRequest}/qr.png', [UpiPaymentRequestController::class, 'downloadQr'])->name('payment-requests.qr');
     });
 

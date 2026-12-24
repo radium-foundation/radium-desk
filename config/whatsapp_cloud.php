@@ -13,6 +13,7 @@ return [
     'max_media_bytes' => max(1, (int) env('META_WHATSAPP_MAX_MEDIA_BYTES', 26214400)),
     'video_retention_days' => max(1, (int) env('META_WHATSAPP_VIDEO_RETENTION_DAYS', 75)),
     'outbound_provider' => env('WHATSAPP_OUTBOUND_PROVIDER', 'interakt'),
+    'upi_payment_request_template_language' => env('META_WHATSAPP_UPI_PAYMENT_REQUEST_TEMPLATE_LANG', 'en'),
     'offline_auto_reply_enabled' => filter_var(env('META_WHATSAPP_OFFLINE_AUTO_REPLY_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
     'offline_auto_reply_cooldown_hours' => max(1, (int) env('META_WHATSAPP_OFFLINE_AUTO_REPLY_COOLDOWN_HOURS', 12)),
     'offline_auto_reply_message' => env(

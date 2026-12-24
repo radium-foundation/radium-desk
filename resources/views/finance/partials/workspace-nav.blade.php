@@ -3,13 +3,23 @@
 ])
 
 @php
+    use App\Enums\UpiPaymentRequestStatus;
     use App\Models\RefundRequest;
+    use App\Models\UpiPaymentRequest;
     use App\Support\Finance\FinanceAccess;
+    use App\Support\Inventory\PosAccess;
     use App\Support\PreShipmentCancellation\PreShipmentCancellationAccess;
     use Database\Seeders\RolePermissionSeeder;
     use Illuminate\Support\Facades\Gate;
 
     $user = auth()->user();
+
+    $upiPendingCount = 0;
+    if (PosAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_POS_PAYMENTS_VERIFY)) {
+        $upiPendingCount = UpiPaymentRequest::query()
+            ->where('status', UpiPaymentRequestStatus::Pending)
+            ->count();
+    }
 
     $tabs = [
         'dashboard' => [
@@ -21,6 +31,12 @@
             'label' => 'Customer Payments',
             'url' => route('finance.payments.index'),
             'visible' => FinanceAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_FINANCE_PAYMENTS_VIEW),
+        ],
+        'upi_verification' => [
+            'label' => 'UPI Verification',
+            'url' => route('pos.upi.customer-requests.index'),
+            'visible' => PosAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_POS_PAYMENTS_VERIFY),
+            'badge' => $upiPendingCount,
         ],
         'radium_money' => [
             'label' => 'Radium Money',
@@ -111,7 +127,7 @@
         ],
     ];
 
-    $primaryKeys = ['dashboard', 'payments', 'radium_money', 'expenses', 'cash_book', 'refunds', 'closings'];
+    $primaryKeys = ['dashboard', 'payments', 'upi_verification', 'radium_money', 'expenses', 'cash_book', 'refunds', 'closings'];
     $reportKeys = [
         'receivables',
         'customer_ledger',

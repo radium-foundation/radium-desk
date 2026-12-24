@@ -13,6 +13,10 @@
     </div>
     @include('pos.partials.workspace-nav', ['active' => 'upi-customer-requests'])
 
+    @if(session('status'))
+        <div class="alert alert-success">{{ session('status') }}</div>
+    @endif
+
     <div class="alert alert-warning">
         Sending or displaying a QR does not confirm payment. Verify only after checking the live bank account.
     </div>
@@ -30,17 +34,27 @@
                         <div>{{ $paymentRequest->customer_phone }}</div>
                     </div>
                     @if($paymentRequest->order)
-                        <div class="small text-muted mt-2">Order {{ $paymentRequest->order->order_id }}</div>
+                        <div class="small text-muted mt-2">Order <a href="{{ route('dashboard', ['q' => $paymentRequest->order->order_id]) }}">{{ $paymentRequest->order->order_id }}</a></div>
                     @endif
                     @if($paymentRequest->note)
                         <div class="small text-muted mt-2">{{ $paymentRequest->note }}</div>
                     @endif
                     <div class="small text-muted mt-2">TR {{ $paymentRequest->tr }}</div>
                     <div class="small text-muted">Created {{ $paymentRequest->created_at?->timezone(config('app.timezone'))->format('d M Y H:i') }}</div>
+                    @if($pingMeta)
+                        <div class="small text-success mt-2">Agent ping · {{ $pingMeta['pinged_by_name'] ?? 'Agent' }}
+                            @if(! empty($pingMeta['utr_hint'])) · UTR hint {{ $pingMeta['utr_hint'] }} @endif
+                        </div>
+                    @endif
                     @if($paymentRequest->verified_at)
                         <div class="mt-3 text-success">Verified {{ $paymentRequest->verified_at->timezone(config('app.timezone'))->format('d M Y H:i') }}
                             @if($paymentRequest->utr) · UTR {{ $paymentRequest->utr }} @endif
                         </div>
+                    @endif
+                    @if($walletCredit)
+                        <div class="badge bg-success mt-2">Credited ₹{{ number_format((float) $walletCredit->amount, 2) }} to Radium Money</div>
+                    @elseif($paymentRequest->status === \App\Enums\UpiPaymentRequestStatus::Verified)
+                        <div class="badge bg-light text-dark border mt-2">Verified without wallet credit</div>
                     @endif
                 </div>
             </div>
@@ -59,16 +73,21 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label" for="utr">UTR / bank reference</label>
-                                <input type="text" name="utr" id="utr" class="form-control" required maxlength="64" value="{{ old('utr') }}" autocomplete="off">
+                                <input type="text" name="utr" id="utr" class="form-control" required maxlength="64" value="{{ old('utr', is_array($pingMeta) ? ($pingMeta['utr_hint'] ?? '') : '') }}" autocomplete="off">
                                 @error('utr')<div class="text-danger small">{{ $message }}</div>@enderror
                             </div>
-                            <div class="form-check mb-3">
+                            <div class="form-check mb-2">
                                 <input class="form-check-input" type="checkbox" name="bank_checked" value="1" id="bank_checked" required @checked(old('bank_checked'))>
                                 <label class="form-check-label" for="bank_checked">I checked the live bank account for this credit.</label>
                                 @error('bank_checked')<div class="text-danger small">{{ $message }}</div>@enderror
                             </div>
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" name="credit_radium_money_wallet" value="1" id="credit_radium_money_wallet" @checked(old('credit_radium_money_wallet', true))>
+                                <label class="form-check-label" for="credit_radium_money_wallet">Credit verified amount to Customer's Radium Money Wallet</label>
+                            </div>
                             @error('request')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
-                            <button class="btn btn-primary" type="submit">Mark verified</button>
+                            @error('wallet')<div class="text-danger small mb-2">{{ $message }}</div>@enderror
+                            <button class="btn btn-success" type="submit">Verify &amp; Credit</button>
                         </form>
                     </div>
                 </div>

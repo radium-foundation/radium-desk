@@ -47,6 +47,9 @@
                             <x-dynamic-component :component="$tab['icon']" class="me-1" width="14" height="14" style="vertical-align: -0.15em;" />
                         @endif
                         {{ $tab['label'] }}
+                        @if(! empty($tab['badge']) && (int) $tab['badge'] > 0)
+                            <span class="badge rounded-pill bg-danger ms-1">{{ (int) $tab['badge'] }}</span>
+                        @endif
                     </a>
                 </li>
             @endforeach

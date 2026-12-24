@@ -6,7 +6,6 @@ use App\Enums\PosPaymentIntentStatus;
 use App\Models\PosPaymentIntent;
 use App\Models\User;
 use App\Services\Pos\PosUpiIntentService;
-use App\Services\WhatsAppCloud\WhatsAppCloudClient;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -16,7 +15,7 @@ class PosUpiIntentQrDeliveryService
     public function __construct(
         private readonly PosUpiIntentService $intents,
         private readonly UpiQrCardRenderer $qrCards,
-        private readonly WhatsAppCloudClient $whatsApp,
+        private readonly UpiWhatsappQrDeliveryService $whatsappDelivery,
     ) {}
 
     public function renderQrPng(PosPaymentIntent $intent): string
@@ -47,21 +46,16 @@ class PosUpiIntentQrDeliveryService
         }
 
         $png = $this->renderQrPng($intent);
-        $caption = UpiWhatsappCaption::forPayment(
-            (string) $intent->amount,
-            $intent->vpa_snapshot,
-            $intent->public_ref,
-        );
 
         try {
-            $this->whatsApp->sendMedia(
+            $this->whatsappDelivery->deliver(
                 $phone,
-                'image',
                 $png,
-                'image/png',
-                $intent->public_ref.'.png',
-                $caption,
-                $actor->id,
+                (string) $intent->amount,
+                $intent->vpa_snapshot,
+                $intent->public_ref,
+                $intent->customer_name ?? 'Customer',
+                $actor,
             );
         } catch (Throwable $e) {
             Log::warning('POS UPI QR WhatsApp send failed', [
