@@ -1,3 +1,10 @@
+## 4.2.253 — 2026-12-24 — Customer 360 Send UPI QR click propagation fix (P7)
+
+- **Send UPI QR** opens from Customer 360: panel `stopPropagation()` no longer blocks `[data-upi-qr-open]`; document delegation uses capture phase.
+- Modal backdrop stacks above the Customer 360 drawer when opened from the drawer.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.252** / **`63316e49b`**.
+
 ## 4.2.252 — 2026-12-24 — UPI QR body modal, MARC 11 Mantra vendor, refund close guard (P6)
 
 - Render **Send UPI QR** once in `app` layout with document-level open binding and body teleport (`z-index` 1095).
