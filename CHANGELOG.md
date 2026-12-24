@@ -1,3 +1,11 @@
+## 4.2.249 — 2026-12-24 — Dynamic UPI QR sender + hardware workspace refresh (P2/P3 / PR #734)
+
+- Dynamic UPI QR PNG sender (POS, Customer 360, WhatsApp Inbox); `upi_payment_requests` table and verification queue (`pos.payments.verify`).
+- `desk:setup-hdfc-upi` for live HDFC Phil Technologies VPA `8434384343@upi`.
+- Hardware action dialogs clear page cache and refresh the workspace immediately after successful mutations.
+- **Migrations:** additive `upi_payment_requests` only (`DEPLOY_RUN_MIGRATIONS=1`).
+- Rollback target: **v4.2.248** / pre-deploy RIP on KVM8.
+
 ## 4.2.248 — 2026-12-23 — Customer 360 product review signed URL match (P20 / PR #733)
 
 - Compare submitted review links to storefront refetch by scheme, host, and path (ignore rotating `expires` / `signature` query params).
