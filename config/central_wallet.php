@@ -106,7 +106,7 @@ return [
                 static fn (string $site): string => trim($site),
                 explode(',', (string) env(
                     'CENTRAL_WALLET_CUSTOMER_HISTORY_AUTHORIZED_SOURCE_SYSTEMS',
-                    'radiumbox.com,rdservice.in,rdservice.net',
+                    'radiumbox.com,rdservice.in,rdservice.net,radium_desk',
                 )),
             ))),
         ],

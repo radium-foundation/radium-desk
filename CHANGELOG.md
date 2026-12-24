@@ -1,3 +1,9 @@
+## 4.2.257 — 2026-12-24 — UPI verify credits Customer 360 Radium Money wallet (P12 / PR TBD)
+
+- **P12:** Customer / WhatsApp UPI verification with **Credit to Customer's Radium Money Wallet** now resolves the same Central Wallet as Customer 360 (order-bound `customer_id` and verified email), instead of provisioning a duplicate phone-only wallet when only `desk_email` credentials exist.
+- **Customer 360:** Desk-originated ledger credits (`source_system` `radium_desk`, including UPI verify) appear in the wallet transaction list by default.
+- **Tests:** `UpiPaymentRequestV2Test` regression for order-bound phone `9266166524`-style identity and `+91` phone formatting.
+
 ## 4.2.256 — 2026-12-24 — Hardware post-RTO support-order serial sync & close-gate trust (P11)
 
 - Post-RTO replacement close updates the linked support `Order` serial to the replacement unit, backfills blank `product_name` / `device_model` from commerce lines, and records a case remark for open service cases.
