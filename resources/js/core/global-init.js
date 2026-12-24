@@ -22,6 +22,7 @@ import { initRefundRequestForm } from '../workspace/refund-request-form';
 import { initMentionTextareas } from './mention-textareas';
 import { initSidebar } from './sidebar';
 import { showAppToast } from './toast';
+import { bindUpiQrSenderDocumentDelegation } from '../upi-qr-sender';
 import { keyboardShortcutHooks, setWorkspaceApiRef, workspaceApiRef, workspaceHooks } from './workspace-registry';
 
 window.bootstrap = bootstrap;
@@ -115,6 +116,7 @@ const initGlobalWorkspace = () => {
 };
 
 export const initGlobalShell = () => {
+    bindUpiQrSenderDocumentDelegation();
     initSidebar();
     initFlashToasts();
     initTooltips();

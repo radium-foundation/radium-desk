@@ -71,6 +71,7 @@
         @if(app(\App\Services\Operations\OperationsRoleService::class)->isTeamMember(auth()->user()))
             @include('dashboard.partials.incoming-call-card-host')
         @endif
+        @include('partials.upi-qr-sender-modal')
     @endauth
 
     @stack('scripts')

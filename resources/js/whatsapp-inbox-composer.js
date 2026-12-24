@@ -110,7 +110,7 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
     composer.dataset.waComposerBound = '1';
 
     const boot = readComposerBoot(pageRoot);
-    initUpiQrSender(pageRoot);
+    initUpiQrSender();
     const upiQrBtn = pageRoot.querySelector('#waUpiQrBtn');
     upiQrBtn?.addEventListener('click', () => {
         const ctx = boot.templateContext || {};

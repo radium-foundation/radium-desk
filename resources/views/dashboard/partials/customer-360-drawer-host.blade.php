@@ -36,7 +36,4 @@
     <div class="c360-email-modal-portal" data-c360-email-modal-portal aria-hidden="true">
         @include('customer-360.partials.service-case-email-modal')
     </div>
-    <div class="c360-upi-qr-modal-portal" data-c360-upi-qr-modal-portal aria-hidden="true">
-        @include('partials.upi-qr-sender-modal')
-    </div>
 </div>

@@ -439,7 +439,7 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
         return null;
     }
 
-    initUpiQrSender(drawer);
+    initUpiQrSender();
 
     const backdrop = drawer.querySelector('[data-customer-360-backdrop]');
     const panel = drawer.querySelector('[data-customer-360-panel]');

@@ -14,7 +14,7 @@ vi.mock('bootstrap', () => ({
 
 import { showAppToast } from '../../resources/js/core/toast';
 import { Modal } from 'bootstrap';
-import { initUpiQrSender } from '../../resources/js/upi-qr-sender';
+import { bindUpiQrSenderDocumentDelegation, initUpiQrSender } from '../../resources/js/upi-qr-sender';
 
 const mountModal = () => {
     document.body.innerHTML = `
@@ -72,11 +72,13 @@ describe('upi qr sender modal', () => {
 
     afterEach(() => {
         document.body.innerHTML = '';
+        delete document.documentElement.dataset.upiQrDocBound;
     });
 
     it('opens #upiQrSenderModal via bootstrap.Modal when window.bootstrap is undefined', async () => {
         mountModal();
-        initUpiQrSender(document);
+        bindUpiQrSenderDocumentDelegation();
+        initUpiQrSender();
 
         document.querySelector('[data-upi-qr-open]').click();
         await vi.waitFor(() => {
@@ -84,6 +86,8 @@ describe('upi qr sender modal', () => {
         });
 
         expect(modalShow).toHaveBeenCalled();
+        expect(document.getElementById('upiQrSenderModal').parentElement).toBe(document.body);
+        expect(document.getElementById('upiQrSenderModal').style.zIndex).toBe('1095');
         expect(document.getElementById('upiQrCustomerName').value).toBe('Ada Lovelace');
         expect(document.getElementById('upiQrCustomerPhone').value).toBe('9876543210');
         expect(document.getElementById('upiQrOrderId').value).toBe('42');
@@ -91,7 +95,8 @@ describe('upi qr sender modal', () => {
 
     it('keeps Download and Copy buttons enabled after open', async () => {
         mountModal();
-        initUpiQrSender(document);
+        bindUpiQrSenderDocumentDelegation();
+        initUpiQrSender();
 
         document.querySelector('[data-upi-qr-open]').click();
         await vi.waitFor(() => {
@@ -106,7 +111,8 @@ describe('upi qr sender modal', () => {
 
     it('toasts when the modal element is missing', () => {
         document.body.innerHTML = '<button type="button" data-upi-qr-open>Send</button>';
-        initUpiQrSender(document);
+        bindUpiQrSenderDocumentDelegation();
+        initUpiQrSender();
 
         document.querySelector('[data-upi-qr-open]').click();
 
