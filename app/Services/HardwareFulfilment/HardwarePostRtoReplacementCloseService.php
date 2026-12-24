@@ -12,6 +12,7 @@ use App\Models\HardwareFulfilment;
 use App\Models\HardwareFulfilmentSerial;
 use App\Models\InventoryBranch;
 use App\Models\InventorySerial;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogService;
 use App\Services\Inventory\InventoryStockService;
@@ -31,6 +32,8 @@ final class HardwarePostRtoReplacementCloseService
         private readonly HardwareFulfilmentWorkflowService $workflow,
         private readonly InventoryStockService $stock,
         private readonly AuditLogService $audit,
+        private readonly HardwareFulfilmentServiceCaseSyncService $serviceCaseSync,
+        private readonly HardwareSupportOrderIdentitySyncService $supportOrderIdentitySync,
     ) {}
 
     public function close(User $actor, HardwareFulfilment $fulfilment, string $serialNumber, ?string $note): HardwareFulfilment
@@ -149,6 +152,8 @@ final class HardwarePostRtoReplacementCloseService
                 ],
             );
 
+            $this->syncSupportOrderAfterReplacement($actor, $closed, $serialNumber);
+
             return $closed->fresh(['serials.inventorySerial', 'commerceOrder.items']) ?? $closed;
         }, 5);
     }
@@ -261,5 +266,52 @@ final class HardwarePostRtoReplacementCloseService
         $trimmed = trim($note);
 
         return $trimmed === '' ? null : mb_substr($trimmed, 0, 2000);
+    }
+
+    private function syncSupportOrderAfterReplacement(
+        User $actor,
+        HardwareFulfilment $fulfilment,
+        string $replacementSerial,
+    ): void {
+        $supportOrder = $this->serviceCaseSync->resolveSupportOrder($fulfilment);
+        if (! $supportOrder instanceof Order) {
+            return;
+        }
+
+        $locked = Order::query()->whereKey($supportOrder->id)->lockForUpdate()->first();
+        if ($locked === null) {
+            return;
+        }
+
+        $previousSerial = trim((string) ($locked->serial_number ?? ''));
+        $previousSerial = $previousSerial !== '' ? $previousSerial : null;
+
+        $this->supportOrderIdentitySync->syncSupportOrderSerial(
+            order: $locked,
+            fulfilment: $fulfilment,
+            targetSerial: $replacementSerial,
+            actor: $actor,
+            source: self::EVENT_REASON,
+            overwriteExisting: true,
+            persist: true,
+        );
+
+        $this->supportOrderIdentitySync->backfillBlankProductFields(
+            order: $locked->fresh() ?? $locked,
+            fulfilment: $fulfilment,
+            actor: $actor,
+            source: self::EVENT_REASON,
+            persist: true,
+        );
+
+        $freshOrder = $locked->fresh() ?? $locked;
+        foreach ($this->supportOrderIdentitySync->openIncidentsForOrder($freshOrder) as $incident) {
+            $this->supportOrderIdentitySync->recordPostRtoReplacementRemark(
+                incident: $incident,
+                actor: $actor,
+                replacementSerial: $replacementSerial,
+                previousSerial: $previousSerial,
+            );
+        }
     }
 }

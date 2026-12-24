@@ -7,6 +7,8 @@ use App\Enums\HardwareFulfilmentSerialStatus;
 use App\Enums\HardwareFulfilmentState;
 use App\Enums\HardwareWorkspaceFilter;
 use App\Enums\HardwareWorkspaceScope;
+use App\Enums\IncidentSource;
+use App\Enums\IncidentStatus;
 use App\Enums\InventoryMovementType;
 use App\Enums\InventorySerialStatus;
 use App\Enums\ShipmentStatus;
@@ -18,19 +20,22 @@ use App\Models\CommerceOrder;
 use App\Models\CommerceOrderItem;
 use App\Models\HardwareFulfilment;
 use App\Models\HardwareFulfilmentSerial;
+use App\Models\Incident;
 use App\Models\InventoryBranch;
 use App\Models\InventoryMovement;
 use App\Models\InventoryProduct;
 use App\Models\InventorySerial;
+use App\Models\InventoryStockBalance;
 use App\Models\InventoryUserBranch;
 use App\Models\Order;
+use App\Models\Remark;
 use App\Models\Shipment;
 use App\Models\StatutoryInvoice;
 use App\Models\User;
+use App\Services\HardwareFulfilment\HardwareFulfilmentEligibility;
 use App\Services\HardwareFulfilment\HardwareNeedsActionSqlQuery;
 use App\Services\HardwareFulfilment\HardwarePostRtoNoReshipCloseService;
 use App\Services\HardwareFulfilment\HardwarePostRtoReplacementCloseService;
-use App\Services\HardwareFulfilment\HardwareFulfilmentEligibility;
 use App\Services\Inventory\InventoryStockService;
 use App\Support\Inventory\InventorySerialNumber;
 use Database\Seeders\RolePermissionSeeder;
@@ -123,6 +128,53 @@ class HardwarePostRtoActionsTest extends TestCase
 
         $this->assertSame(0, $this->awaitingSerialCount($fixture['fulfilment']->source_id));
         $this->assertNotNull(AuditLog::query()->where('event', HardwarePostRtoReplacementCloseService::AUDIT_EVENT)->first());
+    }
+
+    public function test_replacement_close_syncs_support_order_serial_product_and_open_case_remark(): void
+    {
+        $operator = $this->hardwareOperator();
+        $fixture = $this->releasedRtoFixture('RBP-SUPPORT-SYNC');
+        $support = Order::query()->where('order_id', 'RBP-SUPPORT-SYNC')->firstOrFail();
+        $support->forceFill([
+            'product_name' => null,
+            'device_model' => null,
+            'serial_number' => InventorySerialNumber::normalize('SN-RBP-SUPPORT-SYNC'),
+        ])->save();
+
+        $incident = Incident::query()->create([
+            'order_id' => $support->id,
+            'order_record_id' => $support->id,
+            'reference_no' => 'SC-HW-SYNC',
+            'category' => 'General',
+            'source' => IncidentSource::Internal,
+            'title' => 'Hardware support sync',
+            'description' => 'Open case',
+            'status' => IncidentStatus::Open,
+            'created_by' => $operator->id,
+            'updated_by' => $operator->id,
+        ]);
+
+        $replacement = InventorySerialNumber::normalize('SN-REPL-RBP-SUPPORT-SYNC');
+        app(InventoryStockService::class)->stockInSerialized($this->product, $this->branch, [$replacement], $operator);
+
+        $this->actingAs($operator)
+            ->postJson(route('inventory.hardware-fulfilments.post-rto.replacement-close', $fixture['fulfilment']), [
+                'replacement_serial' => $replacement,
+                'confirm_replacement' => '1',
+            ])
+            ->assertOk();
+
+        $support = $support->fresh();
+        $this->assertSame($replacement, $support->serial_number);
+        $this->assertSame('MFS110', $support->product_name);
+        $this->assertSame('MFS 110', $support->device_model);
+        $this->assertSame(
+            1,
+            Remark::query()
+                ->where('remarkable_id', $incident->id)
+                ->where('body', 'like', 'Post-RTO replacement serial '.$replacement.'%')
+                ->count(),
+        );
     }
 
     public function test_replacement_close_rejects_non_rto_and_wrong_serial(): void
@@ -424,7 +476,7 @@ class HardwarePostRtoActionsTest extends TestCase
 
     private function availableQty(): int
     {
-        return (int) \App\Models\InventoryStockBalance::query()
+        return (int) InventoryStockBalance::query()
             ->where('product_id', $this->product->id)
             ->where('branch_id', $this->branch->id)
             ->value('available_qty');

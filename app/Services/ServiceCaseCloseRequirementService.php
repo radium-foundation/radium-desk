@@ -8,6 +8,7 @@ use App\Enums\ServiceCaseCloseReasonForClosing;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Services\Commercial\CommercialStateResolver;
+use App\Services\HardwareFulfilment\HardwareSupportOrderIdentitySyncService;
 use App\Services\SerialValidation\SerialInsightService;
 use App\Services\SerialValidation\SerialPlaceholderService;
 use Illuminate\Validation\ValidationException;
@@ -18,6 +19,7 @@ class ServiceCaseCloseRequirementService
         private readonly SerialPlaceholderService $placeholderService,
         private readonly SerialInsightService $serialInsightService,
         private readonly CommercialStateResolver $commercialStateResolver,
+        private readonly HardwareSupportOrderIdentitySyncService $hardwareSupportOrderIdentitySync,
     ) {}
 
     /**
@@ -77,6 +79,10 @@ class ServiceCaseCloseRequirementService
 
     private function serialNeedsCorrection(Order $order): bool
     {
+        if ($this->hardwareSupportOrderIdentitySync->supportOrderSerialTrustedByDeskInventory($order)) {
+            return false;
+        }
+
         $insight = $this->serialInsightService->analyze($order);
 
         return in_array($insight->status, [

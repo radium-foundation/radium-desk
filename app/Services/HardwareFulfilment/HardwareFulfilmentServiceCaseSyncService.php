@@ -39,6 +39,7 @@ final class HardwareFulfilmentServiceCaseSyncService
         private readonly RemarkService $remarkService,
         private readonly ServiceCaseAutomationMonitorService $automationMonitor,
         private readonly AuditLogService $auditLogService,
+        private readonly HardwareSupportOrderIdentitySyncService $supportOrderIdentitySync,
     ) {}
 
     /**
@@ -216,6 +217,14 @@ final class HardwareFulfilmentServiceCaseSyncService
             }
 
             $preview['copied_serial'] = $copied;
+
+            $this->supportOrderIdentitySync->backfillBlankProductFields(
+                order: $lockedOrder,
+                fulfilment: $fulfilment,
+                actor: $actor,
+                source: 'hardware_fulfilment_awb_sync',
+                persist: true,
+            );
 
             $advancedIncidents = [];
             foreach ($this->awaitingProductDetailsIncidents($lockedOrder) as $incident) {
