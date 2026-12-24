@@ -98,11 +98,15 @@
             'label' => 'UPI verify',
             'url' => route('pos.upi.payments.index'),
         ];
+        $tabs['upi_customer_requests'] = [
+            'label' => 'Customer UPI QR',
+            'url' => route('pos.upi.customer-requests.index'),
+        ];
     }
 
     $primaryKeys = ['sell_products', 'sell_services', 'service_sales', 'product_sales', 'orders', 'hardware'];
     $purchasingKeys = ['buy_products', 'vendors', 'goods_receipts', 'supplier_invoices', 'purchase_payments'];
-    $upiKeys = ['upi', 'upi_verify'];
+    $upiKeys = ['upi', 'upi_verify', 'upi_customer_requests'];
     $primary = [];
     $purchasing = [];
     $upi = [];

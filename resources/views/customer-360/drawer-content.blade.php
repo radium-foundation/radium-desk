@@ -93,7 +93,17 @@
         ])
 
         <section class="c360-stitch-card" data-c360-stitch-card="payment" data-customer-360-section="payment">
-            <h3 class="c360-stitch-card-title">Payment & invoice</h3>
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <h3 class="c360-stitch-card-title mb-0">Payment & invoice</h3>
+                <button type="button"
+                        class="btn btn-sm btn-outline-success"
+                        data-upi-qr-open
+                        data-upi-qr-name="{{ $customerName ?? '' }}"
+                        data-upi-qr-phone="{{ $phone }}"
+                        data-upi-qr-order="{{ $orderId ?? '' }}">
+                    Send UPI QR
+                </button>
+            </div>
             @if($order && filled($referenceNumber))
                 <div class="c360-ref-no-row mb-2"
                      data-c360-ref-no-block

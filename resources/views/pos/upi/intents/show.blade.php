@@ -47,6 +47,12 @@
 
             @if($intent->status === \App\Enums\PosPaymentIntentStatus::Pending)
                 <div class="d-flex flex-wrap gap-2 mb-3">
+                    <form method="POST" action="{{ route('pos.upi.intents.whatsapp', $intent) }}" class="d-inline" data-once-submit>
+                        @csrf
+                        <button type="submit" class="btn btn-success">Send on WhatsApp</button>
+                    </form>
+                    <a href="{{ route('pos.upi.intents.qr', $intent) }}" class="btn btn-outline-primary">Download QR PNG</a>
+                    <button type="button" class="btn btn-outline-secondary" data-copy-upi-vpa="{{ $intent->vpa_snapshot }}">Copy UPI ID</button>
                     @if($canVerify)
                         <a href="{{ route('pos.upi.payments.show', $intent) }}" class="btn btn-primary">Verify bank credit</a>
                     @endif
@@ -74,6 +80,15 @@
 @push('scripts')
     <script src="{{ asset('js/pos-upi-qr.js') }}"></script>
     <script>
+        document.querySelectorAll('[data-copy-upi-vpa]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var vpa = button.getAttribute('data-copy-upi-vpa') || '';
+                if (vpa && navigator.clipboard) {
+                    navigator.clipboard.writeText(vpa);
+                }
+            });
+        });
+
         document.querySelectorAll('form[data-once-submit]').forEach(function (form) {
             form.addEventListener('submit', function (event) {
                 if (form.dataset.submitting === '1') {

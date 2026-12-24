@@ -9,6 +9,7 @@ import { initMoreMenu, closeMenu as closeMoreMenu, isMoreMenuOpen, openMoreMenuF
 import { initConversationWorkspace } from './conversation-workspace';
 import { handleHttpAuthStatus } from './core/session-lifecycle';
 import { bindSendReviewPopover } from './customer-360-review-request';
+import { initUpiQrSender } from './upi-qr-sender';
 
 const SESSION_REASON = 'customer-360-drawer';
 
@@ -437,6 +438,8 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     if (!drawer) {
         return null;
     }
+
+    initUpiQrSender(drawer);
 
     const backdrop = drawer.querySelector('[data-customer-360-backdrop]');
     const panel = drawer.querySelector('[data-customer-360-panel]');
