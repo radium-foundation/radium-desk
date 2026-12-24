@@ -1,3 +1,10 @@
+## 4.2.258 — 2026-12-25 — 14-day mailbox-full soft-bounce outbound cooldown (P1)
+
+- **Mail:** ZeptoMail `soft_bounce` events with mailbox-full diagnostics (`4.2.2` / `5.2.2`, quota / storage markers) add a **temporary** `email_suppressions` row for **14 days** (configurable); cooldown auto-expires or clears on later `delivered` / `opened` webhooks without downgrading permanent `hard_bounce` / NXDOMAIN / Zoho / manual rows.
+- **CLI:** Idempotent `mail:suppressions --backfill-soft-bounces --days=14 [--apply]`.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.257** / **`f144bf73`**.
+
 ## 4.2.257 — 2026-12-24 — UPI verify credits Customer 360 Radium Money wallet (P12 / PR TBD)
 
 - **P12:** Customer / WhatsApp UPI verification with **Credit to Customer's Radium Money Wallet** now resolves the same Central Wallet as Customer 360 (order-bound `customer_id` and verified email), instead of provisioning a duplicate phone-only wallet when only `desk_email` credentials exist.

@@ -114,6 +114,21 @@ final class ZeptomailWebhookProcessorService
             );
         }
 
+        if ($status === ZeptomailOutboundEmail::STATUS_SOFT_BOUNCE) {
+            $this->emailSuppressionService->recordSoftBounceMailboxFullFromWebhook(
+                $row->to_email,
+                $row->bounce_reason,
+                $row->bounced_at,
+            );
+        }
+
+        if (in_array($status, [
+            ZeptomailOutboundEmail::STATUS_DELIVERED,
+            ZeptomailOutboundEmail::STATUS_OPENED,
+        ], true)) {
+            $this->emailSuppressionService->releaseTemporarySoftBounceIfActive($row->to_email);
+        }
+
         $this->emailInboxService->forgetNeedsReplyCache();
     }
 

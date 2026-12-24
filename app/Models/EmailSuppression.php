@@ -15,6 +15,8 @@ class EmailSuppression extends Model
 
     public const REASON_MANUAL = 'manual';
 
+    public const REASON_SOFT_BOUNCE_MAILBOX_FULL = 'soft_bounce_mailbox_full';
+
     public const SOURCE_ZEPTOMAIL_WEBHOOK = 'zeptomail_webhook';
 
     public const SOURCE_MX_GUARD = 'mx_guard';
@@ -57,5 +59,10 @@ class EmailSuppression extends Model
     public function isActive(): bool
     {
         return $this->released_at === null;
+    }
+
+    public function isTemporaryCooldown(): bool
+    {
+        return $this->reason === self::REASON_SOFT_BOUNCE_MAILBOX_FULL;
     }
 }
