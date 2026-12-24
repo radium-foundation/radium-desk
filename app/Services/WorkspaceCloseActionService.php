@@ -11,6 +11,7 @@ use App\Enums\IncidentStatus;
 use App\Enums\NotificationChannelType;
 use App\Enums\NotificationType;
 use App\Enums\ServiceCaseCloseExceptionReason;
+use App\Enums\ServiceCaseCloseReasonForClosing;
 use App\Enums\WhatsAppTemplate;
 use App\Enums\WhatsAppTemplateTriggerSource;
 use App\Enums\WorkspaceActionType;
@@ -149,11 +150,13 @@ class WorkspaceCloseActionService
     ): Incident {
         $serialUnavailable = (bool) ($payload['serial_number_unavailable'] ?? false);
         $referenceUnavailable = (bool) ($payload['reference_number_unavailable'] ?? false);
+        $reasonForClosing = ServiceCaseCloseReasonForClosing::tryFrom((string) ($payload['reason_for_closing'] ?? ''));
 
         $this->closeRequirementService->ensureRequirementsMet(
             $incident,
             $serialUnavailable,
             $referenceUnavailable,
+            $reasonForClosing,
         );
 
         $this->validateExceptionReasons($payload, $serialUnavailable, $referenceUnavailable);

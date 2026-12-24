@@ -7,7 +7,6 @@ use App\Enums\ServiceCaseCloseNotificationPreference;
 use App\Enums\ServiceCaseCloseReasonForClosing;
 use App\Enums\ServiceCaseCloseResolutionType;
 use App\Models\Incident;
-use Illuminate\Validation\ValidationException;
 
 class WorkspaceCloseCasePayloadAdapter
 {
@@ -51,6 +50,7 @@ class WorkspaceCloseCasePayloadAdapter
 
         $legacy = [
             'body' => (string) ($payload['body'] ?? ''),
+            'reason_for_closing' => $reason->value,
             ...$notificationPreference->toLegacyNotifyFlags(),
         ];
 

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
+use App\Enums\RefundStatus;
 use App\Enums\ServiceCaseCloseNotificationPreference;
 use App\Enums\ServiceCaseCloseReasonForClosing;
 use App\Enums\ServiceCaseCloseResolutionType;
@@ -11,6 +12,7 @@ use App\Enums\WorkspaceActionType;
 use App\Enums\WorkspaceContext;
 use App\Models\Incident;
 use App\Models\Order;
+use App\Models\RefundRequest;
 use App\Models\ServiceCaseCloseOutcome;
 use App\Models\User;
 use App\Services\IncidentReferenceService;
@@ -172,6 +174,63 @@ class WorkspaceCloseCaseV2Test extends TestCase
         $this->assertNotNull($outcome);
         $this->assertSame('customer', $outcome->metadata['expected_from']);
         $this->assertSame('2026-07-20', $outcome->metadata['expected_date']);
+    }
+
+    public function test_close_v2_customer_cancelled_allows_missing_serial_number(): void
+    {
+        $admin = $this->createAdminUser();
+        $incident = $this->createIncident($admin, [
+            'order_id' => 'RD-CANCEL-V2-1',
+            'serial_number' => null,
+            'reference_no' => '',
+        ]);
+
+        $this->actingAs($admin)
+            ->patchJson(route('incidents.workspace.action', $incident), [
+                'workspace_context' => WorkspaceContext::ServiceCase->value,
+                'action_type' => WorkspaceActionType::Close->value,
+                'reason_for_closing' => ServiceCaseCloseReasonForClosing::CustomerCancelled->value,
+                'notification_preference' => ServiceCaseCloseNotificationPreference::No->value,
+                'body' => 'Customer cancelled before fulfilment.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame(IncidentStatus::Closed, $incident->fresh()->status);
+    }
+
+    public function test_close_v2_refund_completed_order_closes_without_serial_number(): void
+    {
+        $admin = $this->createAdminUser();
+        $incident = $this->createIncident($admin, [
+            'order_id' => 'RD-REFUND-V2-1',
+            'serial_number' => null,
+            'reference_no' => '',
+        ]);
+
+        RefundRequest::query()->create([
+            'order_id' => $incident->order_id,
+            'incident_id' => $incident->id,
+            'reference_no' => 'REF-V2-CLOSE-1',
+            'amount' => 3400,
+            'reason' => 'Hardware refund completed.',
+            'status' => RefundStatus::Completed,
+            'requested_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->patchJson(route('incidents.workspace.action', $incident), [
+                'workspace_context' => WorkspaceContext::ServiceCase->value,
+                'action_type' => WorkspaceActionType::Close->value,
+                'reason_for_closing' => ServiceCaseCloseReasonForClosing::IssueResolved->value,
+                'resolution_type' => ServiceCaseCloseResolutionType::GuidanceProvided->value,
+                'notification_preference' => ServiceCaseCloseNotificationPreference::No->value,
+                'body' => 'Refund completed; closing service case.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame(IncidentStatus::Closed, $incident->fresh()->status);
     }
 
     public function test_close_v2_duplicate_case_requires_existing_case_id(): void

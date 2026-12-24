@@ -4,8 +4,11 @@ namespace Tests\Unit;
 
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
+use App\Enums\RefundStatus;
+use App\Enums\ServiceCaseCloseReasonForClosing;
 use App\Models\Incident;
 use App\Models\Order;
+use App\Models\RefundRequest;
 use App\Models\User;
 use App\Services\IncidentReferenceService;
 use App\Services\ServiceCaseCloseRequirementService;
@@ -101,6 +104,52 @@ class ServiceCaseCloseRequirementServiceTest extends TestCase
         );
 
         $this->assertArrayNotHasKey('serial_number', $messages);
+    }
+
+    public function test_refund_completed_order_does_not_require_serial_or_reference(): void
+    {
+        $incident = $this->createIncident(
+            orderId: 'RD-REFUND-CLOSED-1',
+            serialNumber: null,
+        );
+        $incident->reference_no = '';
+        $incident->save();
+
+        RefundRequest::query()->create([
+            'order_id' => $incident->order_id,
+            'incident_id' => $incident->id,
+            'reference_no' => 'REF-CLOSE-REQ-1',
+            'amount' => 1200,
+            'reason' => 'Refund completed close test.',
+            'status' => RefundStatus::Completed,
+            'requested_by' => $incident->created_by,
+        ]);
+
+        $messages = app(ServiceCaseCloseRequirementService::class)->validate(
+            incident: $incident->fresh(['order.refundRequests']),
+            serialNumberUnavailable: false,
+            referenceNumberUnavailable: false,
+        );
+
+        $this->assertSame([], $messages);
+    }
+
+    public function test_customer_cancelled_close_reason_skips_serial_requirement(): void
+    {
+        $incident = $this->createIncident(
+            orderId: 'RD-CANCEL-CLOSE-1',
+            serialNumber: null,
+        );
+
+        $messages = app(ServiceCaseCloseRequirementService::class)->validate(
+            incident: $incident,
+            serialNumberUnavailable: false,
+            referenceNumberUnavailable: false,
+            reasonForClosing: ServiceCaseCloseReasonForClosing::CustomerCancelled,
+        );
+
+        $this->assertArrayNotHasKey('serial_number', $messages);
+        $this->assertArrayNotHasKey('reference_no', $messages);
     }
 
     public function test_remote_support_order_does_not_require_serial_number(): void

@@ -166,6 +166,16 @@ const loadRecent = async (phone, orderId) => {
     renderRecent(data.requests);
 };
 
+const UPI_QR_MODAL_Z_INDEX = '1095';
+
+const ensureModalOnBody = (modalEl) => {
+    if (modalEl.parentElement !== document.body) {
+        document.body.appendChild(modalEl);
+    }
+
+    modalEl.style.zIndex = UPI_QR_MODAL_Z_INDEX;
+};
+
 const openModal = async ({ name, phone, orderId } = {}) => {
     const modalEl = document.getElementById('upiQrSenderModal');
     const Modal = resolveBootstrapModal();
@@ -175,6 +185,9 @@ const openModal = async ({ name, phone, orderId } = {}) => {
 
         return;
     }
+
+    ensureModalOnBody(modalEl);
+    bindModalActions();
 
     if (!Modal?.getOrCreateInstance) {
         showAppToast('Could not open Send UPI QR (dialog runtime unavailable).', { variant: 'danger' });
@@ -299,10 +312,17 @@ const bindModalActions = () => {
     });
 };
 
-export const initUpiQrSender = (root = document) => {
-    bindModalActions();
+let upiQrDocumentClickBound = false;
 
-    root.addEventListener('click', (event) => {
+export const bindUpiQrSenderDocumentDelegation = () => {
+    if (upiQrDocumentClickBound || document.documentElement?.dataset?.upiQrDocBound === '1') {
+        return;
+    }
+
+    upiQrDocumentClickBound = true;
+    document.documentElement.dataset.upiQrDocBound = '1';
+
+    document.addEventListener('click', (event) => {
         const trigger = event.target.closest('[data-upi-qr-open]');
         if (!trigger) {
             return;
@@ -315,6 +335,11 @@ export const initUpiQrSender = (root = document) => {
             orderId: trigger.getAttribute('data-upi-qr-order') ?? '',
         });
     });
+};
+
+/** Binds modal action buttons; safe to call when the modal is injected or re-mounted. */
+export const initUpiQrSender = () => {
+    bindModalActions();
 };
 
 export const openUpiQrSenderModal = openModal;
