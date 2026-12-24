@@ -17,7 +17,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="upiQrOrderId">Order ID (optional)</label>
-                        <input type="text" class="form-control" id="upiQrOrderId" name="order_id" inputmode="numeric" pattern="[0-9]*">
+                        <input type="text" class="form-control" id="upiQrOrderId" name="order_id" maxlength="64" autocomplete="off">
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="upiQrAmount">Amount (Rs)</label>

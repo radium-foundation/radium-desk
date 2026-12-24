@@ -22,6 +22,11 @@ final class PosAccess
             return false;
         }
 
+        if ($permission === RolePermissionSeeder::PERMISSION_POS_PAYMENTS_VERIFY
+            && $user->hasRole(RolePermissionSeeder::ROLE_SUPERADMIN)) {
+            return true;
+        }
+
         return $user->can($permission);
     }
 }

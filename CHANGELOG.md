@@ -1,3 +1,11 @@
+## 4.2.254 — 2026-12-24 — POS UPI intents 500, Superadmin verify access, caption & C360 order ID (P8)
+
+- **Superadmin** can open POS **UPI verify** and **Customer UPI QR** without direct `pos.payments.verify` assignment (`PosAccess`).
+- Customer 360 / Send UPI QR accepts alphanumeric business order numbers (`RA3506774`, `RBP…`, etc.) on recent + create JSON APIs; receiving accounts always load in the modal.
+- WhatsApp UPI caption is four lines (no trailing scan/pay instruction block).
+- **Migrations:** none in this release (`DEPLOY_RUN_MIGRATIONS=0`). If production is missing `pos_payment_intents`, re-run migration `2026_09_04_220100_create_pos_payment_intents_table` once before smoke (table dropped / migration row out of sync).
+- Rollback target: **v4.2.253** / **`19e1e835`**.
+
 ## 4.2.253 — 2026-12-24 — Customer 360 Send UPI QR click propagation fix (P7)
 
 - **Send UPI QR** opens from Customer 360: panel `stopPropagation()` no longer blocks `[data-upi-qr-open]`; document delegation uses capture phase.

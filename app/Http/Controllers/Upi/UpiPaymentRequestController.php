@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Upi;
 
 use App\Http\Controllers\Controller;
+use App\Models\Order;
 use App\Models\UpiPaymentRequest;
 use App\Services\Upi\UpiPaymentRequestService;
 use Illuminate\Http\JsonResponse;
@@ -25,7 +26,7 @@ class UpiPaymentRequestController extends Controller
             'customer_phone' => ['required', 'string', 'max:20'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'finance_bank_account_id' => ['nullable', 'integer'],
-            'order_id' => ['nullable', 'integer'],
+            'order_id' => ['nullable', 'string', 'max:64'],
             'note' => ['nullable', 'string', 'max:255'],
             'send_whatsapp' => ['sometimes', 'boolean'],
         ]);
@@ -36,7 +37,7 @@ class UpiPaymentRequestController extends Controller
             $data['customer_phone'],
             $data['amount'],
             isset($data['finance_bank_account_id']) ? (int) $data['finance_bank_account_id'] : null,
-            isset($data['order_id']) ? (int) $data['order_id'] : null,
+            $this->resolveOrderId($data['order_id'] ?? null),
             $data['note'] ?? null,
         );
 
@@ -74,18 +75,19 @@ class UpiPaymentRequestController extends Controller
     {
         $data = $request->validate([
             'phone' => ['required', 'string', 'max:20'],
-            'order_id' => ['nullable', 'integer'],
+            'order_id' => ['nullable', 'string', 'max:64'],
         ]);
 
         $phone = preg_replace('/\s+/', '', $data['phone']) ?? '';
+        $orderId = $this->resolveOrderId($data['order_id'] ?? null);
 
         $query = UpiPaymentRequest::query()
             ->where('customer_phone', 'like', '%'.substr($phone, -10))
             ->latest('id')
             ->limit(10);
 
-        if (! empty($data['order_id'])) {
-            $query->where('order_id', (int) $data['order_id']);
+        if ($orderId !== null) {
+            $query->where('order_id', $orderId);
         }
 
         $rows = $query->get()->map(fn (UpiPaymentRequest $row) => $this->serialize(
@@ -101,6 +103,26 @@ class UpiPaymentRequestController extends Controller
             ]),
             'default_account_id' => $this->requests->defaultReceivingAccount()?->id,
         ]);
+    }
+
+    private function resolveOrderId(mixed $raw): ?int
+    {
+        if ($raw === null) {
+            return null;
+        }
+
+        $value = trim((string) $raw);
+        if ($value === '') {
+            return null;
+        }
+
+        if (ctype_digit($value)) {
+            return (int) $value;
+        }
+
+        $resolved = Order::query()->where('order_id', $value)->value('id');
+
+        return $resolved !== null ? (int) $resolved : null;
     }
 
     /**
