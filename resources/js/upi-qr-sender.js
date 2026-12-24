@@ -167,6 +167,19 @@ const loadRecent = async (phone, orderId) => {
 };
 
 const UPI_QR_MODAL_Z_INDEX = '1095';
+const UPI_QR_BACKDROP_Z_INDEX = '1090';
+
+const isCustomer360DrawerOpen = () => document.body.classList.contains('customer-360-drawer-open');
+
+const syncUpiQrModalBackdropStacking = () => {
+    if (!isCustomer360DrawerOpen()) {
+        return;
+    }
+
+    document.querySelectorAll('.modal-backdrop.show').forEach((backdrop) => {
+        backdrop.style.zIndex = UPI_QR_BACKDROP_Z_INDEX;
+    });
+};
 
 const ensureModalOnBody = (modalEl) => {
     if (modalEl.parentElement !== document.body) {
@@ -238,6 +251,8 @@ const bindModalActions = () => {
     }
 
     modalEl.dataset.upiQrBound = '1';
+
+    modalEl.addEventListener('shown.bs.modal', syncUpiQrModalBackdropStacking);
 
     document.getElementById('upiQrSendWhatsAppBtn')?.addEventListener('click', async () => {
         const errorEl = document.getElementById('upiQrSenderError');
@@ -322,19 +337,23 @@ export const bindUpiQrSenderDocumentDelegation = () => {
     upiQrDocumentClickBound = true;
     document.documentElement.dataset.upiQrDocBound = '1';
 
-    document.addEventListener('click', (event) => {
-        const trigger = event.target.closest('[data-upi-qr-open]');
-        if (!trigger) {
-            return;
-        }
+    document.addEventListener(
+        'click',
+        (event) => {
+            const trigger = event.target.closest('[data-upi-qr-open]');
+            if (!trigger) {
+                return;
+            }
 
-        event.preventDefault();
-        openModal({
-            name: trigger.getAttribute('data-upi-qr-name') ?? '',
-            phone: trigger.getAttribute('data-upi-qr-phone') ?? '',
-            orderId: trigger.getAttribute('data-upi-qr-order') ?? '',
-        });
-    });
+            event.preventDefault();
+            openModal({
+                name: trigger.getAttribute('data-upi-qr-name') ?? '',
+                phone: trigger.getAttribute('data-upi-qr-phone') ?? '',
+                orderId: trigger.getAttribute('data-upi-qr-order') ?? '',
+            });
+        },
+        true,
+    );
 };
 
 /** Binds modal action buttons; safe to call when the modal is injected or re-mounted. */
