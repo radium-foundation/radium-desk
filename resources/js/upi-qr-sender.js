@@ -79,7 +79,7 @@ const collectFormPayload = (sendWhatsApp = false) => {
     };
 
     if (orderRaw !== '') {
-        payload.order_id = Number.parseInt(orderRaw, 10);
+        payload.order_id = orderRaw;
     }
 
     return payload;
@@ -146,7 +146,7 @@ const setActionButtonBusy = (button, busy, busyLabel) => {
     }
 };
 
-const loadRecent = async (phone, orderId) => {
+const fetchRecentPayload = async (phone, orderId) => {
     const params = new URLSearchParams({ phone });
     if (orderId) {
         params.set('order_id', String(orderId));
@@ -157,11 +157,28 @@ const loadRecent = async (phone, orderId) => {
         headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
     });
 
-    if (!response.ok) {
-        return;
+    if (response.ok) {
+        return response.json();
     }
 
-    const data = await response.json();
+    if (orderId) {
+        const fallback = await fetch(
+            `/upi/payment-requests/recent?${new URLSearchParams({ phone }).toString()}`,
+            {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            },
+        );
+        if (fallback.ok) {
+            return fallback.json();
+        }
+    }
+
+    throw new Error(await readJsonError(response, 'Could not load UPI receiving accounts.'));
+};
+
+const loadRecent = async (phone, orderId) => {
+    const data = await fetchRecentPayload(phone, orderId);
     populateAccounts(data.accounts, data.default_account_id);
     renderRecent(data.requests);
 };
@@ -239,8 +256,12 @@ const openModal = async ({ name, phone, orderId } = {}) => {
 
     Modal.getOrCreateInstance(modalEl).show();
 
-    void loadRecent(phone ?? '', orderId ?? '').catch(() => {
-        // Recent list is optional; modal stays usable if this endpoint is slow or fails.
+    void loadRecent(phone ?? '', orderId ?? '').catch((error) => {
+        const errorEl = document.getElementById('upiQrSenderError');
+        if (errorEl) {
+            errorEl.textContent = error?.message ?? 'Could not load receiving accounts.';
+            errorEl.classList.remove('d-none');
+        }
     });
 };
 

@@ -5,6 +5,7 @@ namespace Tests\Feature\Upi;
 use App\Enums\UpiPaymentRequestStatus;
 use App\Models\FinanceBankAccount;
 use App\Models\FinanceBankAccountUpiProfile;
+use App\Models\Order;
 use App\Models\User;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\Upi\UpiPaymentRequestService;
@@ -162,5 +163,35 @@ class DynamicUpiQrSenderTest extends TestCase
         $this->actingAs($this->staff)
             ->get(route('pos.upi.payments.index'))
             ->assertForbidden();
+    }
+
+    public function test_recent_and_store_accept_alphanumeric_business_order_id(): void
+    {
+        $order = Order::factory()->create(['order_id' => 'RA3506774', 'customer_phone' => '9999999999']);
+
+        $recent = $this->actingAs($this->staff)
+            ->getJson(route('upi.payment-requests.recent', [
+                'phone' => '9999999999',
+                'order_id' => 'RA3506774',
+            ]));
+
+        $recent->assertOk();
+        $recent->assertJsonStructure(['requests', 'accounts', 'default_account_id']);
+        $this->assertNotEmpty($recent->json('accounts'));
+
+        $created = $this->actingAs($this->staff)
+            ->postJson(route('upi.payment-requests.store'), [
+                'customer_name' => 'Alphanumeric Order',
+                'customer_phone' => '9999999999',
+                'amount' => '150.00',
+                'finance_bank_account_id' => $this->account->id,
+                'order_id' => 'RA3506774',
+            ]);
+
+        $created->assertOk();
+        $this->assertDatabaseHas('upi_payment_requests', [
+            'order_id' => $order->id,
+            'customer_phone' => '9999999999',
+        ]);
     }
 }

@@ -13,8 +13,6 @@ final class UpiWhatsappCaption
             'Amount: '.$amountLabel,
             'UPI ID: '.$vpa,
             'Reference: '.$publicRef,
-            '',
-            'Scan the QR or pay directly to the UPI ID above (for amounts above Rs 2,000, pay via UPI ID), then reply with your payment screenshot or UTR.',
         ]);
     }
 }
