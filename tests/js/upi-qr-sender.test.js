@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const modalShow = vi.fn();
+
+vi.mock('../../resources/js/core/toast', () => ({
+    showAppToast: vi.fn(),
+}));
+
+vi.mock('bootstrap', () => ({
+    Modal: {
+        getOrCreateInstance: vi.fn(() => ({ show: modalShow })),
+    },
+}));
+
+import { showAppToast } from '../../resources/js/core/toast';
+import { Modal } from 'bootstrap';
+import { initUpiQrSender } from '../../resources/js/upi-qr-sender';
+
+const mountModal = () => {
+    document.body.innerHTML = `
+        <meta name="csrf-token" content="test-csrf">
+        <button type="button"
+                data-upi-qr-open
+                data-upi-qr-name="Ada Lovelace"
+                data-upi-qr-phone="9876543210"
+                data-upi-qr-order="42">
+            Send UPI QR
+        </button>
+        <div class="modal fade" id="upiQrSenderModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <form id="upiQrSenderForm">
+                        <input id="upiQrCustomerName">
+                        <input id="upiQrCustomerPhone">
+                        <input id="upiQrOrderId">
+                        <input id="upiQrAmount" value="100">
+                        <select id="upiQrBankAccount"></select>
+                        <input id="upiQrNote">
+                        <div id="upiQrSenderError" class="d-none"></div>
+                        <div id="upiQrRecentRequests" hidden></div>
+                    </form>
+                    <button type="button" id="upiQrSendWhatsAppBtn">Send on WhatsApp</button>
+                    <button type="button" id="upiQrDownloadBtn">Download QR PNG</button>
+                    <button type="button" id="upiQrCopyDetailsBtn">Copy UPI Details</button>
+                </div>
+            </div>
+        </div>
+    `;
+};
+
+describe('upi qr sender modal', () => {
+    beforeEach(() => {
+        modalShow.mockClear();
+        Modal.getOrCreateInstance.mockClear();
+        showAppToast.mockClear();
+        delete window.bootstrap;
+        global.fetch = vi.fn(async (url) => {
+            if (String(url).includes('/upi/payment-requests/recent')) {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        accounts: [{ id: 1, label: 'HDFC · Phil' }],
+                        default_account_id: 1,
+                        requests: [],
+                    }),
+                };
+            }
+
+            return { ok: false, json: async () => ({}) };
+        });
+    });
+
+    afterEach(() => {
+        document.body.innerHTML = '';
+    });
+
+    it('opens #upiQrSenderModal via bootstrap.Modal when window.bootstrap is undefined', async () => {
+        mountModal();
+        initUpiQrSender(document);
+
+        document.querySelector('[data-upi-qr-open]').click();
+        await vi.waitFor(() => {
+            expect(Modal.getOrCreateInstance).toHaveBeenCalled();
+        });
+
+        expect(modalShow).toHaveBeenCalled();
+        expect(document.getElementById('upiQrCustomerName').value).toBe('Ada Lovelace');
+        expect(document.getElementById('upiQrCustomerPhone').value).toBe('9876543210');
+        expect(document.getElementById('upiQrOrderId').value).toBe('42');
+    });
+
+    it('keeps Download and Copy buttons enabled after open', async () => {
+        mountModal();
+        initUpiQrSender(document);
+
+        document.querySelector('[data-upi-qr-open]').click();
+        await vi.waitFor(() => {
+            expect(modalShow).toHaveBeenCalled();
+        });
+
+        const downloadBtn = document.getElementById('upiQrDownloadBtn');
+        const copyBtn = document.getElementById('upiQrCopyDetailsBtn');
+        expect(downloadBtn.disabled).toBe(false);
+        expect(copyBtn.disabled).toBe(false);
+    });
+
+    it('toasts when the modal element is missing', () => {
+        document.body.innerHTML = '<button type="button" data-upi-qr-open>Send</button>';
+        initUpiQrSender(document);
+
+        document.querySelector('[data-upi-qr-open]').click();
+
+        expect(showAppToast).toHaveBeenCalledWith(
+            expect.stringContaining('missing'),
+            expect.objectContaining({ variant: 'danger' }),
+        );
+        expect(Modal.getOrCreateInstance).not.toHaveBeenCalled();
+    });
+});

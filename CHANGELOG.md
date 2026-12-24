@@ -1,3 +1,10 @@
+## 4.2.250 — 2026-12-24 — UPI QR sender modal bootstrap import + z-index (P4)
+
+- Fix Send UPI QR modal not opening in Vite bundles (`import * as bootstrap` fallback when `window.bootstrap` is undefined).
+- Stack UPI QR modal above Customer 360 drawer; enable Download / Copy without pre-creating a payment request.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.249** / **`9250c835`**.
+
 ## 4.2.249 — 2026-12-24 — Dynamic UPI QR sender + hardware workspace refresh (P2/P3 / PR #734)
 
 - Dynamic UPI QR PNG sender (POS, Customer 360, WhatsApp Inbox); `upi_payment_requests` table and verification queue (`pos.payments.verify`).

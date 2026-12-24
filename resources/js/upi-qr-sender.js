@@ -1,3 +1,4 @@
+import * as bootstrap from 'bootstrap';
 import { showAppToast } from './core/toast';
 
 let lastRequest = null;
@@ -122,6 +123,29 @@ const createRequest = async (sendWhatsApp) => {
     return data;
 };
 
+const resolveBootstrapModal = () => window.bootstrap?.Modal ?? bootstrap.Modal;
+
+const setActionButtonBusy = (button, busy, busyLabel) => {
+    if (!button) {
+        return;
+    }
+
+    if (busy) {
+        if (!button.dataset.upiQrIdleLabel) {
+            button.dataset.upiQrIdleLabel = button.textContent.trim();
+        }
+        button.disabled = true;
+        button.textContent = busyLabel;
+
+        return;
+    }
+
+    button.disabled = false;
+    if (button.dataset.upiQrIdleLabel) {
+        button.textContent = button.dataset.upiQrIdleLabel;
+    }
+};
+
 const loadRecent = async (phone, orderId) => {
     const params = new URLSearchParams({ phone });
     if (orderId) {
@@ -144,7 +168,17 @@ const loadRecent = async (phone, orderId) => {
 
 const openModal = async ({ name, phone, orderId } = {}) => {
     const modalEl = document.getElementById('upiQrSenderModal');
-    if (!modalEl || !window.bootstrap?.Modal) {
+    const Modal = resolveBootstrapModal();
+
+    if (!modalEl) {
+        showAppToast('Send UPI QR dialog is missing on this page. Refresh and try again.', { variant: 'danger' });
+
+        return;
+    }
+
+    if (!Modal?.getOrCreateInstance) {
+        showAppToast('Could not open Send UPI QR (dialog runtime unavailable).', { variant: 'danger' });
+
         return;
     }
 
@@ -164,10 +198,12 @@ const openModal = async ({ name, phone, orderId } = {}) => {
     const downloadBtn = document.getElementById('upiQrDownloadBtn');
     const copyBtn = document.getElementById('upiQrCopyDetailsBtn');
     if (downloadBtn) {
-        downloadBtn.disabled = true;
         delete downloadBtn.dataset.downloadUrl;
+        setActionButtonBusy(downloadBtn, false);
     }
-    if (copyBtn) copyBtn.disabled = true;
+    if (copyBtn) {
+        setActionButtonBusy(copyBtn, false);
+    }
 
     const errorEl = document.getElementById('upiQrSenderError');
     if (errorEl) {
@@ -175,9 +211,11 @@ const openModal = async ({ name, phone, orderId } = {}) => {
         errorEl.textContent = '';
     }
 
-    await loadRecent(phone ?? '', orderId ?? '');
+    Modal.getOrCreateInstance(modalEl).show();
 
-    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    void loadRecent(phone ?? '', orderId ?? '').catch(() => {
+        // Recent list is optional; modal stays usable if this endpoint is slow or fails.
+    });
 };
 
 const bindModalActions = () => {
@@ -190,7 +228,9 @@ const bindModalActions = () => {
 
     document.getElementById('upiQrSendWhatsAppBtn')?.addEventListener('click', async () => {
         const errorEl = document.getElementById('upiQrSenderError');
+        const button = document.getElementById('upiQrSendWhatsAppBtn');
         try {
+            setActionButtonBusy(button, true, 'Sending…');
             await createRequest(true);
             showAppToast('UPI QR sent on WhatsApp.', { variant: 'success' });
             if (errorEl) {
@@ -201,13 +241,17 @@ const bindModalActions = () => {
                 errorEl.textContent = error.message;
                 errorEl.classList.remove('d-none');
             }
+        } finally {
+            setActionButtonBusy(button, false);
         }
     });
 
     document.getElementById('upiQrDownloadBtn')?.addEventListener('click', async () => {
         const errorEl = document.getElementById('upiQrSenderError');
+        const button = document.getElementById('upiQrDownloadBtn');
         try {
             if (!lastRequest?.download_url) {
+                setActionButtonBusy(button, true, 'Generating…');
                 await createRequest(false);
             }
             const url = lastRequest?.download_url ?? document.getElementById('upiQrDownloadBtn')?.dataset.downloadUrl;
@@ -219,18 +263,23 @@ const bindModalActions = () => {
                 errorEl.textContent = error.message;
                 errorEl.classList.remove('d-none');
             }
+        } finally {
+            setActionButtonBusy(button, false);
         }
     });
 
     document.getElementById('upiQrCopyDetailsBtn')?.addEventListener('click', async () => {
         const errorEl = document.getElementById('upiQrSenderError');
+        const button = document.getElementById('upiQrCopyDetailsBtn');
         try {
             if (!lastRequest) {
+                setActionButtonBusy(button, true, 'Generating…');
                 await createRequest(false);
             }
             if (!lastRequest) {
                 return;
             }
+            setActionButtonBusy(button, true, 'Copying…');
             const text = [
                 'Radium · Phil Technologies',
                 `Amount: Rs ${lastRequest.amount}`,
@@ -244,6 +293,8 @@ const bindModalActions = () => {
                 errorEl.textContent = error.message;
                 errorEl.classList.remove('d-none');
             }
+        } finally {
+            setActionButtonBusy(button, false);
         }
     });
 };
