@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Upi;
 
+use App\CentralWallet\Application\CashfreeCentralCustomerBinder;
 use App\CentralWallet\Application\CustomerIdentitySubjectHasher;
 use App\CentralWallet\Domain\Enums\CustomerIdentityCredentialType;
 use App\CentralWallet\Domain\Enums\LedgerEntryType;
@@ -9,13 +10,19 @@ use App\CentralWallet\Infrastructure\Persistence\CentralCustomer;
 use App\CentralWallet\Infrastructure\Persistence\CentralCustomerIdentityCredential;
 use App\CentralWallet\Infrastructure\Persistence\CentralWallet;
 use App\CentralWallet\Infrastructure\Persistence\CentralWalletLedgerEntry;
+use App\Enums\IncidentSource;
+use App\Enums\IncidentStatus;
 use App\Enums\UpiPaymentRequestStatus;
 use App\Models\FinanceBankAccount;
 use App\Models\FinanceBankAccountUpiProfile;
+use App\Models\Incident;
+use App\Models\Order;
 use App\Models\User;
 use App\Models\WhatsAppCloudMessage;
 use App\Notifications\UpiPaymentVerifierPingNotification;
+use App\Services\IncidentReferenceService;
 use App\Services\Upi\UpiPaymentRequestService;
+use App\Services\Wallet\WalletLedgerReadService;
 use App\Services\WhatsAppCloud\WhatsAppCloudClient;
 use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use Database\Seeders\RolePermissionSeeder;
@@ -186,6 +193,157 @@ class UpiPaymentRequestV2Test extends TestCase
                 ->where('entry_type', LedgerEntryType::Credit)
                 ->count(),
         );
+    }
+
+    public function test_verification_credits_customer_360_wallet_for_order_bound_phone_without_mobile_credential(): void
+    {
+        config([
+            'central_wallet.ledger_read.customer_history.authorized_source_systems' => [
+                'radiumbox.com',
+                'rdservice.in',
+                'rdservice.net',
+                'radium_desk',
+            ],
+        ]);
+
+        $customerId = (string) Str::uuid();
+        $walletId = '74f1021d-8acc-43ed-8b8d-c0bf790235d8';
+        $email = 'dileepsen12@gmail.com';
+        $phone = '9266166524';
+
+        CentralWallet::query()->create([
+            'id' => $walletId,
+            'status' => 'active',
+        ]);
+        CentralCustomer::query()->create([
+            'id' => $customerId,
+            'central_wallet_id' => $walletId,
+            'status' => 'active',
+        ]);
+        CentralCustomerIdentityCredential::query()->create([
+            'desk_customer_id' => $customerId,
+            'credential_type' => CustomerIdentityCredentialType::VerifiedEmail,
+            'provider' => CashfreeCentralCustomerBinder::PROVIDER_DESK_EMAIL,
+            'subject_hash' => app(CustomerIdentitySubjectHasher::class)->hashVerifiedEmail($email),
+            'verified_at' => now(),
+            'metadata' => [
+                'source' => 'cashfree_webhook',
+                'order_id' => 'RA3506774',
+            ],
+        ]);
+
+        Order::query()->create([
+            'order_id' => 'RA3506774',
+            'customer_id' => $customerId,
+            'customer_email' => $email,
+            'customer_name' => 'DILEEP SEN',
+            'customer_phone' => $phone,
+            'status' => 'active',
+            'created_by' => $this->staff->id,
+        ]);
+
+        $request = app(UpiPaymentRequestService::class)->createRequest(
+            $this->staff,
+            'DILEEP SEN',
+            $phone,
+            1,
+            $this->account->id,
+        );
+
+        app(UpiPaymentRequestService::class)->verifyPayment(
+            $request,
+            $this->verifier,
+            '322207493630',
+            '1.00',
+            true,
+            true,
+        );
+
+        $this->assertDatabaseHas('central_wallet_ledger_entries', [
+            'central_wallet_id' => $walletId,
+            'source_reference' => 'upi_payment_request:'.$request->id,
+            'entry_type' => LedgerEntryType::Credit->value,
+            'amount' => '1.00',
+            'business_reference' => $request->public_ref,
+        ]);
+
+        $agent = User::factory()->create(['is_active' => true]);
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+        $order = Order::query()->where('order_id', 'RA3506774')->firstOrFail();
+        $incident = Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Wallet visibility',
+            'description' => 'Wallet visibility.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $agent->id,
+            'updated_by' => $agent->id,
+            'assigned_to_user_id' => $agent->id,
+        ]);
+
+        $ledger = app(WalletLedgerReadService::class)->forIncident($incident, $agent);
+        $this->assertSame('ready', $ledger['state'] ?? null);
+        $this->assertSame('1.00', $ledger['wallet']['available'] ?? null);
+        $this->assertNotSame('No wallet transactions yet.', $ledger['empty_message'] ?? null);
+        $this->assertContains(
+            $request->public_ref,
+            array_column($ledger['transactions'] ?? [], 'business_reference'),
+        );
+    }
+
+    public function test_verification_accepts_plus_ninety_one_phone_when_order_uses_ten_digits(): void
+    {
+        $customerId = (string) Str::uuid();
+        $walletId = (string) Str::uuid();
+
+        CentralWallet::query()->create(['id' => $walletId, 'status' => 'active']);
+        CentralCustomer::query()->create([
+            'id' => $customerId,
+            'central_wallet_id' => $walletId,
+            'status' => 'active',
+        ]);
+        CentralCustomerIdentityCredential::query()->create([
+            'desk_customer_id' => $customerId,
+            'credential_type' => CustomerIdentityCredentialType::VerifiedEmail,
+            'provider' => CashfreeCentralCustomerBinder::PROVIDER_DESK_EMAIL,
+            'subject_hash' => app(CustomerIdentitySubjectHasher::class)->hashVerifiedEmail('plus91@example.com'),
+            'verified_at' => now(),
+        ]);
+
+        Order::query()->create([
+            'order_id' => 'RA9000001',
+            'customer_id' => $customerId,
+            'customer_email' => 'plus91@example.com',
+            'customer_name' => 'Plus Customer',
+            'customer_phone' => '9266166524',
+            'status' => 'active',
+            'created_by' => $this->staff->id,
+        ]);
+
+        $request = app(UpiPaymentRequestService::class)->createRequest(
+            $this->staff,
+            'Plus Customer',
+            '+919266166524',
+            2,
+            $this->account->id,
+        );
+
+        app(UpiPaymentRequestService::class)->verifyPayment(
+            $request,
+            $this->verifier,
+            'UTRPLUS91',
+            '2.00',
+            true,
+            true,
+        );
+
+        $this->assertDatabaseHas('central_wallet_ledger_entries', [
+            'central_wallet_id' => $walletId,
+            'source_reference' => 'upi_payment_request:'.$request->id,
+            'amount' => '2.00',
+        ]);
     }
 
     public function test_verification_without_wallet_credit_skips_ledger_entry(): void

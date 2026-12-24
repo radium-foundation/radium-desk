@@ -12,6 +12,7 @@ use App\CentralWallet\Infrastructure\Persistence\CentralWallet;
 use App\CentralWallet\Infrastructure\Persistence\CentralWalletAccountLink;
 use App\CentralWallet\Support\TrustedVerificationMethod;
 use App\Models\Incident;
+use App\Models\Order;
 use App\Services\IncomingEmail\IncomingEmailConversationService;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -45,9 +46,31 @@ final class DeskCustomerCentralWalletResolver
     {
         $incident->loadMissing('order');
 
-        $recordedCustomerId = trim((string) ($incident->order?->customer_id ?? ''));
+        if ($incident->order !== null) {
+            $fromOrder = $this->forOrder($incident->order);
+            if (($fromOrder['state'] ?? '') === 'resolved') {
+                return $fromOrder;
+            }
+        }
+
+        return $this->resolveFromCaseCustomerEmail($incident);
+    }
+
+    /**
+     * Same wallet chain Customer 360 uses for a Desk order (customer_id bind, then verified email).
+     *
+     * @return array{
+     *     state: 'resolved',
+     *     customer_id: string,
+     *     central_wallet_id: string,
+     *     wallet_status: string,
+     * }|array{state: 'unresolved'}
+     */
+    public function forOrder(Order $order): array
+    {
+        $recordedCustomerId = trim((string) ($order->customer_id ?? ''));
         if ($recordedCustomerId !== '' && Str::isUuid($recordedCustomerId)) {
-            if ($this->orderCustomerConflictsWithEmailIdentity($incident, $recordedCustomerId)) {
+            if ($this->orderRecordConflictsWithEmailIdentity($order, $recordedCustomerId)) {
                 return ['state' => 'unresolved'];
             }
 
@@ -59,12 +82,12 @@ final class DeskCustomerCentralWalletResolver
             return ['state' => 'unresolved'];
         }
 
-        $orderEmail = $this->normalizedEmail($incident->order?->customer_email);
+        $orderEmail = $this->normalizedEmail($order->customer_email);
         if ($orderEmail !== null && ! $this->isDeskMailbox($orderEmail)) {
-            return $this->resolveFromVerifiedEmailCredential($incident);
+            return $this->resolveFromVerifiedEmail($orderEmail);
         }
 
-        return $this->resolveFromCaseCustomerEmail($incident);
+        return ['state' => 'unresolved'];
     }
 
     /**
@@ -77,7 +100,17 @@ final class DeskCustomerCentralWalletResolver
      */
     private function orderCustomerConflictsWithEmailIdentity(Incident $incident, string $boundCustomerId): bool
     {
-        $email = strtolower(trim((string) ($incident->order?->customer_email ?? '')));
+        $incident->loadMissing('order');
+        if ($incident->order === null) {
+            return false;
+        }
+
+        return $this->orderRecordConflictsWithEmailIdentity($incident->order, $boundCustomerId);
+    }
+
+    private function orderRecordConflictsWithEmailIdentity(Order $order, string $boundCustomerId): bool
+    {
+        $email = strtolower(trim((string) ($order->customer_email ?? '')));
         if ($email === '') {
             return false;
         }
@@ -110,16 +143,6 @@ final class DeskCustomerCentralWalletResolver
         }
 
         return (string) $customerIds->first() !== $boundCustomerId;
-    }
-
-    private function resolveFromVerifiedEmailCredential(Incident $incident): array
-    {
-        $email = $this->normalizedEmail($incident->order?->customer_email);
-        if ($email === null) {
-            return ['state' => 'unresolved'];
-        }
-
-        return $this->resolveFromVerifiedEmail($email);
     }
 
     /**

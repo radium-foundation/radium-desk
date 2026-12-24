@@ -10,8 +10,10 @@ use App\CentralWallet\Domain\Enums\CustomerIdentityCredentialType;
 use App\CentralWallet\Domain\Enums\LedgerEntryType;
 use App\CentralWallet\Infrastructure\Persistence\CentralCustomerIdentityCredential;
 use App\CentralWallet\Infrastructure\Persistence\CentralWalletLedgerEntry;
+use App\Models\Order;
 use App\Models\UpiPaymentRequest;
 use App\Services\Pos\PosRadiumMoneyWalletService;
+use App\Services\Wallet\DeskCustomerCentralWalletResolver;
 use App\Support\Money\WalletMoney;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
@@ -22,6 +24,7 @@ final class UpiPaymentRequestWalletCreditor
 {
     public function __construct(
         private readonly PosRadiumMoneyWalletService $radiumMoney,
+        private readonly DeskCustomerCentralWalletResolver $customer360Wallets,
         private readonly CentralWalletService $wallets,
         private readonly CentralWalletDeskCustomerEnsurer $deskCustomers,
         private readonly CustomerIdentitySubjectHasher $hasher,
@@ -114,6 +117,11 @@ final class UpiPaymentRequestWalletCreditor
             return $resolved['central_wallet_id'];
         }
 
+        $customer360WalletId = $this->resolveCustomer360WalletId($request);
+        if ($customer360WalletId !== null) {
+            return $customer360WalletId;
+        }
+
         $e164 = $this->phoneE164OrNull($request->customer_phone);
         if ($e164 === null) {
             throw ValidationException::withMessages([
@@ -163,6 +171,81 @@ final class UpiPaymentRequestWalletCreditor
         }
 
         return $resolved['central_wallet_id'];
+    }
+
+    private function resolveCustomer360WalletId(UpiPaymentRequest $request): ?string
+    {
+        $walletIds = [];
+
+        if ($request->order_id !== null) {
+            $order = Order::query()->find($request->order_id);
+            if ($order !== null) {
+                $walletIds[] = $this->resolvedCentralWalletId($this->customer360Wallets->forOrder($order));
+            }
+        }
+
+        foreach ($this->ordersMatchingCustomerPhone($request->customer_phone) as $order) {
+            $walletIds[] = $this->resolvedCentralWalletId($this->customer360Wallets->forOrder($order));
+        }
+
+        $walletIds = array_values(array_filter(array_unique($walletIds)));
+
+        if (count($walletIds) > 1) {
+            throw ValidationException::withMessages([
+                'wallet' => 'More than one Radium Money wallet matches this customer phone. Link the UPI request to a single order before crediting.',
+            ]);
+        }
+
+        return $walletIds[0] ?? null;
+    }
+
+    /**
+     * @return list<Order>
+     */
+    private function ordersMatchingCustomerPhone(?string $phone): array
+    {
+        $digits = $this->phoneLastTenDigits($phone);
+        if ($digits === null) {
+            return [];
+        }
+
+        return Order::query()
+            ->where(function ($query) use ($digits) {
+                $query->where('customer_phone', 'like', '%'.$digits)
+                    ->orWhere('customer_phone', 'like', '+91'.$digits);
+            })
+            ->orderByDesc('id')
+            ->limit(25)
+            ->get()
+            ->all();
+    }
+
+    /**
+     * @param  array{state?: string, central_wallet_id?: string}  $resolution
+     */
+    private function resolvedCentralWalletId(array $resolution): ?string
+    {
+        if (($resolution['state'] ?? '') !== 'resolved') {
+            return null;
+        }
+
+        $walletId = trim((string) ($resolution['central_wallet_id'] ?? ''));
+
+        return $walletId !== '' ? $walletId : null;
+    }
+
+    private function phoneLastTenDigits(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone) ?? '';
+        if (str_starts_with($digits, '91') && strlen($digits) === 12) {
+            $digits = substr($digits, 2);
+        }
+
+        if (strlen($digits) !== 10) {
+            return null;
+        }
+
+        return $digits;
     }
 
     private function phoneE164OrNull(?string $phone): ?string
