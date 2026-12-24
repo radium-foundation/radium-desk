@@ -194,6 +194,74 @@ class HardwareNeedsActionClassificationRegressionTest extends TestCase
         $this->assertSame(1, $counts[HardwareWorkspaceFilter::NeedsAction->value]);
     }
 
+    public function test_serialized_allocated_before_shipment_stays_in_needs_action(): void
+    {
+        $fulfilment = $this->serializedFulfilment(
+            'RBP3760',
+            HardwareFulfilmentState::InvoiceIssued,
+            serial: true,
+            invoice: true,
+            bound: false,
+        );
+
+        $sql = app(HardwareNeedsActionSqlQuery::class);
+        $from = HardwareFulfilmentEligibility::cutoffInstant();
+        $to = Carbon::now(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+        $counts = $sql->filterCounts($from, $to);
+
+        $this->assertSame(0, $counts[HardwareWorkspaceFilter::AwaitingSerial->value]);
+        $this->assertSame(0, $counts[HardwareWorkspaceFilter::AwbPending->value]);
+        $this->assertSame(1, $counts[HardwareWorkspaceFilter::NeedsAction->value]);
+        $this->assertSame(0, $counts[HardwareWorkspaceFilter::Shipping->value]);
+
+        $needs = $sql->page(
+            HardwareWorkspaceScope::Active,
+            HardwareWorkspaceFilter::NeedsAction,
+            $from,
+            $to,
+            '',
+            1,
+            25,
+        );
+        $this->assertContains((int) $fulfilment->id, $needs['fulfilment_ids']);
+        $this->assertSame(1, $needs['total']);
+    }
+
+    public function test_serialized_allocated_moves_to_shipping_once_awb_assigned(): void
+    {
+        $fulfilment = $this->serializedFulfilment(
+            'RBP3760-SHIP',
+            HardwareFulfilmentState::AwbAssigned,
+            serial: true,
+            invoice: true,
+            bound: true,
+        );
+        $fulfilment->forceFill(['awb' => 'AWB3760'])->save();
+        Shipment::query()->where('hardware_fulfilment_id', $fulfilment->id)->update([
+            'awb' => 'AWB3760',
+            'status' => ShipmentStatus::AwbAssigned,
+        ]);
+
+        $sql = app(HardwareNeedsActionSqlQuery::class);
+        $from = HardwareFulfilmentEligibility::cutoffInstant();
+        $to = Carbon::now(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+        $counts = $sql->filterCounts($from, $to);
+
+        $this->assertSame(0, $counts[HardwareWorkspaceFilter::NeedsAction->value]);
+        $this->assertGreaterThanOrEqual(1, $counts[HardwareWorkspaceFilter::Shipping->value]);
+
+        $needs = $sql->page(
+            HardwareWorkspaceScope::Active,
+            HardwareWorkspaceFilter::NeedsAction,
+            $from,
+            $to,
+            '',
+            1,
+            25,
+        );
+        $this->assertNotContains((int) $fulfilment->id, $needs['fulfilment_ids']);
+    }
+
     public function test_provider_rejected_not_in_awb_pending_but_in_exceptions_page(): void
     {
         $fulfilment = $this->serializedFulfilment(
@@ -531,12 +599,13 @@ class HardwareNeedsActionClassificationRegressionTest extends TestCase
         string $search,
     ): void {
         $counts = $sql->filterCounts($from, $to, $search);
-        $this->assertSame(
-            $counts[HardwareWorkspaceFilter::MappingRequired->value]
+        $subFilterSum = $counts[HardwareWorkspaceFilter::MappingRequired->value]
             + $counts[HardwareWorkspaceFilter::AwaitingSerial->value]
-            + $counts[HardwareWorkspaceFilter::AwbPending->value],
+            + $counts[HardwareWorkspaceFilter::AwbPending->value];
+        $this->assertGreaterThanOrEqual(
+            $subFilterSum,
             $counts[HardwareWorkspaceFilter::NeedsAction->value],
-            'needs_action search='.$search,
+            'needs_action includes ready-for-shipment / awaiting-invoice rows beyond sub-chips; search='.$search,
         );
         $this->assertSame(
             $counts[HardwareWorkspaceFilter::Completed->value],

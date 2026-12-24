@@ -204,7 +204,7 @@ class HardwareFulfilmentInvoicePdfFailureTest extends TestCase
         $this->assertStringNotContainsString('Open Fulfilment', $html);
     }
 
-    public function test_recovered_fulfilment_stays_out_of_needs_action_and_in_ready_queue(): void
+    public function test_recovered_fulfilment_stays_in_needs_action_until_awb_assigned(): void
     {
         $fulfilment = $this->prepareShipmentIssuable('RDE940007', 'DELHI-RETAIL', 1);
         $this->mockDocumentGenerationFailure();
@@ -225,10 +225,9 @@ class HardwareFulfilmentInvoicePdfFailureTest extends TestCase
             50,
         );
 
-        $this->assertFalse($row->matchesWorkspaceFilter(HardwareWorkspaceFilter::NeedsAction));
-        $this->assertTrue($row->matchesWorkspaceFilter(HardwareWorkspaceFilter::Ready));
+        $this->assertTrue($row->matchesWorkspaceFilter(HardwareWorkspaceFilter::NeedsAction));
         $this->assertSame('ready_for_shipment', $row->stage->value);
-        $this->assertNotContains($fulfilment->id, $page['fulfilment_ids']);
+        $this->assertContains($fulfilment->id, $page['fulfilment_ids']);
     }
 
     private function attachParcelSnapshot(HardwareFulfilment $fulfilment): void

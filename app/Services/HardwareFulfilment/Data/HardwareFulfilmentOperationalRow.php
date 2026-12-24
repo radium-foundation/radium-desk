@@ -78,6 +78,8 @@ final class HardwareFulfilmentOperationalRow
             HardwareWorkspaceFilter::All => true,
             HardwareWorkspaceFilter::NeedsAction => $this->isProductMappingRequired()
                 || $this->stage === HardwareFulfilmentOperationalStage::AwaitingSerial
+                || $this->stage === HardwareFulfilmentOperationalStage::AwaitingInvoice
+                || $this->stage === HardwareFulfilmentOperationalStage::ReadyForShipment
                 || $this->stage === HardwareFulfilmentOperationalStage::AwbPending,
             HardwareWorkspaceFilter::MappingRequired => $this->isProductMappingRequired(),
             HardwareWorkspaceFilter::AwaitingSerial => $this->stage === HardwareFulfilmentOperationalStage::AwaitingSerial,
