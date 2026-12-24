@@ -37,8 +37,8 @@
             </div>
             <div class="modal-footer flex-wrap gap-2">
                 <button type="button" class="btn btn-success" id="upiQrSendWhatsAppBtn">Send on WhatsApp</button>
-                <button type="button" class="btn btn-outline-primary" id="upiQrDownloadBtn" disabled>Download QR PNG</button>
-                <button type="button" class="btn btn-outline-secondary" id="upiQrCopyDetailsBtn" disabled>Copy UPI Details</button>
+                <button type="button" class="btn btn-outline-primary" id="upiQrDownloadBtn">Download QR PNG</button>
+                <button type="button" class="btn btn-outline-secondary" id="upiQrCopyDetailsBtn">Copy UPI Details</button>
             </div>
         </div>
     </div>
