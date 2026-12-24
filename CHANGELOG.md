@@ -1,3 +1,11 @@
+## 4.2.252 — 2026-12-24 — UPI QR body modal, MARC 11 Mantra vendor, refund close guard (P6)
+
+- Render **Send UPI QR** once in `app` layout with document-level open binding and body teleport (`z-index` 1095).
+- **MARC 11** (and `marc11` / L1 aliases) warranty checks resolve to **Mantra**, not Morpho.
+- Close service cases without serial/reference when commercial state is **Refund Completed** or reason is **Customer Cancelled**.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.251** / **`21738bc58`**.
+
 ## 4.2.251 — 2026-12-24 — Hardware Needs Action keeps ready-for-shipment until AWB (P5)
 
 - Stocked fulfilments without an AWB (`Ready for Shipment`, `Awaiting Invoice`, and pre-AWB stages) stay in **Needs Action** until Shipping (AWB assigned).
