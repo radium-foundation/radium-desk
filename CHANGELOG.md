@@ -1,3 +1,11 @@
+## 4.2.255 — 2026-12-24 — Dynamic UPI QR v2: copy fix, wallet credit, Finance nav, Shipra UX, WA utility template (P9)
+
+- Send UPI QR modal: embedded receiving accounts, client-side validation, JSON-safe `/upi/payment-requests*` errors (no HTML parse failures).
+- WhatsApp UPI QR: 24h direct media with automatic `radium_upi_payment_request` utility-template fallback (image header + 4 body params); delivery mode recorded on `sent_via`.
+- Shipra verification: default Radium Money wallet credit (`upi_payment_request:<id>` idempotency), status tabs, inline verify, Finance **UPI Verification** nav with pending badge, agent **Customer Paid — Ping Shipra** (Desk + Telegram).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.254** / **`e4000327`**.
+
 ## 4.2.254 — 2026-12-24 — POS UPI intents 500, Superadmin verify access, caption & C360 order ID (P8)
 
 - **Superadmin** can open POS **UPI verify** and **Customer UPI QR** without direct `pos.payments.verify` assignment (`PosAccess`).

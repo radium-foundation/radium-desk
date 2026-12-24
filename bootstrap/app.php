@@ -597,6 +597,8 @@ return Application::configure(basePath: dirname(__DIR__))
                     'orders.pre-shipment-cancellations.store',
                     'orders.pre-shipment-cancellations.preflight',
                 ) && ($request->expectsJson() || $request->ajax()))
+                || ($request->is('upi/payment-requests*')
+                    && ($request->expectsJson() || $request->ajax()))
                 || $request->is('dashboard/service-cases/*/oem-handoff/*'),
         );
     })->create();

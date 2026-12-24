@@ -156,6 +156,24 @@ describe('upi qr sender modal', () => {
         expect(copyBtn.disabled).toBe(false);
     });
 
+    it('blocks copy when phone and amount are invalid', async () => {
+        mountModal();
+        window.__deskUpiAccounts = {
+            accounts: [{ id: 1, label: 'HDFC · Phil (•••• 4343)' }],
+            default_account_id: 1,
+        };
+        bindUpiQrSenderDocumentDelegation();
+        initUpiQrSender();
+
+        document.getElementById('upiQrCustomerPhone').value = '123';
+        document.getElementById('upiQrAmount').value = '';
+
+        document.getElementById('upiQrCopyDetailsBtn').click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(document.getElementById('upiQrSenderError').textContent).toContain('10-digit');
+    });
+
     it('toasts when the modal element is missing', () => {
         document.body.innerHTML = '<button type="button" data-upi-qr-open>Send</button>';
         bindUpiQrSenderDocumentDelegation();

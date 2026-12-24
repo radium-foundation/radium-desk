@@ -1,3 +1,11 @@
+@auth
+    @php
+        $deskUpiEmbeddedAccounts = \App\Http\Controllers\Upi\UpiPaymentRequestController::embeddedReceivingAccountsJson();
+    @endphp
+    <script>
+        window.__deskUpiAccounts = @json($deskUpiEmbeddedAccounts);
+    </script>
+@endauth
 <div class="modal fade" id="upiQrSenderModal" tabindex="-1" aria-labelledby="upiQrSenderModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">

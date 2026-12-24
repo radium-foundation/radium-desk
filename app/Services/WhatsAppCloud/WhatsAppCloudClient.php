@@ -7,6 +7,7 @@ use App\Services\Storage\CloudflareR2Client;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 class WhatsAppCloudClient
 {
@@ -76,6 +77,7 @@ class WhatsAppCloudClient
     /**
      * @param  list<string>  $bodyParameters
      * @param  null|array{link: string, filename?: string}  $documentHeader
+     * @param  null|array{id: string}  $imageHeader
      * @param  null|list<string>  $urlButtonParameters
      */
     public function sendTemplate(
@@ -84,6 +86,7 @@ class WhatsAppCloudClient
         string $languageCode = 'en',
         array $bodyParameters = [],
         ?array $documentHeader = null,
+        ?array $imageHeader = null,
         ?array $urlButtonParameters = null,
         ?int $sentByUserId = null,
         bool $preserveWaId = false,
@@ -99,7 +102,15 @@ class WhatsAppCloudClient
         $to = $this->resolveOutboundRecipient($toPhone, $preserveWaId);
         $components = [];
 
-        if ($documentHeader !== null && filled($documentHeader['link'] ?? null)) {
+        if ($imageHeader !== null && filled($imageHeader['id'] ?? null)) {
+            $components[] = [
+                'type' => 'header',
+                'parameters' => [[
+                    'type' => 'image',
+                    'image' => ['id' => (string) $imageHeader['id']],
+                ]],
+            ];
+        } elseif ($documentHeader !== null && filled($documentHeader['link'] ?? null)) {
             $document = [
                 'type' => 'document',
                 'document' => [
@@ -180,6 +191,51 @@ class WhatsAppCloudClient
         app(WhatsAppCloudInboxService::class)->forgetNeedsReplyCountsCache();
 
         return $message;
+    }
+
+    /**
+     * @param  list<string>  $bodyParameters
+     */
+    public function sendTemplateWithImageHeader(
+        string $toPhone,
+        string $templateName,
+        string $binaryContent,
+        string $mimeType,
+        string $filename,
+        string $languageCode,
+        array $bodyParameters,
+        ?int $sentByUserId = null,
+    ): WhatsAppCloudMessage {
+        $phoneNumberId = (string) config('whatsapp_cloud.phone_number_id');
+        $graphVersion = (string) config('whatsapp_cloud.graph_version');
+        $token = (string) config('whatsapp_cloud.access_token');
+
+        if ($phoneNumberId === '' || $token === '') {
+            throw new RuntimeException('Meta WhatsApp Cloud API is not fully configured.');
+        }
+
+        $mediaId = $this->uploadMedia($graphVersion, $phoneNumberId, $token, $binaryContent, $mimeType, $filename, 'image');
+
+        return $this->sendTemplate(
+            $toPhone,
+            $templateName,
+            $languageCode,
+            $bodyParameters,
+            null,
+            ['id' => $mediaId],
+            null,
+            $sentByUserId,
+        );
+    }
+
+    public static function isOutsideServiceWindowError(Throwable $e): bool
+    {
+        $message = strtolower($e->getMessage());
+
+        return str_contains($message, '131047')
+            || str_contains($message, 're-engagement')
+            || str_contains($message, '24 hour')
+            || str_contains($message, '24-hour');
     }
 
     public function sendMedia(
