@@ -50,7 +50,8 @@ final class HardwareNeedsActionSqlQuery
         $inTransit = $buckets['in_transit'];
         $readyForPickup = $buckets['ready_for_pickup'];
 
-        $needsAction = $mapping + $awaitingSerial + $awbPending;
+        $preAwb = $buckets['pre_awb'];
+        $needsAction = $mapping + $awaitingSerial + $awbPending + $preAwb;
 
         $counts = [];
         foreach (HardwareWorkspaceFilter::cases() as $filter) {
@@ -296,6 +297,8 @@ final class HardwareNeedsActionSqlQuery
                 $this->whereHasSkuMap($serial);
             })->orWhere(function (Builder $awb): void {
                 $this->constrainAwbPending($awb);
+            })->orWhere(function (Builder $preAwb): void {
+                $this->constrainPreAwbNeedsAction($preAwb);
             });
         });
     }
@@ -661,6 +664,24 @@ final class HardwareNeedsActionSqlQuery
         $this->whereNotProviderRejectedAwbBlocked($query);
     }
 
+    /**
+     * Stocked fulfilments without AWB that are not yet in Shipping: awaiting invoice,
+     * ready for shipment (no bound courier shipment), or external pre-dispatch.
+     */
+    private function constrainPreAwbNeedsAction(Builder $query): void
+    {
+        $this->whereHasAllocatedSerial($query);
+        $this->whereAwbEmpty($query);
+        $this->whereNotProviderRejectedAwbBlocked($query);
+        $query->where(function (Builder $preShip): void {
+            $preShip->whereNot(function (Builder $invoiced): void {
+                $this->whereHasInvoice($invoiced);
+            })->orWhereNot(function (Builder $bound): void {
+                $this->whereBoundShipment($bound);
+            });
+        });
+    }
+
     private function activeFulfilmentQuery(string $search): Builder
     {
         $query = HardwareFulfilment::query()
@@ -831,6 +852,7 @@ final class HardwareNeedsActionSqlQuery
      *     mapping: int,
      *     awaiting_serial: int,
      *     awb_pending: int,
+     *     pre_awb: int,
      *     shipping: int,
      *     out_for_pickup: int,
      *     picked_up: int,
@@ -844,6 +866,7 @@ final class HardwareNeedsActionSqlQuery
             'mapping' => 0,
             'awaiting_serial' => 0,
             'awb_pending' => 0,
+            'pre_awb' => 0,
             'shipping' => 0,
             'out_for_pickup' => 0,
             'picked_up' => 0,
@@ -1135,6 +1158,7 @@ final class HardwareNeedsActionSqlQuery
             'mapping' => $unmet && $missingSku,
             'awaiting_serial' => $unmet && ! $missingSku,
             'awb_pending' => $stocked && $hasInvoice && $movement['bound'] && $awbEmpty && ! $movement['provider_rejected'],
+            'pre_awb' => $stocked && $awbEmpty && ! $shipping && ! $movement['provider_rejected'] && (! $hasInvoice || ! $movement['bound']),
             'shipping' => $shipping,
             'out_for_pickup' => $shipping && $movement['out_for_pickup'],
             'picked_up' => $shipping && $movement['picked_up'],

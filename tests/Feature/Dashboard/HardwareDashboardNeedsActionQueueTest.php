@@ -84,19 +84,21 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
         $rows = $this->hardwareRowsResponse(['queue' => 'hardware']);
         $rowsHtml = (string) $rows->json('rows_html');
         $this->assertStringContainsString('RDE980003', $rowsHtml);
+        $this->assertStringContainsString('RDE980004', $rowsHtml);
         $this->assertStringContainsString('Allocate Serial', $rowsHtml);
-        $this->assertSame(1, preg_match_all('/\sdata-hardware-select(\s|>)/', $rowsHtml));
+        $this->assertStringContainsString('Ready for Shipment', $rowsHtml);
+        $this->assertSame(2, preg_match_all('/\sdata-hardware-select(\s|>)/', $rowsHtml));
         $this->assertSame(1, (int) $rows->json('filter_counts.awaiting_serial'));
-        $this->assertSame(1, (int) $rows->json('inspected_fulfilment_count'));
+        $this->assertSame(2, (int) $rows->json('inspected_fulfilment_count'));
 
         $queue = app(HardwareFulfilmentWorkQueue::class);
         $from = HardwareFulfilmentEligibility::cutoffInstant();
         $to = Carbon::now(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
         $needsAction = $queue->dashboard($from, $to, '', HardwareWorkspaceScope::Active, HardwareWorkspaceFilter::NeedsAction);
-        $this->assertSame(1, $needsAction['unfiltered_total']);
-        $this->assertSame(1, $queue->lastInspectedFulfilmentCount);
+        $this->assertSame(2, $needsAction['unfiltered_total']);
+        $this->assertSame(2, $queue->lastInspectedFulfilmentCount);
         $this->assertSame(1, $needsAction['filter_counts']['awaiting_serial']);
-        $this->assertSame(1, $needsAction['filter_counts']['needs_action']);
+        $this->assertSame(2, $needsAction['filter_counts']['needs_action']);
 
         $all = $queue->dashboard($from, $to, '', HardwareWorkspaceScope::Active, HardwareWorkspaceFilter::All);
         $this->assertSame(4, $all['unfiltered_total']);

@@ -1,3 +1,10 @@
+## 4.2.251 — 2026-12-24 — Hardware Needs Action keeps ready-for-shipment until AWB (P5)
+
+- Stocked fulfilments without an AWB (`Ready for Shipment`, `Awaiting Invoice`, and pre-AWB stages) stay in **Needs Action** until Shipping (AWB assigned).
+- SQL `HardwareNeedsActionSqlQuery` and PHP `HardwareFulfilmentOperationalRow` classifier stay in parity; badge `needs_action` count matches `hw_filter=needs_action` rows.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.250** / **`65ff714f6`**.
+
 ## 4.2.250 — 2026-12-24 — UPI QR sender modal bootstrap import + z-index (P4)
 
 - Fix Send UPI QR modal not opening in Vite bundles (`import * as bootstrap` fallback when `window.bootstrap` is undefined).
