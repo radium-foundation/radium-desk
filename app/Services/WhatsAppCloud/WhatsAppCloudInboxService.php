@@ -1465,6 +1465,10 @@ class WhatsAppCloudInboxService
             return false;
         }
 
+        if ($message->isNonActionableInbound()) {
+            return false;
+        }
+
         if (! $this->messageHasVisibleContent($message)) {
             return false;
         }
