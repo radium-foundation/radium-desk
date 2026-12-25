@@ -39,6 +39,22 @@ final class EmailSuppressionService
         return false;
     }
 
+    /**
+     * ZeptoMail rejected the send due to a ZeptoMail-side suppression rule (e.g. suppressed domain),
+     * not an SMTP mailbox-not-found hard bounce.
+     */
+    public function isZeptomailRecipientSuppressionDiagnostic(?string $diagnostic): bool
+    {
+        if ($diagnostic === null || trim($diagnostic) === '') {
+            return false;
+        }
+
+        $haystack = strtolower($diagnostic);
+
+        return str_contains($haystack, '554 5.1.8')
+            && str_contains($haystack, 'suppressed');
+    }
+
     public function findActiveSuppression(string $email): ?EmailSuppression
     {
         $normalized = $this->normalizeEmail($email);
@@ -152,6 +168,17 @@ final class EmailSuppressionService
         $normalized = $this->normalizeEmail($email);
         if ($normalized === '' || $this->isInternalEmail($normalized)) {
             return;
+        }
+
+        if ($this->isZeptomailRecipientSuppressionDiagnostic($diagnostic)) {
+            $alreadyActive = EmailSuppression::query()
+                ->where('email', $normalized)
+                ->active()
+                ->exists();
+
+            if (! $alreadyActive) {
+                return;
+            }
         }
 
         $this->upsertActiveSuppression(
