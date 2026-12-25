@@ -85,14 +85,13 @@ final class AgentPerformanceSuperAdminFormatter
             $ranked[] = $row;
         }
 
-        $table = [$this->tableLine('#', 'Name', 'Act', 'Idle', 'C', 'M', 'L', header: true)];
+        $table = [$this->tableLine('#', 'Name', 'Act', 'C', 'M', 'L', header: true)];
 
         foreach ($ranked as $index => $row) {
             $table[] = $this->tableLine(
                 (string) ($index + 1),
                 $labels[$row->userId] ?? $row->name,
                 $this->compactDuration($row->activeSeconds),
-                $this->compactDuration($row->idleSeconds),
                 $this->count($row->manualClosed),
                 $this->count($row->agentMissTotal),
                 $this->count($row->autoLogouts),
@@ -201,7 +200,6 @@ final class AgentPerformanceSuperAdminFormatter
         string $rank,
         string $name,
         string $active,
-        string $idle,
         string $manual,
         string $miss,
         string $logouts,
@@ -210,17 +208,16 @@ final class AgentPerformanceSuperAdminFormatter
         $rankText = $this->pad($rank, 2);
         $nameText = $this->pad($this->clip($name, self::NAME_WIDTH), self::NAME_WIDTH);
         $activeText = $this->pad($active, 5);
-        $idleText = $this->pad($idle, 5);
         $manualText = $this->padLeft($manual, 2);
         $missText = $this->padLeft($miss, 2);
         $logoutText = $this->padLeft($logouts, 2);
 
-        $line = $rankText.' '.$this->escape($nameText).' '.$this->escape($activeText).' '.$this->escape($idleText)
+        $line = $rankText.' '.$this->escape($nameText).' '.$this->escape($activeText)
             .' '.$manualText.' '.$missText.' '.$logoutText;
 
         if (mb_strlen(strip_tags($line)) > self::LINE_WIDTH && ! $header) {
             $nameText = $this->pad($this->clip($name, 8), 8);
-            $line = $rankText.' '.$this->escape($nameText).' '.$this->escape($activeText).' '.$this->escape($idleText)
+            $line = $rankText.' '.$this->escape($nameText).' '.$this->escape($activeText)
                 .' '.$manualText.' '.$missText.' '.$logoutText;
         }
 

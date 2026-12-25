@@ -6,7 +6,6 @@ use App\Data\Operations\HumanEffortOutcomeMetrics;
 use App\Data\Operations\IraMorningBriefing;
 use App\Data\Operations\IraOwnerReportData;
 use App\Data\Operations\TeamMemberPerformanceMetrics;
-use App\Enums\AI\AIRiskLevel;
 use App\Enums\IncidentStatus;
 use App\Enums\LeaveRequestStatus;
 use App\Enums\OperationQueue;
@@ -19,8 +18,8 @@ use App\Models\Incident;
 use App\Models\LeaveRequest;
 use App\Models\RefundRequest;
 use App\Models\User;
-use App\Models\WorkSession;
 use App\Models\WorkforceAttendanceDay;
+use App\Models\WorkSession;
 use App\ReadModels\Cases\CaseQueueReadModel;
 use App\Services\Dashboard\DashboardSnapshot;
 use App\Services\Dashboard\DashboardSnapshotStore;
@@ -42,6 +41,7 @@ class IraOwnerIntelligenceService
         private readonly RoleAwareKpiMetricsService $roleAwareKpiMetricsService,
         private readonly AwOrderDailyCountService $awOrderDailyCountService,
         private readonly EveningBriefOrderPrefixBreakdownService $eveningOrderPrefixBreakdownService,
+        private readonly PresenceEngineService $presenceEngineService,
     ) {}
 
     public function buildMorningReport(?Carbon $at = null): IraOwnerReportData
@@ -188,8 +188,6 @@ class IraOwnerIntelligenceService
         unset($dashboard);
         $this->releaseDashboardModels();
 
-        $awReportDate = $this->awOrderDailyCountService->previousReportDate($at);
-
         return [
             'open_cases' => $openSla['open_cases'],
             'sla_overdue' => $openSla['sla_overdue'],
@@ -205,7 +203,7 @@ class IraOwnerIntelligenceService
             'refunds_pending_approval' => $refunds['pending_approval'],
             'refunds_pending_execution' => $refunds['pending_execution'],
             'refunds_submitted_today' => $refunds['submitted_today'],
-            ...$this->awOrderCountsForReportDate($awReportDate),
+            ...$this->awOrderCountsForBriefWindow($at),
             'load_flag' => $this->topOverloadLoadFlag($briefing),
         ];
     }
@@ -263,7 +261,7 @@ class IraOwnerIntelligenceService
             'refunds_pending_approval' => $refunds['pending_approval'],
             'refunds_pending_execution' => $refunds['pending_execution'],
             'refunds_submitted_today' => $refunds['submitted_today'],
-            ...$this->awOrderCountsForReportDate($at->copy()->timezone($this->awOrderDailyCountService->reportingTimezone())->startOfDay()),
+            ...$this->awOrderCountsForBriefWindow($at),
             'order_prefix_breakdown' => $this->eveningOrderPrefixBreakdownService->breakdownForReportDate(
                 $at->copy()->timezone($this->awOrderDailyCountService->reportingTimezone())->startOfDay(),
             ),
@@ -273,14 +271,16 @@ class IraOwnerIntelligenceService
     /**
      * @return array{awo_count: int, awoc_count: int, awo_date_label: string}
      */
-    private function awOrderCountsForReportDate(Carbon $reportDateIst): array
+    private function awOrderCountsForBriefWindow(Carbon $at): array
     {
         $tz = $this->awOrderDailyCountService->reportingTimezone();
+        $start = $this->awOrderDailyCountService->previousEveningBriefAnchorAt($at);
+        $end = $at->copy()->timezone($tz);
 
         return [
-            'awo_count' => $this->awOrderDailyCountService->countForReportDate($reportDateIst),
-            'awoc_count' => $this->awOrderDailyCountService->countAwReferenceChangedForReportDate($reportDateIst),
-            'awo_date_label' => $reportDateIst->copy()->timezone($tz)->format('j M'),
+            'awo_count' => $this->awOrderDailyCountService->countForWindow($start, $end),
+            'awoc_count' => $this->awOrderDailyCountService->countAwReferenceChangedForWindow($start, $end),
+            'awo_date_label' => $start->format('j M'),
         ];
     }
 
@@ -361,12 +361,15 @@ class IraOwnerIntelligenceService
         $awayTimeouts = [];
 
         foreach ($this->performanceMetricsService->teamMetrics(PerformancePeriod::Today, null, null, $at) as $metrics) {
-            $overtimeSeconds = (int) ($metrics->presence['overtime_seconds'] ?? 0);
+            $activeDeskSeconds = (int) ($metrics->presence['active_desk_seconds'] ?? 0);
+            $expectedWorkingSeconds = (int) ($metrics->presence['expected_working_seconds'] ?? 0);
 
-            if ($overtimeSeconds > 0) {
+            if ($expectedWorkingSeconds > 0 && $activeDeskSeconds > $expectedWorkingSeconds) {
+                $extraSeconds = $activeDeskSeconds - $expectedWorkingSeconds;
                 $extraWorking[] = [
                     'name' => $metrics->name,
-                    'overtime_label' => (string) ($metrics->presence['overtime_label'] ?? ''),
+                    'overtime_label' => $this->presenceEngineService->formatDuration($extraSeconds),
+                    'extra_seconds' => $extraSeconds,
                 ];
             }
 
@@ -379,6 +382,18 @@ class IraOwnerIntelligenceService
                 ];
             }
         }
+
+        usort(
+            $extraWorking,
+            static fn (array $left, array $right): int => ($right['extra_seconds'] ?? 0) <=> ($left['extra_seconds'] ?? 0),
+        );
+        $extraWorking = array_map(
+            static fn (array $member): array => [
+                'name' => $member['name'],
+                'overtime_label' => $member['overtime_label'],
+            ],
+            $extraWorking,
+        );
 
         return [
             'on_time_logins' => $evaluated->where('on_time_login', true)->count(),

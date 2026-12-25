@@ -126,4 +126,42 @@ class AwOrderDailyCountServiceTest extends TestCase
 
         $this->assertSame(1, $service->countAwReferenceChangedForReportDate($reportDate));
     }
+
+    public function test_count_for_window_counts_only_half_open_interval(): void
+    {
+        $actor = User::factory()->create();
+        $service = app(AwOrderDailyCountService::class);
+        $start = Carbon::parse('2026-12-20 20:00:00', 'Asia/Kolkata');
+        $end = Carbon::parse('2026-12-21 10:15:00', 'Asia/Kolkata');
+
+        foreach ([
+            ['RD-AW-WIN-IN', 'AW-20-12-26-01', '2026-12-20 21:00:00'],
+            ['RD-AW-WIN-OUT', 'AW-20-12-26-02', '2026-12-20 19:30:00'],
+            ['RD-AW-WIN-END', 'AW-21-12-26-03', '2026-12-21 10:15:00'],
+        ] as [$orderId, $transactionId, $createdAtIst]) {
+            $order = new Order([
+                'order_id' => $orderId,
+                'serial_number' => 'SN-'.$orderId,
+                'product_name' => 'Device',
+                'device_model' => 'Model',
+                'transaction_id' => $transactionId,
+                'status' => 'active',
+                'created_by' => $actor->id,
+            ]);
+            $order->created_at = Carbon::parse($createdAtIst, 'Asia/Kolkata');
+            $order->save();
+        }
+
+        $this->assertSame(1, $service->countForWindow($start, $end));
+    }
+
+    public function test_previous_evening_brief_anchor_at_uses_yesterday_2000_before_evening_time(): void
+    {
+        $service = app(AwOrderDailyCountService::class);
+        $at = Carbon::parse('2026-12-21 10:15:00', 'Asia/Kolkata');
+
+        $anchor = $service->previousEveningBriefAnchorAt($at);
+
+        $this->assertSame('2026-12-20 20:00:00', $anchor->format('Y-m-d H:i:s'));
+    }
 }

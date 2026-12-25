@@ -41,6 +41,9 @@ class GroupLeaderboardFormatterTest extends TestCase
         $this->assertStringContainsString('auto-close', $detail);
         $this->assertStringContainsString('L Logouts · C Manual closed · M Agent-miss', $detail);
         $this->assertStringNotContainsString('Overdue appointment 3d:', $detail);
+        $this->assertStringContainsString('#  Name', $detail);
+        $this->assertStringContainsString('Act', $detail);
+        $this->assertStringNotContainsString('Idle', $detail);
     }
 
     public function test_sunday_duty_title_keeps_the_compact_board_and_omits_absence_lines(): void
