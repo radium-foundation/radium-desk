@@ -1,3 +1,9 @@
+## 4.2.263 — 2026-12-25 — Shorter ra8 slugs & customer link shortening (P15)
+
+- New auto-generated short links use **4-character** slugs (with a safe fallback to 5 on collision).
+- Customer-facing hardware tracking, notification email, and communication-action links shorten through `ra8.in` when short links are enabled, without double-shortening links that are already on `ra8`.
+- WhatsApp schedule templates still use tracked tokens only; Interakt CTA button path suffixes stay compatible with existing Meta URL prefixes.
+
 ## 4.2.262 — 2026-12-25 — Short-io CSV import format & ra8 KVM8 preload (P13)
 
 - **Short links:** `desk:import-short-io-csv` reads Short-io exports (`Short URL`, `Original URL`, blank `Clicks`) — extracts slugs from full short URLs (case preserved, e.g. `K`), and skips root / `shortio-bundle://` rows as `skipped` (not errors).

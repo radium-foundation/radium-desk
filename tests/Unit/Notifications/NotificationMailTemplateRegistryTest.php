@@ -8,6 +8,7 @@ use App\Enums\IncidentStatus;
 use App\Enums\NotificationType;
 use App\Models\Incident;
 use App\Models\Order;
+use App\Models\ShortLink;
 use App\Models\User;
 use App\Services\IncidentReferenceService;
 use App\Services\Notifications\NotificationMailTemplateRegistry;
@@ -25,6 +26,30 @@ class NotificationMailTemplateRegistryTest extends TestCase
         parent::setUp();
 
         $this->seed(RolePermissionSeeder::class);
+    }
+
+    public function test_booking_url_shortens_when_short_links_enabled(): void
+    {
+        config(['short_links.enabled' => true]);
+
+        $message = $this->makeMessage(NotificationType::CallbackSchedule, 'INC-2026-00042');
+
+        $variables = app(NotificationMailTemplateRegistry::class)->variablesFor($message);
+
+        $this->assertStringStartsWith('https://ra8.in/', (string) ($variables['booking_url'] ?? ''));
+        $this->assertSame(1, ShortLink::query()->where('source', 'notification')->count());
+    }
+
+    public function test_booking_url_fail_open_when_short_links_disabled(): void
+    {
+        config(['short_links.enabled' => false]);
+
+        $message = $this->makeMessage(NotificationType::CallbackSchedule, 'INC-2026-00042');
+
+        $variables = app(NotificationMailTemplateRegistry::class)->variablesFor($message);
+
+        $this->assertStringContainsString('support-appointments', (string) ($variables['booking_url'] ?? ''));
+        $this->assertSame(0, ShortLink::query()->count());
     }
 
     public function test_subject_interpolation_skips_non_scalar_variables(): void

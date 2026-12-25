@@ -15,6 +15,7 @@ use App\Models\HardwareFulfilment;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\Shipment;
+use App\Models\ShortLink;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\Customer360\HardwareTrackingShareAuditTrail;
@@ -41,6 +42,41 @@ class Customer360HardwareTrackingShareTest extends TestCase
         Mail::fake();
         $this->seed(RolePermissionSeeder::class);
         config(['mail.enabled' => true, 'ira.business_timeline.enabled' => true]);
+    }
+
+    public function test_tracking_email_shortens_courier_url_when_short_links_enabled(): void
+    {
+        config(['short_links.enabled' => true]);
+        [$operator, $incident] = $this->fixture(customerEmail: 'shortlink@example.com');
+
+        $this->actingAs($operator)
+            ->postJson(route('dashboard.service-cases.customer-360.hardware-tracking.email', $incident))
+            ->assertOk();
+
+        Mail::assertSent(HardwareTrackingUpdateMail::class, function (HardwareTrackingUpdateMail $mail): bool {
+            $text = $mail->render();
+
+            return str_contains($text, 'https://ra8.in/')
+                && ! str_contains($text, 'shiprocket.co/tracking');
+        });
+
+        $this->assertSame(1, ShortLink::query()->where('source', 'tracking')->count());
+    }
+
+    public function test_tracking_email_keeps_long_url_when_short_links_disabled(): void
+    {
+        config(['short_links.enabled' => false]);
+        [$operator, $incident] = $this->fixture(customerEmail: 'longurl@example.com');
+
+        $this->actingAs($operator)
+            ->postJson(route('dashboard.service-cases.customer-360.hardware-tracking.email', $incident))
+            ->assertOk();
+
+        Mail::assertSent(HardwareTrackingUpdateMail::class, function (HardwareTrackingUpdateMail $mail): bool {
+            return str_contains($mail->render(), 'shiprocket.co/tracking');
+        });
+
+        $this->assertSame(0, ShortLink::query()->count());
     }
 
     public function test_authorized_operator_emails_tracking_update_with_audit_and_timeline(): void

@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\CommunicationActions\Commercial\CommercialCatalogSupportService;
 use App\Services\CommunicationActions\DriverInstallationGuide\DriverInstallationGuideSupportService;
 use App\Services\CommunicationActions\RefundConfirmation\RefundConfirmationSupportService;
+use App\Services\ShortLinks\ShortLinkService;
 
 class CommunicationActionVariableResolver
 {
@@ -20,6 +21,7 @@ class CommunicationActionVariableResolver
         private readonly DriverInstallationGuideSupportService $driverInstallationGuideSupportService,
         private readonly RefundConfirmationSupportService $refundConfirmationSupportService,
         private readonly CommercialCatalogSupportService $commercialCatalogSupportService,
+        private readonly ShortLinkService $shortLinks,
     ) {}
 
     /**
@@ -135,7 +137,7 @@ class CommunicationActionVariableResolver
      */
     private function resolveBuyRdService(array $base, ?Order $order, string $communicationTarget = ''): array
     {
-        $buyRdServiceUrl = $this->resolveBuyRdServiceUrl($order, $communicationTarget) ?? '';
+        $buyRdServiceUrl = $this->shortenCustomerUrl($this->resolveBuyRdServiceUrl($order, $communicationTarget) ?? '');
         $buttonSuffix = $this->urlPathSuffix($buyRdServiceUrl);
 
         return array_merge($base, [
@@ -157,7 +159,7 @@ class CommunicationActionVariableResolver
      */
     private function resolveBuyProduct(array $base, ?Order $order, string $communicationTarget = ''): array
     {
-        $buyDeviceUrl = $this->resolveBuyDeviceUrl($order, $communicationTarget) ?? '';
+        $buyDeviceUrl = $this->shortenCustomerUrl($this->resolveBuyDeviceUrl($order, $communicationTarget) ?? '');
         $buttonSuffix = $this->urlPathSuffix($buyDeviceUrl);
 
         return array_merge($base, [
@@ -179,7 +181,7 @@ class CommunicationActionVariableResolver
      */
     private function resolveReviewRequest(array $base, string $communicationTarget = ''): array
     {
-        $reviewUrl = $this->resolveReviewPlatformUrl($communicationTarget);
+        $reviewUrl = $this->shortenCustomerUrl($this->resolveReviewPlatformUrl($communicationTarget));
         $companyName = trim((string) config('communication_actions.company_name', 'Radium Box'));
         $supportContact = trim((string) config('communication_actions.support_contact', 'support@radiumbox.com'));
 
@@ -207,12 +209,12 @@ class CommunicationActionVariableResolver
         $deviceModel = $this->resolveDeviceModelTarget($communicationTarget);
 
         if ($deviceModel !== null) {
-            $driverDownloadLink = $this->driverInstallationGuideSupportService
-                ->resolveDriverDownloadLinkForDeviceModel($deviceModel) ?? '';
+            $driverDownloadLink = $this->shortenCustomerUrl($this->driverInstallationGuideSupportService
+                ->resolveDriverDownloadLinkForDeviceModel($deviceModel) ?? '');
             $modelName = $this->driverInstallationGuideSupportService
                 ->resolveModelNameForDeviceModel($deviceModel);
         } else {
-            $driverDownloadLink = $this->driverInstallationGuideSupportService->resolveDriverDownloadLink($order) ?? '';
+            $driverDownloadLink = $this->shortenCustomerUrl($this->driverInstallationGuideSupportService->resolveDriverDownloadLink($order) ?? '');
             $modelName = $this->driverInstallationGuideSupportService->resolveModelName($order);
         }
 
@@ -295,6 +297,17 @@ class CommunicationActionVariableResolver
      * Extract the path suffix from a URL for Meta WhatsApp dynamic URL buttons.
      * Example: https://ra8.in/driver-mfs110 → driver-mfs110
      */
+    private function shortenCustomerUrl(string $url): string
+    {
+        $url = trim($url);
+
+        if ($url === '') {
+            return '';
+        }
+
+        return $this->shortLinks->shorten($url, source: 'notification');
+    }
+
     private function urlPathSuffix(string $url): string
     {
         $url = trim($url);
