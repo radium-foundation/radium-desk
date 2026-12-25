@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Data\Operations\IraOperationalSnapshotData;
 use App\Data\Operations\IraOwnerReportData;
+use App\Enums\AttendanceDayStatus;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use App\Enums\IraNotificationStatus;
@@ -18,6 +19,7 @@ use App\Models\LeaveRequest;
 use App\Models\Order;
 use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
+use App\Models\WorkforceAttendanceDay;
 use App\Models\WorkSession;
 use App\Services\IncidentReferenceService;
 use App\Services\Operations\EveningBriefOrderPrefixBreakdownService;
@@ -409,7 +411,7 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertStringContainsString('Extra', $body);
         $this->assertStringContainsString('Shubhanshi +40m', $body);
         $this->assertStringContainsString('Avinash +8m', $body);
-        $this->assertStringContainsString('RB Sync', $body);
+        $this->assertStringContainsString('Order Sync', $body);
         $this->assertStringContainsString('100%', $body);
         $this->assertStringContainsString('TEAM', $body);
         $this->assertStringContainsString('WhatsApp', $body);
@@ -613,10 +615,144 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $combined = implode("\n", $messages);
 
         $this->assertStringContainsString('ORDERS (TODAY)', $combined);
-        $this->assertStringContainsString('TO', $combined);
+        $this->assertStringContainsString('Total', $combined);
         $this->assertStringContainsString('RBP', $combined);
-        $this->assertStringContainsString('Other', $combined);
+        $this->assertStringContainsString('Others', $combined);
+        $this->assertStringNotContainsString('TO ', $combined);
+        $rdsPos = strpos($combined, 'RDS');
+        $rbpPos = strpos($combined, 'RBP');
+        $othersPos = strpos($combined, 'Others');
+        $totalPos = strpos($combined, 'Total');
+        $this->assertNotFalse($rdsPos);
+        $this->assertNotFalse($rbpPos);
+        $this->assertNotFalse($othersPos);
+        $this->assertNotFalse($totalPos);
+        $this->assertLessThan($rbpPos, $rdsPos);
+        $this->assertLessThan($othersPos, $rbpPos);
+        $this->assertLessThan($totalPos, $othersPos);
         $this->assertPreBlockLinesWithinWidth($combined);
+    }
+
+    public function test_morning_and_evening_awo_counts_use_report_to_report_window(): void
+    {
+        $creator = User::factory()->create(['is_active' => true]);
+        $creator->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        foreach ([
+            ['RD-AW-IN-1', 'AW-20-12-26-01', '2026-12-20 21:00:00'],
+            ['RD-AW-IN-2', 'AW-20-12-26-02', '2026-12-20 22:00:00'],
+            ['RD-AW-OUT', 'AW-20-12-26-03', '2026-12-20 19:30:00'],
+        ] as [$orderId, $txn, $createdAtIst]) {
+            $order = new Order([
+                'order_id' => $orderId,
+                'serial_number' => 'SN-'.$orderId,
+                'product_name' => 'Device',
+                'device_model' => 'Model',
+                'transaction_id' => $txn,
+                'status' => 'active',
+                'created_by' => $creator->id,
+            ]);
+            $order->created_at = Carbon::parse($createdAtIst, 'Asia/Kolkata');
+            $order->save();
+        }
+
+        Carbon::setTestNow(Carbon::parse('2026-12-21 10:15:00', 'Asia/Kolkata'));
+        $morning = app(IraOwnerIntelligenceService::class)->buildMorningReport();
+
+        Carbon::setTestNow(Carbon::parse('2026-12-21 20:00:00', 'Asia/Kolkata'));
+        $evening = app(IraOwnerIntelligenceService::class)->buildEveningReport();
+
+        $this->assertSame(2, $morning->operations['awo_count']);
+        $this->assertSame(2, $evening->operations['awo_count']);
+        $this->assertGreaterThanOrEqual(
+            $evening->operations['awo_count'],
+            $morning->operations['awo_count'],
+        );
+    }
+
+    public function test_evening_extra_lists_only_active_seconds_beyond_expected_shift(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-21 20:00:00', 'Asia/Kolkata'));
+
+        foreach (['False Extra', 'True Extra'] as $name) {
+            $agent = User::factory()->create([
+                'name' => $name,
+                'is_active' => true,
+                'availability_status' => TeamAvailabilityStatus::Offline,
+            ]);
+            $agent->assignRole(RolePermissionSeeder::ROLE_SUPPORT_SPECIALIST);
+            TeamMemberWorkSchedule::query()->create([
+                'user_id' => $agent->id,
+                'work_start_time' => '09:00:00',
+                'work_end_time' => '18:00:00',
+                'lunch_start_time' => '13:30:00',
+                'lunch_end_time' => '14:00:00',
+                'short_break_count' => 2,
+                'short_break_minutes' => 10,
+                'weekly_off_days' => [Carbon::SUNDAY],
+            ]);
+            WorkSession::query()->create([
+                'user_id' => $agent->id,
+                'work_date' => '2026-12-21',
+                'login_at' => Carbon::parse('2026-12-21 09:00:00', 'Asia/Kolkata'),
+                'logout_at' => Carbon::parse('2026-12-21 18:00:00', 'Asia/Kolkata'),
+                'ended_reason' => WorkSessionEndReason::ManualLogout,
+                'on_time_login' => true,
+                'expected_working_minutes' => 490,
+                'active_duration_seconds' => $name === 'True Extra' ? 30_000 : 20_000,
+                'overtime_seconds' => $name === 'True Extra' ? 600 : 3_600,
+            ]);
+        }
+
+        $falseExtra = User::query()->where('name', 'False Extra')->firstOrFail();
+        $trueExtra = User::query()->where('name', 'True Extra')->firstOrFail();
+        $finalizedAt = Carbon::parse('2026-12-21 18:05:00', 'Asia/Kolkata');
+
+        WorkforceAttendanceDay::query()->create([
+            'user_id' => $falseExtra->id,
+            'work_date' => '2026-12-21',
+            'status' => AttendanceDayStatus::Completed,
+            'calendar_status' => 'working',
+            'is_working_day' => true,
+            'is_company_holiday' => false,
+            'is_on_leave' => false,
+            'has_schedule' => true,
+            'session_count' => 1,
+            'active_duration_seconds' => 20_000,
+            'overtime_seconds' => 3_600,
+            'expected_working_minutes' => 490,
+            'on_time_login' => true,
+            'computed_at' => $finalizedAt,
+            'finalized_at' => $finalizedAt,
+            'source_version' => 1,
+        ]);
+
+        WorkforceAttendanceDay::query()->create([
+            'user_id' => $trueExtra->id,
+            'work_date' => '2026-12-21',
+            'status' => AttendanceDayStatus::Completed,
+            'calendar_status' => 'working',
+            'is_working_day' => true,
+            'is_company_holiday' => false,
+            'is_on_leave' => false,
+            'has_schedule' => true,
+            'session_count' => 1,
+            'active_duration_seconds' => 30_000,
+            'overtime_seconds' => 600,
+            'expected_working_minutes' => 490,
+            'on_time_login' => true,
+            'computed_at' => $finalizedAt,
+            'finalized_at' => $finalizedAt,
+            'source_version' => 1,
+        ]);
+
+        $report = app(IraOwnerIntelligenceService::class)->buildEveningReport();
+        $extraNames = array_column($report->attendance['extra_working_members'], 'name');
+        $extraByName = collect($report->attendance['extra_working_members'])->keyBy('name');
+
+        $this->assertNotContains('False Extra', $extraNames);
+        $this->assertContains('True Extra', $extraNames);
+        $this->assertSame('10m', $extraByName['True Extra']['overtime_label']);
     }
 
     public function test_open_case_sla_does_not_count_waiting_or_hardware_backlog(): void

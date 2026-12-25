@@ -145,7 +145,7 @@ class OwnerEveningHealthConsistencyTest extends TestCase
         $body = implode("\n", $line);
         $this->assertCount(1, $line);
         $this->assertMatchesRegularExpression('/Queue\s+H/', $body);
-        $this->assertStringContainsString('RB Sync', $body);
+        $this->assertStringContainsString('Order Sync', $body);
         $this->assertStringContainsString('100%', $body);
         $this->assertStringNotContainsString('Queue            Failed', $body);
     }

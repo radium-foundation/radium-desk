@@ -166,22 +166,17 @@ class IraOwnerReportFormatter
             return [];
         }
 
-        $rows = [
+        return [
             $this->preRow('ORDERS (TODAY)', 'COUNT', true),
-            $this->preRow('TO', (string) (int) ($breakdown['to'] ?? 0)),
+            $this->preRow('RDS', (string) (int) ($breakdown['rds'] ?? 0)),
             $this->preRow('RBP', (string) (int) ($breakdown['rbp'] ?? 0)),
             $this->preRow('RB', (string) (int) ($breakdown['rb'] ?? 0)),
             $this->preRow('RDP', (string) (int) ($breakdown['rdp'] ?? 0)),
-            $this->preRow('RDS', (string) (int) ($breakdown['rds'] ?? 0)),
             $this->preRow('RN', (string) (int) ($breakdown['rn'] ?? 0)),
             $this->preRow('RNP', (string) (int) ($breakdown['rnp'] ?? 0)),
+            $this->preRow('Others', (string) (int) ($breakdown['other'] ?? 0)),
+            $this->preRow('Total', (string) (int) ($breakdown['to'] ?? 0)),
         ];
-
-        if ((int) ($breakdown['other'] ?? 0) > 0) {
-            $rows[] = $this->preRow('Other', (string) (int) $breakdown['other']);
-        }
-
-        return $rows;
     }
 
     /**
@@ -234,7 +229,7 @@ class IraOwnerReportFormatter
                 (int) ($bonvoice['inbound'] ?? 0).'R·'.(int) ($bonvoice['missed'] ?? 0).'M',
             ),
             $this->preRow('WhatsApp', "{$waSent}s·{$iraReplies} Ira"),
-            $this->preRow('RB Sync', sprintf('%.0f%%', $rbRate)),
+            $this->preRow('Order Sync', sprintf('%.0f%%', $rbRate)),
             $this->preRow('Queue', $queueLine),
         ];
     }
