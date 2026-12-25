@@ -26,6 +26,8 @@ final class Customer360ProductReviewService
         private readonly ProductReviewRequestAuditTrail $auditTrail,
         private readonly NotificationCustomerContactResolver $contacts,
         private readonly NotificationMailSender $mailSender,
+        private readonly ProductReviewStorefrontFallback $storefrontFallback,
+        private readonly GoogleBusinessReviewLocator $googleLocator,
     ) {}
 
     public function authorizedOrder(User $user, string $orderCode): Order
@@ -35,7 +37,7 @@ final class Customer360ProductReviewService
         }
 
         $normalized = strtoupper(trim($orderCode));
-        if (preg_match('/\A(RBP|RDE)[A-Z0-9\-]*\z/', $normalized) !== 1) {
+        if (preg_match('/\A(RBP|RDE|RDP)[A-Z0-9\-]*\z/', $normalized) !== 1) {
             abort(404, 'Order not found');
         }
 
@@ -56,15 +58,16 @@ final class Customer360ProductReviewService
     public function links(Order $order): array
     {
         $fetched = $this->client->fetch((string) $order->order_id);
+        $useFallback = $this->shouldUseStorefrontFallback($order, $fetched);
 
-        if ($fetched['status'] === 'not_found') {
+        if (! $useFallback && $fetched['status'] === 'not_found') {
             return [
                 'status' => 404,
                 'body' => ['message' => 'Order not found'],
             ];
         }
 
-        if ($fetched['status'] !== 'ok') {
+        if (! $useFallback && $fetched['status'] !== 'ok') {
             return [
                 'status' => 503,
                 'body' => ['message' => $fetched['message'] ?? 'Review links are temporarily unavailable.'],
@@ -74,8 +77,9 @@ final class Customer360ProductReviewService
         $sent = $this->latestSends($order);
         $phone = $this->whatsappDigits($order->customer_phone);
         $products = [];
+        $sourceProducts = $useFallback ? $this->storefrontFallback->products($order) : $fetched['products'];
 
-        foreach ($fetched['products'] as $product) {
+        foreach ($sourceProducts as $product) {
             $stamp = $sent['product:'.$product['product_id']] ?? null;
             $message = $product['signed_review_url'] !== null
                 ? ProductReviewRequestMessage::forProduct($product['product_name'], (string) $order->order_id, $product['signed_review_url'])
@@ -130,7 +134,7 @@ final class Customer360ProductReviewService
         }
 
         if ($target === 'google') {
-            return $this->sendGoogle($order, $actor, $channel);
+            return $this->sendGoogle($order, $actor, $channel, isset($input['google_branch']) ? (string) $input['google_branch'] : null);
         }
 
         $productId = trim((string) ($input['product_id'] ?? ''));
@@ -143,22 +147,25 @@ final class Customer360ProductReviewService
         }
 
         $fetched = $this->client->fetch((string) $order->order_id);
-        if ($fetched['status'] === 'not_found') {
+        $useFallback = $this->shouldUseStorefrontFallback($order, $fetched);
+
+        if (! $useFallback && $fetched['status'] === 'not_found') {
             return [
                 'status' => 404,
                 'body' => ['message' => 'Order not found'],
             ];
         }
 
-        if ($fetched['status'] !== 'ok') {
+        if (! $useFallback && $fetched['status'] !== 'ok') {
             return [
                 'status' => 503,
                 'body' => ['message' => $fetched['message'] ?? 'Review links are temporarily unavailable.'],
             ];
         }
 
+        $candidates = $useFallback ? $this->storefrontFallback->products($order) : $fetched['products'];
         $product = null;
-        foreach ($fetched['products'] as $candidate) {
+        foreach ($candidates as $candidate) {
             if ($candidate['product_id'] !== $productId) {
                 continue;
             }
@@ -235,7 +242,7 @@ final class Customer360ProductReviewService
     /**
      * @return array{status: int, body: array<string, mixed>}
      */
-    private function sendGoogle(Order $order, User $actor, string $channel): array
+    private function sendGoogle(Order $order, User $actor, string $channel, ?string $googleBranch = null): array
     {
         if ($channel === 'email') {
             throw ValidationException::withMessages([
@@ -243,7 +250,8 @@ final class Customer360ProductReviewService
             ]);
         }
 
-        $url = $this->configuredGoogleUrl();
+        $resolved = $this->googleLocator->resolve($order, $googleBranch);
+        $url = $resolved['url'] ?? $this->configuredGoogleUrl();
         if ($url === null) {
             throw ValidationException::withMessages([
                 'target' => 'A Google review link is not configured.',
@@ -363,7 +371,8 @@ final class Customer360ProductReviewService
      */
     private function googleBusiness(Order $order, ?CarbonInterface $sentAt, ?string $phone): ?array
     {
-        $url = $this->configuredGoogleUrl();
+        $resolved = $this->googleLocator->resolve($order);
+        $url = $resolved['url'] ?? $this->configuredGoogleUrl();
         if ($url === null) {
             return null;
         }
@@ -373,12 +382,54 @@ final class Customer360ProductReviewService
         return [
             'url' => $url,
             'message' => $message,
+            'recommended_branch' => $resolved['branch'] ?? GoogleBusinessReviewLocator::BRANCH_MUMBAI,
+            'mumbai_url' => $resolved['mumbai_url'] ?? $url,
+            'delhi_url' => $resolved['delhi_url'] ?? $url,
+            'mumbai_message' => ProductReviewRequestMessage::forGoogle($resolved['mumbai_url'] ?? $url),
+            'delhi_message' => ProductReviewRequestMessage::forGoogle($resolved['delhi_url'] ?? $url),
             'sent_at' => $sentAt?->timezone('Asia/Kolkata')->toIso8601String(),
             'sent_label' => $this->auditTrail->sentLabel($sentAt),
             'whatsapp_url' => $phone !== null
                 ? 'https://wa.me/'.$phone.'?text='.rawurlencode($message)
                 : null,
         ];
+    }
+
+    /**
+     * @param  array{status: string, products?: list<array<string, mixed>>}  $fetched
+     */
+    private function shouldUseStorefrontFallback(Order $order, array $fetched): bool
+    {
+        if (! $this->storefrontFallback->applies($order)) {
+            return false;
+        }
+
+        if (($fetched['status'] ?? '') === 'not_found') {
+            return true;
+        }
+
+        if (($fetched['status'] ?? '') !== 'ok') {
+            return false;
+        }
+
+        return ! $this->hasSignedReviewUrl(is_array($fetched['products'] ?? null) ? $fetched['products'] : []);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $products
+     */
+    private function hasSignedReviewUrl(array $products): bool
+    {
+        foreach ($products as $product) {
+            if (! is_array($product)) {
+                continue;
+            }
+            if (filled($product['signed_review_url'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function configuredGoogleUrl(): ?string

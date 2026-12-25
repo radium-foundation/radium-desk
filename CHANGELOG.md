@@ -1,3 +1,11 @@
+## 4.2.259 — 2026-12-25 — IndusInd UPI primary, RDP/legacy reviews, PEVCLEAKIT map (P10)
+
+- **UPI:** Idempotent `desk:setup-indusind-upi-primary` creates/enables IndusInd `radium@upi` as the first POS/Customer receiving account and keeps HDFC enabled as secondary. Receiving order uses VPA/bank, not alphabetical `bank_name`.
+- **Reviews:** Customer 360 accepts `RDP*` orders. Pre-2026-12-07 orders and `RDP*` orders without a signed RadiumBox review link fall back to the RadiumBox product page plus nearest Mumbai/Delhi Google review (`https://ra8.in/mumbai` / `https://ra8.in/delhi`) with a 1-click branch override.
+- **SKU:** `PEVCLEAKIT` maps to canonical `RBEVOLISCK` (Box model_id 342) via `channel_sku_maps` and the inventory SKU alias layer.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.258** / **`d85a0d0e6`**.
+
 ## 4.2.258 — 2026-12-25 — 14-day mailbox-full soft-bounce outbound cooldown (P1)
 
 - **Mail:** ZeptoMail `soft_bounce` events with mailbox-full diagnostics (`4.2.2` / `5.2.2`, quota / storage markers) add a **temporary** `email_suppressions` row for **14 days** (configurable); cooldown auto-expires or clears on later `delivered` / `opened` webhooks without downgrading permanent `hard_bounce` / NXDOMAIN / Zoho / manual rows.

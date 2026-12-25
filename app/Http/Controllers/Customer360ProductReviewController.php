@@ -33,6 +33,7 @@ class Customer360ProductReviewController extends Controller
                 'product_id' => ['nullable', 'string', 'max:64'],
                 'signed_review_url' => ['nullable', 'string', 'max:2000'],
                 'confirm_undelivered' => ['sometimes', 'boolean'],
+                'google_branch' => ['nullable', 'string', Rule::in(['mumbai', 'delhi'])],
             ]);
         } catch (ValidationException $exception) {
             return response()->json([

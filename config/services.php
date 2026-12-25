@@ -41,6 +41,8 @@ return [
 
     'reviews' => [
         'google_business_url' => env('REVIEW_GOOGLE_BUSINESS_URL'),
+        'google_business_mumbai_url' => env('REVIEW_GOOGLE_BUSINESS_MUMBAI_URL', 'https://ra8.in/mumbai'),
+        'google_business_delhi_url' => env('REVIEW_GOOGLE_BUSINESS_DELHI_URL', 'https://ra8.in/delhi'),
     ],
 
 ];

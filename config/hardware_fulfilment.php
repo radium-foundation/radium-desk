@@ -204,6 +204,13 @@ return [
                 'desk_sku' => 'RBIRIUNIV1',
                 'notes' => 'Single Iris Scanner IriUniverse-One (legacy RBPBIOIRI1 → RBIRIUNIV1; Owner RBP3697)',
             ],
+            [
+                'model_id' => 342,
+                'channel_sku' => '342',
+                'catalog_sku' => 'PEVCLEAKIT',
+                'desk_sku' => 'RBEVOLISCK',
+                'notes' => 'Evolis High Trust Regular Cleaning Kit (legacy PEVCLEAKIT → RBEVOLISCK)',
+            ],
         ],
     ],
 

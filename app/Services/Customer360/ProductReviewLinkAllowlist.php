@@ -30,6 +30,14 @@ final class ProductReviewLinkAllowlist
 
         $path = (string) ($parts['path'] ?? '');
 
-        return str_starts_with($path, '/review/order/') && strlen($path) > strlen('/review/order/');
+        if (str_starts_with($path, '/review/order/') && strlen($path) > strlen('/review/order/')) {
+            return true;
+        }
+
+        if ($path === '/' || $path === '') {
+            return ($parts['query'] ?? '') === '' && ($parts['fragment'] ?? '') === '';
+        }
+
+        return preg_match('#\A/product/[a-z0-9]+(?:-[a-z0-9]+)*\z#', $path) === 1;
     }
 }

@@ -42,6 +42,7 @@ const actionButton = (label, channel, product, disabled) => element('button', {
         reviewProductId: product.product_id || '',
         reviewUrl: product.signed_review_url || product.url || '',
         reviewMessage: product.message || '',
+        reviewGoogleBranch: product.google_branch || '',
     },
 }, label);
 
@@ -107,18 +108,31 @@ export const renderReviewPanel = (panel, payload, { confirmed = false } = {}) =>
         if (text(google.sent_label) !== '') {
             title.append(element('span', { class: 'c360-send-review__sent' }, google.sent_label));
         }
+        const branchWrap = element('div', { class: 'd-flex flex-wrap gap-1' });
+        const selectedBranch = text(google.selected_branch) || text(google.recommended_branch) || 'mumbai';
+        ['mumbai', 'delhi'].forEach((branch) => {
+            const button = element('button', {
+                type: 'button',
+                class: selectedBranch === branch ? 'btn btn-sm btn-secondary' : 'btn btn-sm btn-outline-secondary',
+                dataset: { reviewGoogleSwitch: branch },
+            }, branch === 'mumbai' ? 'Mumbai' : 'Delhi');
+            branchWrap.append(button);
+        });
+        const branchUrl = selectedBranch === 'delhi' ? (google.delhi_url || google.url) : (google.mumbai_url || google.url);
+        const branchMessage = selectedBranch === 'delhi' ? (google.delhi_message || google.message) : (google.mumbai_message || google.message);
         const actions = element('div', { class: 'd-flex flex-wrap gap-1' });
         const googleProduct = {
             target: 'google',
-            url: google.url,
-            message: google.message,
+            url: branchUrl,
+            message: branchMessage,
+            google_branch: selectedBranch,
         };
         const locked = needsConfirmation;
         actions.append(
             actionButton('WhatsApp', 'whatsapp', googleProduct, locked || payload?.has_whatsapp !== true),
             actionButton('Copy', 'copy', googleProduct, locked),
         );
-        row.append(title, actions);
+        row.append(title, branchWrap, actions);
         panel.append(row);
     }
 };
@@ -206,6 +220,14 @@ export const bindSendReviewPopover = (root, {
                 return;
             }
 
+            const branchButton = event.target.closest('[data-review-google-switch]');
+            if (branchButton && payload?.google_business) {
+                payload.google_business.selected_branch = branchButton.dataset.reviewGoogleSwitch || 'mumbai';
+                paint();
+
+                return;
+            }
+
             const action = event.target.closest('[data-review-channel]');
             if (!action || action.disabled || inFlight || !payload) {
                 return;
@@ -241,6 +263,7 @@ export const bindSendReviewPopover = (root, {
                         target: action.dataset.reviewTarget || 'product',
                         product_id: action.dataset.reviewProductId || null,
                         signed_review_url: action.dataset.reviewUrl || null,
+                        google_branch: action.dataset.reviewGoogleBranch || null,
                         confirm_undelivered: payload.delivered === false,
                     }),
                 });

@@ -38,7 +38,7 @@ class PosUpiIntentService
             ->where('is_active', true)
             ->whereHas('upiProfile', fn ($query) => $query->where('is_enabled', true))
             ->with('upiProfile')
-            ->ordered()
+            ->receivingOrdered()
             ->get();
     }
 

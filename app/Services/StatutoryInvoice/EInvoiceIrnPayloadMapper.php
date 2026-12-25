@@ -12,6 +12,7 @@ use App\Models\StatutoryInvoiceItem;
 use App\Services\StatutoryInvoice\Data\EInvoiceIrnPayload;
 use App\Services\StatutoryInvoice\Data\PlaceOfSupplyResolution;
 use App\Support\Finance\GstStateCodes;
+use App\Support\Inventory\InventorySkuAlias;
 use App\Support\Inventory\PosRetailShippingGst;
 use App\Support\StatutoryInvoice\StatutoryBillingStructured;
 
@@ -320,6 +321,7 @@ class EInvoiceIrnPayloadMapper
             return null;
         }
 
+        $sku = InventorySkuAlias::canonical($sku);
         $bySku = InventoryProduct::query()->where('sku', $sku)->get(['id', 'uqc']);
         if ($bySku->count() > 1) {
             return null;

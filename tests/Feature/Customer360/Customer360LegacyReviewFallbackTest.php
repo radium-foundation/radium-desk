@@ -1,0 +1,125 @@
+<?php
+
+namespace Tests\Feature\Customer360;
+
+use App\Enums\IncidentSource;
+use App\Enums\IncidentStatus;
+use App\Models\Incident;
+use App\Models\Order;
+use App\Models\User;
+use App\Services\IncidentReferenceService;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class Customer360LegacyReviewFallbackTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RolePermissionSeeder::class);
+        config([
+            'order_lookup.spokes.radiumbox_com.enabled' => true,
+            'order_lookup.spokes.radiumbox_com.base_url' => 'https://radiumbox.com',
+            'order_lookup.spokes.radiumbox_com.token' => 'desk-integration-token',
+            'order_lookup.spokes.radiumbox_com.host' => '',
+        ]);
+    }
+
+    public function test_rdp194_opens_with_storefront_and_google_fallback_when_radiumbox_has_no_signed_link(): void
+    {
+        [$operator] = $this->fixture('RDP194', 'MIS 100 V2 Single Iris Scanner', '2026-11-29 11:55:48');
+
+        Http::fake([
+            'https://radiumbox.com/api/integrations/v1/orders/RDP194/review-links' => Http::response([
+                'message' => 'Order not found',
+            ], 404),
+        ]);
+
+        $this->actingAs($operator)
+            ->getJson(route('customer-360.orders.review-links', ['orderCode' => 'RDP194']))
+            ->assertOk()
+            ->assertJsonPath('order_code', 'RDP194')
+            ->assertJsonPath('products.0.signed_review_url', 'https://radiumbox.com/product/single-iris-scanner-mantra-mis-100-v2')
+            ->assertJsonPath('google_business.mumbai_url', 'https://ra8.in/mumbai')
+            ->assertJsonPath('google_business.delhi_url', 'https://ra8.in/delhi')
+            ->assertJsonPath('google_business.recommended_branch', 'mumbai');
+    }
+
+    public function test_google_review_send_honors_mumbai_delhi_override(): void
+    {
+        [$operator] = $this->fixture('RDP194', 'MIS 100 V2 Single Iris Scanner', '2026-11-29 11:55:48');
+
+        Http::fake([
+            'https://radiumbox.com/api/integrations/v1/orders/RDP194/review-links' => Http::response([
+                'message' => 'Order not found',
+            ], 404),
+        ]);
+
+        $response = $this->actingAs($operator)
+            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => 'RDP194']), [
+                'channel' => 'copy',
+                'target' => 'google',
+                'google_branch' => 'delhi',
+                'confirm_undelivered' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('channel', 'copy');
+
+        $this->assertStringContainsString('https://ra8.in/delhi', (string) $response->json('message'));
+    }
+
+    public function test_pre_7_dec_rbp_falls_back_instead_of_404(): void
+    {
+        [$operator] = $this->fixture('RBP88', 'Evolis High Trust Regular Cleaning Kit', '2026-12-01 10:00:00');
+
+        Http::fake([
+            'https://radiumbox.com/api/integrations/v1/orders/RBP88/review-links' => Http::response([
+                'message' => 'Order not found',
+            ], 404),
+        ]);
+
+        $this->actingAs($operator)
+            ->getJson(route('customer-360.orders.review-links', ['orderCode' => 'RBP88']))
+            ->assertOk()
+            ->assertJsonPath('products.0.signed_review_url', 'https://radiumbox.com/product/evolis-high-trust-regular-cleaning-kit-for-zenius-primacy-elypso-card-printers');
+    }
+
+    /**
+     * @return array{0: User, 1: Incident}
+     */
+    private function fixture(string $orderCode, string $productName, string $createdAt): array
+    {
+        $operator = User::factory()->create(['is_active' => true, 'name' => 'Review Agent']);
+        $operator->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $order = Order::query()->create([
+            'order_id' => $orderCode,
+            'product_name' => $productName,
+            'customer_name' => 'Hardware Buyer',
+            'customer_phone' => '919123456700',
+            'status' => 'active',
+            'created_by' => $operator->id,
+        ]);
+        $order->forceFill(['created_at' => $createdAt, 'updated_at' => $createdAt])->save();
+
+        $incident = Incident::query()->create([
+            'order_id' => $order->id,
+            'reference_no' => app(IncidentReferenceService::class)->generate(),
+            'category' => 'General',
+            'source' => IncidentSource::Call,
+            'title' => 'Product review request',
+            'description' => 'Product review request.',
+            'status' => IncidentStatus::Open,
+            'created_by' => $operator->id,
+            'updated_by' => $operator->id,
+            'assigned_to_user_id' => $operator->id,
+        ]);
+
+        return [$operator, $incident];
+    }
+}
