@@ -1,3 +1,11 @@
+## 4.2.265 — 2026-12-25 — Telegram owner brief cleanup (P25)
+
+- **Telegram (18:30):** Super-admin daily performance table drops the `Idle` column (idle time remains in Desk / Workforce 360).
+- **Evening Brief:** `Extra` in TEAM SUMMARY lists agents only when active desk seconds exceed expected shift seconds; `RB Sync` is labeled **Order Sync**; `ORDERS (TODAY)` is ordered RDS → … → Others → Total.
+- **AWO / AWOC:** Morning and Evening counts use the prior **20:00 IST** Evening Brief anchor through report time (report-to-report window).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.264** / **`788558856`**.
+
 ## 4.2.264 — 2026-12-25 — Skip ZeptoMail `554 5.1.8` false-positive suppressions (P22)
 
 - **Mail:** ZeptoMail `hardbounce` webhooks with `554 5.1.8` recipient-suppression diagnostics no longer create a new local `email_suppressions` row unless that address was already actively suppressed; outbound events in `zeptomail_outbound_emails` are unchanged. Real SMTP hard bounces (e.g. `550 5.1.1 User unknown`) still upsert suppressions.
