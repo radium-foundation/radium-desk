@@ -1,3 +1,10 @@
+## 4.2.267 — 2026-12-26 — WhatsApp auto-replies admin console overhaul (P27)
+
+- **Superadmin UI (`/whatsapp-inbox/auto-replies`):** Compact searchable/filterable/sortable rules table with Add/Edit Bootstrap modals; KPI strip (master switch, supervised mode, short links, rule counts); Dry-Test with optional `wa_id` and WhatsApp-style reply preview; **Top Unmatched Queries (7d)** tab with one-click Test and prefill Add Rule.
+- **Read-only helper:** `WhatsAppAutoReplyUnmatchedQueryService` (5-minute cache) surfaces unreplied inbound text phrases from `whatsapp_cloud_messages`, excluding messages auto-replied within 10 minutes.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.266** / **`570809a58`**.
+
 ## 4.2.266 — 2026-12-26 — WhatsApp auto-reply short links & CTA matching (P26)
 
 - **WhatsApp Q&A / offline auto-reply:** Reply text runs through `ShortLinkService::shortenUrlsInText()` (reuses static `ra8.in` slugs when present) so auto-replies show short links in live sends and Dry-Test.

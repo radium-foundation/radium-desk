@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\WhatsAppAutoReplyRule;
+use App\Services\WhatsAppCloud\WhatsAppAutoReplyUnmatchedQueryService;
 use App\Services\WhatsAppCloud\WhatsAppCloudQaAutoReplyService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,27 +19,33 @@ class WhatsAppAutoReplyRuleController extends Controller
      */
     private const AFTER_REPLY_ACTIONS = ['wait_for_customer', 'ask_follow_up', 'hand_off_to_human'];
 
-    public function index(Request $request): View
+    public function index(Request $request, WhatsAppAutoReplyUnmatchedQueryService $unmatchedService): View
     {
+        $search = trim((string) $request->query('q', ''));
         $phaseFilter = (string) $request->query('phase', '');
+        $segmentFilter = (string) $request->query('segment', '');
         $approvalFilter = (string) $request->query('approval', '');
+        $sort = (string) $request->query('sort', 'hits_desc');
 
-        $query = WhatsAppAutoReplyRule::query()->orderBy('code');
+        $query = WhatsAppAutoReplyRule::query();
+        $this->applyListFilters($query, $search, $phaseFilter, $segmentFilter, $approvalFilter);
+        $this->applyListSort($query, $sort);
 
-        if ($phaseFilter !== '') {
-            $query->where('phase', $phaseFilter);
-        }
-
-        if ($approvalFilter === 'approved') {
-            $query->where('is_approved', true);
-        } elseif ($approvalFilter === 'pending') {
-            $query->where('is_approved', false);
-        }
+        $allRules = WhatsAppAutoReplyRule::query()->get();
 
         return view('whatsapp-cloud.auto-replies.index', [
             'rules' => $query->get(),
             'phaseFilter' => $phaseFilter,
+            'segmentFilter' => $segmentFilter,
             'approvalFilter' => $approvalFilter,
+            'search' => $search,
+            'sort' => $sort,
+            'totalRules' => $allRules->count(),
+            'approvedRules' => $allRules->where('is_approved', true)->count(),
+            'totalHits' => (int) $allRules->sum('hit_count'),
+            'zeroHitRules' => $allRules->where('hit_count', 0)->count(),
+            'shortLinksEnabled' => (bool) config('short_links.enabled', false),
+            'topUnmatched' => $unmatchedService->topUnmatchedLastDays(7, 20),
             'masterEnabled' => (bool) config('whatsapp_cloud.qa_auto_reply_enabled'),
             'supervisedKeepNeedsReply' => (bool) config('whatsapp_cloud.qa_auto_reply_supervised_keep_needs_reply', true),
             'afterReplyActions' => self::AFTER_REPLY_ACTIONS,
@@ -125,6 +133,49 @@ class WhatsAppAutoReplyRuleController extends Controller
                 'is_approved' => $rule->is_approved,
             ] : null,
         ]);
+    }
+
+    private function applyListFilters(
+        Builder $query,
+        string $search,
+        string $phaseFilter,
+        string $segmentFilter,
+        string $approvalFilter,
+    ): void {
+        if ($phaseFilter !== '') {
+            $query->where('phase', $phaseFilter);
+        }
+
+        if ($segmentFilter !== '') {
+            $query->where('segment', $segmentFilter);
+        }
+
+        if ($approvalFilter === 'approved') {
+            $query->where('is_approved', true);
+        } elseif ($approvalFilter === 'pending') {
+            $query->where('is_approved', false);
+        }
+
+        if ($search !== '') {
+            $like = '%'.$search.'%';
+            $query->where(function (Builder $sub) use ($like): void {
+                $sub->where('code', 'like', $like)
+                    ->orWhere('category', 'like', $like)
+                    ->orWhere('reply_en', 'like', $like)
+                    ->orWhere('reply_hi', 'like', $like)
+                    ->orWhere('trigger_phrases', 'like', $like);
+            });
+        }
+    }
+
+    private function applyListSort(Builder $query, string $sort): void
+    {
+        match ($sort) {
+            'code_asc' => $query->orderBy('code'),
+            'last_hit_desc' => $query->orderByDesc('last_hit_at')->orderByDesc('hit_count'),
+            'zero_hits_first' => $query->orderBy('hit_count')->orderBy('code'),
+            default => $query->orderByDesc('hit_count')->orderBy('code'),
+        };
     }
 
     /**
