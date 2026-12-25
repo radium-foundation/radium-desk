@@ -169,13 +169,14 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_human_agent_reply_within_24h_suppresses_auto_reply(): void
+    public function test_human_agent_reply_within_mute_window_suppresses_auto_reply(): void
     {
         Http::fake();
+        config(['whatsapp_cloud.qa_auto_reply_human_mute_minutes' => 120]);
         $this->seedApprovedRule();
 
         $inbound = $this->inboundMessage('driver download');
-        WhatsAppCloudMessage::query()->create([
+        $human = WhatsAppCloudMessage::query()->create([
             'wamid' => 'wamid.HUMAN',
             'phone_number_id' => '100200300',
             'wa_id' => $inbound->wa_id,
@@ -185,11 +186,36 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
             'body' => 'Agent reply',
             'media_status' => 'none',
             'is_auto_reply' => false,
-            'created_at' => now()->subHour(),
         ]);
+        $human->forceFill(['created_at' => now()->subHour()])->save();
 
         $this->assertFalse(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($inbound));
         Http::assertNothingSent();
+    }
+
+    public function test_human_agent_reply_after_mute_window_allows_auto_reply(): void
+    {
+        Http::fake([
+            'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.AFTERMUTE']]], 200),
+        ]);
+        config(['whatsapp_cloud.qa_auto_reply_human_mute_minutes' => 120]);
+        $this->seedApprovedRule();
+
+        $inbound = $this->inboundMessage('driver download');
+        $human = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.HUMAN.OLD',
+            'phone_number_id' => '100200300',
+            'wa_id' => $inbound->wa_id,
+            'customer_phone' => '9876543210',
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Agent reply yesterday',
+            'media_status' => 'none',
+            'is_auto_reply' => false,
+        ]);
+        $human->forceFill(['created_at' => now()->subHours(3)])->save();
+
+        $this->assertTrue(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($inbound));
     }
 
     public function test_max_two_auto_replies_per_24h_enforced(): void
@@ -762,6 +788,127 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
 
         $this->assertSame('handoff', $result['action']);
         $this->assertSame('sensitive_keyword', $result['reason'] ?? null);
+    }
+
+    public function test_punctuation_stripped_phrase_matches_driver_installation_rule(): void
+    {
+        $this->seedApprovedRule();
+
+        $rule = WhatsAppAutoReplyRule::query()->create([
+            'code' => 'QA-008',
+            'phase' => 'phase_1',
+            'segment' => 'non_customer',
+            'category' => 'Driver',
+            'trigger_phrases' => ['driver installation'],
+            'reply_en' => 'Driver install steps',
+            'is_approved' => true,
+            'approved_at' => now(),
+        ]);
+
+        $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate('driver installation.');
+        $this->assertSame('reply', $result['action']);
+        $this->assertSame($rule->id, $result['rule']?->id);
+    }
+
+    public function test_expanded_vague_greetings_match_follow_up(): void
+    {
+        $this->seedApprovedRule();
+        $service = app(WhatsAppCloudQaAutoReplyService::class);
+
+        foreach (['hlo', 'sir', 'hello sir'] as $greeting) {
+            $result = $service->evaluate($greeting, 'text', 'non_customer', true);
+            $this->assertSame('ask_follow_up', $result['action'], "Failed for greeting: {$greeting}");
+            $this->assertSame('vague_greeting', $result['reason']);
+        }
+    }
+
+    public function test_commerce_order_only_phone_resolves_existing_customer_segment(): void
+    {
+        config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);
+
+        CommerceOrder::query()->create([
+            'order_no' => 'CO-HW-ONLY',
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => 'RBP776655',
+            'idempotency_key' => 'qa:hw-only',
+            'payload_hash' => hash('sha256', 'hw-only'),
+            'status' => CommerceOrderStatus::InvoicePending,
+            'invoice_eligible' => true,
+            'payment_status' => 'paid',
+            'currency' => 'INR',
+            'customer_phone' => '9876543210',
+            'received_at' => now(),
+        ]);
+
+        WhatsAppAutoReplyRule::query()->create([
+            'code' => 'QA-201',
+            'phase' => 'phase_2',
+            'segment' => 'existing_customer',
+            'category' => 'Driver',
+            'trigger_phrases' => ['driver link'],
+            'reply_en' => 'Hardware buyer driver',
+            'is_approved' => true,
+            'approved_at' => now(),
+        ]);
+
+        $message = $this->inboundMessage('please send driver link');
+        $segment = app(WhatsAppCloudQaAutoReplyService::class)->resolveSegment($message);
+        $this->assertSame('existing_customer', $segment);
+    }
+
+    public function test_evaluate_shortens_urls_when_short_links_enabled(): void
+    {
+        config(['short_links.enabled' => true]);
+        $this->seedApprovedRule();
+
+        app(\App\Services\ShortLinks\ShortLinkService::class)->upsert([
+            'slug' => 'drv',
+            'target_url' => 'https://radiumbox.com/download',
+            'source' => 'manual',
+            'is_static' => true,
+            'is_active' => true,
+        ]);
+
+        $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate('please send driver download link');
+        $this->assertSame('reply', $result['action']);
+        $this->assertStringContainsString('https://ra8.in/drv', (string) ($result['reply'] ?? ''));
+        $this->assertStringNotContainsString('radiumbox.com/download', (string) ($result['reply'] ?? ''));
+    }
+
+    public function test_bare_order_id_matches_qa_208_for_existing_customer(): void
+    {
+        config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);
+
+        $sourceId = 'RNP445566';
+        CommerceOrder::query()->create([
+            'order_no' => 'CO-'.$sourceId,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => $sourceId,
+            'idempotency_key' => 'qa:bare:'.$sourceId,
+            'payload_hash' => hash('sha256', $sourceId),
+            'status' => CommerceOrderStatus::InvoicePending,
+            'invoice_eligible' => true,
+            'payment_status' => 'paid',
+            'currency' => 'INR',
+            'customer_phone' => '9876543210',
+            'received_at' => now(),
+        ]);
+
+        Order::factory()->create(['customer_phone' => '9876543210']);
+        $this->seedDynamicRule('QA-208', ['track order'], 'Order {{order_id}} {{status}}.{{tracking_suffix_en}}', 'ऑर्डर {{order_id}} {{status}}.{{tracking_suffix_hi}}');
+
+        $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
+            $sourceId,
+            'text',
+            'existing_customer',
+            true,
+            '919876543210',
+        );
+
+        $this->assertSame('reply', $result['action']);
+        $this->assertStringContainsString($sourceId, (string) $result['reply']);
     }
 
     public function test_auto_replies_breadcrumb_renders_q_and_a_without_double_escape(): void

@@ -55,6 +55,7 @@ class WhatsAppCloudOfflineAutoReplyTest extends TestCase
         (new SendWhatsAppCloudOfflineAutoReplyJob($inbound->id))->handle(
             app(WhatsAppCloudOfflineAutoReplyService::class),
             app(\App\Services\WhatsAppCloud\WhatsAppCloudClient::class),
+            app(\App\Services\ShortLinks\ShortLinkService::class),
         );
 
         $this->assertDatabaseHas('whatsapp_cloud_messages', [
@@ -84,6 +85,7 @@ class WhatsAppCloudOfflineAutoReplyTest extends TestCase
         (new SendWhatsAppCloudOfflineAutoReplyJob($inbound->id))->handle(
             app(WhatsAppCloudOfflineAutoReplyService::class),
             app(\App\Services\WhatsAppCloud\WhatsAppCloudClient::class),
+            app(\App\Services\ShortLinks\ShortLinkService::class),
         );
 
         Http::assertNothingSent();
@@ -104,6 +106,7 @@ class WhatsAppCloudOfflineAutoReplyTest extends TestCase
         (new SendWhatsAppCloudOfflineAutoReplyJob($inbound->id))->handle(
             app(WhatsAppCloudOfflineAutoReplyService::class),
             app(\App\Services\WhatsAppCloud\WhatsAppCloudClient::class),
+            app(\App\Services\ShortLinks\ShortLinkService::class),
         );
 
         Http::assertNothingSent();
@@ -117,10 +120,11 @@ class WhatsAppCloudOfflineAutoReplyTest extends TestCase
 
         $service = app(WhatsAppCloudOfflineAutoReplyService::class);
         $client = app(\App\Services\WhatsAppCloud\WhatsAppCloudClient::class);
+        $shortLinks = app(\App\Services\ShortLinks\ShortLinkService::class);
         $first = $this->inboundMessage('wamid.IN1');
         $second = $this->inboundMessage('wamid.IN2');
 
-        (new SendWhatsAppCloudOfflineAutoReplyJob($first->id))->handle($service, $client);
+        (new SendWhatsAppCloudOfflineAutoReplyJob($first->id))->handle($service, $client, $shortLinks);
         $this->assertSame(1, WhatsAppCloudMessage::query()->where('direction', 'outbound')->count());
 
         Http::fake([
@@ -128,7 +132,7 @@ class WhatsAppCloudOfflineAutoReplyTest extends TestCase
         ]);
 
         $this->assertFalse($service->shouldSendForInbound($second));
-        (new SendWhatsAppCloudOfflineAutoReplyJob($second->id))->handle($service, $client);
+        (new SendWhatsAppCloudOfflineAutoReplyJob($second->id))->handle($service, $client, $shortLinks);
 
         $this->assertSame(1, WhatsAppCloudMessage::query()->where('direction', 'outbound')->count());
     }
