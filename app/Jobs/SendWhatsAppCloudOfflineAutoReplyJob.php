@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
+use App\Services\ShortLinks\ShortLinkService;
 use App\Services\WhatsAppCloud\WhatsAppCloudClient;
 use App\Services\WhatsAppCloud\WhatsAppCloudOfflineAutoReplyService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -24,6 +25,7 @@ class SendWhatsAppCloudOfflineAutoReplyJob implements ShouldQueue
     public function handle(
         WhatsAppCloudOfflineAutoReplyService $autoReplyService,
         WhatsAppCloudClient $client,
+        ShortLinkService $shortLinkService,
     ): void {
         $message = WhatsAppCloudMessage::query()->find($this->whatsappCloudMessageId);
         if ($message === null || $message->direction !== 'inbound') {
@@ -41,9 +43,14 @@ class SendWhatsAppCloudOfflineAutoReplyJob implements ShouldQueue
             return;
         }
 
+        $reply = $shortLinkService->shortenUrlsInText(
+            (string) config('whatsapp_cloud.offline_auto_reply_message'),
+            source: 'whatsapp_offline_auto_reply',
+        );
+
         $client->sendText(
             $message->wa_id,
-            (string) config('whatsapp_cloud.offline_auto_reply_message'),
+            $reply,
             isAutoReply: true,
             preserveWaId: true,
         );

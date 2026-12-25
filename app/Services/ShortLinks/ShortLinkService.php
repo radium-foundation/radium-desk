@@ -159,6 +159,41 @@ class ShortLinkService
             ->first();
     }
 
+    public function shortenUrlsInText(string $text, string $source = 'whatsapp_auto_reply'): string
+    {
+        if (! $this->enabled()) {
+            return $text;
+        }
+
+        $pattern = '/https?:\/\/[^\s<>"\']+/i';
+
+        return (string) preg_replace_callback(
+            $pattern,
+            function (array $matches) use ($source): string {
+                $raw = $matches[0];
+                $url = $raw;
+                $trailing = '';
+                while ($url !== '' && preg_match('/[.,;!?)]$/', $url) === 1) {
+                    $trailing = substr($url, -1).$trailing;
+                    $url = substr($url, 0, -1);
+                }
+
+                if ($url === '') {
+                    return $raw;
+                }
+
+                try {
+                    $short = $this->shortenUrlPreferringStatic($url, $source);
+                } catch (Throwable) {
+                    $short = $url;
+                }
+
+                return $short.$trailing;
+            },
+            $text,
+        );
+    }
+
     public function enabled(): bool
     {
         return (bool) config('short_links.enabled', false);
@@ -270,6 +305,38 @@ class ShortLinkService
             'expires_at' => $expiresAt,
             'created_by' => $createdBy,
         ]);
+    }
+
+    private function shortenUrlPreferringStatic(string $url, string $source): string
+    {
+        try {
+            $normalized = $this->assertSafeHttpUrl($url);
+        } catch (InvalidArgumentException) {
+            return $url;
+        }
+
+        $parts = parse_url($normalized);
+        $host = strtolower((string) (is_array($parts) ? ($parts['host'] ?? '') : ''));
+        if ($host !== '' && $this->hostIsShortDomain($host)) {
+            return $normalized;
+        }
+
+        $hash = $this->hashTargetUrl($normalized);
+        $static = ShortLink::query()
+            ->where('target_url_hash', $hash)
+            ->where('is_static', true)
+            ->where('is_active', true)
+            ->where(function ($query): void {
+                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
+            })
+            ->orderBy('id')
+            ->first();
+
+        if ($static !== null) {
+            return $static->publicUrl();
+        }
+
+        return $this->shorten($url, source: $source);
     }
 
     private function findReusable(string $hash): ?ShortLink

@@ -1,3 +1,11 @@
+## 4.2.266 — 2026-12-26 — WhatsApp auto-reply short links & CTA matching (P26)
+
+- **WhatsApp Q&A / offline auto-reply:** Reply text runs through `ShortLinkService::shortenUrlsInText()` (reuses static `ra8.in` slugs when present) so auto-replies show short links in live sends and Dry-Test.
+- **Matching:** Punctuation-normalized triggers, expanded vague greetings, commerce-order segment detection, all business order-ID prefixes for non-customer handoff, bare order ID → **QA-208** for existing customers, and a **2-hour** configurable human-reply mute window (was 24h).
+- **Ops:** `php artisan whatsapp:sync-qa-cta-rules` appends website click-to-chat CTA phrases and creates **Forgot Transaction ID** rules **QA-020** / **QA-211** when missing.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.265** / **`cce82d97d`**.
+
 ## 4.2.265 — 2026-12-25 — Telegram owner brief cleanup (P25)
 
 - **Telegram (18:30):** Super-admin daily performance table drops the `Idle` column (idle time remains in Desk / Workforce 360).

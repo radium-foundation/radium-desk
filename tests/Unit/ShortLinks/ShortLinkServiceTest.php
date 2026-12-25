@@ -100,6 +100,53 @@ class ShortLinkServiceTest extends TestCase
         $this->assertSame(ShortLinkService::SLUG_FALLBACK_LENGTH, strlen($slug));
     }
 
+    public function test_shorten_urls_in_text_reuses_static_slug_and_preserves_trailing_punctuation(): void
+    {
+        config(['short_links.enabled' => true]);
+        $target = 'https://www.radiumbox.com/download';
+        $service = app(ShortLinkService::class);
+        $service->upsert([
+            'slug' => 'dl1',
+            'target_url' => $target,
+            'source' => 'manual',
+            'is_static' => true,
+            'is_active' => true,
+        ]);
+
+        $text = 'Install from '.$target.'.';
+        $shortened = $service->shortenUrlsInText($text, source: 'whatsapp_qa_auto_reply');
+
+        $this->assertSame('Install from https://ra8.in/dl1.', $shortened);
+        $this->assertSame(1, ShortLink::query()->count());
+    }
+
+    public function test_shorten_urls_in_text_shortens_dynamic_url_and_skips_ra8_domain(): void
+    {
+        config(['short_links.enabled' => true]);
+        $service = app(ShortLinkService::class);
+        $dynamic = 'https://radiumbox.com/review/order/xyz';
+        $alreadyShort = 'https://ra8.in/existing';
+
+        $out = $service->shortenUrlsInText(
+            'See '.$dynamic.' or '.$alreadyShort,
+            source: 'whatsapp_auto_reply',
+        );
+
+        $this->assertStringStartsWith('See https://ra8.in/', $out);
+        $this->assertStringContainsString($alreadyShort, $out);
+        $this->assertSame(1, ShortLink::query()->count());
+    }
+
+    public function test_shorten_urls_in_text_is_noop_when_disabled(): void
+    {
+        config(['short_links.enabled' => false]);
+        $url = 'https://radiumbox.com/download';
+        $text = 'Link: '.$url;
+
+        $this->assertSame($text, app(ShortLinkService::class)->shortenUrlsInText($text));
+        $this->assertSame(0, ShortLink::query()->count());
+    }
+
     public function test_unsafe_urls_are_rejected_and_returned_untouched_by_shorten(): void
     {
         config(['short_links.enabled' => true]);

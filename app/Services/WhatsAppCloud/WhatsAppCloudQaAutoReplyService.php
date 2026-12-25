@@ -2,8 +2,10 @@
 
 namespace App\Services\WhatsAppCloud;
 
+use App\Models\CommerceOrder;
 use App\Models\Order;
 use App\Models\WhatsAppAutoReplyRule;
+use App\Services\ShortLinks\ShortLinkService;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\Inbox\InboxReplyLanguageDetector;
@@ -39,17 +41,27 @@ class WhatsAppCloudQaAutoReplyService
         'hello',
         'hey',
         'hii',
+        'hlo',
+        'hy',
+        'sir',
+        'hello sir',
+        'hi sir',
+        'hii sir',
         'namaste',
+        'namaskar',
         'good morning',
         'good afternoon',
         'good evening',
     ];
+
+    private const BUSINESS_ORDER_PREFIX_PATTERN = 'RDS|RBP|RB|RDP|RN|RNP|RDE|RIN|RBX';
 
     public function __construct(
         private readonly WhatsAppCloudCustomerPhoneMatcher $phoneMatcher,
         private readonly WhatsAppCloudOfflineAutoReplyService $offlineAutoReplyService,
         private readonly InboxReplyLanguageDetector $languageDetector,
         private readonly WhatsAppQaCustomerContextResolver $customerContextResolver,
+        private readonly ShortLinkService $shortLinkService,
     ) {}
 
     /**
@@ -73,40 +85,40 @@ class WhatsAppCloudQaAutoReplyService
         $handoffText = $this->handoffTextForBody($body);
 
         if (in_array($messageType, self::MEDIA_TYPES, true)) {
-            return [
+            return $this->applyShortLinksToResult([
                 'action' => 'handoff',
                 'reason' => 'media_received',
                 'reply' => $handoffText,
-            ];
+            ]);
         }
 
         $normalizedBody = $this->normalizeText($body);
 
         if ($segment === 'existing_customer' && $this->containsSensitiveKeyword($normalizedBody)) {
-            return [
+            return $this->applyShortLinksToResult([
                 'action' => 'handoff',
                 'reason' => 'sensitive_keyword',
                 'reply' => $handoffText,
-            ];
+            ]);
         }
 
         if ($this->isVagueGreeting($normalizedBody)
             && $this->hasApprovedRulesForSegment($segment, $onlyApproved)) {
-            return [
+            return $this->applyShortLinksToResult([
                 'action' => 'ask_follow_up',
                 'reason' => 'vague_greeting',
                 'reply' => $this->vagueGreetingReplyForBody($body, $normalizedBody, $waId, $contactName),
-            ];
+            ]);
         }
 
-        $matchedRule = $this->matchApprovedRule($normalizedBody, $segment, $onlyApproved);
+        $matchedRule = $this->matchApprovedRule($body, $normalizedBody, $segment, $onlyApproved);
         if ($matchedRule === null) {
             if ($this->matchesSensitiveOrOrderId($normalizedBody, $segment)) {
-                return [
+                return $this->applyShortLinksToResult([
                     'action' => 'handoff',
                     'reason' => 'sensitive_or_existing_order',
                     'reply' => $handoffText,
-                ];
+                ]);
             }
 
             return [
@@ -117,23 +129,23 @@ class WhatsAppCloudQaAutoReplyService
 
         $dynamic = $this->resolveDynamicRuleReply($matchedRule, $body, $segment, $waId);
         if ($dynamic === null) {
-            return [
+            return $this->applyShortLinksToResult([
                 'action' => 'handoff',
                 'reason' => 'dynamic_context_unavailable',
                 'rule' => $matchedRule,
                 'reply' => $handoffText,
-            ];
+            ]);
         }
 
         $reply = $dynamic['reply'];
         $document = $dynamic['document'] ?? null;
 
         if ($matchedRule->after_reply_action === 'hand_off_to_human') {
-            return [
+            return $this->applyShortLinksToResult([
                 'action' => 'handoff',
                 'rule' => $matchedRule,
                 'reply' => $reply,
-            ];
+            ]);
         }
 
         $payload = [
@@ -147,7 +159,7 @@ class WhatsAppCloudQaAutoReplyService
             $payload['document'] = $document;
         }
 
-        return $payload;
+        return $this->applyShortLinksToResult($payload);
     }
 
     public function processInboundMessage(WhatsAppCloudMessage $message): bool
@@ -261,7 +273,10 @@ class WhatsAppCloudQaAutoReplyService
 
         $exists = Order::query()
             ->whereIn('customer_phone', $variants)
-            ->exists();
+            ->exists()
+            || CommerceOrder::query()
+                ->whereIn('customer_phone', $variants)
+                ->exists();
 
         return $exists ? 'existing_customer' : 'non_customer';
     }
@@ -415,6 +430,7 @@ class WhatsAppCloudQaAutoReplyService
     }
 
     private function matchApprovedRule(
+        string $body,
         string $normalizedBody,
         string $segment,
         bool $onlyApproved,
@@ -441,7 +457,42 @@ class WhatsAppCloudQaAutoReplyService
             }
         }
 
-        return $bestScore > 0 ? $bestRule : null;
+        if ($bestScore > 0) {
+            return $bestRule;
+        }
+
+        if ($segment === 'existing_customer' && $this->shouldMatchQa208ForOrderMessage($body, $normalizedBody)) {
+            return $this->findQa208Rule($segment, $onlyApproved);
+        }
+
+        return null;
+    }
+
+    private function shouldMatchQa208ForOrderMessage(string $body, string $normalizedBody): bool
+    {
+        if ($this->customerContextResolver->extractMentionedOrderId($body) !== null) {
+            return true;
+        }
+
+        $pattern = '/^('.self::BUSINESS_ORDER_PREFIX_PATTERN.')[0-9a-z]{2,}$/i';
+
+        return preg_match($pattern, $normalizedBody) === 1;
+    }
+
+    private function findQa208Rule(string $segment, bool $onlyApproved): ?WhatsAppAutoReplyRule
+    {
+        $query = WhatsAppAutoReplyRule::query()
+            ->where('code', 'QA-208')
+            ->where('segment', $segment);
+        if ($onlyApproved) {
+            $query->where('is_approved', true);
+        }
+        $this->applyConfigPhaseFilter($query);
+
+        /** @var WhatsAppAutoReplyRule|null $rule */
+        $rule = $query->first();
+
+        return $rule;
     }
 
     private function scoreRuleAgainstBody(WhatsAppAutoReplyRule $rule, string $normalizedBody): int
@@ -493,7 +544,8 @@ class WhatsAppCloudQaAutoReplyService
             return true;
         }
 
-        if ($segment === 'non_customer' && preg_match('/\b(RDS|RBP|RB)\d{3,}\b/i', $normalizedBody) === 1) {
+        $orderPattern = '/\b('.self::BUSINESS_ORDER_PREFIX_PATTERN.')\d{3,}\b/i';
+        if ($segment === 'non_customer' && preg_match($orderPattern, $normalizedBody) === 1) {
             return true;
         }
 
@@ -643,9 +695,34 @@ class WhatsAppCloudQaAutoReplyService
     private function normalizeText(string $text): string
     {
         $text = mb_strtolower(trim($text));
+        $text = preg_replace('/[.,?!;:]+/u', ' ', $text) ?? $text;
         $text = preg_replace('/\s+/u', ' ', $text) ?? $text;
+        $text = trim($text);
 
         return $text;
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private function applyShortLinksToResult(array $result): array
+    {
+        if (filled($result['reply'] ?? null)) {
+            $result['reply'] = $this->shortLinkService->shortenUrlsInText(
+                (string) $result['reply'],
+                source: 'whatsapp_qa_auto_reply',
+            );
+        }
+
+        if (isset($result['document']) && is_array($result['document']) && filled($result['document']['caption'] ?? null)) {
+            $result['document']['caption'] = $this->shortLinkService->shortenUrlsInText(
+                (string) $result['document']['caption'],
+                source: 'whatsapp_qa_auto_reply',
+            );
+        }
+
+        return $result;
     }
 
     /**
@@ -664,11 +741,13 @@ class WhatsAppCloudQaAutoReplyService
 
     private function hasRecentHumanOutbound(WhatsAppCloudMessage $message): bool
     {
+        $muteMinutes = (int) config('whatsapp_cloud.qa_auto_reply_human_mute_minutes', 120);
+
         return WhatsAppCloudMessage::query()
             ->where('wa_id', $message->wa_id)
             ->where('direction', 'outbound')
             ->where('is_auto_reply', false)
-            ->where('created_at', '>=', now()->subDay())
+            ->where('created_at', '>=', now()->subMinutes($muteMinutes))
             ->exists();
     }
 
