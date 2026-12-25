@@ -150,6 +150,8 @@ use App\Http\Controllers\SettingProductController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SettingSourceController;
 use App\Http\Controllers\SettingsSectionController;
+use App\Http\Controllers\ShortLinkAdminController;
+use App\Http\Controllers\ShortLinkRedirectController;
 use App\Http\Controllers\StatutoryInvoiceProviderPdfController;
 use App\Http\Controllers\SupportAppointmentController;
 use App\Http\Controllers\SupportScheduleRedirectController;
@@ -177,6 +179,20 @@ use App\Http\Controllers\WorkspaceActionController;
 use App\Http\Controllers\WorkspaceComponentController;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Facades\Route;
+
+$shortLinkDomain = (string) config('short_links.domain', 'ra8.in');
+Route::domain($shortLinkDomain)->group(function () {
+    Route::get('/', [ShortLinkRedirectController::class, 'root'])
+        ->name('short-links.root');
+    Route::get('/{slug}', [ShortLinkRedirectController::class, 'show'])
+        ->where('slug', '[A-Za-z0-9_-]+')
+        ->name('short-links.redirect');
+});
+Route::domain('www.'.$shortLinkDomain)->group(function () {
+    Route::get('/', [ShortLinkRedirectController::class, 'root']);
+    Route::get('/{slug}', [ShortLinkRedirectController::class, 'show'])
+        ->where('slug', '[A-Za-z0-9_-]+');
+});
 
 Route::redirect('/', '/dashboard');
 
@@ -1114,6 +1130,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::resource('users', UserController::class)->except(['show']);
     Route::patch('users/{user}/status', [UserController::class, 'updateStatus'])->name('users.status.update');
     Route::patch('users/{user}/password-reset', [UserController::class, 'resetPassword'])->name('users.password-reset.update');
+
+    Route::get('/short-links', [ShortLinkAdminController::class, 'index'])->name('short-links.index');
+    Route::post('/short-links', [ShortLinkAdminController::class, 'store'])->name('short-links.store');
+    Route::get('/short-links/{shortLink}/edit', [ShortLinkAdminController::class, 'edit'])->name('short-links.edit');
+    Route::put('/short-links/{shortLink}', [ShortLinkAdminController::class, 'update'])->name('short-links.update');
+    Route::patch('/short-links/{shortLink}/toggle', [ShortLinkAdminController::class, 'toggle'])->name('short-links.toggle');
 
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
     Route::put('/settings/general', [SettingsSectionController::class, 'updateGeneral'])->name('settings.general.update');

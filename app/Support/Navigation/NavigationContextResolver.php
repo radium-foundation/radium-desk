@@ -205,6 +205,7 @@ class NavigationContextResolver
             'admin.incoming-emails.*',
             'admin.backups.*',
             'admin.gmail.*',
+            'short-links.*',
         )) {
             $tabLabel = null;
 

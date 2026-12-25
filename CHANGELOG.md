@@ -1,3 +1,10 @@
+## 4.2.260 — 2026-12-25 — Self-hosted ra8 short links (P11)
+
+- **Short links:** Desk can host `ra8.in` redirects from a new `short_links` table, with admin create/edit, click counts, and Short-io CSV import. Public shortening stays off (`SHORT_LINK_ENABLED=false`) until the 27 imported links and DNS cutover.
+- **Reviews:** Customer 360 product review URLs stay on the current long RadiumBox links while shortening is disabled.
+- **Migrations:** additive `short_links` table only (`DEPLOY_RUN_MIGRATIONS=1`).
+- Rollback target: **v4.2.259** / **`5731476c8`**.
+
 ## 4.2.259 — 2026-12-25 — IndusInd UPI primary, RDP/legacy reviews, PEVCLEAKIT map (P10)
 
 - **UPI:** Idempotent `desk:setup-indusind-upi-primary` creates/enables IndusInd `radium@upi` as the first POS/Customer receiving account and keeps HDFC enabled as secondary. Receiving order uses VPA/bank, not alphabetical `bank_name`.
