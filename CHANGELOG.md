@@ -1,3 +1,8 @@
+## 4.2.264 — 2026-12-25 — Skip ZeptoMail `554 5.1.8` false-positive suppressions (P22)
+
+- **Mail:** ZeptoMail `hardbounce` webhooks with `554 5.1.8` recipient-suppression diagnostics no longer create a new local `email_suppressions` row unless that address was already actively suppressed; outbound events in `zeptomail_outbound_emails` are unchanged. Real SMTP hard bounces (e.g. `550 5.1.1 User unknown`) still upsert suppressions.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+
 ## 4.2.263 — 2026-12-25 — Shorter ra8 slugs & customer link shortening (P15)
 
 - New auto-generated short links use **4-character** slugs (with a safe fallback to 5 on collision).
