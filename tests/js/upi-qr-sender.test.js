@@ -14,7 +14,11 @@ vi.mock('bootstrap', () => ({
 
 import { showAppToast } from '../../resources/js/core/toast';
 import { Modal } from 'bootstrap';
-import { bindUpiQrSenderDocumentDelegation, initUpiQrSender } from '../../resources/js/upi-qr-sender';
+import {
+    bindUpiQrSenderDocumentDelegation,
+    buildCustomerPaymentMessage,
+    initUpiQrSender,
+} from '../../resources/js/upi-qr-sender';
 
 const mountModal = () => {
     document.body.innerHTML = `
@@ -41,7 +45,7 @@ const mountModal = () => {
                     </form>
                     <button type="button" id="upiQrSendWhatsAppBtn">Send on WhatsApp</button>
                     <button type="button" id="upiQrDownloadBtn">Download QR PNG</button>
-                    <button type="button" id="upiQrCopyDetailsBtn">Copy UPI Details</button>
+                    <button type="button" id="upiQrCopyDetailsBtn">Copy Message</button>
                 </div>
             </div>
         </div>
@@ -172,6 +176,101 @@ describe('upi qr sender modal', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
 
         expect(document.getElementById('upiQrSenderError').textContent).toContain('10-digit');
+    });
+
+    it('buildCustomerPaymentMessage includes order line when order id is set', () => {
+        const text = buildCustomerPaymentMessage({
+            customerName: 'Ravi',
+            amount: '499.50',
+            orderId: 'RA3506774',
+            vpa: 'radium@upi',
+            payeeName: 'Phil Technologies',
+            publicRef: 'UPI-TEST-REF',
+        });
+
+        expect(text).toContain('Hi Ravi,');
+        expect(text).toContain('Please complete your payment of Rs 499.50 for Order RA3506774:');
+        expect(text).toContain('UPI ID: radium@upi');
+        expect(text).toContain('Payee: Phil Technologies');
+        expect(text).toContain('Reference: UPI-TEST-REF');
+        expect(text).toContain('— Radium Box');
+    });
+
+    it('buildCustomerPaymentMessage omits order clause when order id is blank', () => {
+        const text = buildCustomerPaymentMessage({
+            amount: '100.00',
+            vpa: '8434384343@upi',
+            publicRef: 'UPI-TEST',
+        });
+
+        expect(text).toContain('Hi,');
+        expect(text).toContain('Please complete your payment of Rs 100.00:');
+        expect(text).not.toContain('for Order');
+        expect(text).toContain('Payee: Phil Technologies (P) Limited');
+    });
+
+    it('copies customer payment message and toasts on success', async () => {
+        mountModal();
+        window.__deskUpiAccounts = {
+            accounts: [{ id: 1, label: 'IndusInd Bank · radium@upi (Primary)' }],
+            default_account_id: 1,
+        };
+        bindUpiQrSenderDocumentDelegation();
+        initUpiQrSender();
+
+        const accountSelect = document.getElementById('upiQrBankAccount');
+        accountSelect.innerHTML = '<option value="1" selected>IndusInd Bank · radium@upi (Primary)</option>';
+
+        document.getElementById('upiQrCustomerName').value = 'Ada Lovelace';
+        document.getElementById('upiQrCustomerPhone').value = '9876543210';
+        document.getElementById('upiQrOrderId').value = 'RA42';
+        document.getElementById('upiQrAmount').value = '250';
+
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { writeText },
+        });
+
+        global.fetch = vi.fn(async (url, options) => {
+            if (String(url).includes('/upi/payment-requests/recent')) {
+                return {
+                    ok: true,
+                    headers: { get: () => 'application/json' },
+                    json: async () => ({
+                        accounts: [{ id: 1, label: 'IndusInd Bank · radium@upi (Primary)' }],
+                        default_account_id: 1,
+                        requests: [],
+                    }),
+                };
+            }
+
+            if (String(url) === '/upi/payment-requests' && options?.method === 'POST') {
+                return {
+                    ok: true,
+                    headers: { get: () => 'application/json' },
+                    json: async () => ({
+                        request: {
+                            amount: '250.00',
+                            vpa: 'radium@upi',
+                            payee_name: 'Phil Technologies',
+                            public_ref: 'UPI-COPY-TEST',
+                            download_url: '/upi/payment-requests/1/qr',
+                        },
+                    }),
+                };
+            }
+
+            return { ok: false, json: async () => ({}) };
+        });
+
+        document.getElementById('upiQrCopyDetailsBtn').click();
+        await vi.waitFor(() => {
+            expect(writeText).toHaveBeenCalled();
+        });
+
+        expect(writeText.mock.calls[0][0]).toContain('for Order RA42:');
+        expect(showAppToast).toHaveBeenCalledWith('Payment message copied.', { variant: 'success' });
     });
 
     it('toasts when the modal element is missing', () => {

@@ -15,21 +15,25 @@
             </div>
             <div class="modal-body">
                 <form id="upiQrSenderForm">
-                    <div class="mb-3">
-                        <label class="form-label" for="upiQrCustomerName">Customer name</label>
-                        <input type="text" class="form-control" id="upiQrCustomerName" name="customer_name" required maxlength="160">
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-6">
+                            <label class="form-label" for="upiQrCustomerName">Customer name</label>
+                            <input type="text" class="form-control" id="upiQrCustomerName" name="customer_name" required maxlength="160">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="upiQrCustomerPhone">Phone</label>
+                            <input type="text" class="form-control" id="upiQrCustomerPhone" name="customer_phone" required maxlength="20">
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="upiQrCustomerPhone">Phone</label>
-                        <input type="text" class="form-control" id="upiQrCustomerPhone" name="customer_phone" required maxlength="20">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="upiQrOrderId">Order ID (optional)</label>
-                        <input type="text" class="form-control" id="upiQrOrderId" name="order_id" maxlength="64" autocomplete="off">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="upiQrAmount">Amount (Rs)</label>
-                        <input type="number" step="0.01" min="0.01" class="form-control" id="upiQrAmount" name="amount" required>
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-6">
+                            <label class="form-label" for="upiQrOrderId">Order ID (optional)</label>
+                            <input type="text" class="form-control" id="upiQrOrderId" name="order_id" maxlength="64" autocomplete="off">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="upiQrAmount">Amount (₹)</label>
+                            <input type="number" step="0.01" min="0.01" class="form-control" id="upiQrAmount" name="amount" required>
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label" for="upiQrBankAccount">Receiving account</label>
@@ -43,10 +47,16 @@
                     <div id="upiQrRecentRequests" class="small text-muted mb-3" hidden></div>
                 </form>
             </div>
-            <div class="modal-footer flex-wrap gap-2">
-                <button type="button" class="btn btn-success" id="upiQrSendWhatsAppBtn">Send on WhatsApp</button>
-                <button type="button" class="btn btn-outline-primary" id="upiQrDownloadBtn">Download QR PNG</button>
-                <button type="button" class="btn btn-outline-secondary" id="upiQrCopyDetailsBtn">Copy UPI Details</button>
+            <div class="modal-footer flex-column align-items-stretch gap-2">
+                <button type="button" class="btn btn-success w-100" id="upiQrSendWhatsAppBtn">Send on WhatsApp</button>
+                <div class="row g-2 w-100 m-0">
+                    <div class="col-6">
+                        <button type="button" class="btn btn-outline-primary w-100" id="upiQrDownloadBtn">Download QR</button>
+                    </div>
+                    <div class="col-6">
+                        <button type="button" class="btn btn-outline-secondary w-100" id="upiQrCopyDetailsBtn">Copy Message</button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
