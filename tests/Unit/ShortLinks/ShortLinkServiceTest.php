@@ -34,7 +34,7 @@ class ShortLinkServiceTest extends TestCase
         $this->assertSame($first, $second);
         $this->assertSame(1, ShortLink::query()->count());
         $this->assertStringStartsWith('https://ra8.in/', $first);
-        $this->assertSame(6, strlen((string) parse_url($first, PHP_URL_PATH)) - 1);
+        $this->assertSame(ShortLinkService::SLUG_LENGTH, strlen((string) parse_url($first, PHP_URL_PATH)) - 1);
     }
 
     public function test_custom_slug_is_preserved(): void
@@ -53,6 +53,51 @@ class ShortLinkServiceTest extends TestCase
             'slug' => 'mumbai',
             'is_static' => 1,
         ]);
+    }
+
+    public function test_ra8_urls_are_not_double_shortened(): void
+    {
+        config(['short_links.enabled' => true]);
+        $service = app(ShortLinkService::class);
+
+        $alreadyShort = 'https://ra8.in/mumbai';
+        $this->assertSame($alreadyShort, $service->shorten($alreadyShort, source: 'notification'));
+        $this->assertSame(0, ShortLink::query()->count());
+
+        $www = 'https://www.ra8.in/delhi';
+        $this->assertSame($www, $service->shorten($www, source: 'tracking'));
+        $this->assertSame(0, ShortLink::query()->count());
+    }
+
+    public function test_auto_generated_slugs_fall_back_to_five_chars_after_four_char_collisions(): void
+    {
+        config(['short_links.enabled' => true]);
+
+        $service = new class extends ShortLinkService
+        {
+            public function allocateTestSlug(): string
+            {
+                return $this->generateUniqueSlug();
+            }
+
+            protected function generateUniqueSlugOfLength(int $length): ?string
+            {
+                if ($length === self::SLUG_LENGTH) {
+                    return null;
+                }
+
+                if ($length === self::SLUG_FALLBACK_LENGTH) {
+                    return '2a3b4';
+                }
+
+                return null;
+            }
+        };
+
+        $slug = $service->allocateTestSlug();
+
+        $this->assertSame('2a3b4', $slug);
+        $this->assertSame(ShortLinkService::SLUG_FALLBACK_LENGTH, strlen($slug));
     }
 
     public function test_unsafe_urls_are_rejected_and_returned_untouched_by_shorten(): void

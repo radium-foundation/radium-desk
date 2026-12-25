@@ -21,6 +21,7 @@ use App\Services\HardwareFulfilment\HardwareShipmentEligibility;
 use App\Services\Notifications\NotificationChannelAvailabilityService;
 use App\Services\Notifications\NotificationCustomerContactResolver;
 use App\Services\Notifications\NotificationMailSender;
+use App\Services\ShortLinks\ShortLinkService;
 use App\Services\StatutoryInvoice\StatutoryInvoiceShareAuditTrail;
 use App\Services\SupportContactResolver;
 use App\Support\AppDateFormatter;
@@ -39,6 +40,7 @@ final class HardwareFulfilmentCustomer360Presenter
         private readonly SupportContactResolver $supportContactResolver,
         private readonly NotificationChannelAvailabilityService $channels,
         private readonly HardwareReturnSerialReleaseEligibility $returnSerials,
+        private readonly ShortLinkService $shortLinks,
     ) {}
 
     /**
@@ -207,7 +209,7 @@ final class HardwareFulfilmentCustomer360Presenter
             && $trackedAt->diffInHours(now()) >= $staleHours;
         $neverSynced = $trackedAt === null;
 
-        $trackingUrl = $this->publicTrackingUrl($shipment, (string) $ready->awb);
+        $trackingUrl = $this->customerTrackingUrl($shipment, (string) $ready->awb);
 
         $copySummary = $this->copyTrackingSummary($ready, $shipment, $statusLabel, $trackingUrl);
         $email = $this->contacts->resolveEmail($order);
@@ -264,6 +266,16 @@ final class HardwareFulfilmentCustomer360Presenter
             'masked_phone' => StatutoryInvoiceShareAuditTrail::maskPhone((string) ($order->customer_phone ?? '')),
             'whatsapp_message' => $manualWhatsapp ? $whatsappMessage : null,
         ];
+    }
+
+    private function customerTrackingUrl(?Shipment $shipment, string $awb): ?string
+    {
+        $public = $this->publicTrackingUrl($shipment, $awb);
+        if ($public === null) {
+            return null;
+        }
+
+        return $this->shortLinks->shorten($public, source: 'tracking');
     }
 
     private function publicTrackingUrl(?Shipment $shipment, string $awb): ?string

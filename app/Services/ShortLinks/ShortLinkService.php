@@ -13,7 +13,9 @@ class ShortLinkService
 {
     public const SLUG_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ';
 
-    public const SLUG_LENGTH = 6;
+    public const SLUG_LENGTH = 4;
+
+    public const SLUG_FALLBACK_LENGTH = 5;
 
     public function shorten(
         string $targetUrl,
@@ -27,6 +29,12 @@ class ShortLinkService
             $normalized = $this->assertSafeHttpUrl($targetUrl);
         } catch (InvalidArgumentException) {
             return $targetUrl;
+        }
+
+        $parts = parse_url($normalized);
+        $host = strtolower((string) (is_array($parts) ? ($parts['host'] ?? '') : ''));
+        if ($host !== '' && $this->hostIsShortDomain($host)) {
+            return $normalized;
         }
 
         if (! $this->enabled() && ! $isStatic && $customSlug === null) {
@@ -277,14 +285,31 @@ class ShortLinkService
             ->first();
     }
 
-    private function generateUniqueSlug(): string
+    protected function generateUniqueSlug(): string
+    {
+        $slug = $this->generateUniqueSlugOfLength(self::SLUG_LENGTH);
+
+        if ($slug !== null) {
+            return $slug;
+        }
+
+        $slug = $this->generateUniqueSlugOfLength(self::SLUG_FALLBACK_LENGTH);
+
+        if ($slug !== null) {
+            return $slug;
+        }
+
+        throw new InvalidArgumentException('Unable to allocate a unique short slug.');
+    }
+
+    protected function generateUniqueSlugOfLength(int $length): ?string
     {
         $alphabet = self::SLUG_ALPHABET;
         $max = strlen($alphabet) - 1;
 
         for ($attempt = 0; $attempt < 12; $attempt++) {
             $slug = '';
-            for ($i = 0; $i < self::SLUG_LENGTH; $i++) {
+            for ($i = 0; $i < $length; $i++) {
                 $slug .= $alphabet[random_int(0, $max)];
             }
 
@@ -293,7 +318,7 @@ class ShortLinkService
             }
         }
 
-        throw new InvalidArgumentException('Unable to allocate a unique short slug.');
+        return null;
     }
 
     private function normalizeTargetUrl(string $targetUrl): string

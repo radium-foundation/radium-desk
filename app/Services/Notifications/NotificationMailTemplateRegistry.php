@@ -6,6 +6,7 @@ use App\Data\NotificationMailTemplateDefinition;
 use App\Data\NotificationMessage;
 use App\Enums\NotificationType;
 use App\Models\Order;
+use App\Services\ShortLinks\ShortLinkService;
 use App\Services\SupportAppointmentUrlService;
 use App\Services\SupportContactResolver;
 
@@ -14,6 +15,7 @@ class NotificationMailTemplateRegistry
     public function __construct(
         private readonly SupportAppointmentUrlService $supportAppointmentUrlService,
         private readonly SupportContactResolver $supportContactResolver,
+        private readonly ShortLinkService $shortLinks,
     ) {}
     public function resolve(NotificationType $type): ?NotificationMailTemplateDefinition
     {
@@ -232,7 +234,7 @@ class NotificationMailTemplateRegistry
         $explicitLink = trim((string) ($message->variables['support_booking_link'] ?? ''));
 
         if ($explicitLink !== '') {
-            return $explicitLink;
+            return $this->shortenCustomerNotificationUrl($explicitLink);
         }
 
         return $this->resolveBookingUrl($message);
@@ -243,9 +245,22 @@ class NotificationMailTemplateRegistry
         $explicit = trim((string) ($message->variables['booking_url'] ?? ''));
 
         if ($message->incident->id === null) {
-            return $explicit;
+            return $this->shortenCustomerNotificationUrl($explicit);
         }
 
-        return $this->supportAppointmentUrlService->bookingUrl($message->incident);
+        return $this->shortenCustomerNotificationUrl(
+            $this->supportAppointmentUrlService->bookingUrl($message->incident),
+        );
+    }
+
+    private function shortenCustomerNotificationUrl(string $url): string
+    {
+        $url = trim($url);
+
+        if ($url === '') {
+            return '';
+        }
+
+        return $this->shortLinks->shorten($url, source: 'notification');
     }
 }
