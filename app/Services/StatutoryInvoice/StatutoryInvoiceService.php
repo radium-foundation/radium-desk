@@ -1185,6 +1185,7 @@ class StatutoryInvoiceService
             return null;
         }
 
+        $sku = \App\Support\Inventory\InventorySkuAlias::canonical($sku);
         $uqc = InventoryProduct::query()->where('sku', $sku)->value('uqc');
 
         return is_string($uqc) && trim($uqc) !== '' ? $uqc : null;

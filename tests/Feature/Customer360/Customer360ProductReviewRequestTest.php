@@ -84,7 +84,8 @@ class Customer360ProductReviewRequestTest extends TestCase
             ->assertJsonPath('products.0.review_submitted', true)
             ->assertJsonPath('products.0.rating', 5)
             ->assertJsonPath('products.1.product_id', '22')
-            ->assertJsonPath('google_business', null);
+            ->assertJsonPath('google_business.recommended_branch', 'mumbai')
+            ->assertJsonPath('google_business.mumbai_url', 'https://ra8.in/mumbai');
 
         $this->assertMatchesRegularExpression('/^Sent · \d{2}:\d{2}$/', (string) $response->json('products.1.sent_label'));
         $this->assertStringNotContainsString('desk-integration-token', $response->getContent());
@@ -386,14 +387,15 @@ class Customer360ProductReviewRequestTest extends TestCase
         $this->actingAs($operator)
             ->getJson(route('customer-360.orders.review-links', ['orderCode' => self::ORDER_CODE]))
             ->assertOk()
-            ->assertJsonPath('google_business', null);
+            ->assertJsonPath('google_business.url', 'https://ra8.in/mumbai')
+            ->assertJsonPath('google_business.recommended_branch', 'mumbai');
 
-        config(['services.reviews.google_business_url' => 'https://g.page/radium']);
+        config(['services.reviews.google_business_mumbai_url' => 'https://g.page/radium-mumbai']);
 
         $this->actingAs($operator)
             ->getJson(route('customer-360.orders.review-links', ['orderCode' => self::ORDER_CODE]))
             ->assertOk()
-            ->assertJsonPath('google_business.url', 'https://g.page/radium');
+            ->assertJsonPath('google_business.url', 'https://g.page/radium-mumbai');
 
         $this->actingAs($operator)
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [

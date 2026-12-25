@@ -6,6 +6,7 @@ use App\Enums\StatutoryInvoiceChannel;
 use App\Models\ChannelSkuMap;
 use App\Models\CommerceOrderItem;
 use App\Models\InventoryProduct;
+use App\Support\Inventory\InventorySkuAlias;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -55,6 +56,31 @@ class HardwareSkuMapService
         } catch (ValidationException) {
             return null;
         }
+    }
+
+    public function findProductByCatalogSku(StatutoryInvoiceChannel|string $channel, ?string $catalogSku): ?InventoryProduct
+    {
+        $canonical = InventorySkuAlias::canonical($catalogSku);
+        if ($canonical === '') {
+            return null;
+        }
+
+        $direct = InventoryProduct::query()->where('sku', $canonical)->where('is_active', true)->first();
+        if ($direct !== null) {
+            return $direct;
+        }
+
+        $channelValue = $channel instanceof StatutoryInvoiceChannel ? $channel->value : (string) $channel;
+        $map = ChannelSkuMap::query()
+            ->with('product')
+            ->where('channel', $channelValue)
+            ->where(function ($query) use ($catalogSku, $canonical): void {
+                $query->where('catalog_sku', strtoupper(trim((string) $catalogSku)))
+                    ->orWhere('catalog_sku', $canonical);
+            })
+            ->first();
+
+        return $map?->product;
     }
 
     /**

@@ -259,7 +259,7 @@ class CounterController extends Controller
                 branch: $branch,
                 customer: $customer,
                 lines: $lines,
-                receivingBankAccountId: (int) ($data['receiving_bank_account_id'] ?? 0),
+                receivingBankAccountId: (int) ($data['receiving_bank_account_id'] ?? $this->upiIntents->enabledReceivingAccounts()->first()?->id ?? 0),
                 actor: $request->user(),
                 headerDiscount: (float) ($data['discount'] ?? 0),
                 shippingAmount: (float) ($data['shipping_amount'] ?? 0),

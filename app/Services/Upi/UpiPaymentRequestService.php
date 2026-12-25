@@ -47,7 +47,7 @@ class UpiPaymentRequestService
             ->where('is_active', true)
             ->whereHas('upiProfile', fn ($query) => $query->where('is_enabled', true))
             ->with('upiProfile')
-            ->ordered()
+            ->receivingOrdered()
             ->get();
     }
 
@@ -93,7 +93,7 @@ class UpiPaymentRequestService
 
         $account = $accountQuery
             ->whereHas('upiProfile', fn ($query) => $query->where('is_enabled', true))
-            ->ordered()
+            ->receivingOrdered()
             ->first();
 
         if ($account === null || $account->upiProfile === null || ! $account->upiProfile->is_enabled) {

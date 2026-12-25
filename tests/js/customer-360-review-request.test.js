@@ -137,4 +137,57 @@ describe('customer 360 send review popover', () => {
             expect(emailCall).toBeTruthy();
         });
     });
+
+    it('lets the agent switch Mumbai and Delhi Google review URLs', async () => {
+        document.body.innerHTML = `
+            <meta name="csrf-token" content="csrf-token">
+            <div class="c360-send-review">
+                <button type="button" data-c360-send-review data-review-links-url="https://desk.test/links" data-review-request-url="https://desk.test/requests">Send Review</button>
+                <div data-c360-send-review-panel></div>
+            </div>
+        `;
+
+        const clipboard = { writeText: vi.fn(async () => {}) };
+        const fetchImpl = vi.fn(async (url, options = {}) => {
+            if ((options.method || 'GET') === 'GET') {
+                return jsonResponse(productPayload({
+                    google_business: {
+                        url: 'https://ra8.in/mumbai',
+                        message: 'Please review us on Google: https://ra8.in/mumbai',
+                        recommended_branch: 'mumbai',
+                        mumbai_url: 'https://ra8.in/mumbai',
+                        delhi_url: 'https://ra8.in/delhi',
+                        mumbai_message: 'Please review us on Google: https://ra8.in/mumbai',
+                        delhi_message: 'Please review us on Google: https://ra8.in/delhi',
+                    },
+                }));
+            }
+
+            const body = JSON.parse(options.body);
+
+            return jsonResponse({
+                success: true,
+                channel: body.channel,
+                sent_label: 'Sent · 17:21',
+                message: body.google_branch === 'delhi'
+                    ? 'Please review us on Google: https://ra8.in/delhi'
+                    : 'Please review us on Google: https://ra8.in/mumbai',
+            });
+        });
+
+        bindSendReviewPopover(document.body, { fetchImpl, clipboard, openUrl: vi.fn() });
+        document.querySelector('[data-c360-send-review]').click();
+        await vi.waitFor(() => expect(document.querySelector('[data-review-google-switch="delhi"]')).not.toBeNull());
+
+        document.querySelector('[data-review-google-switch="delhi"]').click();
+        await vi.waitFor(() => expect(document.querySelector('[data-review-google-switch="delhi"]').className).toContain('btn-secondary'));
+
+        const googleCopy = [...document.querySelectorAll('[data-review-target="google"][data-review-channel="copy"]')][0];
+        googleCopy.click();
+        await vi.waitFor(() => {
+            expect(clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining('https://ra8.in/delhi'));
+            const post = fetchImpl.mock.calls.find((call) => JSON.parse(call[1]?.body || '{}').target === 'google');
+            expect(JSON.parse(post[1].body).google_branch).toBe('delhi');
+        });
+    });
 });
