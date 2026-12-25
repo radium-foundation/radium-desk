@@ -59,6 +59,40 @@ CSV);
         ]);
     }
 
+    public function test_short_io_export_format_with_short_url_column(): void
+    {
+        $path = $this->writeCsv(<<<'CSV'
+Short URL,Title,Original URL,Clicks,Conversions,Tags
+https://ra8.in/mumbai,Google Search,https://www.google.com/search?q=radium+box+mumbai+review,2031,,
+https://ra8.in/K,,https://www.radiumbox.com/product,276,,
+https://ra8.in/buy-mfs110,Title,https://www.radiumbox.com/product/mantra-mfs-100-usb-finger-print-scanner,,,
+https://ra8.in/,,shortio-bundle://01KG02Y6KFEFF1246F21DSSDE7,8744,,
+CSV);
+
+        $this->artisan('desk:import-short-io-csv', ['file' => $path, '--dry-run' => true])
+            ->expectsOutputToContain('skipped (empty slug or non-http Original URL)')
+            ->assertSuccessful();
+
+        $this->assertSame(0, ShortLink::query()->count());
+
+        $this->artisan('desk:import-short-io-csv', ['file' => $path])
+            ->assertSuccessful();
+
+        $this->assertSame(3, ShortLink::query()->count());
+        $this->assertDatabaseHas('short_links', [
+            'slug' => 'K',
+            'click_count' => 276,
+        ]);
+        $this->assertDatabaseHas('short_links', [
+            'slug' => 'mumbai',
+            'click_count' => 2031,
+        ]);
+        $this->assertDatabaseHas('short_links', [
+            'slug' => 'buy-mfs110',
+            'click_count' => 0,
+        ]);
+    }
+
     private function writeCsv(string $contents): string
     {
         $path = tempnam(sys_get_temp_dir(), 'short-io-');

@@ -1,3 +1,11 @@
+## 4.2.262 — 2026-12-25 — Short-io CSV import format & ra8 KVM8 preload (P13)
+
+- **Short links:** `desk:import-short-io-csv` reads Short-io exports (`Short URL`, `Original URL`, blank `Clicks`) — extracts slugs from full short URLs (case preserved, e.g. `K`), and skips root / `shortio-bundle://` rows as `skipped` (not errors).
+- **Ops:** KVM8 `radium_desk.short_links` loaded with all **26** production redirects from `ra8-short-io-links.csv`; pre-DNS `Host:` header checks pass on KVM8 LiteSpeed.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **Config:** `SHORT_LINK_ENABLED=false` until Owner DNS cutover to **`187.127.129.16`**.
+- Rollback target: **v4.2.261** / **`8796714aa`**.
+
 ## 4.2.261 — 2026-12-25 — Send UPI QR modal polish (P12)
 
 - **Send UPI QR:** Compact 2-column form layout and a clearer footer (full-width WhatsApp send, Download QR / Copy Message side by side).

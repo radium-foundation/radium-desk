@@ -42,7 +42,7 @@ class ImportShortIoCsvCommand extends Command
         $map = $this->headerMap($header);
         if ($map['slug'] === null || $map['target'] === null) {
             fclose($handle);
-            $this->error('CSV must include a path/slug column and an original URL column.');
+            $this->error('CSV must include a path/slug column (or Short URL) and an original URL column.');
 
             return self::FAILURE;
         }
@@ -61,13 +61,18 @@ class ImportShortIoCsvCommand extends Command
             }
 
             try {
-                $slug = $shortLinks->normalizeSlug((string) ($row[$map['slug']] ?? ''));
+                $slugRaw = (string) ($row[$map['slug']] ?? '');
+                $slug = $map['slugFromShortUrl']
+                    ? $this->slugFromShortUrl($slugRaw)
+                    : $shortLinks->normalizeSlug($slugRaw);
+                $slug = $shortLinks->normalizeSlug($slug);
                 $target = trim((string) ($row[$map['target']] ?? ''));
                 $title = $map['title'] !== null ? trim((string) ($row[$map['title']] ?? '')) : '';
-                $clicks = $map['clicks'] !== null ? (int) ($row[$map['clicks']] ?? 0) : 0;
+                $clicks = $this->parseClickCount($map['clicks'] !== null ? ($row[$map['clicks']] ?? '') : '');
 
-                if ($slug === '' || $target === '') {
+                if ($slug === '' || $target === '' || ! $this->isHttpTargetUrl($target)) {
                     $skipped++;
+                    $this->info('Row '.$rowNumber.': skipped (empty slug or non-http Original URL).');
 
                     continue;
                 }
@@ -122,7 +127,7 @@ class ImportShortIoCsvCommand extends Command
 
     /**
      * @param  list<string|null>  $header
-     * @return array{slug: ?int, target: ?int, title: ?int, clicks: ?int}
+     * @return array{slug: ?int, slugFromShortUrl: bool, target: ?int, title: ?int, clicks: ?int}
      */
     private function headerMap(array $header): array
     {
@@ -131,12 +136,38 @@ class ImportShortIoCsvCommand extends Command
             $normalized[$index] = strtolower(trim((string) $label));
         }
 
+        $slugColumn = $this->findColumn($normalized, ['short url', 'short_url', 'shorturl']);
+        $slugFromShortUrl = $slugColumn !== null;
+        if ($slugColumn === null) {
+            $slugColumn = $this->findColumn($normalized, ['path', 'slug']);
+        }
+
         return [
-            'slug' => $this->findColumn($normalized, ['path', 'slug']),
+            'slug' => $slugColumn,
+            'slugFromShortUrl' => $slugFromShortUrl,
             'target' => $this->findColumn($normalized, ['originalurl', 'original url', 'original_url', 'url', 'target']),
             'title' => $this->findColumn($normalized, ['title']),
             'clicks' => $this->findColumn($normalized, ['clicks', 'click count', 'totalclicks']),
         ];
+    }
+
+    private function slugFromShortUrl(string $shortUrl): string
+    {
+        $path = parse_url(trim($shortUrl), PHP_URL_PATH);
+
+        return is_string($path) ? ltrim($path, '/') : '';
+    }
+
+    private function isHttpTargetUrl(string $target): bool
+    {
+        return str_starts_with($target, 'http://') || str_starts_with($target, 'https://');
+    }
+
+    private function parseClickCount(mixed $value): int
+    {
+        $raw = trim((string) $value);
+
+        return $raw === '' ? 0 : max((int) $raw, 0);
     }
 
     /**
