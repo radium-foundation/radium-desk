@@ -171,6 +171,38 @@ const clearInlineError = () => {
     errorEl.classList.add('d-none');
 };
 
+const DEFAULT_UPI_PAYEE_NAME = 'Phil Technologies (P) Limited';
+
+export const buildCustomerPaymentMessage = ({
+    customerName = '',
+    amount = '',
+    orderId = '',
+    vpa = '',
+    payeeName = '',
+    publicRef = '',
+} = {}) => {
+    const name = String(customerName ?? '').trim();
+    const greeting = name !== '' ? `Hi ${name},` : 'Hi,';
+    const orderRaw = String(orderId ?? '').trim();
+    const amountLine =
+        orderRaw !== ''
+            ? `Please complete your payment of Rs ${amount} for Order ${orderRaw}:`
+            : `Please complete your payment of Rs ${amount}:`;
+    const payee = String(payeeName ?? '').trim() || DEFAULT_UPI_PAYEE_NAME;
+
+    return [
+        greeting,
+        amountLine,
+        '',
+        `UPI ID: ${vpa}`,
+        `Payee: ${payee}`,
+        `Reference: ${publicRef}`,
+        '',
+        'After paying, please share the payment screenshot or UTR number so we can confirm right away.',
+        '— Radium Box',
+    ].join('\n');
+};
+
 const createRequest = async (sendWhatsApp) => {
     validateSenderForm();
     const payload = collectFormPayload(sendWhatsApp);
@@ -409,14 +441,16 @@ const bindModalActions = () => {
                 return;
             }
             setActionButtonBusy(button, true, 'Copying…');
-            const text = [
-                'Radium · Phil Technologies',
-                `Amount: Rs ${lastRequest.amount}`,
-                `UPI ID: ${lastRequest.vpa}`,
-                `Reference: ${lastRequest.public_ref}`,
-            ].join('\n');
+            const text = buildCustomerPaymentMessage({
+                customerName: document.getElementById('upiQrCustomerName')?.value ?? '',
+                amount: lastRequest.amount,
+                orderId: document.getElementById('upiQrOrderId')?.value ?? '',
+                vpa: lastRequest.vpa,
+                payeeName: lastRequest.payee_name,
+                publicRef: lastRequest.public_ref,
+            });
             await navigator.clipboard.writeText(text);
-            showAppToast('UPI details copied.', { variant: 'success' });
+            showAppToast('Payment message copied.', { variant: 'success' });
         } catch (error) {
             showInlineError(error.message);
         } finally {

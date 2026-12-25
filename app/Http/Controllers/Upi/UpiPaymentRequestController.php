@@ -180,6 +180,7 @@ class UpiPaymentRequestController extends Controller
             'status_label' => $paymentRequest->status->label(),
             'amount' => (string) $paymentRequest->amount,
             'vpa' => $paymentRequest->vpa_snapshot,
+            'payee_name' => $paymentRequest->payee_name_snapshot,
             'customer_name' => $paymentRequest->customer_name,
             'customer_phone' => $paymentRequest->customer_phone,
             'expires_at' => $paymentRequest->expires_at?->toIso8601String(),

@@ -29,13 +29,33 @@ class UpiPaymentRequestService
      */
     public function receivingAccountsPayload(): array
     {
-        return $this->enabledReceivingAccounts()->map(fn (FinanceBankAccount $account) => [
-            'id' => $account->id,
-            'label' => trim((string) $account->bank_name)
-                .(trim((string) $account->account_name) !== '' ? ' · '.trim((string) $account->account_name) : '')
-                .' (•••• '.trim((string) $account->last_four).')',
-            'vpa' => $account->upiProfile?->vpa,
-        ])->values()->all();
+        return $this->enabledReceivingAccounts()
+            ->values()
+            ->map(function (FinanceBankAccount $account, int $index): array {
+                $bankName = trim((string) $account->bank_name);
+                $vpa = trim((string) ($account->upiProfile?->vpa ?? ''));
+                $payeeName = trim((string) ($account->upiProfile?->payee_name ?? ''));
+                if ($payeeName === '') {
+                    $payeeName = trim((string) $account->account_name);
+                }
+
+                if ($vpa !== '') {
+                    $label = $bankName.' · '.$vpa;
+                } else {
+                    $label = $bankName.($payeeName !== '' ? ' · '.$payeeName : '');
+                }
+
+                if ($index === 0) {
+                    $label .= ' (Primary)';
+                }
+
+                return [
+                    'id' => $account->id,
+                    'label' => $label,
+                    'vpa' => $account->upiProfile?->vpa,
+                ];
+            })
+            ->all();
     }
 
     /**

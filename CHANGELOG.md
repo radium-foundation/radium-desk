@@ -1,3 +1,11 @@
+## 4.2.261 — 2026-12-25 — Send UPI QR modal polish (P12)
+
+- **Send UPI QR:** Compact 2-column form layout and a clearer footer (full-width WhatsApp send, Download QR / Copy Message side by side).
+- **UPI:** Receiving account dropdown shows bank name and UPI VPA with a Primary badge on the first account (no masked last-four digits).
+- **Copy Message:** Copies a customer-ready payment note with UPI ID, payee, and reference for WhatsApp, email, or SMS.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.260** / **`fa2b7c727`**.
+
 ## 4.2.260 — 2026-12-25 — Self-hosted ra8 short links (P11)
 
 - **Short links:** Desk can host `ra8.in` redirects from a new `short_links` table, with admin create/edit, click counts, and Short-io CSV import. Public shortening stays off (`SHORT_LINK_ENABLED=false`) until the 27 imported links and DNS cutover.

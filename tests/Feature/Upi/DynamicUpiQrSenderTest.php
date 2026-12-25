@@ -193,10 +193,36 @@ class DynamicUpiQrSenderTest extends TestCase
             ]);
 
         $created->assertOk();
+        $created->assertJsonPath('request.payee_name', 'Phil Technologies');
         $this->assertDatabaseHas('upi_payment_requests', [
             'order_id' => $order->id,
             'customer_phone' => '9999999999',
         ]);
+    }
+
+    public function test_recent_endpoint_returns_vpa_labels_without_masked_digits(): void
+    {
+        $indusInd = FinanceBankAccount::query()->create([
+            'bank_name' => 'IndusInd Bank',
+            'account_name' => 'Phil Technologies',
+            'last_four' => '0000',
+            'is_active' => true,
+        ]);
+        FinanceBankAccountUpiProfile::query()->create([
+            'finance_bank_account_id' => $indusInd->id,
+            'vpa' => 'radium@upi',
+            'payee_name' => 'Phil Technologies',
+            'is_enabled' => true,
+        ]);
+
+        $recent = $this->actingAs($this->staff)
+            ->getJson(route('upi.payment-requests.recent', ['phone' => '9999999999']));
+
+        $recent->assertOk();
+        $labels = collect($recent->json('accounts'))->pluck('label')->all();
+        $this->assertContains('IndusInd Bank · radium@upi (Primary)', $labels);
+        $this->assertContains('HDFC Bank · 8434384343@upi', $labels);
+        $this->assertStringNotContainsString('••••', implode("\n", $labels));
     }
 
     public function test_store_returns_json_validation_error_when_amount_missing(): void
