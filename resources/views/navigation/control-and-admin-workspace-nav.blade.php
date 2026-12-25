@@ -145,6 +145,13 @@
         ];
     }
 
+    if ($isAdminTeam) {
+        $tabs['short_links'] = [
+            'label' => 'Short Links',
+            'url' => route('short-links.index'),
+        ];
+    }
+
     if (PlatformConfigurationAccess::canManage($user)) {
         $tabs['platform_configuration'] = [
             'label' => 'Platform Configuration',

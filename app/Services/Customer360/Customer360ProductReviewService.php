@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Notifications\NotificationCustomerContactResolver;
 use App\Services\Notifications\NotificationMailSender;
 use App\Services\RadiumBox\RadiumBoxReviewLinkClient;
+use App\Services\ShortLinks\ShortLinkService;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Log;
@@ -28,6 +29,7 @@ final class Customer360ProductReviewService
         private readonly NotificationMailSender $mailSender,
         private readonly ProductReviewStorefrontFallback $storefrontFallback,
         private readonly GoogleBusinessReviewLocator $googleLocator,
+        private readonly ShortLinkService $shortLinks,
     ) {}
 
     public function authorizedOrder(User $user, string $orderCode): Order
@@ -81,14 +83,17 @@ final class Customer360ProductReviewService
 
         foreach ($sourceProducts as $product) {
             $stamp = $sent['product:'.$product['product_id']] ?? null;
-            $message = $product['signed_review_url'] !== null
-                ? ProductReviewRequestMessage::forProduct($product['product_name'], (string) $order->order_id, $product['signed_review_url'])
+            $reviewUrl = $product['signed_review_url'] !== null
+                ? $this->shortLinks->shorten((string) $product['signed_review_url'], source: 'customer360_review')
+                : null;
+            $message = $reviewUrl !== null
+                ? ProductReviewRequestMessage::forProduct($product['product_name'], (string) $order->order_id, $reviewUrl)
                 : null;
 
             $products[] = [
                 'product_id' => $product['product_id'],
                 'product_name' => $product['product_name'],
-                'signed_review_url' => $product['signed_review_url'],
+                'signed_review_url' => $reviewUrl,
                 'review_submitted' => $product['review_submitted'],
                 'rating' => $product['rating'],
                 'message' => $message,
@@ -139,8 +144,9 @@ final class Customer360ProductReviewService
 
         $productId = trim((string) ($input['product_id'] ?? ''));
         $submittedUrl = trim((string) ($input['signed_review_url'] ?? ''));
+        $resolvedSubmittedUrl = $this->shortLinks->resolvePublicUrl($submittedUrl) ?? $submittedUrl;
 
-        if ($productId === '' || ! $this->allowlist->allows($submittedUrl)) {
+        if ($productId === '' || ! $this->allowlist->allows($resolvedSubmittedUrl)) {
             throw ValidationException::withMessages([
                 'signed_review_url' => 'The review link must be a RadiumBox product review URL.',
             ]);
@@ -174,7 +180,7 @@ final class Customer360ProductReviewService
             if (
                 $freshUrl !== null
                 && $this->allowlist->allows($freshUrl)
-                && $this->signedReviewUrlsReferToSameLink($submittedUrl, $freshUrl)
+                && $this->signedReviewUrlsReferToSameLink($resolvedSubmittedUrl, $freshUrl)
             ) {
                 $product = $candidate;
             }
@@ -194,7 +200,10 @@ final class Customer360ProductReviewService
             ]);
         }
 
-        $freshSignedReviewUrl = (string) $product['signed_review_url'];
+        $freshSignedReviewUrl = $this->shortLinks->shorten(
+            (string) $product['signed_review_url'],
+            source: 'customer360_review',
+        );
         $message = ProductReviewRequestMessage::forProduct($product['product_name'], (string) $order->order_id, $freshSignedReviewUrl);
         if (! ProductReviewRequestMessage::isPolicySafe($message)) {
             throw ValidationException::withMessages([

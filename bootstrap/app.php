@@ -12,6 +12,7 @@ use App\Http\Middleware\EnforceHumanInactivityTimeout;
 use App\Http\Middleware\EnsurePreShipmentCancellationEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureUserIsSuperadmin;
+use App\Http\Middleware\IsolateShortLinkDomain;
 use App\Http\Middleware\MarkSessionStatusProbe;
 use App\Http\Middleware\RequirePendingAutoLeaveExplanation;
 use App\Http\Middleware\SetAuthenticatedHtmlCacheControl;
@@ -54,6 +55,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'hardware.rows.guard' => ThrottleHardwareDashboardRows::class,
         ]);
 
+        $middleware->prepend(IsolateShortLinkDomain::class);
         $middleware->appendToGroup('web', EnforceHumanInactivityTimeout::class);
         $middleware->appendToGroup('web', TrackTeamMemberActivity::class);
         $middleware->appendToGroup('web', SetAuthenticatedHtmlCacheControl::class);

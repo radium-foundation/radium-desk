@@ -88,6 +88,10 @@
         <env name="TODO_NUDGE_COOLDOWN_MINUTES" value="120" force="true"/>
         <env name="TODO_UNSTARTED_ESCALATION_HOURS" value="4" force="true"/>
         <env name="TODO_OVERDUE_ESCALATION_HOURS" value="24" force="true"/>
+        <env name="SHORT_LINK_ENABLED" value="false" force="true"/>
+        <env name="SHORT_LINK_DOMAIN" value="ra8.in" force="true"/>
+        <env name="SHORT_LINK_SCHEME" value="https" force="true"/>
+        <env name="SHORT_LINK_ROOT_REDIRECT_URL" value="https://radiumbox.com" force="true"/>
     </php>
     <extensions>
         <bootstrap class="Tests\Support\PhpunitProgressExtension"/>
