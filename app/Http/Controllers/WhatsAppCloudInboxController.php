@@ -11,6 +11,7 @@ use App\Models\WhatsAppThreadNote;
 use App\Services\Inbox\InboxLiveBroadcastService;
 use App\Services\Realtime\RealtimeRuntimeConfig;
 use App\Services\RemarkService;
+use App\Services\ShortLinks\ShortLinkService;
 use App\Services\ServiceCaseAssignmentService;
 use App\Services\Storage\CloudflareR2Client;
 use App\Services\WhatsAppCloud\WhatsAppCloudClient;
@@ -41,6 +42,7 @@ class WhatsAppCloudInboxController extends Controller
         private readonly InboxListPartialRenderer $listPartialRenderer,
         private readonly RealtimeRuntimeConfig $realtimeRuntime,
         private readonly InboxReplyTranslateComposer $inboxReplyTranslateComposer,
+        private readonly ShortLinkService $shortLinkService,
     ) {}
 
     public function index(Request $request): View|HttpResponse
@@ -164,10 +166,20 @@ class WhatsAppCloudInboxController extends Controller
                 ->withErrors(['body' => $message]);
         }
 
+        $body = $validated['body'];
+        try {
+            $body = $this->shortLinkService->shortenUrlsInText($body, 'whatsapp_agent_reply');
+        } catch (Throwable $shortenException) {
+            Log::warning('whatsapp_agent_reply_shorten_failed', [
+                'wa_id' => $waId,
+                'message' => $shortenException->getMessage(),
+            ]);
+        }
+
         try {
             $this->whatsAppCloudClient->sendText(
                 $waId,
-                $validated['body'],
+                $body,
                 sentByUserId: $request->user()?->id,
                 preserveWaId: true,
             );

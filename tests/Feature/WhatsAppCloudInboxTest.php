@@ -554,8 +554,9 @@ class WhatsAppCloudInboxTest extends TestCase
         $open->assertSee('id="waComposerBoot"', false);
         $open->assertSee('Type a reply…  /', false);
         $open->assertSee('"shortcut":"order"', false);
-        $open->assertSee('"name":"hello_world"', false);
-        $open->assertSee('id="waTemplatesBtn"', false);
+        $open->assertSee('id="waQuickRepliesBtn"', false);
+        $open->assertSee('id="waUpiQrBtn"', false);
+        $open->assertDontSee('id="waTemplatesBtn"', false);
         $open->assertSee('"mediaUrl":', false);
         $open->assertDontSee('const mediaUrl', false);
 
@@ -566,6 +567,9 @@ class WhatsAppCloudInboxTest extends TestCase
         $closed->assertOk();
         $closed->assertSee('24-hour free reply window has expired.', false);
         $closed->assertSee('id="waTemplatesExpiredBtn"', false);
+        $closed->assertSee('id="waTemplatesBtn"', false);
+        $closed->assertSee('id="waUpiQrBtn"', false);
+        $closed->assertDontSee('id="waQuickRepliesBtn"', false);
         $closed->assertSee('Send a Template', false);
     }
 
@@ -701,7 +705,10 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $response = $this->actingAs($user)->postJson(
             route('whatsapp-cloud.threads.template', self::WA_ID),
-            ['template_name' => 'hello_world', 'parameters' => []],
+            [
+                'template_name' => 'request_serial_number',
+                'parameters' => ['Template Cust', 'MFS 110', 'RD-TPL-CTX'],
+            ],
         );
 
         $response->assertOk();
@@ -815,7 +822,10 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $response = $this->actingAs($user)->postJson(
             route('whatsapp-cloud.threads.template', self::WA_ID),
-            ['template_name' => 'hello_world', 'parameters' => []],
+            [
+                'template_name' => 'request_serial_number',
+                'parameters' => ['Customer', 'MFS 110', 'RD-999'],
+            ],
         );
 
         $response->assertUnprocessable();
@@ -1813,8 +1823,8 @@ class WhatsAppCloudInboxTest extends TestCase
 
         $this->actingAs($agent)
             ->postJson(route('whatsapp-cloud.threads.template', self::WA_ID), [
-                'template_name' => 'hello_world',
-                'parameters' => [],
+                'template_name' => 'request_serial_number',
+                'parameters' => ['Agent Note Cust', 'MFS 110', 'RD-AGENT'],
             ])
             ->assertOk()
             ->assertJsonPath('ok', true);

@@ -1,3 +1,11 @@
+## 4.2.273 — 2026-12-26 — WhatsApp quick replies, agent URL shortening & 24h composer gate (P35)
+
+- **WhatsApp quick replies:** Real newline breaks in `config/whatsapp_cloud.php`; apex `radiumbox.com` URLs; removed legacy `/upi-bank` quick replies and `hello_world` from the local template picker (Meta-approved templates unchanged).
+- **Agent replies:** `WhatsAppCloudInboxController::reply()` shortens URLs via `ShortLinkService` (reuses static slugs such as `F3em`) with safe fallback on failure.
+- **WhatsApp Inbox UI:** Inside the 24h window show **Quick Replies** + **₹ UPI QR** only; outside 24h show **Templates** + **₹** (slash quick-reply autocomplete disabled when expired).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.272** / **`69603ea2c`**.
+
 ## 4.2.272 — 2026-12-26 — WhatsApp UPI QR phone prefill & top-bar Send UPI QR (P34)
 
 - **WhatsApp Inbox:** `₹` UPI QR button prefills customer name and phone from thread boot (`customerPhone` / `waId` / `contactName`); no immediate 422 when opening the modal.

@@ -110,6 +110,7 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
     composer.dataset.waComposerBound = '1';
 
     const boot = readComposerBoot(pageRoot);
+    const withinWindow = Boolean(boot.withinWindow);
     initUpiQrSender();
     const upiQrBtn = pageRoot.querySelector('#waUpiQrBtn');
     upiQrBtn?.addEventListener('click', () => {
@@ -289,7 +290,7 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
     };
 
     const renderSlashMenu = (filter) => {
-        if (!slashMenu || !(textarea instanceof HTMLTextAreaElement)) {
+        if (!withinWindow || !slashMenu || !(textarea instanceof HTMLTextAreaElement)) {
             return;
         }
 
@@ -400,6 +401,10 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
     };
 
     const openTemplatesFromUi = () => {
+        if (withinWindow) {
+            return;
+        }
+
         closeQuickPopover();
         closeSlashMenu();
         openTemplatesPanel();
@@ -407,6 +412,12 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
 
     listen(textarea, 'input', () => {
         if (!(textarea instanceof HTMLTextAreaElement)) {
+            return;
+        }
+
+        if (!withinWindow) {
+            closeSlashMenu();
+
             return;
         }
 
@@ -467,7 +478,7 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
     });
 
     listen(pageRoot.querySelector('#waQuickRepliesBtn'), 'click', () => {
-        if (!quickPopover) {
+        if (!withinWindow || !quickPopover) {
             return;
         }
 
