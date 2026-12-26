@@ -32,6 +32,7 @@ class SupplierInvoiceController extends Controller
     {
         $invoices = SupplierInvoice::query()
             ->with(['vendor', 'purchaseOrder'])
+            ->withCount('documents')
             ->when($request->filled('q'), function ($query) use ($request) {
                 $search = $request->string('q')->trim()->toString();
                 $query->where('supplier_invoice_number', 'like', '%'.$search.'%');

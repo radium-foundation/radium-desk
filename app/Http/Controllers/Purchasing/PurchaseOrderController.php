@@ -32,6 +32,7 @@ class PurchaseOrderController extends Controller
     {
         $orders = PurchaseOrder::query()
             ->with(['vendor', 'branch'])
+            ->withCount('supplierInvoices')
             ->when($request->filled('q'), fn ($q) => $q->where('po_number', 'like', '%'.$request->string('q')->trim().'%'))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
             ->when($request->filled('vendor_id'), fn ($q) => $q->where('vendor_id', $request->integer('vendor_id')))

@@ -3,13 +3,13 @@
 @section('title', $purchaseOrder->po_number)
 
 @section('content')
-    <div class="mb-4 d-flex justify-content-between flex-wrap gap-2">
+    <div class="mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
             <p class="text-muted small text-uppercase fw-semibold mb-1">Purchasing</p>
             <h1 class="h3 mb-1">{{ $purchaseOrder->po_number }}</h1>
             <p class="text-muted mb-0">{{ $purchaseOrder->vendor->business_name }} · {{ $purchaseOrder->status->label() }}</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
             @if($purchaseOrder->status->value === 'draft')
                 @can(\Database\Seeders\RolePermissionSeeder::PERMISSION_PURCHASE_EDIT)
                     <form method="POST" action="{{ route('purchasing.purchase-orders.send', $purchaseOrder) }}">@csrf<button class="btn btn-primary">Release PO</button></form>
