@@ -19,6 +19,68 @@ class HardwareInclusiveGstReconcilerTest extends TestCase
         $this->reconciler = new HardwareInclusiveGstReconciler;
     }
 
+    public function test_rbp3793_one_paisa_inclusive_three_paisa_exclusive_projects_from_gross(): void
+    {
+        $result = $this->reconciler->reconcile($this->item([
+            'gst_percentage' => null,
+            'taxable_value' => 677.10,
+            'tax_total' => 121.91,
+            'line_total' => 799.00,
+        ]));
+
+        $this->assertSame(18.0, $result->gstPercentage);
+        $this->assertSame(677.12, $result->taxableValue);
+        $this->assertSame(121.88, $result->taxTotal);
+        $this->assertSame(799.00, $result->lineTotal);
+        $this->assertSame(79900, (int) round($result->taxableValue * 100) + (int) round($result->taxTotal * 100));
+    }
+
+    public function test_four_paisa_exclusive_drift_with_eighteen_point_oh_one_percent_derives_eighteen(): void
+    {
+        $result = $this->reconciler->reconcile($this->item([
+            'gst_percentage' => null,
+            'taxable_value' => 1000.00,
+            'tax_total' => 180.04,
+            'line_total' => 1180.04,
+        ]));
+
+        $this->assertSame(18.0, $result->gstPercentage);
+        $this->assertSame(1000.03, $result->taxableValue);
+        $this->assertSame(180.01, $result->taxTotal);
+        $this->assertSame(1180.04, $result->lineTotal);
+        $this->assertSame(118004, (int) round($result->taxableValue * 100) + (int) round($result->taxTotal * 100));
+    }
+
+    public function test_exclusive_drift_beyond_tolerance_fails_closed(): void
+    {
+        try {
+            $this->reconciler->reconcile($this->item([
+                'gst_percentage' => null,
+                'taxable_value' => 677.08,
+                'tax_total' => 121.94,
+                'line_total' => 799.00,
+            ]));
+            $this->fail('Expected exclusive drift beyond tolerance to fail closed.');
+        } catch (ValidationException $exception) {
+            $this->assertSame([GstSplitService::TAX_MISMATCH], $exception->errors()['gst'] ?? []);
+        }
+    }
+
+    public function test_inclusive_drift_beyond_tolerance_fails_closed(): void
+    {
+        try {
+            $this->reconciler->reconcile($this->item([
+                'gst_percentage' => null,
+                'taxable_value' => 1000.00,
+                'tax_total' => 180.00,
+                'line_total' => 1180.04,
+            ]));
+            $this->fail('Expected inclusive drift beyond tolerance to fail closed.');
+        } catch (ValidationException $exception) {
+            $this->assertSame([GstSplitService::TAX_MISMATCH], $exception->errors()['gst'] ?? []);
+        }
+    }
+
     public function test_qty_one_inclusive_2499_keeps_stored_taxable_and_gst(): void
     {
         $result = $this->reconciler->reconcile($this->item([
