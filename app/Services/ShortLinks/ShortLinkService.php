@@ -11,6 +11,8 @@ use Throwable;
 
 class ShortLinkService
 {
+    public const RADIUMBOX_APEX_HOST = 'radiumbox.com';
+
     public const SLUG_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ';
 
     public const SLUG_LENGTH = 4;
@@ -241,7 +243,39 @@ class ShortLinkService
             throw new InvalidArgumentException('The target URL is invalid.');
         }
 
-        return $targetUrl;
+        return $this->normalizeRadiumBoxWwwToApex($targetUrl);
+    }
+
+    public function targetUrlUsesWwwRadiumBoxHost(string $targetUrl): bool
+    {
+        $parts = parse_url(trim($targetUrl));
+
+        if (! is_array($parts)) {
+            return false;
+        }
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        return $host === 'www.'.self::RADIUMBOX_APEX_HOST;
+    }
+
+    public function normalizeRadiumBoxWwwToApex(string $targetUrl): string
+    {
+        $targetUrl = trim($targetUrl);
+        $parts = parse_url($targetUrl);
+
+        if (! is_array($parts)) {
+            return $targetUrl;
+        }
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if ($host !== 'www.'.self::RADIUMBOX_APEX_HOST) {
+            return $targetUrl;
+        }
+
+        $parts['host'] = self::RADIUMBOX_APEX_HOST;
+
+        return $this->composeUrl($parts);
     }
 
     public function normalizeSlug(string $slug): string
@@ -390,6 +424,7 @@ class ShortLinkService
 
     private function normalizeTargetUrl(string $targetUrl): string
     {
+        $targetUrl = $this->normalizeRadiumBoxWwwToApex($targetUrl);
         $parts = parse_url(trim($targetUrl));
         if (! is_array($parts)) {
             return trim($targetUrl);
@@ -402,5 +437,20 @@ class ShortLinkService
         $fragment = isset($parts['fragment']) ? '#'.$parts['fragment'] : '';
 
         return $scheme.'://'.$host.$path.$query.$fragment;
+    }
+
+    /**
+     * @param  array{scheme?: string, host?: string, port?: int, path?: string, query?: string, fragment?: string}  $parts
+     */
+    private function composeUrl(array $parts): string
+    {
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = (string) ($parts['host'] ?? '');
+        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+        $path = (string) ($parts['path'] ?? '');
+        $query = isset($parts['query']) ? '?'.$parts['query'] : '';
+        $fragment = isset($parts['fragment']) ? '#'.$parts['fragment'] : '';
+
+        return $scheme.'://'.$host.$port.$path.$query.$fragment;
     }
 }

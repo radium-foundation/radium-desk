@@ -133,13 +133,13 @@
                         </a>
                     @endforeach
                 </nav>
-                @if(auth()->user()?->hasRole(\Database\Seeders\RolePermissionSeeder::ROLE_SUPERADMIN))
+                @can(\Database\Seeders\RolePermissionSeeder::PERMISSION_WHATSAPP_AUTO_REPLIES_MANAGE)
                     <div class="px-2 pb-2">
                         <a href="{{ route('whatsapp-cloud.auto-replies.index') }}" class="btn btn-sm btn-outline-secondary">
                             Q&A Auto-Replies
                         </a>
                     </div>
-                @endif
+                @endcan
                 <div class="wa-inbox-filter-row wa-inbox-filter-row--compact" id="waInboxFilterRow">
                     <button type="button"
                             class="wa-inbox-filter-icon-btn {{ $searchExpanded ? 'is-active' : '' }}"

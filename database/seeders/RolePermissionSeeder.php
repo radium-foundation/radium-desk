@@ -107,6 +107,9 @@ class RolePermissionSeeder extends Seeder
 
     public const PERMISSION_EMAIL_INTAKE_MANAGE = 'email-intake.manage';
 
+    /** WhatsApp Inbox Q&A auto-reply rules (CRUD, approval, dry-test). */
+    public const PERMISSION_WHATSAPP_AUTO_REPLIES_MANAGE = 'whatsapp.auto-replies.manage';
+
     /** Record Finance-verified external wallet reverse → restore commercial service. */
     public const PERMISSION_COMMERCIAL_SERVICE_RESTORE = 'commercial.service.restore';
 
@@ -833,6 +836,7 @@ class RolePermissionSeeder extends Seeder
             self::PERMISSION_EMAIL_REPLY,
             self::PERMISSION_EMAIL_INTAKE_VIEW,
             self::PERMISSION_EMAIL_INTAKE_MANAGE,
+            self::PERMISSION_WHATSAPP_AUTO_REPLIES_MANAGE,
             self::PERMISSION_COMMERCIAL_SERVICE_RESTORE,
             self::PERMISSION_REFUNDS_REVOKE,
             self::PERMISSION_REFUNDS_REROUTE_EXECUTION_METHOD,

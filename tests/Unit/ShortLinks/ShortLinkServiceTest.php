@@ -22,6 +22,31 @@ class ShortLinkServiceTest extends TestCase
         $this->assertSame(0, ShortLink::query()->count());
     }
 
+    public function test_www_radiumbox_urls_normalize_to_apex_on_shorten_and_upsert(): void
+    {
+        config(['short_links.enabled' => true]);
+        $service = app(ShortLinkService::class);
+
+        $www = 'https://www.radiumbox.com/download?ref=wa';
+        $apex = 'https://radiumbox.com/download?ref=wa';
+
+        $short = $service->shorten($www, source: 'test');
+        $this->assertStringStartsWith('https://ra8.in/', $short);
+        $this->assertDatabaseHas('short_links', [
+            'target_url' => $apex,
+        ]);
+
+        $link = $service->upsert([
+            'slug' => 'F3em',
+            'target_url' => $www,
+            'source' => 'manual',
+            'is_static' => true,
+        ]);
+
+        $this->assertSame($apex, $link->target_url);
+        $this->assertSame($service->hashTargetUrl($apex), $link->target_url_hash);
+    }
+
     public function test_deduplicates_by_target_url_hash_when_enabled(): void
     {
         config(['short_links.enabled' => true]);
