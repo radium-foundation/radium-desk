@@ -450,6 +450,74 @@ final class HardwareSupportOrderIdentitySyncService
         return false;
     }
 
+    /**
+     * @param  list<array{serial_number: string, disposition: string}>  $releasedSerials
+     */
+    public function recordReturnSerialReleasedRemark(
+        Incident $incident,
+        User $actor,
+        array $releasedSerials,
+        ?string $note,
+        bool $isRto,
+    ): void {
+        if ($releasedSerials === []) {
+            return;
+        }
+
+        $parts = [];
+        foreach ($releasedSerials as $row) {
+            $serial = trim((string) ($row['serial_number'] ?? ''));
+            $disposition = trim((string) ($row['disposition'] ?? ''));
+            if ($serial === '') {
+                continue;
+            }
+            $parts[] = $disposition !== ''
+                ? "{$serial} -> {$disposition}"
+                : $serial;
+        }
+        if ($parts === []) {
+            return;
+        }
+
+        $prefix = $isRto ? 'RTO return received.' : 'Return received.';
+        $body = $prefix.' Released serial'.(count($parts) > 1 ? 's' : '').' '.implode(', ', $parts).'.';
+        $actorName = trim((string) ($actor->name ?? ''));
+        if ($actorName !== '') {
+            $body .= ' By '.$actorName.'.';
+        }
+        $cleanNote = trim((string) $note);
+        if ($cleanNote !== '') {
+            $body .= ' Note: '.$cleanNote;
+        }
+
+        $this->createDedupedSystemRemark(
+            incident: $incident,
+            actor: $actor,
+            body: $body,
+            systemSource: 'hardware_return_serial_released',
+        );
+    }
+
+    public function recordPostRtoNoReshipCloseRemark(
+        Incident $incident,
+        User $actor,
+        string $closeReason,
+    ): void {
+        $reason = trim($closeReason);
+        $body = 'RTO closed without reship'.($reason !== '' ? ': '.$reason : '').'.';
+        $actorName = trim((string) ($actor->name ?? ''));
+        if ($actorName !== '') {
+            $body .= ' By '.$actorName.'.';
+        }
+
+        $this->createDedupedSystemRemark(
+            incident: $incident,
+            actor: $actor,
+            body: $body,
+            systemSource: 'hardware_post_rto_no_reship',
+        );
+    }
+
     public function recordPostRtoReplacementRemark(
         Incident $incident,
         User $actor,
@@ -460,6 +528,20 @@ final class HardwareSupportOrderIdentitySyncService
             ? "Post-RTO replacement serial {$replacementSerial} allocated (replaced RTO serial {$previousSerial})"
             : "Post-RTO replacement serial {$replacementSerial} allocated";
 
+        $this->createDedupedSystemRemark(
+            incident: $incident,
+            actor: $actor,
+            body: $body,
+            systemSource: 'hardware_post_rto_replacement',
+        );
+    }
+
+    private function createDedupedSystemRemark(
+        Incident $incident,
+        User $actor,
+        string $body,
+        string $systemSource,
+    ): void {
         $exists = Remark::query()
             ->where('remarkable_type', $incident->getMorphClass())
             ->where('remarkable_id', $incident->id)
@@ -475,7 +557,7 @@ final class HardwareSupportOrderIdentitySyncService
             actor: $actor,
             body: $body,
             origin: RemarkOrigin::System,
-            systemSource: 'hardware_post_rto_replacement',
+            systemSource: $systemSource,
         );
     }
 }

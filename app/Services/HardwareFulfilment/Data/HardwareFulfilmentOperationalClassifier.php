@@ -12,6 +12,7 @@ use App\Models\HardwareFulfilment;
 use App\Models\Order;
 use App\Services\HardwareFulfilment\HardwareFulfilmentEligibility;
 use App\Services\HardwareFulfilment\HardwarePhysicalStockCommitment;
+use App\Services\HardwareFulfilment\HardwarePostRtoActionEligibility;
 use App\Services\HardwareFulfilment\HardwareSkuMapService;
 use App\Services\Shipping\ShiprocketTrackingNormalizer;
 use App\Services\StatutoryInvoice\BuyerGstin;
@@ -348,6 +349,15 @@ final class HardwareFulfilmentOperationalClassifier
                     'View',
                     null,
                     HardwareAwaitingFulfilmentReason::ProductMappingRequired->label(),
+                ];
+            }
+
+            if (app(HardwarePostRtoActionEligibility::class)->isEligible($fulfilment)) {
+                return [
+                    HardwareFulfilmentOperationalStage::BlockedReview,
+                    'Post-RTO Action',
+                    'hardware-post-rto-actions',
+                    'Post-RTO Pending',
                 ];
             }
 

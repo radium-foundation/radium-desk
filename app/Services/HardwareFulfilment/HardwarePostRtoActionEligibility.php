@@ -46,6 +46,45 @@ final class HardwarePostRtoActionEligibility
     }
 
     /**
+     * Standalone refund after RTO return processing: verified courier RTO plus return serial release, zero active serials.
+     */
+    public function qualifiesReturnedRtoForStandaloneRefund(HardwareFulfilment $fulfilment): bool
+    {
+        if ($this->hasActiveAllocatedSerials($fulfilment)) {
+            return false;
+        }
+
+        if (! $this->hasReturnSerialReleaseEvent($fulfilment)) {
+            return false;
+        }
+
+        return $this->hasVerifiedShipmentRtoEvidence($fulfilment);
+    }
+
+    public function hasReturnSerialReleaseEvent(HardwareFulfilment $fulfilment): bool
+    {
+        $fulfilment->loadMissing('events');
+
+        if ($fulfilment->relationLoaded('events')) {
+            foreach ($fulfilment->events as $event) {
+                if (($event->payload['reason'] ?? null) === HardwareReturnSerialReleaseService::EVENT_REASON) {
+                    return true;
+                }
+            }
+        }
+
+        return HardwareFulfilmentEvent::query()
+            ->where('hardware_fulfilment_id', $fulfilment->id)
+            ->where('payload->reason', HardwareReturnSerialReleaseService::EVENT_REASON)
+            ->exists();
+    }
+
+    public function hasVerifiedShipmentRtoEvidence(HardwareFulfilment $fulfilment): bool
+    {
+        return $this->shipmentIndicatesRto($fulfilment);
+    }
+
+    /**
      * @return Collection<int, HardwareFulfilmentSerial>
      */
     public function activeAllocatedSerials(HardwareFulfilment $fulfilment): Collection
@@ -94,14 +133,11 @@ final class HardwarePostRtoActionEligibility
 
     private function hasRtoEvidence(HardwareFulfilment $fulfilment): bool
     {
-        if ($this->shipmentIndicatesRto($fulfilment)) {
+        if ($this->hasVerifiedShipmentRtoEvidence($fulfilment)) {
             return true;
         }
 
-        return HardwareFulfilmentEvent::query()
-            ->where('hardware_fulfilment_id', $fulfilment->id)
-            ->where('payload->reason', HardwareReturnSerialReleaseService::EVENT_REASON)
-            ->exists();
+        return $this->hasReturnSerialReleaseEvent($fulfilment);
     }
 
     private function shipmentIndicatesRto(HardwareFulfilment $fulfilment): bool

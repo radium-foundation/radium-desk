@@ -4,6 +4,7 @@ namespace App\Services\HardwareFulfilment;
 
 use App\Enums\HardwareFulfilmentState;
 use App\Models\HardwareFulfilment;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogService;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,8 @@ final class HardwarePostRtoNoReshipCloseService
         private readonly HardwarePostRtoActionEligibility $eligibility,
         private readonly HardwareFulfilmentWorkflowService $workflow,
         private readonly AuditLogService $audit,
+        private readonly HardwareFulfilmentServiceCaseSyncService $serviceCaseSync,
+        private readonly HardwareSupportOrderIdentitySyncService $supportOrderIdentitySync,
     ) {}
 
     public function close(User $actor, HardwareFulfilment $fulfilment, string $reason): HardwareFulfilment
@@ -76,7 +79,25 @@ final class HardwarePostRtoNoReshipCloseService
                 ],
             );
 
+            $this->syncSupportCaseRemarksAfterClose($actor, $closed, $reason);
+
             return $closed->fresh() ?? $closed;
         });
+    }
+
+    private function syncSupportCaseRemarksAfterClose(User $actor, HardwareFulfilment $fulfilment, string $reason): void
+    {
+        $supportOrder = $this->serviceCaseSync->resolveSupportOrder($fulfilment);
+        if (! $supportOrder instanceof Order) {
+            return;
+        }
+
+        foreach ($this->supportOrderIdentitySync->openIncidentsForOrder($supportOrder) as $incident) {
+            $this->supportOrderIdentitySync->recordPostRtoNoReshipCloseRemark(
+                incident: $incident,
+                actor: $actor,
+                closeReason: $reason,
+            );
+        }
     }
 }

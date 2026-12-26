@@ -1,3 +1,11 @@
+## 4.2.270 — 2026-12-26 — Post-RTO service case timeline, refund gate, and dashboard status (P32)
+
+- **Hardware post-RTO:** Return serial release and close-without-reship now post deduped System Remarks on linked open service cases (same pattern as replacement close).
+- **Refunds:** Standalone `RefundRequest` allowed for shipped/synced, `RtoClosedNoReship`, and RTO fulfilments after verified courier RTO plus return serial release (unblocks orders such as **RBP3261**).
+- **Hardware ops queue:** Fulfilments awaiting post-RTO resolution show **Post-RTO Pending** / **Post-RTO Action** instead of **Awaiting Serial** / **Allocate Serial**.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.269** / **`bbaafb6e6`**.
+
 ## 4.2.269 — 2026-12-26 — Short-link apex normalization & WhatsApp auto-reply access (P30)
 
 - **Short links:** `ShortLinkService` rewrites `www.radiumbox.com` targets to apex on `shorten()` / `upsert()`; new `short-links:normalize-radiumbox-apex` backfills existing rows (one-hop redirects on `ra8.in` slugs such as `F3em`).

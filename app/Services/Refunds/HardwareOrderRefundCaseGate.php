@@ -6,6 +6,7 @@ use App\Enums\HardwareFulfilmentState;
 use App\Models\CommerceOrder;
 use App\Models\HardwareFulfilment;
 use App\Models\Order;
+use App\Services\HardwareFulfilment\HardwarePostRtoActionEligibility;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -85,7 +86,7 @@ final class HardwareOrderRefundCaseGate
         $sourceId = strtoupper(trim((string) $order->order_id));
 
         return HardwareFulfilment::query()
-            ->with('commerceOrder')
+            ->with(['commerceOrder', 'shipment', 'serials', 'events'])
             ->where(function ($query) use ($order, $sourceId): void {
                 $query->where('support_order_id', $order->id);
                 if ($sourceId !== '') {
@@ -97,12 +98,26 @@ final class HardwareOrderRefundCaseGate
 
     private function hasShippedFulfilment(Order $order): bool
     {
+        $postRto = app(HardwarePostRtoActionEligibility::class);
+
         return $this->linkedFulfilments($order)->contains(
-            fn (HardwareFulfilment $fulfilment): bool => in_array($fulfilment->state, [
-                HardwareFulfilmentState::Shipped,
-                HardwareFulfilmentState::Synced,
-            ], true),
+            fn (HardwareFulfilment $fulfilment): bool => $this->fulfilmentAllowsStandaloneRefund($fulfilment, $postRto),
         );
+    }
+
+    private function fulfilmentAllowsStandaloneRefund(
+        HardwareFulfilment $fulfilment,
+        HardwarePostRtoActionEligibility $postRto,
+    ): bool {
+        if (in_array($fulfilment->state, [
+            HardwareFulfilmentState::Shipped,
+            HardwareFulfilmentState::Synced,
+            HardwareFulfilmentState::RtoClosedNoReship,
+        ], true)) {
+            return true;
+        }
+
+        return $postRto->qualifiesReturnedRtoForStandaloneRefund($fulfilment);
     }
 
     private function alreadyStoppedBeforeShipment(Order $order): bool
