@@ -274,7 +274,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->middleware('throttle:30,1')
         ->name('whatsapp-cloud.contacts.unlink');
 
-    Route::middleware('superadmin')->prefix('whatsapp-inbox/auto-replies')->name('whatsapp-cloud.auto-replies.')->group(function () {
+    Route::middleware('permission:'.RolePermissionSeeder::PERMISSION_WHATSAPP_AUTO_REPLIES_MANAGE)
+        ->prefix('whatsapp-inbox/auto-replies')
+        ->name('whatsapp-cloud.auto-replies.')
+        ->group(function () {
         Route::get('/', [WhatsAppAutoReplyRuleController::class, 'index'])->name('index');
         Route::post('/', [WhatsAppAutoReplyRuleController::class, 'store'])->name('store');
         Route::post('/test', [WhatsAppAutoReplyRuleController::class, 'test'])

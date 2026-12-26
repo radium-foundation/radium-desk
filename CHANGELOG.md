@@ -1,3 +1,10 @@
+## 4.2.269 — 2026-12-26 — Short-link apex normalization & WhatsApp auto-reply access (P30)
+
+- **Short links:** `ShortLinkService` rewrites `www.radiumbox.com` targets to apex on `shorten()` / `upsert()`; new `short-links:normalize-radiumbox-apex` backfills existing rows (one-hop redirects on `ra8.in` slugs such as `F3em`).
+- **WhatsApp Q&A admin:** `/whatsapp-inbox/auto-replies` gated by `whatsapp.auto-replies.manage`; inbox link uses `@can`; `whatsapp:auto-replies-access --grant` / `--revoke` for temporary full access (e.g. Dileep #4, Shubhanshi #6).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.268** / **`f9bee2078`**.
+
 ## 4.2.268 — 2026-12-26 — Hardware inclusive GST rounding for invoice issuance (P28)
 
 - **Hardware invoices:** `HardwareInclusiveGstReconciler` tolerates up to **2 paisa** inclusive drift and **5 paisa** exclusive drift when projecting GST from authoritative `line_total`, and derives legal slabs when `tax ÷ taxable` is within **0.10%** (unblocks **RBP3793** / SKU 342).

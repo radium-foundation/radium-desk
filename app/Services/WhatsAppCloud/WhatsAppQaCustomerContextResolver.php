@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 
 class WhatsAppQaCustomerContextResolver
 {
-    public const DRIVER_URL = 'https://www.radiumbox.com/download';
+    public const DRIVER_URL = 'https://radiumbox.com/download';
 
     public function __construct(
         private readonly WhatsAppCloudCustomerPhoneMatcher $phoneMatcher,
