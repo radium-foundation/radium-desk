@@ -32,8 +32,11 @@ use App\Models\Remark;
 use App\Models\Shipment;
 use App\Models\StatutoryInvoice;
 use App\Models\User;
+use App\Enums\HardwareFulfilmentOperationalStage;
+use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalClassifier;
 use App\Services\HardwareFulfilment\HardwareFulfilmentEligibility;
 use App\Services\HardwareFulfilment\HardwareNeedsActionSqlQuery;
+use App\Services\HardwareFulfilment\HardwareShipmentEligibility;
 use App\Services\HardwareFulfilment\HardwarePostRtoNoReshipCloseService;
 use App\Services\HardwareFulfilment\HardwarePostRtoReplacementCloseService;
 use App\Services\Inventory\InventoryStockService;
@@ -239,6 +242,53 @@ class HardwarePostRtoActionsTest extends TestCase
             ->postJson(route('inventory.hardware-fulfilments.post-rto.replacement-close', $fixture['fulfilment']), $payload)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('fulfilment');
+    }
+
+    public function test_no_reship_close_creates_system_remark_on_linked_service_case(): void
+    {
+        $operator = $this->hardwareOperator();
+        $fixture = $this->releasedRtoFixture('RBP-NO-RESHIP-REMARK');
+        $support = Order::query()->where('order_id', 'RBP-NO-RESHIP-REMARK')->firstOrFail();
+        $incident = Incident::query()->create([
+            'order_id' => $support->id,
+            'order_record_id' => $support->id,
+            'reference_no' => 'SC-NO-RESHIP',
+            'category' => 'General',
+            'source' => IncidentSource::Internal,
+            'title' => 'RTO no reship',
+            'description' => 'Open case',
+            'status' => IncidentStatus::Open,
+            'created_by' => $operator->id,
+            'updated_by' => $operator->id,
+        ]);
+
+        $this->actingAs($operator)
+            ->postJson(route('inventory.hardware-fulfilments.post-rto.no-reship-close', $fixture['fulfilment']), [
+                'close_reason' => 'Refunded / No reship',
+                'confirm_no_reship' => '1',
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            1,
+            Remark::query()
+                ->where('remarkable_id', $incident->id)
+                ->where('body', 'like', 'RTO closed without reship: Refunded / No reship%')
+                ->count(),
+        );
+    }
+
+    public function test_released_rto_fulfilment_shows_post_rto_pending_not_awaiting_serial(): void
+    {
+        $fixture = $this->releasedRtoFixture('RBP-OPS-POST-RTO');
+        $ready = app(HardwareShipmentEligibility::class)->inspect($fixture['fulfilment']);
+        $row = app(HardwareFulfilmentOperationalClassifier::class)->fromFulfilment($fixture['fulfilment'], $ready);
+
+        $this->assertSame(HardwareFulfilmentOperationalStage::BlockedReview, $row->stage);
+        $this->assertSame('Post-RTO Pending', $row->statusLabel);
+        $this->assertSame('Post-RTO Action', $row->nextAction);
+        $this->assertNotSame('Awaiting Serial', $row->statusLabel);
+        $this->assertNotSame('Allocate Serial', $row->nextAction);
     }
 
     public function test_no_reship_close_happy_path_leaves_stock_and_requires_reason(): void

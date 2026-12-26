@@ -10,6 +10,7 @@ use App\Models\HardwareFulfilment;
 use App\Models\HardwareFulfilmentEvent;
 use App\Models\HardwareFulfilmentSerial;
 use App\Models\InventorySerial;
+use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogService;
 use App\Services\Inventory\InventoryStockService;
@@ -33,6 +34,9 @@ final class HardwareReturnSerialReleaseService
         private readonly HardwareReturnSerialReleaseEligibility $eligibility,
         private readonly InventoryStockService $stock,
         private readonly AuditLogService $audit,
+        private readonly HardwareFulfilmentServiceCaseSyncService $serviceCaseSync,
+        private readonly HardwareSupportOrderIdentitySyncService $supportOrderIdentitySync,
+        private readonly HardwarePostRtoActionEligibility $postRtoEligibility,
     ) {}
 
     /**
@@ -145,6 +149,8 @@ final class HardwareReturnSerialReleaseService
                     'statutory_invoice_modified' => false,
                 ],
             );
+
+            $this->syncSupportCaseRemarksAfterRelease($actor, $locked, $released, $note);
 
             return $locked->fresh(['serials.inventorySerial']) ?? $locked;
         });
@@ -306,6 +312,44 @@ final class HardwareReturnSerialReleaseService
     {
         if (! HardwareReturnSerialReleaseAccess::allows($actor)) {
             throw new AuthorizationException('Only Admin or Super Admin can receive a hardware return.');
+        }
+    }
+
+    /**
+     * @param  list<array{
+     *     hardware_fulfilment_serial_id: int,
+     *     inventory_serial_id: int,
+     *     serial_number: string,
+     *     disposition: string,
+     *     inventory_status: string,
+     *     fulfilment_serial_status: string
+     * }>  $released
+     */
+    private function syncSupportCaseRemarksAfterRelease(
+        User $actor,
+        HardwareFulfilment $fulfilment,
+        array $released,
+        ?string $note,
+    ): void {
+        $supportOrder = $this->serviceCaseSync->resolveSupportOrder($fulfilment);
+        if (! $supportOrder instanceof Order) {
+            return;
+        }
+
+        $isRto = $this->postRtoEligibility->hasVerifiedShipmentRtoEvidence($fulfilment);
+        $serials = array_map(static fn (array $row): array => [
+            'serial_number' => (string) ($row['serial_number'] ?? ''),
+            'disposition' => (string) ($row['disposition'] ?? ''),
+        ], $released);
+
+        foreach ($this->supportOrderIdentitySync->openIncidentsForOrder($supportOrder) as $incident) {
+            $this->supportOrderIdentitySync->recordReturnSerialReleasedRemark(
+                incident: $incident,
+                actor: $actor,
+                releasedSerials: $serials,
+                note: $note,
+                isRto: $isRto,
+            );
         }
     }
 }

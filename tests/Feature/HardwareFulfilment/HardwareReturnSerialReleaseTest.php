@@ -5,6 +5,8 @@ namespace Tests\Feature\HardwareFulfilment;
 use App\Enums\CommerceOrderStatus;
 use App\Enums\HardwareFulfilmentSerialStatus;
 use App\Enums\HardwareFulfilmentState;
+use App\Enums\IncidentSource;
+use App\Enums\IncidentStatus;
 use App\Enums\InventoryMovementType;
 use App\Enums\InventorySerialStatus;
 use App\Enums\ShipmentStatus;
@@ -17,6 +19,7 @@ use App\Models\FinanceJournal;
 use App\Models\HardwareFulfilment;
 use App\Models\HardwareFulfilmentEvent;
 use App\Models\HardwareFulfilmentSerial;
+use App\Models\Incident;
 use App\Models\InventoryBranch;
 use App\Models\InventoryMovement;
 use App\Models\InventoryProduct;
@@ -24,6 +27,7 @@ use App\Models\InventorySerial;
 use App\Models\InventoryStockBalance;
 use App\Models\InventoryUserBranch;
 use App\Models\Order;
+use App\Models\Remark;
 use App\Models\Shipment;
 use App\Models\StatutoryInvoice;
 use App\Models\User;
@@ -156,6 +160,48 @@ class HardwareReturnSerialReleaseTest extends TestCase
         $this->assertSame(HardwareReturnSerialReleaseService::EVENT_REASON, $event?->payload['reason'] ?? null);
         $this->assertSame($actor->id, (int) ($event?->payload['actor_user_id'] ?? 0));
         $this->assertSame('Unit received from courier.', $event?->payload['note'] ?? null);
+    }
+
+    public function test_rto_release_creates_system_remark_on_linked_service_case(): void
+    {
+        $actor = $this->userWithRole(RolePermissionSeeder::ROLE_ADMIN);
+        $fixture = $this->fixture('RBP-REMARK-SC', [
+            'provider_track_status' => 'RTO Delivered',
+            'provider_track_normalized' => ShiprocketTrackNormalized::Rto->value,
+            'last_scan_activity' => 'RTO Delivered',
+            'awb' => 'AWB-REMARK-SC',
+        ]);
+        $incident = Incident::query()->create([
+            'order_id' => $fixture['order']->id,
+            'order_record_id' => $fixture['order']->id,
+            'reference_no' => 'SC87289-TEST',
+            'category' => 'Hardware',
+            'source' => IncidentSource::Internal,
+            'title' => 'RTO follow-up',
+            'description' => 'Open hardware case',
+            'status' => IncidentStatus::Open,
+            'created_by' => $actor->id,
+            'updated_by' => $actor->id,
+        ]);
+
+        $this->actingAs($actor)
+            ->postJson(route('inventory.hardware-fulfilments.return-serials.store', $fixture['fulfilment']), [
+                'releases' => [
+                    $fixture['row']->id => 'available',
+                ],
+                'reason' => 'RTO unit received at hub.',
+                'confirm_release' => '1',
+            ])
+            ->assertOk();
+
+        $remark = Remark::query()
+            ->where('remarkable_id', $incident->id)
+            ->where('body', 'like', 'RTO return received.%')
+            ->first();
+
+        $this->assertNotNull($remark);
+        $this->assertStringContainsString('available', (string) $remark->body);
+        $this->assertStringContainsString('RTO unit received at hub.', (string) $remark->body);
     }
 
     public function test_second_release_is_rejected_and_does_not_restock_again(): void

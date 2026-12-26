@@ -4,17 +4,29 @@ namespace Tests\Feature\Refunds;
 
 use App\Enums\CommerceOrderStatus;
 use App\Enums\CustomerPreferredRefundMethod;
+use App\Enums\HardwareFulfilmentSerialStatus;
 use App\Enums\HardwareFulfilmentState;
+use App\Enums\ShipmentStatus;
+use App\Enums\ShiprocketTrackNormalized;
 use App\Enums\StatutoryInvoiceChannel;
 use App\Models\CommerceOrder;
+use App\Models\CommerceOrderItem;
 use App\Models\HardwareFulfilment;
+use App\Models\HardwareFulfilmentEvent;
+use App\Models\HardwareFulfilmentSerial;
 use App\Models\Incident;
 use App\Models\InventoryBranch;
+use App\Models\InventoryProduct;
+use App\Models\InventorySerial;
+use App\Models\Shipment;
 use App\Models\Order;
 use App\Models\RefundRequest;
 use App\Models\User;
+use App\Services\HardwareFulfilment\HardwareReturnSerialReleaseService;
+use App\Services\Inventory\InventoryStockService;
 use App\Services\Refunds\HardwareOrderRefundCaseGate;
 use App\Services\RefundRequestService;
+use App\Support\Inventory\InventorySerialNumber;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -199,6 +211,178 @@ class HardwareOrderRefundCaseGateTest extends TestCase
         $gate->assertMayCreateRefund($order, []);
     }
 
+    public function test_gate_allows_standalone_refund_for_rto_closed_no_reship(): void
+    {
+        [$agent, $order] = $this->agentWithOrder('RBP-RTO-NO-RESHIP');
+        $branch = $this->hardwareBranch();
+        $commerce = $this->hardwareCommerce($order, $branch);
+
+        HardwareFulfilment::query()->create([
+            'commerce_order_id' => $commerce->id,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => (string) $order->order_id,
+            'idempotency_key' => $commerce->idempotency_key,
+            'state' => HardwareFulfilmentState::RtoClosedNoReship,
+            'support_order_id' => $order->id,
+            'fulfilment_branch_id' => $branch->id,
+            'ingested_at' => now(),
+        ]);
+
+        app(HardwareOrderRefundCaseGate::class)->assertMayCreateRefund($order, []);
+        $this->assertTrue(true);
+    }
+
+    public function test_gate_allows_standalone_refund_for_awb_assigned_rto_with_released_serial(): void
+    {
+        [$agent, $order] = $this->agentWithOrder('RBP3261-GATE');
+        $branch = $this->hardwareBranch();
+        $commerce = $this->hardwareCommerce($order, $branch);
+        $product = InventoryProduct::query()->create([
+            'sku' => 'GATE-RBP3261',
+            'name' => 'Gate device',
+            'hsn_code' => '84716050',
+            'gst_percentage' => 18,
+            'unit_price' => 1000,
+            'is_serialized' => true,
+            'is_active' => true,
+        ]);
+        $item = CommerceOrderItem::query()->create([
+            'commerce_order_id' => $commerce->id,
+            'line_no' => 1,
+            'sku' => 'GATE-RBP3261',
+            'catalog_sku' => 'GATE',
+            'shipping_line_kind' => 'physical_merchandise',
+            'requires_shipping' => true,
+            'description' => 'Gate device',
+            'qty' => 1,
+            'unit_price' => 1000,
+            'gst_percentage' => 18,
+            'taxable_value' => 847.46,
+            'tax_total' => 152.54,
+            'line_total' => 1000,
+        ]);
+        $serialNumber = InventorySerialNumber::normalize('SN-RBP3261-GATE');
+        app(InventoryStockService::class)->stockInSerialized($product, $branch, [$serialNumber], $agent);
+        $serial = InventorySerial::query()->where('serial_number', $serialNumber)->firstOrFail();
+        app(InventoryStockService::class)->markSerialSold($serial, $branch);
+
+        $fulfilment = HardwareFulfilment::query()->create([
+            'commerce_order_id' => $commerce->id,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => (string) $order->order_id,
+            'idempotency_key' => $commerce->idempotency_key,
+            'state' => HardwareFulfilmentState::AwbAssigned,
+            'support_order_id' => $order->id,
+            'fulfilment_branch_id' => $branch->id,
+            'ingested_at' => now(),
+            'awb_assigned_at' => now(),
+            'awb' => 'AWB-RBP3261-GATE',
+        ]);
+        HardwareFulfilmentSerial::query()->create([
+            'hardware_fulfilment_id' => $fulfilment->id,
+            'commerce_order_item_id' => $item->id,
+            'line_no' => 1,
+            'position' => 1,
+            'inventory_serial_id' => $serial->id,
+            'serial_number' => $serialNumber,
+            'status' => HardwareFulfilmentSerialStatus::Released,
+            'allocated_at' => now(),
+        ]);
+        $shipment = Shipment::query()->create([
+            'shipment_no' => 'HW-RBP3261-GATE',
+            'commerce_order_id' => $commerce->id,
+            'hardware_fulfilment_id' => $fulfilment->id,
+            'provider' => 'shiprocket',
+            'status' => ShipmentStatus::AwbAssigned,
+            'external_order_id' => 'order-rbp3261',
+            'external_shipment_id' => 'ship-rbp3261',
+            'idempotency_key' => 'ship:rbp3261',
+            'correlation_id' => 'rbp3261',
+            'awb' => 'AWB-RBP3261-GATE',
+            'provider_track_normalized' => ShiprocketTrackNormalized::Rto->value,
+            'provider_track_status' => 'RTO Delivered',
+            'last_scan_activity' => 'RTO Delivered',
+        ]);
+        $fulfilment->forceFill(['shipment_id' => $shipment->id])->save();
+        HardwareFulfilmentEvent::query()->create([
+            'hardware_fulfilment_id' => $fulfilment->id,
+            'from_state' => HardwareFulfilmentState::AwbAssigned,
+            'to_state' => HardwareFulfilmentState::AwbAssigned,
+            'actor_type' => 'user',
+            'actor_id' => $agent->id,
+            'payload' => [
+                'reason' => HardwareReturnSerialReleaseService::EVENT_REASON,
+                'note' => 'RTO unit received.',
+            ],
+            'created_at' => now(),
+        ]);
+
+        app(HardwareOrderRefundCaseGate::class)->assertMayCreateRefund($order, []);
+        $this->assertTrue(true);
+    }
+
+    public function test_gate_blocks_unshipped_awb_assigned_without_rto_return_release(): void
+    {
+        [$agent, $order] = $this->agentWithOrder('RBP-UNSHIPPED-AWB');
+        $branch = $this->hardwareBranch();
+        $commerce = $this->hardwareCommerce($order, $branch);
+
+        HardwareFulfilment::query()->create([
+            'commerce_order_id' => $commerce->id,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => (string) $order->order_id,
+            'idempotency_key' => $commerce->idempotency_key,
+            'state' => HardwareFulfilmentState::AwbAssigned,
+            'support_order_id' => $order->id,
+            'fulfilment_branch_id' => $branch->id,
+            'ingested_at' => now(),
+            'awb_assigned_at' => now(),
+        ]);
+
+        $gate = app(HardwareOrderRefundCaseGate::class);
+        $this->expectException(ValidationException::class);
+        $gate->assertMayCreateRefund($order, []);
+    }
+
+    public function test_gate_blocks_ready_for_fulfilment_and_serials_allocated(): void
+    {
+        [$agent, $orderA] = $this->agentWithOrder('RBP-READY');
+        [, $orderB] = $this->agentWithOrder('RBP-ALLOC');
+        $branch = $this->hardwareBranch();
+        $commerceA = $this->hardwareCommerce($orderA, $branch);
+        $commerceB = $this->hardwareCommerce($orderB, $branch);
+
+        HardwareFulfilment::query()->create([
+            'commerce_order_id' => $commerceA->id,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => (string) $orderA->order_id,
+            'idempotency_key' => $commerceA->idempotency_key,
+            'state' => HardwareFulfilmentState::ReadyForFulfilment,
+            'support_order_id' => $orderA->id,
+            'fulfilment_branch_id' => $branch->id,
+            'ingested_at' => now(),
+        ]);
+        HardwareFulfilment::query()->create([
+            'commerce_order_id' => $commerceB->id,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => (string) $orderB->order_id,
+            'idempotency_key' => $commerceB->idempotency_key,
+            'state' => HardwareFulfilmentState::SerialsAllocated,
+            'support_order_id' => $orderB->id,
+            'fulfilment_branch_id' => $branch->id,
+            'ingested_at' => now(),
+        ]);
+
+        $gate = app(HardwareOrderRefundCaseGate::class);
+        $this->expectException(ValidationException::class);
+        $gate->assertMayCreateRefund($orderA, []);
+    }
+
     public function test_create_page_flags_hardware_order_and_disables_submit(): void
     {
         [$agent, $order] = $this->agentWithOrder('RDE318805');
@@ -209,5 +393,32 @@ class HardwareOrderRefundCaseGateTest extends TestCase
         $response->assertOk();
         $response->assertSee('controlled case workflow required', false);
         $response->assertSee('disabled', false);
+    }
+
+    private function hardwareBranch(): InventoryBranch
+    {
+        return InventoryBranch::query()->create([
+            'code' => 'BR-REFUND-GATE',
+            'name' => 'Refund gate branch',
+            'is_active' => true,
+        ]);
+    }
+
+    private function hardwareCommerce(Order $order, InventoryBranch $branch): CommerceOrder
+    {
+        return CommerceOrder::query()->create([
+            'order_no' => 'CO-'.$order->order_id,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => (string) $order->order_id,
+            'idempotency_key' => 'ec-gate-'.$order->id,
+            'payload_hash' => hash('sha256', (string) $order->id),
+            'status' => CommerceOrderStatus::InvoicePending,
+            'invoice_eligible' => true,
+            'payment_status' => 'paid',
+            'currency' => 'INR',
+            'received_at' => now(),
+            'support_order_id' => $order->id,
+        ]);
     }
 }
