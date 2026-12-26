@@ -1,3 +1,9 @@
+## 4.2.268 — 2026-12-26 — Hardware inclusive GST rounding for invoice issuance (P28)
+
+- **Hardware invoices:** `HardwareInclusiveGstReconciler` tolerates up to **2 paisa** inclusive drift and **5 paisa** exclusive drift when projecting GST from authoritative `line_total`, and derives legal slabs when `tax ÷ taxable` is within **0.10%** (unblocks **RBP3793** / SKU 342).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.267** / **`8efce5216`**.
+
 ## 4.2.267 — 2026-12-26 — WhatsApp auto-replies admin console overhaul (P27)
 
 - **Superadmin UI (`/whatsapp-inbox/auto-replies`):** Compact searchable/filterable/sortable rules table with Add/Edit Bootstrap modals; KPI strip (master switch, supervised mode, short links, rule counts); Dry-Test with optional `wa_id` and WhatsApp-style reply preview; **Top Unmatched Queries (7d)** tab with one-click Test and prefill Add Rule.
