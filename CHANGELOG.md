@@ -1,3 +1,11 @@
+## 4.2.275 — 2026-12-26 — Purchasing UI/UX polish (PO & supplier invoices) (P36)
+
+- **Purchase orders:** Header button alignment; index shows status badges, clickable PO numbers, and an **Invoice** column (Recorded / Pending + Upload).
+- **Supplier invoices:** Create form PO summary bar, prefilled amounts, upload hints, validation errors, and Cancel/Back; index search, **Upload via PO**, and file attachment indicator; detail shows taxable amount and missing-document note.
+- **Queries:** `withCount` for supplier invoices on PO index and documents on invoice index (read-only).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.274** / **`bfe151b2a`**.
+
 ## 4.2.274 — 2026-12-26 — WhatsApp quick-reply newline encoding hotfix (P35)
 
 - **Hotfix:** `config/whatsapp_cloud.php` quick-reply bodies now use proper PHP `\n` escapes (real paragraph breaks); fixes mistaken `\\\n` literals shipped in **v4.2.273**.

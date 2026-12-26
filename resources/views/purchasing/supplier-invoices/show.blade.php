@@ -3,7 +3,7 @@
 @section('title', $invoice->supplier_invoice_number)
 
 @section('content')
-    <div class="mb-4 d-flex justify-content-between flex-wrap gap-2">
+    <div class="mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
             <p class="text-muted small text-uppercase fw-semibold mb-1">Purchasing</p>
             <h1 class="h3 mb-1">{{ $invoice->supplier_invoice_number }}</h1>
@@ -18,9 +18,15 @@
 
     <div class="card border-0 shadow-sm p-4 mb-3">
         <dl class="row mb-0">
-            <dt class="col-sm-3">PO</dt><dd class="col-sm-9">{{ $invoice->purchaseOrder->po_number }}</dd>
+            <dt class="col-sm-3">PO</dt>
+            <dd class="col-sm-9">
+                <a href="{{ route('purchasing.purchase-orders.show', $invoice->purchaseOrder) }}">{{ $invoice->purchaseOrder->po_number }}</a>
+            </dd>
             <dt class="col-sm-3">Invoice date</dt><dd class="col-sm-9">{{ $invoice->invoice_date->format('Y-m-d') }}</dd>
             <dt class="col-sm-3">Amount</dt><dd class="col-sm-9">₹{{ number_format((float) $invoice->invoice_amount, 2) }}</dd>
+            @if($invoice->taxable_amount !== null)
+                <dt class="col-sm-3">Taxable amount</dt><dd class="col-sm-9">₹{{ number_format((float) $invoice->taxable_amount, 2) }}</dd>
+            @endif
             <dt class="col-sm-3">Paid</dt><dd class="col-sm-9">₹{{ number_format((float) $invoice->amount_paid, 2) }}</dd>
         </dl>
     </div>
@@ -35,6 +41,10 @@
                     </li>
                 @endforeach
             </ul>
+        </div>
+    @else
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body text-muted small">No invoice document uploaded.</div>
         </div>
     @endif
 
