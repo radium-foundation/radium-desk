@@ -1,3 +1,9 @@
+## 4.2.274 — 2026-12-26 — WhatsApp quick-reply newline encoding hotfix (P35)
+
+- **Hotfix:** `config/whatsapp_cloud.php` quick-reply bodies now use proper PHP `\n` escapes (real paragraph breaks); fixes mistaken `\\\n` literals shipped in **v4.2.273**.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.273** / **`5159935e5`**.
+
 ## 4.2.273 — 2026-12-26 — WhatsApp quick replies, agent URL shortening & 24h composer gate (P35)
 
 - **WhatsApp quick replies:** Real newline breaks in `config/whatsapp_cloud.php`; apex `radiumbox.com` URLs; removed legacy `/upi-bank` quick replies and `hello_world` from the local template picker (Meta-approved templates unchanged).
