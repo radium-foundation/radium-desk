@@ -3,6 +3,7 @@
 namespace App\Services\HardwareFulfilment;
 
 use App\Enums\CommerceOrderStatus;
+use App\Enums\HardwareFulfilmentState;
 use App\Enums\StatutoryInvoiceChannel;
 use App\Enums\StatutoryInvoiceSourceType;
 use App\Models\CommerceOrder;
@@ -11,6 +12,7 @@ use App\Models\HardwareFulfilment;
 use App\Services\ChannelIngest\Data\ChannelOrderIngestRequest;
 use App\Services\ChannelIngest\Data\ChannelOrderLineDraft;
 use App\Support\BusinessOrderId;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -376,6 +378,63 @@ final class HardwareFulfilmentEligibility
         }
 
         return $orderedAt->copy()->timezone(self::CUTOFF_TIMEZONE)->gte(self::cutoffInstant());
+    }
+
+    /**
+     * Legacy backfill ingested rows before {@see self::CUTOFF_IST} must not clutter the Hardware Dashboard.
+     * Read-only filter; rows remain in the database for Customer 360 and Search.
+     *
+     * @param  Builder<HardwareFulfilment>  $query
+     */
+    public static function excludePreCutoffIngested(Builder $query): void
+    {
+        $cutoff = self::createdAtSqlBound(self::cutoffInstant());
+
+        $query->whereNot(function (Builder $legacyIngested) use ($cutoff): void {
+            $legacyIngested
+                ->where('hardware_fulfilments.state', HardwareFulfilmentState::Ingested->value)
+                ->where(function (Builder $early) use ($cutoff): void {
+                    $early->whereExists(function ($commerce) use ($cutoff): void {
+                        $commerce->selectRaw('1')
+                            ->from('commerce_orders')
+                            ->whereColumn('commerce_orders.id', 'hardware_fulfilments.commerce_order_id')
+                            ->where('commerce_orders.ordered_at', '<', $cutoff);
+                    })->orWhere(function (Builder $fallback) use ($cutoff): void {
+                        $fallback->whereNotExists(function ($commerce): void {
+                            $commerce->selectRaw('1')
+                                ->from('commerce_orders')
+                                ->whereColumn('commerce_orders.id', 'hardware_fulfilments.commerce_order_id')
+                                ->whereNotNull('commerce_orders.ordered_at');
+                        })->where('hardware_fulfilments.ingested_at', '<', $cutoff);
+                    });
+                });
+        });
+    }
+
+    public static function isPreCutoffIngestedHiddenFromHardwareDashboard(HardwareFulfilment $fulfilment): bool
+    {
+        $state = $fulfilment->state instanceof HardwareFulfilmentState
+            ? $fulfilment->state
+            : HardwareFulfilmentState::tryFrom((string) $fulfilment->state);
+        if ($state !== HardwareFulfilmentState::Ingested) {
+            return false;
+        }
+
+        $orderedAt = $fulfilment->commerceOrder?->ordered_at;
+        if ($orderedAt !== null) {
+            $orderedCarbon = $orderedAt instanceof Carbon
+                ? $orderedAt
+                : Carbon::parse((string) $orderedAt, self::CUTOFF_TIMEZONE);
+
+            return ! self::isOnOrAfterCutoff($orderedCarbon);
+        }
+
+        $ingestedAt = $fulfilment->ingested_at;
+        if ($ingestedAt === null) {
+            return true;
+        }
+
+        return $ingestedAt->copy()->timezone(self::CUTOFF_TIMEZONE)->lt(self::cutoffInstant());
     }
 
     public static function assertSingularIdentifier(string $raw): string

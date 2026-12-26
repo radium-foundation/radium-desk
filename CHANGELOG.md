@@ -1,3 +1,9 @@
+## 4.2.271 — 2026-12-26 — Hide pre-cutoff ingested rows from Hardware Dashboard (P33)
+
+- **Hardware Dashboard:** `All` and `Scheduled` queues, workspace chip total, and legacy in-memory rows exclude `ingested` fulfilments tied to orders before **2026-09-05 00:00 IST** (legacy Sep backfill clutter); no DB deletes; Customer 360 and Search unchanged.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.270** / **`125a4fa04`**.
+
 ## 4.2.270 — 2026-12-26 — Post-RTO service case timeline, refund gate, and dashboard status (P32)
 
 - **Hardware post-RTO:** Return serial release and close-without-reship now post deduped System Remarks on linked open service cases (same pattern as replacement close).
