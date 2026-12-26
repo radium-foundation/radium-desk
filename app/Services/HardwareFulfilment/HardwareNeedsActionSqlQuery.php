@@ -405,6 +405,7 @@ final class HardwareNeedsActionSqlQuery
             ->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
         $this->whereNotExcludedByBlockingRefund($query);
         $this->applyFulfilmentSearch($query, $search);
+        HardwareFulfilmentEligibility::excludePreCutoffIngested($query);
 
         return $query;
     }
@@ -715,6 +716,7 @@ final class HardwareNeedsActionSqlQuery
             ->whereNotIn('hardware_fulfilments.source_id', $this->ownerBlockedSourceIds());
         $this->whereNotExcludedByBlockingRefund($query);
         $this->applyFulfilmentSearch($query, $search);
+        HardwareFulfilmentEligibility::excludePreCutoffIngested($query);
 
         return $query;
     }

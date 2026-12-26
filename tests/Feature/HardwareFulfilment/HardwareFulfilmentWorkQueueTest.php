@@ -9,6 +9,8 @@ use App\Enums\HardwareFulfilmentPackageEvidenceKind;
 use App\Enums\HardwareFulfilmentSerialStatus;
 use App\Enums\HardwareFulfilmentState;
 use App\Enums\HardwareOperationsSection;
+use App\Enums\HardwareWorkspaceFilter;
+use App\Enums\HardwareWorkspaceScope;
 use App\Enums\ShipmentStatus;
 use App\Enums\StatutoryInvoiceChannel;
 use App\Enums\StatutoryInvoiceDocumentType;
@@ -597,6 +599,35 @@ class HardwareFulfilmentWorkQueueTest extends TestCase
             ->assertDontSee('RDEOPEN002');
     }
 
+    public function test_workspace_total_and_all_rows_hide_pre_cutoff_ingested(): void
+    {
+        $this->fulfilment('RDE317886', HardwareFulfilmentState::Ingested, [
+            'ordered_at' => '2026-09-03 17:43:11',
+            'ingested_at' => '2026-09-14 23:35:02',
+        ]);
+        $this->fulfilment('RDE985011', HardwareFulfilmentState::Ingested, [
+            'ordered_at' => '2026-09-06 10:00:00',
+            'ingested_at' => '2026-09-06 12:00:00',
+        ]);
+        $this->fulfilment('RDE985012', HardwareFulfilmentState::ReadyForFulfilment, [
+            'ordered_at' => '2026-09-06 11:00:00',
+        ]);
+
+        $from = HardwareFulfilmentEligibility::cutoffInstant();
+        $to = Carbon::now(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+        $queue = app(HardwareFulfilmentWorkQueue::class);
+
+        $this->assertSame(2, $queue->workspaceTotal($from, $to));
+
+        $dashboard = $queue->dashboard($from, $to, '', HardwareWorkspaceScope::Active, HardwareWorkspaceFilter::All);
+        $sourceIds = $dashboard['rows']->map(static fn ($row) => $row->sourceId)->all();
+        $this->assertNotContains('RDE317886', $sourceIds);
+        $this->assertContains('RDE985011', $sourceIds);
+        $this->assertContains('RDE985012', $sourceIds);
+        $this->assertSame(2, $dashboard['unfiltered_total']);
+        $this->assertSame(3, HardwareFulfilment::query()->count());
+    }
+
     public function test_unauthorized_user_cannot_open_work_queue(): void
     {
         $stranger = User::factory()->create(['is_active' => true]);
@@ -656,7 +687,7 @@ class HardwareFulfilmentWorkQueueTest extends TestCase
             'currency' => 'INR',
             'customer_name' => 'Hardware Buyer '.$sourceId,
             'received_at' => now(),
-            'ordered_at' => '2026-09-07 04:30:00',
+            'ordered_at' => $opts['ordered_at'] ?? '2026-09-07 04:30:00',
             'support_order_id' => $order->id,
         ]);
 
@@ -685,7 +716,7 @@ class HardwareFulfilmentWorkQueueTest extends TestCase
             'idempotency_key' => $commerce->idempotency_key,
             'state' => $state,
             'support_order_id' => $order->id,
-            'ingested_at' => now(),
+            'ingested_at' => $opts['ingested_at'] ?? now(),
             'ready_for_pickup_at' => ($opts['ready'] ?? false) ? now() : null,
         ]);
 

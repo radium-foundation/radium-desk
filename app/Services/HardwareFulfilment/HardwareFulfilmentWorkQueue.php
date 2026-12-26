@@ -127,6 +127,7 @@ final class HardwareFulfilmentWorkQueue
                 HardwareFulfilmentState::CancelledPreShipment->value,
             ]);
         HardwareFulfilmentRefundGuard::excludeFulfilmentsWithBlockingRefund($activeFulfilments);
+        HardwareFulfilmentEligibility::excludePreCutoffIngested($activeFulfilments);
 
         return $activeFulfilments->count()
             + $this->awaiting->workCandidateCount($fromIst, $toIst)
@@ -696,6 +697,7 @@ final class HardwareFulfilmentWorkQueue
             ])
             ->orderByDesc('id')
             ->get()
+            ->reject(fn (HardwareFulfilment $fulfilment): bool => HardwareFulfilmentEligibility::isPreCutoffIngestedHiddenFromHardwareDashboard($fulfilment))
             ->map(function (HardwareFulfilment $fulfilment) {
                 $this->lastInspectedFulfilmentCount++;
 

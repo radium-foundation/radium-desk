@@ -559,6 +559,55 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
         $this->assertSame(2, $counts['shipping']);
     }
 
+    public function test_pre_cutoff_ingested_rows_are_excluded_from_all_and_scheduled_queues(): void
+    {
+        $this->seedCatalog();
+
+        $legacy = $this->fulfilment(
+            'RDE317886',
+            HardwareFulfilmentState::Ingested,
+            orderedAt: '2026-09-03 17:43:11',
+            ingestedAt: '2026-09-14 23:35:02',
+        );
+        $postIngested = $this->fulfilment(
+            'RDE985001',
+            HardwareFulfilmentState::Ingested,
+            orderedAt: '2026-09-06 10:00:00',
+            ingestedAt: '2026-09-06 12:00:00',
+        );
+        $active = $this->fulfilment(
+            'RDE985002',
+            HardwareFulfilmentState::AwbAssigned,
+            serial: true,
+            invoice: true,
+            bound: true,
+            awb: 'AWB985002',
+            orderedAt: '2026-09-06 11:00:00',
+        );
+
+        $sql = app(HardwareNeedsActionSqlQuery::class);
+        $from = HardwareFulfilmentEligibility::cutoffInstant();
+        $to = Carbon::now(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+
+        $allPage = $sql->allActivePage($from, $to, '', 1, 50);
+        $this->assertNotContains($legacy->id, $allPage['fulfilment_ids']);
+        $this->assertContains($postIngested->id, $allPage['fulfilment_ids']);
+        $this->assertContains($active->id, $allPage['fulfilment_ids']);
+        $this->assertSame(2, $allPage['total']);
+
+        $scheduled = $sql->scheduledPage($from, $to, '', 1, 50);
+        $this->assertNotContains($legacy->id, $scheduled['fulfilment_ids']);
+        $this->assertContains($postIngested->id, $scheduled['fulfilment_ids']);
+
+        $queue = app(HardwareFulfilmentWorkQueue::class);
+        $this->assertSame(2, $queue->workspaceTotal($from, $to));
+
+        $allDash = $queue->dashboard($from, $to, '', HardwareWorkspaceScope::Active, HardwareWorkspaceFilter::All);
+        $this->assertSame(2, $allDash['unfiltered_total']);
+
+        $this->assertDatabaseHas('hardware_fulfilments', ['source_id' => 'RDE317886', 'state' => HardwareFulfilmentState::Ingested->value]);
+    }
+
     public function test_default_hardware_shell_does_not_materialize_ingested_majority(): void
     {
         $admin = User::factory()->create(['is_active' => true]);
@@ -855,6 +904,8 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
         bool $evidence = false,
         ?string $track = null,
         bool $ready = false,
+        ?string $orderedAt = '2026-09-07 04:30:00',
+        ?string $ingestedAt = null,
     ): HardwareFulfilment {
         $creator = User::factory()->create(['is_active' => true]);
         $order = Order::query()->create([
@@ -895,7 +946,7 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
             'currency' => 'INR',
             'customer_name' => 'Buyer '.$sourceId,
             'received_at' => now(),
-            'ordered_at' => '2026-09-07 04:30:00',
+            'ordered_at' => $orderedAt,
             'support_order_id' => $order->id,
             'statutory_invoice_id' => $invoiceModel?->id,
         ]);
@@ -925,7 +976,7 @@ class HardwareDashboardNeedsActionQueueTest extends TestCase
             'state' => $state,
             'support_order_id' => $order->id,
             'statutory_invoice_id' => $invoiceModel?->id,
-            'ingested_at' => now(),
+            'ingested_at' => $ingestedAt ?? now(),
         ]);
 
         if ($serial) {
