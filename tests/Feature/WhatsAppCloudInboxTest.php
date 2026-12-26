@@ -1722,6 +1722,9 @@ class WhatsAppCloudInboxTest extends TestCase
         $afterSection = substr($blade, (int) $sectionEnd);
         $this->assertDoesNotMatchRegularExpression('/<script\b(?![^>]*type="application\/json")/i', $afterSection);
         $this->assertStringContainsString("'mediaUrl'", $blade);
+        $this->assertStringContainsString("'customerPhone'", $blade);
+        $this->assertStringContainsString("'waId'", $blade);
+        $this->assertStringContainsString("'contactName'", $blade);
         $this->assertStringContainsString('id="waComposerBoot"', $blade);
 
         $page = file_get_contents(resource_path('js/pages/whatsapp-inbox.js'));
@@ -1730,6 +1733,8 @@ class WhatsAppCloudInboxTest extends TestCase
         $this->assertIsString($composer);
         $this->assertStringContainsString('initWaComposerControls(pageRoot', $page);
         $this->assertStringContainsString('dataset.waComposerBound', $composer);
+        $this->assertStringContainsString('boot.customerPhone', $composer);
+        $this->assertStringContainsString('normalizePhoneDigits', $composer);
         $this->assertStringContainsString('AbortController', $composer);
         $this->assertStringContainsString('dataset.noteUrl', $composer);
         $this->assertStringContainsString("Accept: 'application/json'", $composer);

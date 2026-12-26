@@ -122,7 +122,7 @@ const collectFormPayload = (sendWhatsApp = false) => {
     return payload;
 };
 
-const normalizePhoneDigits = (raw) => {
+export const normalizePhoneDigits = (raw) => {
     const digits = String(raw ?? '').replace(/\D+/g, '');
     if (digits.length === 12 && digits.startsWith('91')) {
         return digits.slice(2);
@@ -349,12 +349,20 @@ const openModal = async ({ name, phone, orderId } = {}) => {
         form.reset();
     }
 
+    const normalizedPhone = normalizePhoneDigits(phone);
+
     const nameInput = document.getElementById('upiQrCustomerName');
     const phoneInput = document.getElementById('upiQrCustomerPhone');
     const orderInput = document.getElementById('upiQrOrderId');
     if (nameInput) nameInput.value = name ?? '';
-    if (phoneInput) phoneInput.value = phone ?? '';
+    if (phoneInput) phoneInput.value = normalizedPhone;
     if (orderInput) orderInput.value = orderId ?? '';
+
+    const recentEl = document.getElementById('upiQrRecentRequests');
+    if (recentEl) {
+        recentEl.hidden = true;
+        recentEl.textContent = '';
+    }
 
     lastRequest = null;
     const downloadBtn = document.getElementById('upiQrDownloadBtn');
@@ -377,13 +385,15 @@ const openModal = async ({ name, phone, orderId } = {}) => {
 
     Modal.getOrCreateInstance(modalEl).show();
 
-    void loadRecent(phone ?? '', orderId ?? '').catch((error) => {
-        const errorEl = document.getElementById('upiQrSenderError');
-        if (errorEl) {
-            errorEl.textContent = error?.message ?? 'Could not load receiving accounts.';
-            errorEl.classList.remove('d-none');
-        }
-    });
+    if (normalizedPhone !== '') {
+        void loadRecent(normalizedPhone, orderId ?? '').catch((error) => {
+            const errorEl = document.getElementById('upiQrSenderError');
+            if (errorEl) {
+                errorEl.textContent = error?.message ?? 'Could not load receiving accounts.';
+                errorEl.classList.remove('d-none');
+            }
+        });
+    }
 };
 
 const bindModalActions = () => {
