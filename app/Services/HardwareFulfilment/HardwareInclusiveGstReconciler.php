@@ -11,13 +11,19 @@ use Illuminate\Validation\ValidationException;
  * Projects invoice GST from an inclusive hardware line without rewriting commerce.
  *
  * Gross line_total is authoritative for the invoice total. Exact stored
- * exclusive+inclusive identity is kept. Harmless one-paisa rounding projects:
+ * exclusive+inclusive identity is kept. Harmless rounding drift projects:
  * taxable = round(gross / (1 + rate/100), 2) and GST = gross − taxable.
  * Material mismatches fail closed.
  */
 final class HardwareInclusiveGstReconciler
 {
     public const PAISA_TOLERANCE = 1;
+
+    public const INCLUSIVE_PAISA_TOLERANCE = 2;
+
+    public const EXCLUSIVE_DRIFT_PAISA_TOLERANCE = 5;
+
+    public const DERIVED_RATE_PERCENT_TOLERANCE = 0.10;
 
     public const MISSING_RATE = 'Hardware invoice issuance requires a GST rate, or taxable value and tax that reconcile to a GST rate.';
 
@@ -54,7 +60,7 @@ final class HardwareInclusiveGstReconciler
             );
         }
 
-        if ($inclusiveDelta > self::PAISA_TOLERANCE) {
+        if ($inclusiveDelta > self::INCLUSIVE_PAISA_TOLERANCE) {
             throw ValidationException::withMessages([
                 'gst' => GstSplitService::TAX_MISMATCH,
             ]);
@@ -66,7 +72,7 @@ final class HardwareInclusiveGstReconciler
             return $this->fromInclusiveGross($gross, $rate);
         }
 
-        if ($exclusiveDelta > self::PAISA_TOLERANCE) {
+        if ($exclusiveDelta > self::EXCLUSIVE_DRIFT_PAISA_TOLERANCE) {
             throw ValidationException::withMessages([
                 'gst' => GstSplitService::TAX_MISMATCH,
             ]);
@@ -130,7 +136,32 @@ final class HardwareInclusiveGstReconciler
             return null;
         }
 
-        return $this->legalRate(round(($storedTax / $storedTaxable) * 100, 2));
+        $storedTax = $this->money($storedTax);
+        if ($storedTax === 0.0) {
+            return 0.0;
+        }
+
+        $ratio = ($storedTax / $storedTaxable) * 100;
+        $best = null;
+        $bestDistance = null;
+
+        foreach (self::LEGAL_RATES as $legal) {
+            if ($legal === 0.0) {
+                continue;
+            }
+
+            $distance = abs($ratio - $legal);
+            if ($distance > self::DERIVED_RATE_PERCENT_TOLERANCE) {
+                continue;
+            }
+
+            if ($best === null || $distance < $bestDistance) {
+                $best = $legal;
+                $bestDistance = $distance;
+            }
+        }
+
+        return $best;
     }
 
     private function legalRate(float $rate): ?float
