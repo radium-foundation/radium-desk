@@ -36,8 +36,26 @@
             <div class="card-header bg-white fw-semibold">Documents</div>
             <ul class="list-group list-group-flush">
                 @foreach($invoice->documents as $document)
-                    <li class="list-group-item">
-                        <a href="{{ route('purchasing.supplier-invoices.documents.download', [$invoice, $document]) }}">{{ $document->original_filename }}</a>
+                    @php
+                        $cleanFilename = $document->displayFilenameForInvoice($invoice);
+                        $sizeLabel = $document->size_bytes
+                            ? number_format($document->size_bytes / 1024, 1).' KB'
+                            : null;
+                    @endphp
+                    <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <a
+                            href="{{ route('purchasing.supplier-invoices.documents.download', [$invoice, $document]) }}"
+                            class="d-inline-flex align-items-center gap-2 text-decoration-none"
+                            target="_blank"
+                            rel="noopener"
+                            title="{{ $cleanFilename }}"
+                        >
+                            @include('purchasing.partials.pdf-icon')
+                            <span>{{ $cleanFilename }}</span>
+                        </a>
+                        @if($sizeLabel)
+                            <span class="text-muted small">{{ $sizeLabel }}</span>
+                        @endif
                     </li>
                 @endforeach
             </ul>

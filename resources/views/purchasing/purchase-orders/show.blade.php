@@ -3,11 +3,31 @@
 @section('title', $purchaseOrder->po_number)
 
 @section('content')
+    @php
+        $invoiceCount = $purchaseOrder->supplierInvoices->count();
+        $totalInvoiced = (float) $purchaseOrder->supplierInvoices->sum('invoice_amount');
+        $allPaid = $invoiceCount > 0 && $purchaseOrder->supplierInvoices->every(
+            fn ($inv) => $inv->payment_status->value === 'paid',
+        );
+        $partiallyInvoiced = $invoiceCount > 0 && $totalInvoiced < (float) $purchaseOrder->grand_total;
+        $receiptCount = $purchaseOrder->goodsReceipts->count();
+    @endphp
     <div class="mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
             <p class="text-muted small text-uppercase fw-semibold mb-1">Purchasing</p>
             <h1 class="h3 mb-1">{{ $purchaseOrder->po_number }}</h1>
-            <p class="text-muted mb-0">{{ $purchaseOrder->vendor->business_name }} · {{ $purchaseOrder->status->label() }}</p>
+            <p class="text-muted mb-0 d-flex flex-wrap align-items-center gap-2">
+                <span>{{ $purchaseOrder->vendor->business_name }} · {{ $purchaseOrder->status->label() }}</span>
+                @if($invoiceCount > 0)
+                    @if($allPaid)
+                        <span class="badge rounded-pill bg-success-subtle text-success-emphasis border">Invoiced · Paid</span>
+                    @elseif($partiallyInvoiced)
+                        <span class="badge rounded-pill bg-info-subtle text-info-emphasis border">Partially invoiced</span>
+                    @else
+                        <span class="badge rounded-pill bg-info-subtle text-info-emphasis border">Invoiced</span>
+                    @endif
+                @endif
+            </p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             @if($purchaseOrder->status->value === 'draft')
@@ -22,7 +42,11 @@
             @endif
             @if(! in_array($purchaseOrder->status->value, ['draft', 'cancelled'], true))
                 @can(\Database\Seeders\RolePermissionSeeder::PERMISSION_PURCHASE_INVOICE)
-                    <a href="{{ route('purchasing.supplier-invoices.create', $purchaseOrder) }}" class="btn btn-outline-secondary">Record supplier invoice</a>
+                    @if($invoiceCount === 0)
+                        <a href="{{ route('purchasing.supplier-invoices.create', $purchaseOrder) }}" class="btn btn-outline-secondary">Record supplier invoice</a>
+                    @else
+                        <a href="{{ route('purchasing.supplier-invoices.create', $purchaseOrder) }}" class="btn btn-sm btn-outline-secondary">+ Add another invoice</a>
+                    @endif
                 @endcan
             @endif
         </div>
@@ -55,6 +79,12 @@
                     aria-selected="{{ $activeTab === $tabKey ? 'true' : 'false' }}"
                 >
                     {{ $tabLabel }}
+                    @if($tabKey === 'receiving' && $receiptCount > 0)
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1">{{ $receiptCount }}</span>
+                    @endif
+                    @if($tabKey === 'payments' && $invoiceCount > 0)
+                        <span class="badge bg-secondary-subtle text-secondary-emphasis border ms-1">{{ $invoiceCount }}</span>
+                    @endif
                 </button>
             </li>
         @endforeach
@@ -92,6 +122,49 @@
                     <dd class="col-sm-9">{{ $purchaseOrder->notes ?? '—' }}</dd>
                 </dl>
             </div>
+
+            @if($invoiceCount > 0)
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-header bg-white fw-semibold">Supplier invoices</div>
+                    <ul class="list-group list-group-flush">
+                        @foreach($purchaseOrder->supplierInvoices as $invoice)
+                            @php
+                                $paymentBadge = match ($invoice->payment_status) {
+                                    \App\Enums\PurchasePaymentStatus::Paid => 'bg-success-subtle text-success-emphasis',
+                                    \App\Enums\PurchasePaymentStatus::PartiallyPaid => 'bg-warning-subtle text-warning-emphasis',
+                                    default => 'bg-secondary-subtle text-secondary-emphasis',
+                                };
+                            @endphp
+                            <li class="list-group-item">
+                                <div class="d-flex justify-content-between flex-wrap gap-2 align-items-start">
+                                    <div>
+                                        <a href="{{ route('purchasing.supplier-invoices.show', $invoice) }}" class="fw-semibold text-decoration-none">
+                                            {{ $invoice->supplier_invoice_number }}
+                                        </a>
+                                        <div class="text-muted small">
+                                            {{ $invoice->invoice_date->format('Y-m-d') }} · ₹{{ number_format((float) $invoice->invoice_amount, 2) }}
+                                        </div>
+                                    </div>
+                                    <span class="badge {{ $paymentBadge }} border">{{ $invoice->payment_status->label() }}</span>
+                                </div>
+                                @foreach($invoice->documents as $document)
+                                    @php $cleanFilename = $document->displayFilenameForInvoice($invoice); @endphp
+                                    <a
+                                        href="{{ route('purchasing.supplier-invoices.documents.download', [$invoice, $document]) }}"
+                                        class="d-inline-flex align-items-center gap-1 small text-decoration-none mt-2"
+                                        target="_blank"
+                                        rel="noopener"
+                                        title="{{ $cleanFilename }}"
+                                    >
+                                        @include('purchasing.partials.pdf-icon')
+                                        <span class="text-truncate" style="max-width: 18rem;">{{ $cleanFilename }}</span>
+                                    </a>
+                                @endforeach
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
             <div class="card border-0 shadow-sm p-3">
                 <div class="d-flex justify-content-between"><span>Subtotal</span><span>₹{{ number_format((float) $purchaseOrder->subtotal, 2) }}</span></div>
@@ -176,7 +249,11 @@
                     <span>Supplier invoices &amp; payments</span>
                     @if(! in_array($purchaseOrder->status->value, ['draft', 'cancelled'], true))
                         @can(\Database\Seeders\RolePermissionSeeder::PERMISSION_PURCHASE_INVOICE)
-                            <a href="{{ route('purchasing.supplier-invoices.create', $purchaseOrder) }}" class="btn btn-sm btn-outline-primary">Record supplier invoice</a>
+                            @if($invoiceCount === 0)
+                                <a href="{{ route('purchasing.supplier-invoices.create', $purchaseOrder) }}" class="btn btn-sm btn-outline-primary">Record supplier invoice</a>
+                            @else
+                                <a href="{{ route('purchasing.supplier-invoices.create', $purchaseOrder) }}" class="btn btn-sm btn-outline-secondary">+ Add another invoice</a>
+                            @endif
                         @endcan
                     @endif
                 </div>
@@ -190,6 +267,19 @@
                                 <div class="text-muted small">
                                     {{ $invoice->invoice_date->format('Y-m-d') }} · {{ $invoice->payment_status->label() }}
                                 </div>
+                                @foreach($invoice->documents as $document)
+                                    @php $cleanFilename = $document->displayFilenameForInvoice($invoice); @endphp
+                                    <a
+                                        href="{{ route('purchasing.supplier-invoices.documents.download', [$invoice, $document]) }}"
+                                        class="d-inline-flex align-items-center gap-1 small text-decoration-none mt-1"
+                                        target="_blank"
+                                        rel="noopener"
+                                        title="{{ $cleanFilename }}"
+                                    >
+                                        @include('purchasing.partials.pdf-icon')
+                                        <span class="text-truncate" style="max-width: 16rem;">{{ $cleanFilename }}</span>
+                                    </a>
+                                @endforeach
                             </div>
                             <div class="text-end">
                                 <div>₹{{ number_format((float) $invoice->invoice_amount, 2) }}</div>

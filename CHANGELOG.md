@@ -1,3 +1,12 @@
+## 4.2.276 — 2026-12-26 — Purchasing PO invoice PDF visibility & clean filenames (P37)
+
+- **Supplier invoice filenames:** `PurchasingDocumentService::buildSupplierInvoiceFilename()` for PO/vendor/invoice-number/date naming on new uploads and dynamic display/download for existing documents (no migrations).
+- **Downloads:** R2 presigned URLs sign `response-content-disposition`; local/R2 responses use inline PDF + clean `Content-Disposition` filename.
+- **PO show:** Invoiced badges, smart Record vs **+ Add another invoice** CTA, tab count pills, Supplier Invoices card on PO Details with PDF links; Payments tab PDF links.
+- **UI:** Reusable red PDF icon partial on PO show, supplier invoice index/show (**PDF** pill on index).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.275** / **`25ade9403`**.
+
 ## 4.2.275 — 2026-12-26 — Purchasing UI/UX polish (PO & supplier invoices) (P36)
 
 - **Purchase orders:** Header button alignment; index shows status badges, clickable PO numbers, and an **Invoice** column (Recorded / Pending + Upload).
