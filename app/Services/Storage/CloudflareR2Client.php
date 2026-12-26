@@ -118,7 +118,7 @@ class CloudflareR2Client
 		}
 	}
 
-	public function presignedGetUrl(string $key, int $ttlSeconds = 900): string
+	public function presignedGetUrl(string $key, int $ttlSeconds = 900, ?string $responseContentDisposition = null): string
 	{
 		$this->assertConfigured();
 
@@ -140,6 +140,10 @@ class CloudflareR2Client
 			'X-Amz-Expires' => (string) $ttlSeconds,
 			'X-Amz-SignedHeaders' => 'host',
 		];
+
+		if ($responseContentDisposition !== null && trim($responseContentDisposition) !== '') {
+			$queryParams['response-content-disposition'] = $responseContentDisposition;
+		}
 
 		ksort($queryParams);
 		$canonicalQueryString = $this->buildCanonicalQueryString($queryParams);

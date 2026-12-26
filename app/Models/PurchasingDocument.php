@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Purchasing\PurchasingDocumentService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -36,5 +37,10 @@ class PurchasingDocument extends Model
     public function uploadedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by_user_id');
+    }
+
+    public function displayFilenameForInvoice(SupplierInvoice $invoice): string
+    {
+        return app(PurchasingDocumentService::class)->buildSupplierInvoiceFilename($invoice, $this->original_filename);
     }
 }

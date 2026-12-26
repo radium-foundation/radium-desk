@@ -31,7 +31,7 @@ class SupplierInvoiceController extends Controller
     public function index(Request $request): View
     {
         $invoices = SupplierInvoice::query()
-            ->with(['vendor', 'purchaseOrder'])
+            ->with(['vendor', 'purchaseOrder', 'documents'])
             ->withCount('documents')
             ->when($request->filled('q'), function ($query) use ($request) {
                 $search = $request->string('q')->trim()->toString();
@@ -100,6 +100,9 @@ class SupplierInvoiceController extends Controller
             404,
         );
 
-        return $this->documents->downloadResponse($document);
+        return $this->documents->downloadResponse(
+            $document,
+            $this->documents->buildSupplierInvoiceFilename($supplierInvoice, $document->original_filename),
+        );
     }
 }

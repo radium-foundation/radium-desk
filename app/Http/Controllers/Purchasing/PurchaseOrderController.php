@@ -132,7 +132,7 @@ class PurchaseOrderController extends Controller
 
     public function show(Request $request, PurchaseOrder $purchaseOrder): View
     {
-        $purchaseOrder->load(['vendor', 'branch', 'items.product', 'goodsReceipts', 'supplierInvoices.payments']);
+        $purchaseOrder->load(['vendor', 'branch', 'items.product', 'goodsReceipts', 'supplierInvoices.payments', 'supplierInvoices.documents']);
 
         $audit = PurchasingAuditLog::query()
             ->where('auditable_type', PurchaseOrder::class)

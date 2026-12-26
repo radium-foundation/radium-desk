@@ -67,8 +67,21 @@
                                 <span class="badge {{ $paymentBadge }}">{{ $invoice->payment_status->label() }}</span>
                             </td>
                             <td>
-                                @if($invoice->documents_count > 0)
-                                    <span class="badge bg-success-subtle text-success-emphasis border">Attached</span>
+                                @if($invoice->documents->isNotEmpty())
+                                    @php
+                                        $document = $invoice->documents->first();
+                                        $cleanFilename = $document->displayFilenameForInvoice($invoice);
+                                    @endphp
+                                    <a
+                                        href="{{ route('purchasing.supplier-invoices.documents.download', [$invoice, $document]) }}"
+                                        class="d-inline-flex align-items-center gap-1 text-decoration-none"
+                                        target="_blank"
+                                        rel="noopener"
+                                        title="{{ $cleanFilename }}"
+                                    >
+                                        @include('purchasing.partials.pdf-icon')
+                                        <span class="badge bg-danger-subtle text-danger-emphasis border">PDF</span>
+                                    </a>
                                 @else
                                     <span class="text-muted small">No file</span>
                                 @endif
