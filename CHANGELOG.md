@@ -1,3 +1,11 @@
+## 4.2.272 — 2026-12-26 — WhatsApp UPI QR phone prefill & top-bar Send UPI QR (P34)
+
+- **WhatsApp Inbox:** `₹` UPI QR button prefills customer name and phone from thread boot (`customerPhone` / `waId` / `contactName`); no immediate 422 when opening the modal.
+- **Send UPI QR modal:** Skip `/upi/payment-requests/recent` when phone is blank; normalize 12-digit `91` numbers to 10-digit display.
+- **Top bar:** `₹` quick-open **Send UPI QR** for cold IVR / phone-only callers when receiving accounts are configured.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.271** / **`809e8d9ca`**.
+
 ## 4.2.271 — 2026-12-26 — Hide pre-cutoff ingested rows from Hardware Dashboard (P33)
 
 - **Hardware Dashboard:** `All` and `Scheduled` queues, workspace chip total, and legacy in-memory rows exclude `ingested` fulfilments tied to orders before **2026-09-05 00:00 IST** (legacy Sep backfill clutter); no DB deletes; Customer 360 and Search unchanged.

@@ -62,6 +62,26 @@
             </button>
         @endcan
 
+        @auth
+            @php
+                $navbarUpiReceivingAccounts = \App\Http\Controllers\Upi\UpiPaymentRequestController::embeddedReceivingAccountsJson();
+            @endphp
+            @if(!empty($navbarUpiReceivingAccounts['accounts'] ?? []))
+                <button
+                    type="button"
+                    class="btn topbar-icon-btn"
+                    data-upi-qr-open
+                    data-upi-qr-name=""
+                    data-upi-qr-phone=""
+                    data-upi-qr-order=""
+                    title="Send UPI QR"
+                    aria-label="Send UPI QR"
+                >
+                    <span aria-hidden="true">₹</span>
+                </button>
+            @endif
+        @endauth
+
         <div class="dropdown">
             <button
                 class="btn btn-light border dropdown-toggle d-flex align-items-center"

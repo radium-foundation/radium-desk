@@ -18,6 +18,8 @@ import {
     bindUpiQrSenderDocumentDelegation,
     buildCustomerPaymentMessage,
     initUpiQrSender,
+    normalizePhoneDigits,
+    openUpiQrSenderModal,
 } from '../../resources/js/upi-qr-sender';
 
 const mountModal = () => {
@@ -271,6 +273,49 @@ describe('upi qr sender modal', () => {
 
         expect(writeText.mock.calls[0][0]).toContain('for Order RA42:');
         expect(showAppToast).toHaveBeenCalledWith('Payment message copied.', { variant: 'success' });
+    });
+
+    it('normalizePhoneDigits strips country code from 12-digit Indian numbers', () => {
+        expect(normalizePhoneDigits('919031487442')).toBe('9031487442');
+        expect(normalizePhoneDigits('+91 90314 87442')).toBe('9031487442');
+    });
+
+    it('openModal with blank phone does not fetch recent payment requests', async () => {
+        mountModal();
+        window.__deskUpiAccounts = {
+            accounts: [{ id: 1, label: 'HDFC · Phil' }],
+            default_account_id: 1,
+        };
+        global.fetch = vi.fn();
+
+        openUpiQrSenderModal({ name: '', phone: '', orderId: '' });
+
+        await vi.waitFor(() => {
+            expect(modalShow).toHaveBeenCalled();
+        });
+
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(document.getElementById('upiQrCustomerPhone').value).toBe('');
+    });
+
+    it('openModal prefills 10-digit phone after normalizing 91 prefix', async () => {
+        mountModal();
+        window.__deskUpiAccounts = {
+            accounts: [{ id: 1, label: 'HDFC · Phil' }],
+            default_account_id: 1,
+        };
+
+        openUpiQrSenderModal({ name: 'Test', phone: '919031487442', orderId: '' });
+
+        await vi.waitFor(() => {
+            expect(modalShow).toHaveBeenCalled();
+        });
+
+        expect(document.getElementById('upiQrCustomerPhone').value).toBe('9031487442');
+        expect(global.fetch).toHaveBeenCalledWith(
+            expect.stringContaining('/upi/payment-requests/recent'),
+            expect.anything(),
+        );
     });
 
     it('toasts when the modal element is missing', () => {

@@ -1,5 +1,5 @@
 import { showAppToast } from './core/toast';
-import { initUpiQrSender, openUpiQrSenderModal } from './upi-qr-sender';
+import { initUpiQrSender, normalizePhoneDigits, openUpiQrSenderModal } from './upi-qr-sender';
 import { rehydrateInboxInboundTranslations } from './inbox-reply-translate';
 
 let composerControlsAbort = null;
@@ -114,10 +114,16 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
     const upiQrBtn = pageRoot.querySelector('#waUpiQrBtn');
     upiQrBtn?.addEventListener('click', () => {
         const ctx = boot.templateContext || {};
+        const pageWaId = pageRoot.querySelector('.wa-inbox-chat')?.getAttribute('data-wa-active-id') ?? '';
+        const phoneRaw = boot.customerPhone
+            || boot.waId
+            || ctx.customer_phone
+            || ctx.phone
+            || pageWaId;
         openUpiQrSenderModal({
-            name: ctx.customer_name ?? ctx.contact_name ?? '',
-            phone: ctx.customer_phone ?? ctx.phone ?? '',
-            orderId: ctx.order_id ?? '',
+            name: ctx.customer_name || boot.contactName || ctx.contact_name || '',
+            phone: normalizePhoneDigits(phoneRaw),
+            orderId: ctx.order_id || '',
         });
     }, { signal });
     const textarea = pageRoot.querySelector('#waComposerTextarea');

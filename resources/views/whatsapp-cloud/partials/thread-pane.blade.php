@@ -314,6 +314,9 @@
                             'templateUrl' => route('whatsapp-cloud.threads.template', $activeWaId),
                             'mediaUrl' => route('whatsapp-cloud.threads.media', $activeWaId),
                             'withinWindow' => $withinWindow,
+                            'customerPhone' => $customerPhone ?? '',
+                            'waId' => $activeWaId ?? '',
+                            'contactName' => $contactName ?? '',
                         ];
                     @endphp
                     <script type="application/json" id="waComposerBoot">@json($waComposerBoot)</script>

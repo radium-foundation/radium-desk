@@ -54,6 +54,17 @@ class DynamicUpiQrSenderTest extends TestCase
         ]);
     }
 
+    public function test_navbar_renders_send_upi_qr_button_when_receiving_accounts_exist(): void
+    {
+        $this->withoutVite();
+
+        $this->actingAs($this->staff)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('data-upi-qr-open', false)
+            ->assertSee('aria-label="Send UPI QR"', false);
+    }
+
     public function test_staff_can_create_and_download_dynamic_upi_qr_with_mocked_whatsapp(): void
     {
         $message = WhatsAppCloudMessage::query()->create([
