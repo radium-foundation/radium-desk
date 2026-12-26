@@ -270,8 +270,11 @@
                                     📎
                                     <input type="file" name="file" id="waMediaInput" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" hidden>
                                 </label>
-                                <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waQuickRepliesBtn" title="Quick replies" aria-label="Quick replies">⚡</button>
-                                <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waTemplatesBtn" title="Templates" aria-label="Templates">📄</button>
+                                @if($withinWindow)
+                                    <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waQuickRepliesBtn" title="Quick replies" aria-label="Quick replies">⚡</button>
+                                @else
+                                    <button type="button" class="btn btn-outline-secondary wa-icon-btn" id="waTemplatesBtn" title="Templates" aria-label="Templates">📄</button>
+                                @endif
                                 <button type="button" class="btn btn-outline-success wa-icon-btn" id="waUpiQrBtn" title="UPI QR" aria-label="UPI QR">₹</button>
                                 <button type="submit" class="btn btn-success" id="waComposerSendBtn">Send</button>
                             </div>

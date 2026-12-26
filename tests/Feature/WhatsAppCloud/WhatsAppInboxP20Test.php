@@ -136,7 +136,7 @@ class WhatsAppInboxP20Test extends TestCase
     {
         $exitCode = Artisan::call('whatsapp:seed-qa-rules');
         $this->assertSame(0, $exitCode);
-        $this->assertSame(14, WhatsAppAutoReplyRule::query()->count());
+        $this->assertSame(24, WhatsAppAutoReplyRule::query()->count());
 
         WhatsAppAutoReplyRule::query()->where('code', 'QA-008')->update(['category' => 'Custom edited']);
 
@@ -145,7 +145,7 @@ class WhatsAppInboxP20Test extends TestCase
 
         Artisan::call('whatsapp:seed-qa-rules', ['--force' => true]);
         $this->assertSame('Driver & Installation Guide', WhatsAppAutoReplyRule::query()->where('code', 'QA-008')->value('category'));
-        $this->assertSame(14, WhatsAppAutoReplyRule::query()->count());
+        $this->assertSame(24, WhatsAppAutoReplyRule::query()->count());
     }
 
     public function test_internal_note_without_linked_case_persists_and_appears_in_timeline(): void
