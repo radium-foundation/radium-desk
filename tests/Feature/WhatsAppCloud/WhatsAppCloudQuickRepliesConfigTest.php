@@ -22,6 +22,11 @@ class WhatsAppCloudQuickRepliesConfigTest extends TestCase
                 str_contains($body, '\\n'),
                 "Quick reply [{$shortcut}] must not contain literal \\n sequences.",
             );
+            $this->assertDoesNotMatchRegularExpression(
+                '/\\\\\R/',
+                $body,
+                "Quick reply [{$shortcut}] must not contain a backslash immediately before a line break.",
+            );
             $this->assertStringNotContainsString('www.radiumbox.com', $body);
         }
 
