@@ -3,13 +3,23 @@
 @section('title', $sale->sale_no)
 
 @section('content')
-    <div class="mb-4 d-flex justify-content-between flex-wrap gap-2">
+    @include('pos.sales.partials.sale-detail-polish-styles')
+
+    <div class="pos-sale-detail-page">
+    @include('pos.partials.workspace-nav', ['active' => 'sales'])
+
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div>
-            <p class="text-muted small text-uppercase fw-semibold mb-1">POS</p>
-            <h1 class="h3 mb-1">{{ $sale->sale_no }}</h1>
-            <p class="text-muted mb-0">
-                Internal receipt {{ $sale->invoice_number }} · {{ $sale->status->label() }} ·
-                Finance {{ $sale->finance_handoff_status->label() }}
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h1 class="pos-sale-title mb-0">{{ $sale->sale_no }}</h1>
+                <span class="badge text-bg-light border pos-sale-pill">{{ $sale->status->label() }}</span>
+                <span class="badge text-bg-light border pos-sale-pill">Finance {{ $sale->finance_handoff_status->label() }}</span>
+                @if($sale->statutoryInvoice)
+                    <span class="badge text-bg-light border pos-sale-pill">GST invoice {{ $sale->statutoryInvoice->invoice_number }}</span>
+                @endif
+            </div>
+            <p class="small text-muted mb-0 mt-1">
+                Internal receipt {{ $sale->invoice_number }}
                 @if($sale->statutoryInvoice)
                     · GST invoice {{ $sale->statutoryInvoice->invoice_number }}
                 @else
@@ -17,9 +27,10 @@
                 @endif
             </p>
         </div>
-        <a href="{{ route('pos.sales.invoice', $sale) }}" class="btn btn-outline-secondary">Invoice</a>
+        <a href="{{ route('pos.sales.invoice', $sale) }}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-receipt me-1" aria-hidden="true"></i> Invoice
+        </a>
     </div>
-    @include('pos.partials.workspace-nav', ['active' => 'sales'])
 
     @include('pos.sales.partials.statutory-invoice', ['statutoryPresentation' => $statutoryPresentation ?? null])
 
@@ -69,7 +80,7 @@
         <div class="col-md-6">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
-                    <h2 class="h6 text-muted">Buyer for this sale</h2>
+                    <h2 class="pos-section-title mb-2"><i class="bi bi-person me-1" aria-hidden="true"></i>Buyer for this sale</h2>
                     <div>{{ $sale->displayBuyerName() }}</div>
                     <div>{{ $sale->customer?->phone }}</div>
                     <div>{{ $sale->customer?->email ?: '—' }}</div>
@@ -127,11 +138,11 @@
         <div class="col-md-6">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
-                    <h2 class="h6 text-muted">Totals</h2>
-                    <div>Subtotal {{ number_format((float) $sale->subtotal, 2) }}</div>
-                    <div>Discount {{ number_format((float) $sale->discount, 2) }}</div>
-                    <div>Tax {{ number_format((float) $sale->tax, 2) }}</div>
-                    <div class="fw-semibold">Total {{ number_format((float) $sale->total, 2) }}</div>
+                    <h2 class="pos-section-title mb-2"><i class="bi bi-calculator me-1" aria-hidden="true"></i>Totals</h2>
+                    <div class="d-flex justify-content-between gap-3"><span>Subtotal</span><span class="pos-money">₹{{ number_format((float) $sale->subtotal, 2) }}</span></div>
+                    <div class="d-flex justify-content-between gap-3"><span>Discount</span><span class="pos-money">₹{{ number_format((float) $sale->discount, 2) }}</span></div>
+                    <div class="d-flex justify-content-between gap-3"><span>Tax</span><span class="pos-money">₹{{ number_format((float) $sale->tax, 2) }}</span></div>
+                    <div class="d-flex justify-content-between gap-3 fw-semibold"><span>Total</span><span class="pos-money">₹{{ number_format((float) $sale->total, 2) }}</span></div>
                 </div>
             </div>
         </div>
@@ -141,49 +152,68 @@
 
     <div class="card border-0 shadow-sm mb-3">
         <div class="table-responsive">
-            <table class="table mb-0">
+            <table class="table table-sm mb-0 align-middle pos-sale-products">
                 <thead>
                     <tr>
                         <th>Product</th>
                         <th>Qty</th>
-                        <th>Price</th>
-                        <th>Tax</th>
-                        <th>Total</th>
+                        <th class="text-end">Price</th>
+                        <th class="text-end">Tax</th>
+                        <th class="text-end">Total</th>
                         <th>Serials</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach($sale->lines as $line)
+                        @php($serialCount = $line->serials->count())
                         <tr>
                             <td>{{ $line->catalogLabel() }}</td>
                             <td>{{ $line->qty }}</td>
-                            <td>{{ number_format((float) $line->unit_price, 2) }}</td>
-                            <td>{{ number_format((float) $line->tax, 2) }}</td>
-                            <td>{{ number_format((float) $line->line_total, 2) }}</td>
+                            <td class="pos-money">₹{{ number_format((float) $line->unit_price, 2) }}</td>
+                            <td class="pos-money">₹{{ number_format((float) $line->tax, 2) }}</td>
+                            <td class="pos-money">₹{{ number_format((float) $line->line_total, 2) }}</td>
                             <td>
-                                @foreach($line->serials as $assignment)
-                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                        <a href="{{ route('inventory.serials.show', $assignment->serial) }}">{{ $assignment->serial?->serial_number }}</a>
-                                        @if(($canSwapSerial ?? false) && $sale->status === \App\Enums\InventorySaleStatus::Completed && $assignment->serial?->status === \App\Enums\InventorySerialStatus::Sold)
-                                            <button
-                                                type="button"
-                                                class="btn btn-sm btn-outline-primary"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#swap-serial-modal"
-                                                data-sale-serial-id="{{ $assignment->id }}"
-                                                data-serial-number="{{ $assignment->serial?->serial_number }}"
-                                                data-product="{{ $line->catalogLabel() }}"
-                                                data-branch="{{ $sale->branch?->displayName() }}"
-                                            >Swap Serial</button>
-                                        @endif
+                                @if($serialCount > 10)
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                        <span class="badge text-bg-light border pos-sale-pill">{{ $serialCount }} serials</span>
+                                        <input type="search"
+                                               class="form-control form-control-sm"
+                                               style="max-width: 12rem;"
+                                               placeholder="Filter serials..."
+                                               aria-label="Filter serials"
+                                               data-pos-serial-filter="line-{{ $line->id }}">
                                     </div>
-                                    @foreach(($serialSwaps ?? collect())->where('replacement_inventory_serial_id', $assignment->serial_id) as $swap)
-                                        <div class="d-flex flex-wrap align-items-center gap-2 small text-muted mb-2">
-                                            <span class="badge text-bg-light border">Swapped from {{ $swap->originalSerial?->serial_number }} → {{ $swap->replacementSerial?->serial_number }} by {{ $swap->performedBy?->name ?: 'Admin' }} · {{ $swap->executed_at?->timezone(config('app.timezone'))->format('d M Y, H:i') }}</span>
-                                            <a href="{{ route('pos.sales.serial-exchanges.pdf', [$sale, $swap]) }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">Replacement Slip (PDF)</a>
+                                @endif
+                                <div class="pos-serial-grid {{ $serialCount > 10 ? 'pos-serial-grid--bounded' : '' }}" data-pos-serial-grid="line-{{ $line->id }}">
+                                    @foreach($line->serials as $assignment)
+                                        <div class="pos-serial-chip d-inline-flex align-items-center gap-1 border rounded px-2 py-1 bg-light-subtle"
+                                             data-serial-number="{{ $assignment->serial?->serial_number }}">
+                                            <a class="font-monospace" href="{{ route('inventory.serials.show', $assignment->serial) }}">{{ $assignment->serial?->serial_number }}</a>
+                                            @if(($canSwapSerial ?? false) && $sale->status === \App\Enums\InventorySaleStatus::Completed && $assignment->serial?->status === \App\Enums\InventorySerialStatus::Sold)
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-sm btn-outline-primary"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#swap-serial-modal"
+                                                    data-sale-serial-id="{{ $assignment->id }}"
+                                                    data-serial-number="{{ $assignment->serial?->serial_number }}"
+                                                    data-product="{{ $line->catalogLabel() }}"
+                                                    data-branch="{{ $sale->branch?->displayName() }}"
+                                                    title="Swap Serial"
+                                                    aria-label="Swap Serial {{ $assignment->serial?->serial_number }}"
+                                                ><i class="bi bi-arrow-left-right" aria-hidden="true"></i><span class="visually-hidden">Swap Serial</span></button>
+                                            @endif
                                         </div>
+                                        @foreach(($serialSwaps ?? collect())->where('replacement_inventory_serial_id', $assignment->serial_id) as $swap)
+                                            <div class="d-flex flex-wrap align-items-center gap-2 small text-muted w-100">
+                                                <span class="badge text-bg-light border">Swapped from {{ $swap->originalSerial?->serial_number }} → {{ $swap->replacementSerial?->serial_number }} by {{ $swap->performedBy?->name ?: 'Admin' }} · {{ $swap->executed_at?->timezone(config('app.timezone'))->format('d M Y, H:i') }}</span>
+                                                <a href="{{ route('pos.sales.serial-exchanges.pdf', [$sale, $swap]) }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">
+                                                    <i class="bi bi-file-earmark-pdf text-danger me-1" aria-hidden="true"></i>Replacement Slip (PDF)
+                                                </a>
+                                            </div>
+                                        @endforeach
                                     @endforeach
-                                @endforeach
+                                </div>
                             </td>
                         </tr>
                     @endforeach
@@ -193,25 +223,31 @@
     </div>
 
     @if($canCancel && $sale->status === \App\Enums\InventorySaleStatus::Completed)
-        <div class="card border-0 shadow-sm">
+        <div class="card border-0 shadow-sm pos-cancel-card">
             <div class="card-body">
-                <h2 class="h6">Cancel / return</h2>
-                <p class="text-muted small">Restores serials and quantity to the selling branch and posts a reversing finance journal when the sale was posted. Invoice number is kept. This is not a GST credit note.</p>
+                <h2 class="pos-section-title mb-1"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Cancel / return</h2>
+                <p class="text-muted small mb-2">Restores serials and quantity to the selling branch and posts a reversing finance journal when the sale was posted. Invoice number is kept. This is not a GST credit note.</p>
                 @if($sale->upiIntent || strcasecmp((string) $sale->payment_method, 'UPI') === 0)
-                    <div class="alert alert-warning">
+                    <div class="alert alert-warning py-2 small mb-2">
                         Cancelling or returning this UPI sale reverses Desk stock and the finance journal only. It does <strong>not</strong> refund the customer through UPI or the bank. Refund any bank credit separately.
                     </div>
                 @endif
-                <form method="POST" action="{{ route('pos.sales.cancel', $sale) }}" class="d-flex flex-wrap gap-2 mb-2" data-once-submit>
-                    @csrf
-                    <input type="text" name="reason" id="cancel-reason" class="form-control" style="max-width: 24rem;" required placeholder="Cancel reason" aria-label="Cancel reason">
-                    <button class="btn btn-outline-danger">Cancel sale</button>
-                </form>
-                <form method="POST" action="{{ route('pos.sales.return', $sale) }}" class="d-flex flex-wrap gap-2" data-once-submit>
-                    @csrf
-                    <input type="text" name="reason" id="return-reason" class="form-control" style="max-width: 24rem;" required placeholder="Return reason" aria-label="Return reason">
-                    <button class="btn btn-outline-secondary">Return sale</button>
-                </form>
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <form method="POST" action="{{ route('pos.sales.cancel', $sale) }}" class="d-flex flex-wrap gap-2" data-once-submit>
+                            @csrf
+                            <input type="text" name="reason" id="cancel-reason" class="form-control form-control-sm" required placeholder="Cancel reason" aria-label="Cancel reason">
+                            <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Cancel sale</button>
+                        </form>
+                    </div>
+                    <div class="col-md-6">
+                        <form method="POST" action="{{ route('pos.sales.return', $sale) }}" class="d-flex flex-wrap gap-2" data-once-submit>
+                            @csrf
+                            <input type="text" name="reason" id="return-reason" class="form-control form-control-sm" required placeholder="Return reason" aria-label="Return reason">
+                            <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>Return sale</button>
+                        </form>
+                    </div>
+                </div>
             </div>
         </div>
     @endif
@@ -275,6 +311,7 @@
             </div>
         </div>
     @endif
+    </div>
 @endsection
 
 @push('scripts')
@@ -407,7 +444,6 @@
                             submit.disabled = false;
                             submit.removeAttribute('aria-busy');
                         }
-                        search.focus();
                     }
                 }, true);
 
@@ -423,4 +459,29 @@
             })();
         </script>
     @endif
+    <script>
+        document.querySelectorAll('[data-pos-serial-filter]').forEach(function (input) {
+            input.addEventListener('input', function () {
+                const grid = document.querySelector('[data-pos-serial-grid="' + input.getAttribute('data-pos-serial-filter') + '"]');
+                if (!grid) {
+                    return;
+                }
+                const query = input.value.trim().toLowerCase();
+                grid.querySelectorAll('.pos-serial-chip[data-serial-number]').forEach(function (chip) {
+                    const serial = (chip.getAttribute('data-serial-number') || '').toLowerCase();
+                    chip.classList.toggle('d-none', query !== '' && serial.indexOf(query) === -1);
+                });
+            });
+        });
+
+        document.querySelectorAll('[data-copy-irn]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const irn = button.getAttribute('data-copy-irn') || '';
+                if (!irn || !navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+                    return;
+                }
+                navigator.clipboard.writeText(irn);
+            });
+        });
+    </script>
 @endpush
