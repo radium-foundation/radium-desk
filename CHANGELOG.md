@@ -1,3 +1,10 @@
+## 4.2.277 — 2026-12-27 — Commerce list UI polish and inline PO invoice upload (P1)
+
+- **Commerce lists:** Compact headers, filter bars, and tables on Orders, Hardware Operations (Work / Open / Awaiting), Purchase Orders, and the three UPI index pages. Workspace nav sits at the top of each page. Existing filters, query params, permissions, and JS hooks are unchanged.
+- **Purchase Orders:** Upload icon opens an inline Bootstrap modal that posts to the existing `purchasing.supplier-invoices.store` action. `redirect_to=purchase_orders_index` returns to the PO list; the dedicated create page is unchanged.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.276** / **`96d234490`**.
+
 ## 4.2.276 — 2026-12-26 — Purchasing PO invoice PDF visibility & clean filenames (P37)
 
 - **Supplier invoice filenames:** `PurchasingDocumentService::buildSupplierInvoiceFilename()` for PO/vendor/invoice-number/date naming on new uploads and dynamic display/download for existing documents (no migrations).

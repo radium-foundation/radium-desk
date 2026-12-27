@@ -31,7 +31,7 @@ class PurchaseOrderController extends Controller
     public function index(Request $request): View
     {
         $orders = PurchaseOrder::query()
-            ->with(['vendor', 'branch'])
+            ->with(['vendor', 'branch', 'goodsReceipts' => fn ($query) => $query->latest('id')])
             ->withCount('supplierInvoices')
             ->when($request->filled('q'), fn ($q) => $q->where('po_number', 'like', '%'.$request->string('q')->trim().'%'))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))

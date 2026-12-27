@@ -83,6 +83,12 @@ class SupplierInvoiceController extends Controller
             $request->file('document'),
         );
 
+        if ($request->input('redirect_to') === 'purchase_orders_index') {
+            return redirect()
+                ->route('purchasing.purchase-orders.index')
+                ->with('status', "Supplier invoice recorded for {$purchaseOrder->po_number}.");
+        }
+
         return redirect()->route('purchasing.supplier-invoices.show', $invoice)->with('status', 'Supplier invoice recorded.');
     }
 

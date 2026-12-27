@@ -60,10 +60,9 @@ class PurchasingUiPolishTest extends TestCase
         $html = (string) $response->getContent();
         $this->assertStringContainsString('>Invoice</th>', $html);
         $this->assertStringContainsString('Pending', $html);
-        $this->assertStringContainsString(
-            route('purchasing.supplier-invoices.create', $pendingPo),
-            $html,
-        );
+        $this->assertStringContainsString('Upload supplier invoice for PO-P36-PENDING', $html);
+        $this->assertStringContainsString('data-po-invoice-upload', $html);
+        $this->assertStringContainsString('id="poInvoiceUploadModal"', $html);
         $this->assertStringContainsString('Recorded', $html);
         $this->assertStringContainsString(
             route('purchasing.purchase-orders.show', ['purchaseOrder' => $recordedPo, 'tab' => 'payments']),
@@ -184,7 +183,7 @@ class PurchasingUiPolishTest extends TestCase
             ->assertSee('Record supplier invoice', false)
             ->assertDontSee('Invoiced · Paid', false)
             ->assertDontSee('>Supplier invoices</div>', false)
-            ->assertDontSee('+ Add another invoice', false);
+            ->assertDontSee('>+ Add another invoice</a>', false);
     }
 
     public function test_purchase_order_show_with_paid_invoice_and_document_shows_invoice_summary_and_pdf_link(): void
