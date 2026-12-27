@@ -3,55 +3,37 @@
 @section('title', 'Orders')
 
 @section('content')
+    @include('commerce.partials.list-polish-styles')
+
+    <div class="commerce-list-page">
     @include('commerce.partials.workspace-nav', ['active' => 'orders'])
 
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-4">
-        <div>
-            <h1 class="h3 mb-1">Orders</h1>
-            <p class="text-muted mb-0">Manage order records and customer device information.</p>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-baseline gap-2">
+            <h1 class="commerce-list-title mb-0">Orders</h1>
+            <span class="text-muted small">Order records and device details</span>
         </div>
         @can('create', App\Models\Order::class)
-            <a href="{{ route('orders.create') }}" class="btn btn-primary">
+            <a href="{{ route('orders.create') }}" class="btn btn-primary btn-sm">
                 <i class="bi bi-plus-lg me-1"></i> Create Order
             </a>
         @endcan
     </div>
 
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-white py-3">
-            <h2 class="h6 mb-0">Search Filters</h2>
-        </div>
-        <div class="card-body">
-            <form method="GET" action="{{ route('orders.index') }}" class="row g-3">
-                <div class="col-md-6 col-lg-3">
-                    <label for="filter_order_id" class="form-label">Order ID</label>
-                    <input type="text" name="order_id" id="filter_order_id" class="form-control"
-                           value="{{ $filters['order_id'] ?? '' }}" placeholder="Search order ID">
-                </div>
-                <div class="col-md-6 col-lg-3">
-                    <label for="filter_serial_number" class="form-label">Serial Number</label>
-                    <input type="text" name="serial_number" id="filter_serial_number" class="form-control"
-                           value="{{ $filters['serial_number'] ?? '' }}" placeholder="Search serial number">
-                </div>
-                <div class="col-md-6 col-lg-3">
-                    <label for="filter_customer_name" class="form-label">Customer Name</label>
-                    <input type="text" name="customer_name" id="filter_customer_name" class="form-control"
-                           value="{{ $filters['customer_name'] ?? '' }}" placeholder="Search customer name">
-                </div>
-                <div class="col-md-6 col-lg-3">
-                    <label for="filter_transaction_id" class="form-label">Service Reference</label>
-                    <input type="text" name="transaction_id" id="filter_transaction_id" class="form-control"
-                           value="{{ $filters['transaction_id'] ?? '' }}" placeholder="Search service reference">
-                </div>
-                <div class="col-12 d-flex flex-wrap gap-2">
-                    <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-search me-1"></i> Search
-                    </button>
-                    <a href="{{ route('orders.index') }}" class="btn btn-outline-secondary">Clear</a>
-                </div>
-            </form>
-        </div>
-    </div>
+    <form method="GET" action="{{ route('orders.index') }}" class="commerce-filter-bar d-flex flex-wrap align-items-center gap-2 mb-3">
+        <input type="text" name="order_id" id="filter_order_id" class="form-control form-control-sm"
+               value="{{ $filters['order_id'] ?? '' }}" placeholder="Order ID" aria-label="Order ID">
+        <input type="text" name="serial_number" id="filter_serial_number" class="form-control form-control-sm"
+               value="{{ $filters['serial_number'] ?? '' }}" placeholder="Serial Number" aria-label="Serial Number">
+        <input type="text" name="customer_name" id="filter_customer_name" class="form-control form-control-sm"
+               value="{{ $filters['customer_name'] ?? '' }}" placeholder="Customer Name" aria-label="Customer Name">
+        <input type="text" name="transaction_id" id="filter_transaction_id" class="form-control form-control-sm"
+               value="{{ $filters['transaction_id'] ?? '' }}" placeholder="Service Reference" aria-label="Service Reference">
+        <button type="submit" class="btn btn-primary btn-sm">
+            <i class="bi bi-search me-1"></i> Search
+        </button>
+        <a href="{{ route('orders.index') }}" class="btn btn-outline-secondary btn-sm">Clear</a>
+    </form>
 
     <div class="card border-0 shadow-sm">
         <div class="card-body p-0">
@@ -61,7 +43,7 @@
                 </div>
             @else
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">
                             <tr>
                                 <th>Order ID</th>
@@ -77,12 +59,12 @@
                         <tbody>
                             @foreach($orders as $order)
                                 <tr>
-                                    <td class="fw-semibold">
+                                    <td class="font-monospace fw-semibold">
                                         <a href="{{ route('orders.show', $order) }}" class="text-decoration-none">
                                             {{ $order->order_id }}
                                         </a>
                                     </td>
-                                    <td>{{ $order->serial_number }}</td>
+                                    <td class="font-monospace">{{ $order->serial_number }}</td>
                                     <td>
                                         <div>{{ $order->product_name }}</div>
                                         <small class="text-muted">{{ $order->device_model }}</small>
@@ -90,22 +72,34 @@
                                     <td>{{ $order->customer_name ?: '—' }}</td>
                                     <td>
                                         <span @class([
-                                            'badge',
-                                            'text-bg-success' => $order->status === \App\Enums\OrderStatus::Active,
-                                            'text-bg-secondary' => $order->status === \App\Enums\OrderStatus::Closed,
+                                            'badge rounded-pill',
+                                            'bg-success-subtle text-success-emphasis' => $order->status === \App\Enums\OrderStatus::Active,
+                                            'bg-secondary-subtle text-secondary-emphasis' => $order->status === \App\Enums\OrderStatus::Closed,
                                         ])>
                                             {{ $order->status->label() }}
                                         </span>
                                     </td>
-                                    <td class="text-center">{{ $order->incidents_count }}</td>
-                                    <td class="text-center">{{ $order->refund_requests_count }}</td>
+                                    <td class="text-center">
+                                        <span @class([
+                                            'badge rounded-pill commerce-count-badge',
+                                            'bg-warning-subtle text-warning-emphasis' => $order->incidents_count > 0,
+                                            'bg-light text-muted' => $order->incidents_count < 1,
+                                        ])>{{ $order->incidents_count }}</span>
+                                    </td>
+                                    <td class="text-center">
+                                        <span @class([
+                                            'badge rounded-pill commerce-count-badge',
+                                            'bg-danger-subtle text-danger-emphasis' => $order->refund_requests_count > 0,
+                                            'bg-light text-muted' => $order->refund_requests_count < 1,
+                                        ])>{{ $order->refund_requests_count }}</span>
+                                    </td>
                                     <td class="text-end">
-                                        <div class="btn-group btn-group-sm">
-                                            <a href="{{ route('orders.show', $order) }}" class="btn btn-outline-primary" title="View">
+                                        <div class="d-inline-flex gap-1">
+                                            <a href="{{ route('orders.show', $order) }}" class="btn btn-outline-primary btn-sm commerce-icon-btn" title="View" aria-label="View order {{ $order->order_id }}">
                                                 <i class="bi bi-eye"></i>
                                             </a>
                                             @can('update', $order)
-                                                <a href="{{ route('orders.edit', $order) }}" class="btn btn-outline-secondary" title="Edit">
+                                                <a href="{{ route('orders.edit', $order) }}" class="btn btn-outline-secondary btn-sm commerce-icon-btn" title="Edit" aria-label="Edit order {{ $order->order_id }}">
                                                     <i class="bi bi-pencil"></i>
                                                 </a>
                                             @endcan
@@ -119,10 +113,11 @@
             @endif
         </div>
         @if($orders->hasPages())
-            <div class="card-footer bg-white">
+            <div class="card-footer bg-white py-2">
                 {{ $orders->links() }}
             </div>
         @endif
+    </div>
     </div>
 @endsection
 

@@ -3,62 +3,66 @@
 @section('title', 'Hardware fulfilment')
 
 @section('content')
+    @include('commerce.partials.list-polish-styles')
+
     @php
         $queue = $queue ?? 'work';
         $summary = $awaitingSummary;
         $work = $workSummary;
     @endphp
 
-    <div class="mb-4">
-        <p class="text-muted small text-uppercase fw-semibold mb-1">Inventory</p>
-        <h1 class="h3 mb-1">Hardware Operations</h1>
-        <p class="text-muted mb-0">
-            Work Queue is the single operational list: pending RDE hardware from 5 September 2026 through now, plus every existing fulfilment.
-            Process one order at a time. This page does not create fulfilments, serials, invoices, shipments, AWBs, pickups, or manifests.
-        </p>
-    </div>
-
+    <div class="commerce-list-page">
     @include('commerce.partials.workspace-nav', ['active' => 'hardware'])
 
-    <ul class="nav nav-pills gap-2 mb-3" role="tablist">
-        <li class="nav-item" role="presentation">
-            <a @class(['nav-link', 'active' => $queue === 'work']) href="{{ route('inventory.hardware-fulfilments.index', ['queue' => 'work']) }}">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h1 class="commerce-list-title mb-0">Hardware Operations</h1>
+            <details class="small text-muted">
+                <summary class="btn btn-link btn-sm text-muted text-decoration-none p-0">Info</summary>
+                <p class="mb-0 mt-1" style="max-width: 42rem;">
+                    Work Queue is the single operational list: pending RDE hardware from 5 September 2026 through now, plus every existing fulfilment.
+                    Process one order at a time. This page does not create fulfilments, serials, invoices, shipments, AWBs, pickups, or manifests.
+                </p>
+            </details>
+        </div>
+        <div class="btn-group btn-group-sm" role="tablist" aria-label="Hardware queues">
+            <a @class(['btn', $queue === 'work' ? 'btn-primary' : 'btn-outline-secondary']) href="{{ route('inventory.hardware-fulfilments.index', ['queue' => 'work']) }}">
                 Work Queue
                 <span class="badge text-bg-light text-dark ms-1">{{ $work->qualifying + $work->blockedReview }}</span>
             </a>
-        </li>
-        <li class="nav-item" role="presentation">
-            <a @class(['nav-link', 'active' => $queue === 'open']) href="{{ route('inventory.hardware-fulfilments.index', ['queue' => 'open']) }}">
+            <a @class(['btn', $queue === 'open' ? 'btn-primary' : 'btn-outline-secondary']) href="{{ route('inventory.hardware-fulfilments.index', ['queue' => 'open']) }}">
                 Open Fulfilments
                 <span class="badge text-bg-light text-dark ms-1">{{ $summary->withFulfilment }}</span>
             </a>
-        </li>
-        <li class="nav-item" role="presentation">
-            <a @class(['nav-link', 'active' => $queue === 'awaiting']) href="{{ route('inventory.hardware-fulfilments.index', ['queue' => 'awaiting']) }}">
+            <a @class(['btn', $queue === 'awaiting' ? 'btn-primary' : 'btn-outline-secondary']) href="{{ route('inventory.hardware-fulfilments.index', ['queue' => 'awaiting']) }}">
                 Awaiting Fulfilment
                 <span class="badge text-bg-light text-dark ms-1">{{ $summary->reviewCandidates }}</span>
             </a>
-        </li>
-    </ul>
+        </div>
+    </div>
 
     @if($queue === 'work')
         @php
             $sectionCounts = $work->sectionCounts ?? [];
             $activeSection = $filters['section'] ?? '';
         @endphp
-        <div class="alert alert-info">
-            <p class="fw-semibold mb-1">Active date range (IST): {{ $work->fromIst }} → {{ $work->toIst }}</p>
-            <p class="mb-1">
-                Existing fulfilments are always listed, including in-progress orders such as RDE318421.
-                Support orders without a fulfilment use Desk <code>orders.created_at</code> in this window.
-            </p>
-            <p class="small mb-0 text-muted">
-                Qualifying: {{ $work->qualifying }}
-                · Blocked / review: {{ $work->blockedReview }}
-                · Excluded from this list: {{ $work->excluded }}
-                (unpaid {{ $work->excludedUnpaid }}, already completed on Desk {{ $work->excludedCompleted }})
-                · RIN in Exceptions: {{ $work->rinVisible }}
-            </p>
+        <div class="commerce-summary-strip d-flex flex-wrap align-items-center gap-2 mb-3">
+            <span class="fw-semibold">Active date range (IST): {{ $work->fromIst }} → {{ $work->toIst }}</span>
+            <span class="text-muted">Qualifying {{ $work->qualifying }} · Review {{ $work->blockedReview }} · Excluded {{ $work->excluded }} · RIN {{ $work->rinVisible }}</span>
+            <details class="small text-muted ms-auto">
+                <summary>Details</summary>
+                <p class="mb-1 mt-1">
+                    Existing fulfilments are always listed, including in-progress orders such as RDE318421.
+                    Support orders without a fulfilment use Desk <code>orders.created_at</code> in this window.
+                </p>
+                <p class="mb-0">
+                    Qualifying: {{ $work->qualifying }}
+                    · Blocked / review: {{ $work->blockedReview }}
+                    · Excluded from this list: {{ $work->excluded }}
+                    (unpaid {{ $work->excludedUnpaid }}, already completed on Desk {{ $work->excludedCompleted }})
+                    · RIN in Exceptions: {{ $work->rinVisible }}
+                </p>
+            </details>
         </div>
 
         <div class="dashboard-case-filters dashboard-operation-queues hardware-ops-sections mb-3" role="tablist">
@@ -85,50 +89,29 @@
             @endforeach
         </div>
 
-        <form method="GET" action="{{ route('inventory.hardware-fulfilments.index') }}" class="card border-0 shadow-sm mb-3">
+        <form method="GET" action="{{ route('inventory.hardware-fulfilments.index') }}" class="commerce-filter-bar d-flex flex-wrap align-items-center gap-2 mb-3">
             <input type="hidden" name="queue" value="work">
             <input type="hidden" name="section" value="{{ $filters['section'] }}">
-            <div class="card-body">
-                <div class="row g-2 align-items-end">
-                    <div class="col-md-2">
-                        <label class="form-label small mb-1" for="hf-work-order">Order</label>
-                        <input id="hf-work-order" type="search" name="order" value="{{ $filters['order'] }}" class="form-control" placeholder="RDE or RIN">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small mb-1" for="hf-work-from">From (IST)</label>
-                        <input id="hf-work-from" type="date" name="from" value="{{ $filters['from'] }}" class="form-control">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small mb-1" for="hf-work-to">To (IST)</label>
-                        <input id="hf-work-to" type="date" name="to" value="{{ $filters['to'] }}" class="form-control">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small mb-1" for="hf-work-stage">Stage</label>
-                        <select id="hf-work-stage" name="stage" class="form-select">
-                            <option value="">All stages</option>
-                            @foreach($stages as $stage)
-                                <option value="{{ $stage->value }}" @selected($filters['stage'] === $stage->value)>{{ $stage->label() }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small mb-1" for="hf-work-payment">Payment</label>
-                        <select id="hf-work-payment" name="payment" class="form-select">
-                            <option value="">All</option>
-                            <option value="paid" @selected($filters['payment'] === 'paid')>Paid</option>
-                            <option value="unpaid" @selected($filters['payment'] === 'unpaid')>Unpaid / not verified</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <button type="submit" class="btn btn-outline-primary w-100">Filter</button>
-                    </div>
-                </div>
-            </div>
+            <input id="hf-work-order" type="search" name="order" value="{{ $filters['order'] }}" class="form-control form-control-sm" placeholder="RDE or RIN" aria-label="Order">
+            <input id="hf-work-from" type="date" name="from" value="{{ $filters['from'] }}" class="form-control form-control-sm" aria-label="From (IST)">
+            <input id="hf-work-to" type="date" name="to" value="{{ $filters['to'] }}" class="form-control form-control-sm" aria-label="To (IST)">
+            <select id="hf-work-stage" name="stage" class="form-select form-select-sm" aria-label="Stage">
+                <option value="">All stages</option>
+                @foreach($stages as $stage)
+                    <option value="{{ $stage->value }}" @selected($filters['stage'] === $stage->value)>{{ $stage->label() }}</option>
+                @endforeach
+            </select>
+            <select id="hf-work-payment" name="payment" class="form-select form-select-sm" aria-label="Payment">
+                <option value="">All</option>
+                <option value="paid" @selected($filters['payment'] === 'paid')>Paid</option>
+                <option value="unpaid" @selected($filters['payment'] === 'unpaid')>Unpaid / not verified</option>
+            </select>
+            <button type="submit" class="btn btn-outline-primary btn-sm">Filter</button>
         </form>
 
         <div class="card border-0 shadow-sm">
             <div class="table-responsive">
-                <table class="table mb-0 align-middle dashboard-cases-table hardware-ops-table">
+                <table class="table table-sm mb-0 align-middle dashboard-cases-table hardware-ops-table">
                     <thead>
                         <tr>
                             <th>Order</th>
@@ -153,15 +136,15 @@
                                 @if($row->customer360Url())
                                     data-hardware-ops-360="{{ $row->customer360Url() }}"
                                 @endif>
-                                <td class="fw-semibold">
+                                <td class="fw-semibold font-monospace">
                                     {{ $row->sourceId }}
                                     <div class="small text-muted">{{ $row->orderDateIst }}</div>
                                 </td>
-                                <td><span class="badge text-bg-light">{{ $row->source }}</span></td>
+                                <td><span class="badge rounded-pill bg-light text-dark">{{ $row->source }}</span></td>
                                 <td>{{ $row->customer }}</td>
                                 <td>
                                     {{ $row->product }}
-                                    <div class="small text-muted">{{ $row->sku }}</div>
+                                    <div class="small text-muted font-monospace">{{ $row->sku }}</div>
                                 </td>
                                 <td>{{ $row->payment }}</td>
                                 <td>
@@ -174,8 +157,8 @@
                                 </td>
                                 <td>{{ $row->invoiceStatus }}</td>
                                 <td>{{ $row->shipmentStatus }}</td>
-                                <td>{{ $row->awbStatus }}</td>
-                                <td>{{ $row->operatorStatus() }}</td>
+                                <td class="font-monospace">{{ $row->awbStatus }}</td>
+                                <td><span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">{{ $row->operatorStatus() }}</span></td>
                                 <td>
                                     @if($row->primaryUrl() && $row->mutatingAction)
                                         <a class="btn btn-sm btn-primary hardware-ops-next" href="{{ $row->primaryUrl() }}">{{ $row->nextAction }}</a>
@@ -222,51 +205,54 @@
             </script>
         @endpush
     @elseif($queue === 'awaiting')
-        <div class="alert alert-warning">
-            <p class="fw-semibold mb-1">Do not create fulfilments from this page.</p>
-            <p class="mb-1">Desk cannot confirm a Box physical line until a verified handoff is ingested. Open the order, review payment and product, then escalate a single eligible RDE for isolated ingest. Do not mass-ingest historical orders.</p>
-            <p class="small mb-0 text-muted">
-                RDE without fulfilment: {{ $summary->withoutFulfilment }}
-                · Review candidates: {{ $summary->reviewCandidates }}
-                · Frozen: {{ $summary->frozen }}
-                · HOLD: {{ $summary->hold }}
-                · Blocked: {{ $summary->blocked }}
-                · Historical: {{ $summary->preCutoff }}
-                · Already completed on Desk: {{ $summary->deskAlreadyCompleted }}
-                · Unpaid: {{ $summary->unpaid }}
-                · RIN (not listed here): {{ $summary->rin }}
-            </p>
+        <div class="commerce-summary-strip commerce-summary-strip--amber d-flex flex-wrap align-items-center gap-2 mb-3">
+            <span class="fw-semibold">Do not create fulfilments from this page.</span>
+            <span>Open order to review &amp; escalate</span>
+            <span class="ms-auto small">
+                RDE {{ $summary->withoutFulfilment }}
+                · Review {{ $summary->reviewCandidates }}
+                · Frozen {{ $summary->frozen }}
+                · HOLD {{ $summary->hold }}
+                · Blocked {{ $summary->blocked }}
+                · Historical {{ $summary->preCutoff }}
+                · Completed {{ $summary->deskAlreadyCompleted }}
+                · Unpaid {{ $summary->unpaid }}
+                · RIN {{ $summary->rin }}
+            </span>
+            <details class="small w-100">
+                <summary>Details</summary>
+                <p class="mb-1 mt-1">Desk cannot confirm a Box physical line until a verified handoff is ingested. Open the order, review payment and product, then escalate a single eligible RDE for isolated ingest. Do not mass-ingest historical orders.</p>
+                <p class="mb-0">
+                    RDE without fulfilment: {{ $summary->withoutFulfilment }}
+                    · Review candidates: {{ $summary->reviewCandidates }}
+                    · Frozen: {{ $summary->frozen }}
+                    · HOLD: {{ $summary->hold }}
+                    · Blocked: {{ $summary->blocked }}
+                    · Historical: {{ $summary->preCutoff }}
+                    · Already completed on Desk: {{ $summary->deskAlreadyCompleted }}
+                    · Unpaid: {{ $summary->unpaid }}
+                    · RIN (not listed here): {{ $summary->rin }}
+                </p>
+            </details>
         </div>
 
-        <form method="GET" action="{{ route('inventory.hardware-fulfilments.index') }}" class="card border-0 shadow-sm mb-3">
+        <form method="GET" action="{{ route('inventory.hardware-fulfilments.index') }}" class="commerce-filter-bar d-flex flex-wrap align-items-center gap-2 mb-3">
             <input type="hidden" name="queue" value="awaiting">
-            <div class="card-body">
-                <div class="row g-2 align-items-end">
-                    <div class="col-md-4">
-                        <label class="form-label small mb-1" for="hf-awaiting-order">Order</label>
-                        <input id="hf-awaiting-order" type="search" name="order" value="{{ $filters['order'] }}" class="form-control" placeholder="RDE source id">
-                    </div>
-                    <div class="col-md-5">
-                        <label class="form-label small mb-1" for="hf-awaiting-reason">Reason</label>
-                        <select id="hf-awaiting-reason" name="awaiting_reason" class="form-select">
-                            <option value="review" @selected($filters['awaiting_reason'] === 'review')>Review candidates</option>
-                            <option value="excluded" @selected($filters['awaiting_reason'] === 'excluded')>Frozen / HOLD / blocked</option>
-                            <option value="historical" @selected($filters['awaiting_reason'] === 'historical')>Historical / pre-cutoff</option>
-                            <option value="completed" @selected($filters['awaiting_reason'] === 'completed')>Already completed on Desk</option>
-                            <option value="unpaid" @selected($filters['awaiting_reason'] === 'unpaid')>Unpaid</option>
-                            <option value="all" @selected($filters['awaiting_reason'] === 'all')>All RDE without fulfilment</option>
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <button type="submit" class="btn btn-outline-primary w-100">Filter</button>
-                    </div>
-                </div>
-            </div>
+            <input id="hf-awaiting-order" type="search" name="order" value="{{ $filters['order'] }}" class="form-control form-control-sm" placeholder="RDE source id" aria-label="Order">
+            <select id="hf-awaiting-reason" name="awaiting_reason" class="form-select form-select-sm" aria-label="Reason">
+                <option value="review" @selected($filters['awaiting_reason'] === 'review')>Review candidates</option>
+                <option value="excluded" @selected($filters['awaiting_reason'] === 'excluded')>Frozen / HOLD / blocked</option>
+                <option value="historical" @selected($filters['awaiting_reason'] === 'historical')>Historical / pre-cutoff</option>
+                <option value="completed" @selected($filters['awaiting_reason'] === 'completed')>Already completed on Desk</option>
+                <option value="unpaid" @selected($filters['awaiting_reason'] === 'unpaid')>Unpaid</option>
+                <option value="all" @selected($filters['awaiting_reason'] === 'all')>All RDE without fulfilment</option>
+            </select>
+            <button type="submit" class="btn btn-outline-primary btn-sm">Filter</button>
         </form>
 
         <div class="card border-0 shadow-sm">
             <div class="table-responsive">
-                <table class="table mb-0 align-middle">
+                <table class="table table-sm mb-0 align-middle">
                     <thead>
                         <tr>
                             <th>Order</th>
@@ -280,9 +266,15 @@
                     <tbody>
                         @forelse($awaiting as $row)
                             <tr>
-                                <td class="fw-semibold">{{ $row->order->order_id }}</td>
-                                <td>{{ $row->paid ? 'Paid' : 'Unpaid' }}</td>
-                                <td>{{ $row->createdAtIst }}</td>
+                                <td class="fw-semibold font-monospace">{{ $row->order->order_id }}</td>
+                                <td>
+                                    <span @class([
+                                        'badge rounded-pill',
+                                        'bg-success-subtle text-success-emphasis' => $row->paid,
+                                        'bg-secondary-subtle text-secondary-emphasis' => ! $row->paid,
+                                    ])>{{ $row->paid ? 'Paid' : 'Unpaid' }}</span>
+                                </td>
+                                <td class="small text-muted">{{ $row->createdAtIst }}</td>
                                 <td>
                                     {{ $row->reason->label() }}
                                     <div class="small text-muted">{{ $row->reason->operatorNote() }}</div>
@@ -314,7 +306,7 @@
 
         <div class="mt-3">{{ $awaiting->links() }}</div>
     @else
-        <div class="alert alert-info">
+        <div class="commerce-summary-strip mb-3 text-muted">
             This list shows only Hardware Fulfilment records. It is not every RDE hardware order.
             Use Work Queue for the operational sequence, or Awaiting Fulfilment to review orders that still need ingest.
         </div>
@@ -335,76 +327,85 @@
             $waitingReasonPreserve = $activeWaitingReason !== '' ? ['waiting_reason' => $activeWaitingReason] : [];
         @endphp
         @if($showAssigneeFilter ?? false)
-            <div class="dashboard-case-filters dashboard-operation-queues hardware-ops-sections mb-3" role="tablist" aria-label="Open fulfilments assignee filters">
-                @foreach($assigneeChips ?? [] as $chip)
-                    @php
-                        $assigneeChipParams = array_merge(
-                            $openChipBase,
-                            array_filter([
-                                'shipment_status' => $filters['shipment_status'] ?? '',
-                            ], static fn ($value): bool => $value !== ''),
-                            $waitingReasonPreserve,
-                            $chip['key'] !== '' ? ['assignee_id' => $chip['key']] : [],
-                        );
-                    @endphp
-                    <a @class([
-                           'dashboard-case-filter-chip',
-                           'dashboard-case-filter-chip--secondary',
-                           'is-active' => $activeAssignee === $chip['key'],
-                       ])
-                       href="{{ route('inventory.hardware-fulfilments.index', $assigneeChipParams) }}">
-                        <span class="dashboard-case-filter-chip__label">{{ $chip['label'] }}</span>
-                        <span class="dashboard-case-filter-chip__count">({{ $chip['count'] }})</span>
-                    </a>
-                @endforeach
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="commerce-chip-label">Assignee</span>
+                <div class="dashboard-case-filters dashboard-operation-queues hardware-ops-sections mb-0" role="tablist" aria-label="Open fulfilments assignee filters">
+                    @foreach($assigneeChips ?? [] as $chip)
+                        @php
+                            $assigneeChipParams = array_merge(
+                                $openChipBase,
+                                array_filter([
+                                    'shipment_status' => $filters['shipment_status'] ?? '',
+                                ], static fn ($value): bool => $value !== ''),
+                                $waitingReasonPreserve,
+                                $chip['key'] !== '' ? ['assignee_id' => $chip['key']] : [],
+                            );
+                        @endphp
+                        <a @class([
+                               'dashboard-case-filter-chip',
+                               'dashboard-case-filter-chip--secondary',
+                               'is-active' => $activeAssignee === $chip['key'],
+                           ])
+                           href="{{ route('inventory.hardware-fulfilments.index', $assigneeChipParams) }}">
+                            <span class="dashboard-case-filter-chip__label">{{ $chip['label'] }}</span>
+                            <span class="dashboard-case-filter-chip__count">({{ $chip['count'] }})</span>
+                        </a>
+                    @endforeach
+                </div>
             </div>
         @endif
         @if($showWaitingReasonFilter ?? false)
-            <div class="dashboard-case-filters dashboard-operation-queues hardware-ops-sections mb-3" role="tablist" aria-label="Open fulfilments waiting reason filters">
-                @foreach($waitingReasonChips ?? [] as $chip)
-                    @php
-                        $waitingChipParams = array_merge(
-                            $openChipBase,
-                            array_filter([
-                                'shipment_status' => $filters['shipment_status'] ?? '',
-                            ], static fn ($value): bool => $value !== ''),
-                            $assigneePreserve,
-                            $chip['key'] !== '' ? ['waiting_reason' => $chip['key']] : [],
-                        );
-                    @endphp
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="commerce-chip-label">Reason</span>
+                <div class="dashboard-case-filters dashboard-operation-queues hardware-ops-sections mb-0" role="tablist" aria-label="Open fulfilments waiting reason filters">
+                    @foreach($waitingReasonChips ?? [] as $chip)
+                        @php
+                            $waitingChipParams = array_merge(
+                                $openChipBase,
+                                array_filter([
+                                    'shipment_status' => $filters['shipment_status'] ?? '',
+                                ], static fn ($value): bool => $value !== ''),
+                                $assigneePreserve,
+                                $chip['key'] !== '' ? ['waiting_reason' => $chip['key']] : [],
+                            );
+                        @endphp
+                        <a @class([
+                               'dashboard-case-filter-chip',
+                               'dashboard-case-filter-chip--'.$chip['tone'],
+                               'is-active' => $activeWaitingReason === $chip['key'],
+                           ])
+                           href="{{ route('inventory.hardware-fulfilments.index', $waitingChipParams) }}">
+                            <span class="dashboard-case-filter-chip__label">{{ $chip['label'] }}</span>
+                            <span class="dashboard-case-filter-chip__count">({{ $chip['count'] }})</span>
+                        </a>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <span class="commerce-chip-label">Shipping</span>
+            <div class="dashboard-case-filters dashboard-operation-queues hardware-ops-sections mb-0" role="tablist" aria-label="Open fulfilments shipping filters">
+                @foreach([
+                    ['key' => '', 'label' => 'All open', 'tone' => 'primary'],
+                    ['key' => 'ready', 'label' => 'Invoice issued, not shipped', 'tone' => 'warning'],
+                    ['key' => 'not_created', 'label' => 'No shipment', 'tone' => 'info'],
+                    ['key' => 'created', 'label' => 'Created, no AWB', 'tone' => 'info'],
+                    ['key' => 'awb', 'label' => 'AWB assigned', 'tone' => 'success'],
+                ] as $chip)
                     <a @class([
                            'dashboard-case-filter-chip',
                            'dashboard-case-filter-chip--'.$chip['tone'],
-                           'is-active' => $activeWaitingReason === $chip['key'],
+                           'is-active' => $activeShipment === $chip['key'],
                        ])
-                       href="{{ route('inventory.hardware-fulfilments.index', $waitingChipParams) }}">
+                       href="{{ route('inventory.hardware-fulfilments.index', array_merge($openChipBase, $assigneePreserve, $waitingReasonPreserve, $chip['key'] === '' ? [] : ['shipment_status' => $chip['key']])) }}">
                         <span class="dashboard-case-filter-chip__label">{{ $chip['label'] }}</span>
-                        <span class="dashboard-case-filter-chip__count">({{ $chip['count'] }})</span>
+                        <span class="dashboard-case-filter-chip__count">({{ $openCounts[$chip['key']] ?? 0 }})</span>
                     </a>
                 @endforeach
             </div>
-        @endif
-        <div class="dashboard-case-filters dashboard-operation-queues hardware-ops-sections mb-3" role="tablist" aria-label="Open fulfilments shipping filters">
-            @foreach([
-                ['key' => '', 'label' => 'All open', 'tone' => 'primary'],
-                ['key' => 'ready', 'label' => 'Invoice issued, not shipped', 'tone' => 'warning'],
-                ['key' => 'not_created', 'label' => 'No shipment', 'tone' => 'info'],
-                ['key' => 'created', 'label' => 'Created, no AWB', 'tone' => 'info'],
-                ['key' => 'awb', 'label' => 'AWB assigned', 'tone' => 'success'],
-            ] as $chip)
-                <a @class([
-                       'dashboard-case-filter-chip',
-                       'dashboard-case-filter-chip--'.$chip['tone'],
-                       'is-active' => $activeShipment === $chip['key'],
-                   ])
-                   href="{{ route('inventory.hardware-fulfilments.index', array_merge($openChipBase, $assigneePreserve, $waitingReasonPreserve, $chip['key'] === '' ? [] : ['shipment_status' => $chip['key']])) }}">
-                    <span class="dashboard-case-filter-chip__label">{{ $chip['label'] }}</span>
-                    <span class="dashboard-case-filter-chip__count">({{ $openCounts[$chip['key']] ?? 0 }})</span>
-                </a>
-            @endforeach
         </div>
 
-        <form method="GET" action="{{ route('inventory.hardware-fulfilments.index') }}" class="card border-0 shadow-sm mb-3">
+        <form method="GET" action="{{ route('inventory.hardware-fulfilments.index') }}" class="commerce-filter-bar d-flex flex-wrap align-items-center gap-2 mb-3">
             <input type="hidden" name="queue" value="open">
             @if($showAssigneeFilter ?? false)
                 <input type="hidden" name="assignee_id" value="{{ $filters['assignee_id'] ?? '' }}">
@@ -412,54 +413,33 @@
             @if($showWaitingReasonFilter ?? false)
                 <input type="hidden" name="waiting_reason" value="{{ $filters['waiting_reason'] ?? '' }}">
             @endif
-            <div class="card-body">
-                <div class="row g-2 align-items-end">
-                    <div class="col-md-3">
-                        <label class="form-label small mb-1" for="hf-filter-order">Order</label>
-                        <input id="hf-filter-order" type="search" name="order" value="{{ $filters['order'] }}" class="form-control" placeholder="Order or source id">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small mb-1" for="hf-filter-serial">Serial</label>
-                        <input id="hf-filter-serial" type="search" name="serial" value="{{ $filters['serial'] }}" class="form-control" placeholder="Serial">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small mb-1" for="hf-filter-state">Fulfilment state</label>
-                        <select id="hf-filter-state" name="state" class="form-select">
-                            <option value="">Open queue</option>
-                            @foreach($states as $state)
-                                <option value="{{ $state->value }}" @selected($filters['state'] === $state->value)>{{ strtoupper(str_replace('_', ' ', $state->value)) }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small mb-1" for="hf-filter-branch">Branch</label>
-                        <select id="hf-filter-branch" name="branch_id" class="form-select">
-                            <option value="">All branches</option>
-                            @foreach($branches as $branch)
-                                <option value="{{ $branch->id }}" @selected((string) $filters['branch_id'] === (string) $branch->id)>{{ $branch->codeLabel() }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small mb-1" for="hf-filter-shipment">Shipment / readiness</label>
-                        <select id="hf-filter-shipment" name="shipment_status" class="form-select">
-                            <option value="">All</option>
-                            <option value="ready" @selected($filters['shipment_status'] === 'ready')>Invoice issued, not shipped</option>
-                            <option value="not_created" @selected($filters['shipment_status'] === 'not_created')>No shipment</option>
-                            <option value="created" @selected($filters['shipment_status'] === 'created')>Created, no AWB</option>
-                            <option value="awb" @selected($filters['shipment_status'] === 'awb')>AWB assigned</option>
-                        </select>
-                    </div>
-                    <div class="col-md-1">
-                        <button type="submit" class="btn btn-outline-primary w-100">Filter</button>
-                    </div>
-                </div>
-            </div>
+            <input id="hf-filter-order" type="search" name="order" value="{{ $filters['order'] }}" class="form-control form-control-sm" placeholder="Order or source id" aria-label="Order">
+            <input id="hf-filter-serial" type="search" name="serial" value="{{ $filters['serial'] }}" class="form-control form-control-sm" placeholder="Serial" aria-label="Serial">
+            <select id="hf-filter-state" name="state" class="form-select form-select-sm" aria-label="Fulfilment state">
+                <option value="">Open queue</option>
+                @foreach($states as $state)
+                    <option value="{{ $state->value }}" @selected($filters['state'] === $state->value)>{{ strtoupper(str_replace('_', ' ', $state->value)) }}</option>
+                @endforeach
+            </select>
+            <select id="hf-filter-branch" name="branch_id" class="form-select form-select-sm" aria-label="Branch">
+                <option value="">All branches</option>
+                @foreach($branches as $branch)
+                    <option value="{{ $branch->id }}" @selected((string) $filters['branch_id'] === (string) $branch->id)>{{ $branch->codeLabel() }}</option>
+                @endforeach
+            </select>
+            <select id="hf-filter-shipment" name="shipment_status" class="form-select form-select-sm" aria-label="Shipment / readiness">
+                <option value="">All</option>
+                <option value="ready" @selected($filters['shipment_status'] === 'ready')>Invoice issued, not shipped</option>
+                <option value="not_created" @selected($filters['shipment_status'] === 'not_created')>No shipment</option>
+                <option value="created" @selected($filters['shipment_status'] === 'created')>Created, no AWB</option>
+                <option value="awb" @selected($filters['shipment_status'] === 'awb')>AWB assigned</option>
+            </select>
+            <button type="submit" class="btn btn-outline-primary btn-sm">Filter</button>
         </form>
 
         <div class="card border-0 shadow-sm">
             <div class="table-responsive">
-                <table class="table mb-0 align-middle">
+                <table class="table table-sm mb-0 align-middle">
                     <thead>
                         <tr>
                             <th>Order</th>
@@ -476,11 +456,11 @@
                     <tbody>
                         @forelse($fulfilments as $fulfilment)
                             <tr>
-                                <td class="fw-semibold">{{ $fulfilment->source_id }}</td>
-                                <td>{{ $fulfilment->commerceOrder?->order_no ?? '—' }}</td>
-                                <td>{{ strtoupper(str_replace('_', ' ', $fulfilment->state?->value ?? '')) }}</td>
+                                <td class="fw-semibold font-monospace">{{ $fulfilment->source_id }}</td>
+                                <td class="font-monospace">{{ $fulfilment->commerceOrder?->order_no ?? '—' }}</td>
+                                <td><span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">{{ strtoupper(str_replace('_', ' ', $fulfilment->state?->value ?? '')) }}</span></td>
                                 <td>{{ $fulfilment->fulfilmentBranch?->codeLabel() ?? 'Unset' }}</td>
-                                <td>
+                                <td class="font-monospace">
                                     @if($fulfilment->awb)
                                         AWB {{ $fulfilment->awb }}
                                     @elseif($fulfilment->shipment_id)
@@ -498,7 +478,7 @@
                                     </td>
                                 @endif
                                 <td class="text-end">
-                                    <a href="{{ route('inventory.hardware-fulfilments.show', $fulfilment) }}">
+                                    <a class="btn btn-sm btn-outline-primary hardware-ops-next" href="{{ route('inventory.hardware-fulfilments.show', $fulfilment) }}">
                                         {{ $fulfilment->state?->value === 'ready_for_fulfilment' ? 'Allocate serial' : 'Open' }}
                                     </a>
                                 </td>
@@ -515,4 +495,5 @@
 
         <div class="mt-3">{{ $fulfilments->links() }}</div>
     @endif
+    </div>
 @endsection
