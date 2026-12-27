@@ -115,6 +115,11 @@ class ChangelogServiceTest extends TestCase
     public function test_has_entry_for_version(): void
     {
         $service = app(ChangelogService::class);
+        $entries = $service->entries();
+
+        $newestVersion = $entries[0]['version'] ?? null;
+        $this->assertNotNull($newestVersion);
+        $this->assertTrue($service->hasEntryForVersion($newestVersion));
 
         $this->assertTrue($service->hasEntryForVersion('4.0.0'));
         $this->assertTrue($service->hasEntryForVersion('4.1.6'));

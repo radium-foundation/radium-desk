@@ -79,11 +79,21 @@ class ChangelogService
         $entries = [];
 
         foreach ($sections as $index => $section) {
-            if ($index === 0) {
+            $section = trim($section);
+
+            if ($section === '') {
                 continue;
             }
 
-            $lines = preg_split('/\R/u', trim($section)) ?: [];
+            if ($index === 0) {
+                if (str_starts_with($section, '##')) {
+                    $section = (string) preg_replace('/^##\s+/u', '', $section);
+                } else {
+                    continue;
+                }
+            }
+
+            $lines = preg_split('/\R/u', $section) ?: [];
             $header = array_shift($lines);
 
             if ($header === null || $header === '') {
