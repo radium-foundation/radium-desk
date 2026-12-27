@@ -1,3 +1,9 @@
+## 4.2.279 — 2026-12-27 — Finance payment long-reference idempotency fix (P3)
+
+- **Finance Customer Payments:** Long bank narration `reference` values and max-length client `idempotency_key` values no longer overflow `VARCHAR(120)` on `customer_payments` / `payment_allocations` (fixes production 500 on `POST /finance/payments`). Legacy short keys are unchanged; long inputs use deterministic hashed keys.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.278** / **`e5a5c052c`**.
+
 ## 4.2.278 — 2026-12-27 — POS Sale Detail UI/UX polish (P2)
 
 - **POS sale detail (`/pos/sales/{sale}`):** Workspace nav at the top; compact header, status pills, buyer/totals strip, and product rows. Serial numbers render as a pill grid with an inline filter when more than ten serials are on a line. Cancel and return actions sit side by side on wide viewports with sensible mobile stacking. Swap-modal and Shiprocket modal behavior is unchanged.
