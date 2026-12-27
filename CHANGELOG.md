@@ -1,3 +1,10 @@
+## 4.2.278 — 2026-12-27 — POS Sale Detail UI/UX polish (P2)
+
+- **POS sale detail (`/pos/sales/{sale}`):** Workspace nav at the top; compact header, status pills, buyer/totals strip, and product rows. Serial numbers render as a pill grid with an inline filter when more than ten serials are on a line. Cancel and return actions sit side by side on wide viewports with sensible mobile stacking. Swap-modal and Shiprocket modal behavior is unchanged.
+- **GST invoice / e-Invoice / shipping strips:** Icon-driven compact actions on the sale detail page; statutory copy and test-facing strings (`Statutory invoice:`, `View PDF`, `IRN:`, etc.) are preserved.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.277** / **`2df36ec11`**.
+
 ## 4.2.277 — 2026-12-27 — Commerce list UI polish and inline PO invoice upload (P1)
 
 - **Commerce lists:** Compact headers, filter bars, and tables on Orders, Hardware Operations (Work / Open / Awaiting), Purchase Orders, and the three UPI index pages. Workspace nav sits at the top of each page. Existing filters, query params, permissions, and JS hooks are unchanged.
