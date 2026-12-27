@@ -819,6 +819,78 @@ class StatutoryInvoicePaymentBackfillTest extends TestCase
         );
     }
 
+    public function test_finance_payments_accepts_long_bank_reference_without_idempotency_truncation(): void
+    {
+        $finance = $this->financeUser(backfill: true);
+        $invoice = $this->historicalInvoiceIssuedOn('LONG-REF-KEY');
+        $customer = $invoice->inventorySale?->customer;
+        $this->assertNotNull($customer);
+
+        $longReference = 'IMPS/NEFT/UTR '.str_repeat('9', 90).' HDFC BANK MUMBAI';
+
+        $this->actingAs($finance)
+            ->post(route('finance.payments.store'), $this->financePaymentPayload($customer, $invoice, [
+                'reference' => $longReference,
+            ]))
+            ->assertRedirect('/finance/receivables')
+            ->assertSessionHas('status');
+
+        $record = StatutoryInvoicePaymentReconciliation::query()->where('statutory_invoice_id', $invoice->id)->first();
+        $payment = CustomerPayment::query()->first();
+        $allocation = PaymentAllocation::query()->first();
+        $this->assertNotNull($record);
+        $this->assertNotNull($payment);
+        $this->assertNotNull($allocation);
+        $this->assertSame($longReference, $record->reference);
+
+        foreach ([$record->idempotency_key, $payment->idempotency_key, $allocation->idempotency_key] as $storedKey) {
+            $this->assertNotNull($storedKey);
+            $this->assertLessThanOrEqual(120, strlen((string) $storedKey));
+        }
+
+        $expected = app(StatutoryInvoicePaymentReconciliationService::class)->paymentInstallmentIdempotencyKey(
+            invoice: $invoice,
+            paymentDate: '2026-09-16',
+            amount: 118.00,
+            method: PosHistoricalPaymentMethod::HdfcM,
+            reference: $longReference,
+        );
+        $this->assertSame($expected, $record->idempotency_key);
+        $this->assertSame('payment:'.$expected, $payment->idempotency_key);
+        $this->assertSame('alloc:'.$expected, $allocation->idempotency_key);
+    }
+
+    public function test_finance_payments_bounds_allocation_idempotency_when_client_key_is_max_length(): void
+    {
+        $finance = $this->financeUser(backfill: true);
+        $invoice = $this->issueHistoricalPosInvoice('Cash', 'IDEM-120-STORE');
+        DB::table('statutory_invoices')->where('id', $invoice->id)->update([
+            'issued_at' => '2026-08-15 09:00:00',
+        ]);
+        $invoice = $invoice->fresh(['inventorySale.customer']) ?? $invoice;
+        $customer = $invoice->inventorySale?->customer;
+        $this->assertNotNull($customer);
+        $clientKey = str_repeat('k', 120);
+
+        $this->actingAs($finance)
+            ->post(route('finance.payments.store'), $this->financePaymentPayload($customer, $invoice, [
+                'method' => 'Cash',
+                'reference' => null,
+                'payment_date' => '2026-08-15',
+                'idempotency_key' => $clientKey,
+            ]))
+            ->assertRedirect('/finance/receivables')
+            ->assertSessionHas('status', 'Payment recorded. Outstanding: ₹0.00');
+
+        $payment = CustomerPayment::query()->first();
+        $allocation = PaymentAllocation::query()->first();
+        $this->assertNotNull($payment);
+        $this->assertNotNull($allocation);
+        $this->assertSame($clientKey, $payment->idempotency_key);
+        $this->assertStringStartsWith('alloc:h:', (string) $allocation->idempotency_key);
+        $this->assertLessThanOrEqual(120, strlen((string) $allocation->idempotency_key));
+    }
+
     public function test_pre_september_pos_invoice_still_uses_a_normal_finance_receipt(): void
     {
         $finance = $this->financeUser(backfill: true);
