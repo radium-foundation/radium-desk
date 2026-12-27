@@ -9,33 +9,44 @@
 
 @if($sale->status === \App\Enums\InventorySaleStatus::Completed)
     <div class="card border-0 shadow-sm mb-3" id="pos-sale-shiprocket">
-        <div class="card-body">
-            <h2 class="h6 text-muted mb-3">Shipping / Shiprocket</h2>
-
+        <div class="card-body py-2">
             @if($shipment && filled($shipment->awb))
-                <dl class="row small mb-3">
-                    <dt class="col-sm-3">Courier</dt>
-                    <dd class="col-sm-9">{{ $shipment->courier_name ?: '—' }}</dd>
-                    <dt class="col-sm-3">AWB</dt>
-                    <dd class="col-sm-9 font-monospace">{{ $shipment->awb }}</dd>
-                    <dt class="col-sm-3">Status</dt>
-                    <dd class="col-sm-9">{{ $shipment->provider_track_status ?: $shipment->status->value }}</dd>
-                </dl>
-                <div class="d-flex flex-wrap gap-2">
-                    @if(filled($shipment->label_url))
-                        <a href="{{ $shipment->label_url }}" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener">Download label</a>
-                    @endif
-                    <form method="POST" action="{{ route('pos.sales.shiprocket.refresh-tracking', $sale) }}" class="d-inline" data-once-submit>
-                        @csrf
-                        <button type="submit" class="btn btn-sm btn-outline-secondary">Refresh tracking</button>
-                    </form>
-                    @if(filled($shipment->tracking_url))
-                        <a href="{{ $shipment->tracking_url }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">Track shipment</a>
-                    @endif
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2 small">
+                        <span class="pos-section-title mb-0"><i class="bi bi-truck me-1" aria-hidden="true"></i>Shipping / Shiprocket</span>
+                        <span>{{ $shipment->courier_name ?: '—' }}</span>
+                        <span class="font-monospace">{{ $shipment->awb }}</span>
+                        <span class="badge text-bg-light border pos-sale-pill">{{ $shipment->provider_track_status ?: $shipment->status->value }}</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1">
+                        @if(filled($shipment->label_url))
+                            <a href="{{ $shipment->label_url }}" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" title="Download label">
+                                <i class="bi bi-download me-1" aria-hidden="true"></i>Download label
+                            </a>
+                        @endif
+                        <form method="POST" action="{{ route('pos.sales.shiprocket.refresh-tracking', $sale) }}" class="d-inline" data-once-submit>
+                            @csrf
+                            <button type="submit" class="btn btn-sm btn-outline-secondary" title="Refresh tracking">
+                                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh tracking
+                            </button>
+                        </form>
+                        @if(filled($shipment->tracking_url))
+                            <a href="{{ $shipment->tracking_url }}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" title="Track shipment">
+                                <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Track shipment
+                            </a>
+                        @endif
+                    </div>
                 </div>
             @else
-                <p class="small text-muted">Dispatch this counter sale via Shiprocket when the customer needs courier delivery.</p>
-                <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#pos-shiprocket-modal">Ship via Shiprocket</button>
+                <div class="pos-ship-strip">
+                    <div>
+                        <span class="pos-section-title mb-0"><i class="bi bi-truck me-1" aria-hidden="true"></i>Shipping / Shiprocket</span>
+                        <span class="small text-muted ms-1">Dispatch this counter sale via Shiprocket when the customer needs courier delivery.</span>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#pos-shiprocket-modal">
+                        <i class="bi bi-send me-1" aria-hidden="true"></i>Ship via Shiprocket
+                    </button>
+                </div>
             @endif
         </div>
     </div>
