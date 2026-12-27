@@ -65,6 +65,34 @@ class FinanceLumpSumPaymentTest extends TestCase
         $this->payments = app(ServicePaymentService::class);
     }
 
+    public function test_lump_sum_bounds_allocation_idempotency_when_client_key_is_max_length(): void
+    {
+        $customer = $this->customer('LUMP IDEM MAX');
+        $invoice = $this->deskInvoice($customer, 'INV-LUMP-IDEM', 50.00, '2026-05-01 06:30:00');
+        $clientKey = str_repeat('z', 120);
+
+        $this->actingAs($this->admin)
+            ->post(route('finance.payments.lump-sum'), [
+                'customer_id' => $customer->id,
+                'amount' => '50.00',
+                'method' => 'HDFC M',
+                'reference' => 'UTR-IDEM-LUMP',
+                'payment_date' => '2026-06-01',
+                'idempotency_key' => $clientKey,
+                'return_to' => '/finance/receivables',
+                'allocations' => [
+                    ['statutory_invoice_id' => $invoice->id, 'amount' => '50.00'],
+                ],
+            ])
+            ->assertRedirect('/finance/receivables')
+            ->assertSessionHas('status');
+
+        $allocation = PaymentAllocation::query()->first();
+        $this->assertNotNull($allocation);
+        $this->assertStringStartsWith('lump-alloc:h:', (string) $allocation->idempotency_key);
+        $this->assertLessThanOrEqual(120, strlen((string) $allocation->idempotency_key));
+    }
+
     public function test_exact_multi_invoice_lump_sum_records_one_payment_and_two_allocations(): void
     {
         $customer = $this->customer('LUMP EXACT');

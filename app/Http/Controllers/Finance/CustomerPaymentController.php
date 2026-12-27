@@ -229,7 +229,7 @@ class CustomerPaymentController extends Controller
                 amount: (float) $data['amount'],
                 actor: $request->user(),
                 idempotencyKey: ($data['idempotency_key'] ?? null) !== null
-                    ? 'alloc:'.$data['idempotency_key']
+                    ? $this->boundedIdempotencyKey('alloc:', $data['idempotency_key'])
                     : null,
             );
         } catch (ValidationException $exception) {
@@ -482,7 +482,7 @@ class CustomerPaymentController extends Controller
                             amount: $line['amount'],
                             actor: $request->user(),
                             idempotencyKey: ($data['idempotency_key'] ?? null) !== null
-                                ? 'lump-alloc:'.$data['idempotency_key'].':'.$invoice->id
+                                ? $this->boundedIdempotencyKey('lump-alloc:', $data['idempotency_key'], $invoice->id)
                                 : null,
                         );
                     }
@@ -727,5 +727,18 @@ class CustomerPaymentController extends Controller
         $normalized = BuyerGstin::normalize($gstin);
 
         return substr($normalized, 2, 10);
+    }
+
+    private function boundedIdempotencyKey(string $prefix, string $base, ?int $suffix = null): string
+    {
+        $key = $suffix !== null
+            ? $prefix.$base.':'.$suffix
+            : $prefix.$base;
+
+        if (strlen($key) <= 120) {
+            return $key;
+        }
+
+        return $prefix.'h:'.substr(hash('sha256', $key), 0, 48);
     }
 }

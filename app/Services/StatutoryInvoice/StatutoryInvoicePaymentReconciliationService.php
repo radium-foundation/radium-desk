@@ -160,12 +160,22 @@ final class StatutoryInvoicePaymentReconciliationService
             ? trim($reference)
             : 'cash:'.$methodValue;
 
-        return sprintf(
+        $raw = sprintf(
             'historical-pos-backfill:%d:payment:%s:%s:%s',
             $invoice->id,
             $referencePart,
             number_format($amount, 2, '.', ''),
             $paymentDate,
+        );
+
+        if (strlen($raw) <= 104) {
+            return $raw;
+        }
+
+        return sprintf(
+            'historical-pos-backfill:%d:h:%s',
+            $invoice->id,
+            substr(hash('sha256', $raw), 0, 48),
         );
     }
 
