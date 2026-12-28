@@ -1,3 +1,9 @@
+## 4.2.286 — 2026-12-28 — Desk cancel-before-pickup for hardware fulfilments (P8)
+
+- **Hardware fulfilment:** Cancel Before Pickup (Shiprocket cancel when applicable, shipment marked cancelled, serial restock, `CancelledPreShipment`) with reason + parcel-held confirmation on fulfilment show.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.285** / **`16611e777`**.
+
 ## 4.2.285 — 2026-12-28 — Keep syncing non-terminal RTO shipments (P7)
 
 - **Shipment tracking batch:** Non-terminal `rto` rows (`RTO Initiated`, `RTO IN INTRANSIT`, etc.) stay in stale AWB polling; only `RTO Delivered` / `RTO Acknowledged` provider statuses are treated as terminal alongside `Delivered`.
