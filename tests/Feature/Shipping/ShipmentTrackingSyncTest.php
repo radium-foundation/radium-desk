@@ -15,13 +15,13 @@ use App\Models\Shipment;
 use App\Services\Shipping\Data\ShiprocketTrackResult;
 use App\Services\Shipping\ShipmentProviderTrackRefreshService;
 use App\Services\Shipping\ShipmentTrackingBatchSelector;
-use Tests\Feature\Shipping\Support\FakeShiprocketGateway;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Feature\Shipping\Support\FakeShiprocketGateway;
 use Tests\TestCase;
 
 class ShipmentTrackingSyncTest extends TestCase
