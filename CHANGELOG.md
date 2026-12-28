@@ -1,3 +1,9 @@
+## 4.2.281 — 2026-12-28 — Manual invoice selection in Record lump-sum payment modal (P2)
+
+- **Finance lump-sum / advance:** Staff can manually pick invoices after entering a total — checkbox toggles re-enable amount fields, **Clear** resets selections beside **Auto-FIFO**, and changing the total no longer wipes manual picks. Over-allocation shows in red on the summary line.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.280** / **`6b81179ad`**.
+
 ## 4.2.280 — 2026-12-28 — Mobile leave-only access for non-admin staff (P1)
 
 - **Mobile Desk:** Authenticated staff who are not Super Admin / Admin / Operations Admin are restricted on mobile browsers to Leave Requests and required auth/absence-explanation routes; other Desk URLs redirect silently to leave requests (no warning banner). Admins and desktop sessions unchanged.
