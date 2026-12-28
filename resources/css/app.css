@@ -28712,6 +28712,7 @@ body.refund-review-drawer-open {
     top: 0.42rem;
     left: -50%;
     right: 50%;
+    z-index: 0;
     height: 2px;
     background: #e5e7eb;
 }
@@ -28747,11 +28748,15 @@ body.refund-review-drawer-open {
 }
 
 .hf-steps__label {
+    position: relative;
+    z-index: 2;
     display: block;
+    padding: 0 0.2rem;
     font-size: 0.68rem;
     font-weight: 650;
     color: #9ca3af;
     white-space: nowrap;
+    background: #fff;
 }
 
 .hf-steps__item.is-done .hf-steps__label {

@@ -13,6 +13,7 @@ use App\Models\InventorySerial;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\AuditLogService;
+use App\Services\Hardware\HardwarePrePickupCancellationService;
 use App\Services\Inventory\InventoryStockService;
 use App\Support\HardwareFulfilment\HardwareReturnSerialReleaseAccess;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -30,6 +31,8 @@ final class HardwareReturnSerialReleaseService
 
     public const EVENT_REASON = 'hardware_return_serial_released';
 
+    public const EVENT_REASON_PRE_PICKUP = 'hardware_pre_pickup_cancellation';
+
     public function __construct(
         private readonly HardwareReturnSerialReleaseEligibility $eligibility,
         private readonly InventoryStockService $stock,
@@ -39,12 +42,41 @@ final class HardwareReturnSerialReleaseService
         private readonly HardwarePostRtoActionEligibility $postRtoEligibility,
     ) {}
 
+    public function releaseForPrePickupCancellation(User $actor, HardwareFulfilment $fulfilment, string $reason): HardwareFulfilment
+    {
+        $releases = [];
+        foreach ($this->eligibility->allocatedSerials($fulfilment) as $row) {
+            $releases[(int) $row->id] = HardwareReturnSerialDisposition::Available->value;
+        }
+
+        if ($releases === []) {
+            throw ValidationException::withMessages([
+                'serials' => 'No allocated serials are available to return to stock.',
+            ]);
+        }
+
+        return $this->release(
+            $actor,
+            $fulfilment,
+            $releases,
+            $reason,
+            prePickupCancellation: true,
+        );
+    }
+
     /**
      * @param  array<int|string, string>  $releases  fulfilment serial id => disposition
      */
-    public function release(User $actor, HardwareFulfilment $fulfilment, array $releases, ?string $note): HardwareFulfilment
-    {
-        $this->assertActor($actor);
+    public function release(
+        User $actor,
+        HardwareFulfilment $fulfilment,
+        array $releases,
+        ?string $note,
+        bool $prePickupCancellation = false,
+    ): HardwareFulfilment {
+        if (! $prePickupCancellation) {
+            $this->assertActor($actor);
+        }
 
         $note = $this->cleanNote($note);
         $selected = $this->selectedDispositions($releases);
@@ -54,7 +86,7 @@ final class HardwareReturnSerialReleaseService
             ]);
         }
 
-        return DB::transaction(function () use ($actor, $fulfilment, $selected, $note): HardwareFulfilment {
+        return DB::transaction(function () use ($actor, $fulfilment, $selected, $note, $prePickupCancellation): HardwareFulfilment {
             $locked = HardwareFulfilment::query()
                 ->whereKey($fulfilment->id)
                 ->lockForUpdate()
@@ -84,7 +116,7 @@ final class HardwareReturnSerialReleaseService
                 }
             }
 
-            if (! $this->eligibility->isEligible($locked)) {
+            if (! $prePickupCancellation && ! $this->eligibility->isEligible($locked)) {
                 throw ValidationException::withMessages([
                     'fulfilment' => 'Receive return is available for RTO, refunded, canceled AWB, undelivered, or unshipped fulfilments that still have an allocated serial.',
                 ]);
@@ -118,7 +150,7 @@ final class HardwareReturnSerialReleaseService
                 'actor_type' => 'user',
                 'actor_id' => $actor->id,
                 'payload' => [
-                    'reason' => self::EVENT_REASON,
+                    'reason' => $prePickupCancellation ? self::EVENT_REASON_PRE_PICKUP : self::EVENT_REASON,
                     'actor_user_id' => $actor->id,
                     'note' => $note,
                     'released_at' => $releasedAt->toIso8601String(),
@@ -130,7 +162,7 @@ final class HardwareReturnSerialReleaseService
 
             $this->audit->log(
                 userId: $actor->id,
-                event: self::AUDIT_EVENT,
+                event: $prePickupCancellation ? HardwarePrePickupCancellationService::AUDIT_EVENT : self::AUDIT_EVENT,
                 auditable: $locked,
                 oldValues: [
                     'serials' => array_map(static fn (array $row): array => [
@@ -150,7 +182,9 @@ final class HardwareReturnSerialReleaseService
                 ],
             );
 
-            $this->syncSupportCaseRemarksAfterRelease($actor, $locked, $released, $note);
+            if (! $prePickupCancellation) {
+                $this->syncSupportCaseRemarksAfterRelease($actor, $locked, $released, $note);
+            }
 
             return $locked->fresh(['serials.inventorySerial']) ?? $locked;
         });
