@@ -203,7 +203,7 @@ class IraOwnerIntelligenceService
             'refunds_pending_approval' => $refunds['pending_approval'],
             'refunds_pending_execution' => $refunds['pending_execution'],
             'refunds_submitted_today' => $refunds['submitted_today'],
-            ...$this->awOrderCountsForBriefWindow($at),
+            ...$this->awOrderCountsForBriefWindow($at, isEveningBrief: false),
             'load_flag' => $this->topOverloadLoadFlag($briefing),
         ];
     }
@@ -261,7 +261,7 @@ class IraOwnerIntelligenceService
             'refunds_pending_approval' => $refunds['pending_approval'],
             'refunds_pending_execution' => $refunds['pending_execution'],
             'refunds_submitted_today' => $refunds['submitted_today'],
-            ...$this->awOrderCountsForBriefWindow($at),
+            ...$this->awOrderCountsForBriefWindow($at, isEveningBrief: true),
             'order_prefix_breakdown' => $this->eveningOrderPrefixBreakdownService->breakdownForReportDate(
                 $at->copy()->timezone($this->awOrderDailyCountService->reportingTimezone())->startOfDay(),
             ),
@@ -271,10 +271,10 @@ class IraOwnerIntelligenceService
     /**
      * @return array{awo_count: int, awoc_count: int, awo_date_label: string}
      */
-    private function awOrderCountsForBriefWindow(Carbon $at): array
+    private function awOrderCountsForBriefWindow(Carbon $at, bool $isEveningBrief = false): array
     {
         $tz = $this->awOrderDailyCountService->reportingTimezone();
-        $start = $this->awOrderDailyCountService->previousEveningBriefAnchorAt($at);
+        $start = $this->awOrderDailyCountService->previousEveningBriefAnchorAt($at, $isEveningBrief);
         $end = $at->copy()->timezone($tz);
 
         return [

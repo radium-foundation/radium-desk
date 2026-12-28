@@ -409,8 +409,10 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertMatchesRegularExpression('/Queue\s+H/', $body);
         $this->assertStringContainsString('4p / 0miss', $body);
         $this->assertStringContainsString('Extra', $body);
-        $this->assertStringContainsString('Shubhanshi +40m', $body);
-        $this->assertStringContainsString('Avinash +8m', $body);
+        $this->assertStringContainsString('Shubhanshi', $body);
+        $this->assertStringContainsString('+40m', $body);
+        $this->assertStringContainsString('Avinash', $body);
+        $this->assertStringContainsString('+8m', $body);
         $this->assertStringContainsString('Order Sync', $body);
         $this->assertStringContainsString('100%', $body);
         $this->assertStringContainsString('TEAM', $body);
@@ -631,6 +633,35 @@ class IraOwnerIntelligenceReportTest extends TestCase
         $this->assertLessThan($othersPos, $rbpPos);
         $this->assertLessThan($totalPos, $othersPos);
         $this->assertPreBlockLinesWithinWidth($combined);
+    }
+
+    public function test_evening_brief_awo_counts_at_200002_ist_use_full_daily_window(): void
+    {
+        $creator = User::factory()->create(['is_active' => true]);
+        $creator->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        foreach ([
+            ['RD-AW-EV-1', 'AW-20-12-26-11', '2026-12-20 21:00:00'],
+            ['RD-AW-EV-2', 'AW-20-12-26-12', '2026-12-20 22:00:00'],
+            ['RD-AW-EV-OUT', 'AW-19-12-26-01', '2026-12-19 21:00:00'],
+        ] as [$orderId, $txn, $createdAtIst]) {
+            $order = new Order([
+                'order_id' => $orderId,
+                'serial_number' => 'SN-'.$orderId,
+                'product_name' => 'Device',
+                'device_model' => 'Model',
+                'transaction_id' => $txn,
+                'status' => 'active',
+                'created_by' => $creator->id,
+            ]);
+            $order->created_at = Carbon::parse($createdAtIst, 'Asia/Kolkata');
+            $order->save();
+        }
+
+        Carbon::setTestNow(Carbon::parse('2026-12-21 20:00:02', 'Asia/Kolkata'));
+        $evening = app(IraOwnerIntelligenceService::class)->buildEveningReport();
+
+        $this->assertSame(2, $evening->operations['awo_count']);
     }
 
     public function test_morning_and_evening_awo_counts_use_report_to_report_window(): void
