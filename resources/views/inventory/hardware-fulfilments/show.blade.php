@@ -1,5 +1,15 @@
 @extends('layouts.app')
 
+@push('styles')
+    <style>
+        @media (min-width: 992px) {
+            .hf-show-kv.hf-show-kv--stacked {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+@endpush
+
 @section('title', $canAllocate ? 'Allocate hardware serial' : 'Hardware fulfilment')
 
 @php
@@ -80,6 +90,25 @@
     } elseif ($trackStatus) {
         $trackTone = 'pending';
     }
+    $trackHeadline = $trackNormalized ?: $trackStatus;
+    $trackLastScanDiffers = false;
+    if (filled($shipment->lastScanActivity ?? null) && filled($trackHeadline)) {
+        $scanBlob = strtolower(trim((string) $shipment->lastScanActivity));
+        $headlineBlob = strtolower(trim((string) $trackHeadline));
+        $statusBlob = strtolower(trim((string) $trackStatus));
+        $trackLastScanDiffers = $scanBlob !== $headlineBlob && $scanBlob !== $statusBlob;
+    }
+    $courierSectionVisible = ! $shipment->isExternalShipping && (
+        $shipment->recommendationNote !== ''
+        || $shipment->canFetchCourierOptions
+        || $shipment->canSelectCourier
+    );
+    $showStepQuickActions = isset($opsRow) && (
+        $shipment->labelUrl
+        || $shipment->manifestUrl
+        || $shipment->canMarkReadyForPickup
+        || ($shipment->canGenerateLabel && ($activeAnchor ?? null) === 'hardware-label')
+    );
 @endphp
 
 @section('content')
@@ -190,14 +219,16 @@
                         </li>
                     @endforeach
                 </ol>
-                <div class="hf-show-cta-row">
-                    <div>
+                <div class="hf-show-cta-row d-flex flex-wrap justify-content-between align-items-start gap-3">
+                    <div class="flex-grow-1">
                         <p class="hf-show-kicker">Current step</p>
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span @class(['hf-badge', 'hf-badge--'.$badgeTone])>{{ $operatorStatus }}</span>
                             @if($opsRow->primaryUrl() && $opsRow->mutatingAction)
                                 <a class="btn btn-primary hf-show-cta" href="{{ $opsRow->primaryUrl() }}">{{ $opsRow->nextAction }}</a>
-                            @else
+                            @elseif($opsRow->primaryUrl() && strcasecmp($opsRow->nextAction, 'View') === 0)
+                                <a class="btn btn-outline-primary btn-sm hf-show-cta" href="{{ $opsRow->primaryUrl() }}">Open step</a>
+                            @elseif(strcasecmp($opsRow->nextAction, 'View') !== 0)
                                 <span class="fw-semibold">{{ $opsRow->nextAction }}</span>
                             @endif
                         </div>
@@ -208,6 +239,29 @@
                             <p class="small text-danger mb-0 mt-2">{{ $opsRow->blocker }}</p>
                         @endif
                     </div>
+                    @if($showStepQuickActions)
+                        <div class="hf-show-actions">
+                            @if($shipment->canGenerateLabel && ($activeAnchor ?? null) === 'hardware-label')
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.label.store', $fulfilment) }}" id="hardware-label-form" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-primary btn-sm" id="hardware-label-submit">Generate Shipping Label</button>
+                                </form>
+                            @endif
+                            @if($shipment->labelUrl)
+                                <a href="{{ route('inventory.hardware-fulfilments.label.download', $fulfilment) }}" id="hardware-label-download" class="btn btn-sm btn-outline-secondary">Download Label</a>
+                            @endif
+                            @if($shipment->manifestUrl)
+                                <a href="{{ route('inventory.hardware-fulfilments.manifest.view', $fulfilment) }}" id="hardware-manifest-view" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">View Manifest</a>
+                                <a href="{{ route('inventory.hardware-fulfilments.manifest.download', $fulfilment) }}" id="hardware-manifest-download" class="btn btn-sm btn-outline-secondary">Download Manifest</a>
+                            @endif
+                            @if($shipment->canMarkReadyForPickup)
+                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.ready-for-pickup.store', $fulfilment) }}" id="hardware-ready-form" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-primary btn-sm" id="hardware-ready-submit">Mark Ready for Pickup</button>
+                                </form>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             @endif
         </section>
@@ -427,6 +481,23 @@
                                     <dd><a href="{{ $shipment->trackingUrl }}" target="_blank" rel="noopener noreferrer">{{ $shipment->trackingUrl }}</a></dd>
                                 </div>
                             @endif
+                            @if(! $shipment->isExternalShipping && (filled($shipment->awb) || $shipment->canRequestPickup || $shipment->pickupStatus === 'Requested' || $shipment->manifestStatus === 'Available' || $shipment->readyForPickup || $shipment->canMarkReadyForPickup))
+                                <div class="hf-kv-wide">
+                                    <dt>Manifest / pickup</dt>
+                                    <dd class="text-muted small fw-normal">
+                                        @if($shipment->pickupStatus === 'Requested')
+                                            Pickup requested
+                                            @if($shipment->pickupRequestedAt)
+                                                · {{ $shipment->pickupRequestedAt }}
+                                            @endif
+                                        @else
+                                            Pickup not requested
+                                        @endif
+                                        · {{ $shipment->manifestStatus === 'Available' ? 'Manifest generated' : 'Manifest not generated' }}
+                                        · {{ $shipment->readyForPickup ? 'Ready for pickup' : 'Not marked ready' }}
+                                    </dd>
+                                </div>
+                            @endif
                         </dl>
 
                         @if($shipment->providerRejection)
@@ -550,7 +621,7 @@
                         </div>
                     @endif
 
-                    @if(! $shipment->isExternalShipping)
+                    @if($courierSectionVisible)
                         <div @class(['hf-show-sub', 'is-active' => $activeAnchor === 'hardware-courier']) id="hardware-courier">
                             @if($activeAnchor === 'hardware-courier')
                                 <p class="hf-show-kicker">Active step</p>
@@ -601,7 +672,9 @@
                                 </form>
                             @endif
                         </div>
+                    @endif
 
+                    @if(! $shipment->isExternalShipping)
                         @if($shipment->canCreate)
                             <div @class(['hf-show-sub', 'is-active' => $activeAnchor === 'hardware-shipment-create']) id="hardware-shipment-create">
                                 @if($activeAnchor === 'hardware-shipment-create')
@@ -670,18 +743,14 @@
                                 <p class="hf-show-kicker">Active step</p>
                             @endif
                             <p class="hf-show-kicker">Shipping label</p>
-                            <dl class="hf-show-kv">
-                                <div>
-                                    <dt>Label</dt>
-                                    <dd>{{ $shipment->labelStatus }}</dd>
-                                </div>
-                            </dl>
-                            @if($shipment->canGenerateLabel)
+                            @if($shipment->canGenerateLabel && ($activeAnchor ?? null) !== 'hardware-label')
                                 <form method="POST" action="{{ route('inventory.hardware-fulfilments.label.store', $fulfilment) }}" id="hardware-label-form" class="mt-3">
                                     @csrf
                                     <p class="text-muted small mb-2">Generates the official Shiprocket shipping label. Print and paste it on the parcel.</p>
                                     <button type="submit" class="btn btn-outline-primary" id="hardware-label-submit">Generate Shipping Label</button>
                                 </form>
+                            @elseif($shipment->canGenerateLabel && ($activeAnchor ?? null) === 'hardware-label')
+                                <p class="text-muted small mt-2 mb-0">Use <strong>Generate Shipping Label</strong> in the current step bar above.</p>
                             @endif
                         </div>
 
@@ -690,38 +759,6 @@
                                 <p class="hf-show-kicker">Active step</p>
                             @endif
                             <p class="hf-show-kicker">Manifest / Pickup</p>
-                            <dl class="hf-show-kv">
-                                <div>
-                                    <dt>Pickup</dt>
-                                    <dd>
-                                        @if($shipment->pickupStatus === 'Requested')
-                                            Pickup Requested
-                                            @if($shipment->pickupRequestedAt)
-                                                <span class="text-muted"> · {{ $shipment->pickupRequestedAt }}</span>
-                                            @endif
-                                        @else
-                                            Not requested
-                                        @endif
-                                    </dd>
-                                </div>
-                                <div>
-                                    <dt>Manifest</dt>
-                                    <dd>{{ $shipment->manifestStatus === 'Available' ? 'Manifest generated' : 'Manifest not generated' }}</dd>
-                                </div>
-                                <div>
-                                    <dt>Ready for pickup</dt>
-                                    <dd>{{ $shipment->readyForPickup ? 'Yes' : 'Not marked' }}</dd>
-                                </div>
-                            </dl>
-                            <div class="hf-show-actions">
-                                @if($shipment->labelUrl)
-                                    <a href="{{ route('inventory.hardware-fulfilments.label.download', $fulfilment) }}" id="hardware-label-download" class="btn btn-sm btn-outline-secondary">Download Label</a>
-                                @endif
-                                @if($shipment->manifestUrl)
-                                    <a href="{{ route('inventory.hardware-fulfilments.manifest.view', $fulfilment) }}" id="hardware-manifest-view" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">View Manifest</a>
-                                    <a href="{{ route('inventory.hardware-fulfilments.manifest.download', $fulfilment) }}" id="hardware-manifest-download" class="btn btn-sm btn-outline-secondary">Download Manifest</a>
-                                @endif
-                            </div>
                             @if($shipment->canRequestPickup)
                                 <form method="POST" action="{{ route('inventory.hardware-fulfilments.pickup.store', $fulfilment) }}" id="hardware-pickup-form" class="mt-3">
                                     @csrf
@@ -746,11 +783,7 @@
                                 </form>
                             @endif
                             @if($shipment->canMarkReadyForPickup)
-                                <form method="POST" action="{{ route('inventory.hardware-fulfilments.ready-for-pickup.store', $fulfilment) }}" id="hardware-ready-form" class="mt-3">
-                                    @csrf
-                                    <p class="text-muted small mb-2">Marks this fulfilment ready for pickup after pickup is requested.</p>
-                                    <button type="submit" class="btn btn-primary" id="hardware-ready-submit">Mark Ready for Pickup</button>
-                                </form>
+                                <p class="text-muted small mt-3 mb-0">Use <strong>Mark Ready for Pickup</strong> in the current step bar above.</p>
                             @endif
                         </div>
                     @endif
@@ -803,13 +836,13 @@
                                 </div>
                                 <span @class(['hf-badge', 'hf-badge--'.$lineTone])>{{ $lineSerialStatus }}</span>
                             </div>
-                            <dl class="hf-show-kv">
+                            <dl class="hf-show-kv hf-show-kv--stacked">
                                 <div>
                                     <dt>Quantity</dt>
                                     <dd>{{ $lineQty }}</dd>
                                 </div>
                                 @if($lineRequiresSerial)
-                                    <div class="hf-kv-wide">
+                                    <div>
                                         <dt>Serial</dt>
                                         <dd>
                                             @include('inventory.hardware-fulfilments.fragments.serial-summary', [
@@ -880,20 +913,10 @@
                     <div class="hf-show-card mb-3" id="hardware-tracking">
                         <p class="hf-show-kicker">Tracking timeline</p>
                         @if($trackStatus)
-                            <p class="hf-track-status">{{ $trackStatus }}</p>
-                            <span @class(['hf-badge mt-2', 'hf-badge--'.$trackTone])>{{ $trackStatus }}</span>
-                            @if($trackNormalized)
-                                <p class="hf-track-meta">Normalized: {{ $trackNormalized }}</p>
-                            @endif
-                            @if($trackMovement && $trackMovement !== $trackNormalized)
-                                <p class="hf-track-meta">Courier movement: {{ $trackMovement }}</p>
-                            @endif
-                            @if($trackCode && $trackCode !== '—')
-                                <p class="hf-track-meta">Provider status code: {{ $trackCode }}</p>
-                            @endif
+                            <span @class(['hf-badge', 'hf-badge--'.$trackTone])>{{ $trackHeadline }}</span>
                             @if($trackRefresh)
-                                <p class="hf-track-meta">
-                                    Last track refresh {{ $trackRefresh }}
+                                <p class="hf-track-meta mb-0 mt-2">
+                                    Last synced {{ $trackRefresh }}
                                     @if($trackFreshness === 'stale')
                                         · stale
                                     @elseif($trackFreshness === 'missing')
@@ -901,8 +924,8 @@
                                     @endif
                                 </p>
                             @endif
-                            @if($shipment->lastScanActivity)
-                                <p class="hf-track-meta">{{ $shipment->lastScanActivity }}</p>
+                            @if($trackLastScanDiffers)
+                                <p class="hf-track-meta mb-0">{{ $shipment->lastScanActivity }}</p>
                             @endif
                         @else
                             <p class="text-muted small mb-0">No tracking updates yet</p>
@@ -939,6 +962,51 @@
             </summary>
             <div class="hf-show-advanced-body">
                 <dl class="hf-show-kv">
+                    @if($opsPanel)
+                        <div>
+                            <dt>Shiprocket merchant ref</dt>
+                            <dd>
+                                {{ $shipmentVisibility->shiprocketMerchantReference }}
+                                @if($shipmentVisibility->merchantReferenceIsLegacyHw && $shipmentVisibility->canonicalMerchantReference)
+                                    <span class="text-muted small">(legacy HW- prefix; new orders use {{ $shipmentVisibility->canonicalMerchantReference }})</span>
+                                @endif
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Shiprocket order id</dt>
+                            <dd>
+                                <span class="hf-id">{{ $shipmentVisibility->externalOrderId ?? '—' }}</span>
+                                @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                                    'value' => $shipmentVisibility->externalOrderId,
+                                    'label' => 'Shiprocket order ID',
+                                ])
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Shiprocket shipment id</dt>
+                            <dd>
+                                <span class="hf-id">{{ $shipmentVisibility->externalShipmentId ?? '—' }}</span>
+                                @include('inventory.hardware-fulfilments.fragments.copy-button', [
+                                    'value' => $shipmentVisibility->externalShipmentId,
+                                    'label' => 'Shiprocket shipment ID',
+                                ])
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Last Shiprocket API (audit)</dt>
+                            <dd>{{ $shipmentVisibility->lastProviderApiAt }}</dd>
+                        </div>
+                        <div>
+                            <dt>Desk pickup evidence</dt>
+                            <dd>{{ $shipmentVisibility->deskPickupEvidence }}</dd>
+                        </div>
+                        @if($shipmentVisibility->sanitizedProviderRejection)
+                            <div class="hf-kv-wide">
+                                <dt>Provider rejection</dt>
+                                <dd>{{ $shipmentVisibility->sanitizedProviderRejection }}</dd>
+                            </div>
+                        @endif
+                    @endif
                     <div>
                         <dt>Customer</dt>
                         <dd>{{ $shipment->customer ?: '—' }}</dd>
