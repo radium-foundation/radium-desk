@@ -206,6 +206,24 @@ class HardwarePrePickupCancellationTest extends TestCase
         $this->assertSame('hardware_pre_pickup_cancellation', HardwareReturnSerialReleaseService::EVENT_REASON_PRE_PICKUP);
     }
 
+    public function test_hardware_fulfilment_show_page_renders_successfully(): void
+    {
+        $operator = $this->hardwareOperator();
+        $fixture = $this->fixture(
+            sourceId: 'RBPSHOW1',
+            state: HardwareFulfilmentState::AwbAssigned,
+            shipmentOverrides: [
+                'awb' => 'SR-AWB-SHOW1',
+                'provider_track_normalized' => ShiprocketTrackNormalized::OutForPickup->value,
+                'provider_track_status' => 'Out for Pickup',
+            ],
+        );
+
+        $this->actingAs($operator)
+            ->get(route('inventory.hardware-fulfilments.show', $fixture['fulfilment']))
+            ->assertOk();
+    }
+
     private function hardwareOperator(): User
     {
         $user = User::factory()->create(['name' => 'Hardware Op']);

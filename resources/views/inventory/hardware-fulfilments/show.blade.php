@@ -217,7 +217,9 @@
         @endif
 
         @if(session('pre_pickup_cancelled'))
-            @php($ppc = session('pre_pickup_cancelled'))
+            @php
+                $ppc = session('pre_pickup_cancelled');
+            @endphp
             <div class="alert alert-success py-2">
                 {{ $ppc['message'] ?? 'Cancellation completed.' }}
                 <span class="d-inline-flex flex-wrap gap-2 ms-1">
