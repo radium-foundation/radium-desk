@@ -1,3 +1,9 @@
+## 4.2.282 — 2026-12-28 — External courier in hardware popup without parcel blocker (P3)
+
+- **Hardware external shipping:** Record manual/external courier AWBs from the dashboard action popup without Shiprocket parcel dimensions; parcel info stays optional. **Start Shipment** on external orders opens the external shipment UI (or blocker list) instead of a dead-end “Open Fulfilment” message.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.281** / **`50a5ac97f`**.
+
 ## 4.2.281 — 2026-12-28 — Manual invoice selection in Record lump-sum payment modal (P2)
 
 - **Finance lump-sum / advance:** Staff can manually pick invoices after entering a total — checkbox toggles re-enable amount fields, **Clear** resets selections beside **Auto-FIFO**, and changing the total no longer wipes manual picks. Over-allocation shows in red on the summary line.
