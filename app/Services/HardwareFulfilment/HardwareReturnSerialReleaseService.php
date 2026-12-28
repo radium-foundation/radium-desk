@@ -139,7 +139,15 @@ final class HardwareReturnSerialReleaseService
             $released = [];
             foreach ($rows as $row) {
                 $disposition = $selected[(int) $row->id];
-                $released[] = $this->releaseRow($actor, $locked, $row, $inventory->get((int) $row->inventory_serial_id), $disposition, $note);
+                $released[] = $this->releaseRow(
+                    $actor,
+                    $locked,
+                    $row,
+                    $inventory->get((int) $row->inventory_serial_id),
+                    $disposition,
+                    $note,
+                    $prePickupCancellation,
+                );
             }
 
             $releasedAt = now();
@@ -239,6 +247,7 @@ final class HardwareReturnSerialReleaseService
         ?InventorySerial $serial,
         HardwareReturnSerialDisposition $disposition,
         ?string $note,
+        bool $prePickupCancellation = false,
     ): array {
         if ($row->status !== HardwareFulfilmentSerialStatus::Allocated) {
             throw ValidationException::withMessages([
@@ -292,7 +301,7 @@ final class HardwareReturnSerialReleaseService
             serial: $serial,
             fromStatus: $fromStatus,
             toStatus: $toStatus,
-            notes: $this->movementNote($fulfilment, $disposition, $note),
+            notes: $this->movementNote($fulfilment, $disposition, $note, $prePickupCancellation),
         );
 
         $row->forceFill([
@@ -313,19 +322,55 @@ final class HardwareReturnSerialReleaseService
         HardwareFulfilment $fulfilment,
         HardwareReturnSerialDisposition $disposition,
         ?string $note,
+        bool $prePickupCancellation = false,
     ): string {
-        $parts = [
-            'hardware_return_release:'.$fulfilment->id,
-            'disposition='.$disposition->value,
-        ];
-        if ($disposition === HardwareReturnSerialDisposition::LostInTransit) {
-            $parts[] = 'lost_in_transit';
-        }
-        if ($note !== null && $note !== '') {
-            $parts[] = 'note='.$note;
+        $orderRef = $this->orderReference($fulfilment);
+        $dispositionLabel = $disposition->label();
+
+        if ($prePickupCancellation) {
+            $text = $orderRef.' · Cancelled before pickup ('.$dispositionLabel.')';
+        } elseif (in_array($disposition, [
+            HardwareReturnSerialDisposition::Damaged,
+            HardwareReturnSerialDisposition::LostInTransit,
+        ], true)) {
+            $text = $orderRef.' · Quarantined ('.$dispositionLabel.')';
+        } else {
+            $text = $orderRef.' · Returned to stock ('.$dispositionLabel.')';
         }
 
-        return implode(' ', $parts);
+        $cleanNote = $this->cleanNote($note);
+        if ($cleanNote !== null && ! $this->noteAlreadyStartsWithOrder($cleanNote, $fulfilment)) {
+            $text .= ' — '.$cleanNote;
+        }
+
+        return $text;
+    }
+
+    private function orderReference(HardwareFulfilment $fulfilment): string
+    {
+        $orderId = trim((string) $fulfilment->source_id);
+        if ($orderId === '') {
+            $fulfilment->loadMissing('supportOrder');
+            $orderId = trim((string) ($fulfilment->supportOrder?->order_id ?? ''));
+        }
+
+        return $orderId !== '' ? 'Order '.$orderId : 'Fulfilment #'.$fulfilment->id;
+    }
+
+    private function noteAlreadyStartsWithOrder(string $note, HardwareFulfilment $fulfilment): bool
+    {
+        $orderId = trim((string) $fulfilment->source_id);
+        if ($orderId === '') {
+            $fulfilment->loadMissing('supportOrder');
+            $orderId = trim((string) ($fulfilment->supportOrder?->order_id ?? ''));
+        }
+
+        if ($orderId === '') {
+            return false;
+        }
+
+        return str_starts_with($note, $orderId)
+            || str_starts_with($note, 'Order '.$orderId);
     }
 
     private function serialLabel(HardwareFulfilmentSerial $row, ?InventorySerial $serial): string

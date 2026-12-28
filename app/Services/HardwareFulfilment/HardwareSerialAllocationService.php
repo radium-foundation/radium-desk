@@ -294,7 +294,7 @@ class HardwareSerialAllocationService
                     serial: $stockSerial,
                     fromStatus: InventorySerialStatus::Available,
                     toStatus: InventorySerialStatus::Sold,
-                    notes: 'hardware_fulfilment:'.$locked->id,
+                    notes: $this->allocationMovementNote($locked),
                 );
             }
 
@@ -331,7 +331,7 @@ class HardwareSerialAllocationService
                     branch: $branch,
                     qty: -$qty,
                     actor: $actor,
-                    notes: 'hardware_fulfilment:'.$locked->id,
+                    notes: $this->allocationMovementNote($locked),
                 );
                 $quantitiesByItemId[(int) $item->id] = $qty;
             }
@@ -465,7 +465,7 @@ class HardwareSerialAllocationService
                     branch: $branch,
                     qty: -$qty,
                     actor: $actor,
-                    notes: 'hardware_fulfilment:'.$locked->id,
+                    notes: $this->allocationMovementNote($locked),
                 );
                 $quantitiesByItemId[(int) $item->id] = $qty;
             }
@@ -1061,6 +1061,19 @@ class HardwareSerialAllocationService
                 'branch' => 'Invalid branch. Hardware stock branches are DELHI-RETAIL and MUMBAI only.',
             ]),
         };
+    }
+
+    private function allocationMovementNote(HardwareFulfilment $fulfilment): string
+    {
+        $orderId = trim((string) $fulfilment->source_id);
+        if ($orderId === '') {
+            $fulfilment->loadMissing('supportOrder');
+            $orderId = trim((string) ($fulfilment->supportOrder?->order_id ?? ''));
+        }
+
+        $orderRef = $orderId !== '' ? 'Order '.$orderId : 'Fulfilment #'.$fulfilment->id;
+
+        return $orderRef.' · Allocated to fulfilment';
     }
 
     private function assertNotFrozen(HardwareFulfilment $fulfilment): void

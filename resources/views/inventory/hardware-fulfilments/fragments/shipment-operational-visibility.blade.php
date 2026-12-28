@@ -1,5 +1,6 @@
 @php
     /** @var \App\Services\HardwareFulfilment\Data\HardwareShipmentOperationalVisibility $shipmentVisibility */
+    $opsCancelled = strcasecmp($shipmentVisibility->lifecycleHeadline, 'Cancelled before pickup') === 0;
 @endphp
 @if($shipmentVisibility->showPanel())
     <div class="hf-show-ops" id="hardware-shipment-operations">
@@ -7,9 +8,9 @@
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
             <span @class([
                 'hf-badge',
-                'hf-badge--ready' => ! $shipmentVisibility->blocked && ! $shipmentVisibility->partialSuccess,
-                'hf-badge--pending' => $shipmentVisibility->partialSuccess && ! $shipmentVisibility->blocked,
-                'hf-badge--danger' => $shipmentVisibility->blocked,
+                'hf-badge--danger' => $opsCancelled || $shipmentVisibility->blocked,
+                'hf-badge--ready' => ! $opsCancelled && ! $shipmentVisibility->blocked && ! $shipmentVisibility->partialSuccess,
+                'hf-badge--pending' => ! $opsCancelled && $shipmentVisibility->partialSuccess && ! $shipmentVisibility->blocked,
             ])>{{ $shipmentVisibility->lifecycleHeadline }}</span>
             @if($shipmentVisibility->blocked)
                 <span class="badge text-bg-danger">Blocked</span>

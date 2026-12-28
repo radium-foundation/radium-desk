@@ -189,7 +189,10 @@ class Customer360HardwareDrawerPackageTrackingTest extends TestCase
 
         $this->actingAs($agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('Cancelled before pickup — ready for refund / Radium Money')
+            ->assertDontSee('Allocate a stock serial to continue.')
+            ->assertDontSee('Allocate Serial');
     }
 
     /**

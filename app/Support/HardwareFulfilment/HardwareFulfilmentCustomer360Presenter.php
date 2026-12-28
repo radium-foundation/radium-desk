@@ -3,6 +3,7 @@
 namespace App\Support\HardwareFulfilment;
 
 use App\Enums\HardwareAwaitingFulfilmentReason;
+use App\Enums\HardwareFulfilmentState;
 use App\Enums\ShiprocketTrackNormalized;
 use App\Enums\WhatsAppTemplate;
 use App\Models\CommerceOrder;
@@ -118,6 +119,7 @@ final class HardwareFulfilmentCustomer360Presenter
             'receiveReturnSerials' => $canReceiveReturn
                 ? $this->returnSerials->allocatedSerials($fulfilment)
                 : collect(),
+            'cancelledPreShipment' => $fulfilment?->state === HardwareFulfilmentState::CancelledPreShipment,
         ];
     }
 

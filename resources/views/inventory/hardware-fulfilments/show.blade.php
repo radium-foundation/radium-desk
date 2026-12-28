@@ -28,6 +28,10 @@
     }
     $stateValue = $fulfilment->state?->value ?? 'unknown';
     $stateLabel = strtoupper(str_replace('_', ' ', $stateValue));
+    $cancelledPreShipment = $fulfilment->state === \App\Enums\HardwareFulfilmentState::CancelledPreShipment;
+    if ($cancelledPreShipment) {
+        $stateLabel = 'CANCELLED PRE SHIPMENT';
+    }
     $allocatedBranchModel = $derivedBranch ?? $allocated->first()?->inventorySerial?->branch;
     $allocatedBranch = $allocatedBranchModel?->codeLabel();
     $canViewInvoice = $canViewInvoice ?? false;
@@ -38,8 +42,11 @@
     $auditRows = isset($shipmentVisibility) ? $shipmentVisibility->apiAuditRows : [];
     $auditCount = count($auditRows);
     $operatorStatus = isset($opsRow) ? $opsRow->operatorStatus() : $stateLabel;
+    if ($cancelledPreShipment) {
+        $operatorStatus = 'Cancelled before pickup';
+    }
     $statusBlob = strtolower(trim($operatorStatus.' '.$stateLabel.' '.($shipment->providerTrackNormalized ?? '').' '.($shipment->providerTrackStatus ?? '').' '.($shipment->status ?? '')));
-    if (preg_match('/ndr|fail|reject|undeliver|blocked|pickup error/', $statusBlob) === 1) {
+    if ($cancelledPreShipment || preg_match('/ndr|fail|reject|undeliver|blocked|pickup error/', $statusBlob) === 1) {
         $badgeTone = 'danger';
     } elseif (in_array($stateValue, ['shipped', 'synced'], true) || preg_match('/delivered|\bcompleted\b|\bclosed\b/', $statusBlob) === 1) {
         $badgeTone = 'neutral';
@@ -91,6 +98,12 @@
         $trackTone = 'pending';
     }
     $trackHeadline = $trackNormalized ?: $trackStatus;
+    if ($cancelledPreShipment) {
+        $trackStatus = 'Cancelled before pickup';
+        $trackNormalized = 'Cancelled before pickup';
+        $trackHeadline = 'Cancelled before pickup';
+        $trackTone = 'danger';
+    }
     $trackLastScanDiffers = false;
     if (filled($shipment->lastScanActivity ?? null) && filled($trackHeadline)) {
         $scanBlob = strtolower(trim((string) $shipment->lastScanActivity));
@@ -103,7 +116,7 @@
         || $shipment->canFetchCourierOptions
         || $shipment->canSelectCourier
     );
-    $showStepQuickActions = isset($opsRow) && (
+    $showStepQuickActions = ! $cancelledPreShipment && isset($opsRow) && (
         $shipment->labelUrl
         || $shipment->manifestUrl
         || $shipment->canMarkReadyForPickup
@@ -162,7 +175,7 @@
                 </div>
                 <div class="hf-show-badges">
                     <span @class(['hf-badge', 'hf-badge--'.$badgeTone])>{{ $stateLabel }}</span>
-                    @if(strcasecmp($operatorStatus, $stateLabel) !== 0)
+                    @if(! $cancelledPreShipment && strcasecmp($operatorStatus, $stateLabel) !== 0)
                         <span @class(['hf-badge', 'hf-badge--'.$badgeTone])>{{ $operatorStatus }}</span>
                     @endif
                 </div>
@@ -222,21 +235,28 @@
                 <div class="hf-show-cta-row d-flex flex-wrap justify-content-between align-items-start gap-3">
                     <div class="flex-grow-1">
                         <p class="hf-show-kicker">Current step</p>
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <span @class(['hf-badge', 'hf-badge--'.$badgeTone])>{{ $operatorStatus }}</span>
-                            @if($opsRow->primaryUrl() && $opsRow->mutatingAction)
-                                <a class="btn btn-primary hf-show-cta" href="{{ $opsRow->primaryUrl() }}">{{ $opsRow->nextAction }}</a>
-                            @elseif($opsRow->primaryUrl() && strcasecmp($opsRow->nextAction, 'View') === 0)
-                                <a class="btn btn-outline-primary btn-sm hf-show-cta" href="{{ $opsRow->primaryUrl() }}">Open step</a>
-                            @elseif(strcasecmp($opsRow->nextAction, 'View') !== 0)
-                                <span class="fw-semibold">{{ $opsRow->nextAction }}</span>
+                        @if($cancelledPreShipment)
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="hf-badge hf-badge--pending">Cancelled in Shiprocket (Before Pickup)</span>
+                            </div>
+                            <p class="small text-muted mb-0 mt-2">Shiprocket shipment cancelled and serial returned to branch stock. Proceed to Refund / Radium Money if needed.</p>
+                        @else
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span @class(['hf-badge', 'hf-badge--'.$badgeTone])>{{ $operatorStatus }}</span>
+                                @if($opsRow->primaryUrl() && $opsRow->mutatingAction)
+                                    <a class="btn btn-primary hf-show-cta" href="{{ $opsRow->primaryUrl() }}">{{ $opsRow->nextAction }}</a>
+                                @elseif($opsRow->primaryUrl() && strcasecmp($opsRow->nextAction, 'View') === 0)
+                                    <a class="btn btn-outline-primary btn-sm hf-show-cta" href="{{ $opsRow->primaryUrl() }}">Open step</a>
+                                @elseif(strcasecmp($opsRow->nextAction, 'View') !== 0)
+                                    <span class="fw-semibold">{{ $opsRow->nextAction }}</span>
+                                @endif
+                            </div>
+                            @if($stepperCurrentCaption ?? null)
+                                <p class="small text-muted mb-0 mt-2">{{ $stepperCurrentCaption }}</p>
                             @endif
-                        </div>
-                        @if($stepperCurrentCaption ?? null)
-                            <p class="small text-muted mb-0 mt-2">{{ $stepperCurrentCaption }}</p>
-                        @endif
-                        @if($opsRow->blocker)
-                            <p class="small text-danger mb-0 mt-2">{{ $opsRow->blocker }}</p>
+                            @if($opsRow->blocker)
+                                <p class="small text-danger mb-0 mt-2">{{ $opsRow->blocker }}</p>
+                            @endif
                         @endif
                     </div>
                     @if($showStepQuickActions)
@@ -379,7 +399,14 @@
                         <dl class="hf-show-kv">
                             <div @if(! $shipment->isExternalShipping && ! $shipment->canCreate) id="hardware-shipment-create" @endif>
                                 <dt>{{ $opsPanel ? 'Desk shipment status' : 'Shipment' }}</dt>
-                                <dd>{{ $opsPanel ? $shipmentVisibility->deskShipmentStatus : $shipment->status }}</dd>
+                                <dd>
+                                    @php
+                                        $deskShipmentStatusLabel = $cancelledPreShipment
+                                            ? 'Cancelled (Pre-Pickup)'
+                                            : ($opsPanel ? $shipmentVisibility->deskShipmentStatus : $shipment->status);
+                                    @endphp
+                                    {{ $deskShipmentStatusLabel }}
+                                </dd>
                             </div>
                             <div>
                                 <dt>Method</dt>
@@ -765,6 +792,8 @@
                                     <p class="text-muted small mb-2">Requests pickup from Shiprocket for this shipment. This does not mark the order dispatched.</p>
                                     <button type="submit" class="btn btn-outline-primary" id="hardware-pickup-submit">Request Pickup</button>
                                 </form>
+                            @elseif($cancelledPreShipment)
+                                <p class="mt-3 mb-0" id="hardware-pickup-requested-status">Cancelled before pickup</p>
                             @elseif($shipment->pickupStatus === 'Requested')
                                 <p class="mt-3 mb-0" id="hardware-pickup-requested-status">Pickup Requested</p>
                             @endif
@@ -912,7 +941,9 @@
 
                     <div class="hf-show-card mb-3" id="hardware-tracking">
                         <p class="hf-show-kicker">Tracking timeline</p>
-                        @if($trackStatus)
+                        @if($cancelledPreShipment)
+                            <span class="hf-badge hf-badge--danger">Cancelled before pickup</span>
+                        @elseif($trackStatus)
                             <span @class(['hf-badge', 'hf-badge--'.$trackTone])>{{ $trackHeadline }}</span>
                             @if($trackRefresh)
                                 <p class="hf-track-meta mb-0 mt-2">

@@ -143,8 +143,15 @@ class HardwareReturnSerialReleaseTest extends TestCase
             $this->assertSame(0, $movement->qty);
             $this->assertSame($availableBefore, $this->availableQty());
         }
+        $this->assertStringContainsString('Order '.$fixture['fulfilment']->source_id, (string) $movement->notes);
+        $this->assertStringNotContainsString('hardware_return_release:', (string) $movement->notes);
+        if ($disposition === 'available') {
+            $this->assertStringContainsString('Returned to stock', (string) $movement->notes);
+        } else {
+            $this->assertStringContainsString('Quarantined', (string) $movement->notes);
+        }
         if ($disposition === 'lost_in_transit') {
-            $this->assertStringContainsString('lost_in_transit', (string) $movement->notes);
+            $this->assertStringContainsString('Lost in Transit', (string) $movement->notes);
         }
 
         $audit = AuditLog::query()->where('event', HardwareReturnSerialReleaseService::AUDIT_EVENT)->first();

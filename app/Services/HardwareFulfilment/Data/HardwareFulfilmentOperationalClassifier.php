@@ -123,6 +123,10 @@ final class HardwareFulfilmentOperationalClassifier
             return $this->cancelledHistoricalDuplicateRow($fulfilment);
         }
 
+        if ($fulfilment->state === HardwareFulfilmentState::CancelledPreShipment) {
+            return $this->cancelledPreShipmentRow($fulfilment, $ready);
+        }
+
         if ($fulfilment->state === HardwareFulfilmentState::RtoReplacementClosed) {
             return $this->postRtoResolutionRow(
                 $fulfilment,
@@ -641,6 +645,53 @@ final class HardwareFulfilmentOperationalClassifier
         }
 
         return 'RDE';
+    }
+
+    private function cancelledPreShipmentRow(
+        HardwareFulfilment $fulfilment,
+        HardwareShipmentReadiness $ready,
+    ): HardwareFulfilmentOperationalRow {
+        $order = $fulfilment->commerceOrder;
+        $date = $order?->ordered_at ?? $fulfilment->ingested_at ?? $fulfilment->created_at;
+        $ist = $date?->copy()->timezone(HardwareFulfilmentEligibility::CUTOFF_TIMEZONE);
+        $catalog = HardwareFulfilmentProductLines::resolve($order, $fulfilment->supportOrder);
+
+        return new HardwareFulfilmentOperationalRow(
+            sourceId: (string) $fulfilment->source_id,
+            orderDateIst: $ist?->format('Y-m-d H:i') ?? '—',
+            lastActionDateIst: HardwareFulfilmentActivityTimestamps::lastActionIstForFulfilment($fulfilment),
+            customer: $ready->customer ?: ($order?->customer_name ?: '—'),
+            product: $catalog['compact'],
+            sku: $this->presentedSku($catalog),
+            quantity: $catalog['quantity'] !== ''
+                ? $catalog['quantity']
+                : ($ready->quantity !== null ? (string) $ready->quantity : '—'),
+            payment: $ready->payment,
+            fulfilmentStatus: 'CANCELLED PRE SHIPMENT',
+            serialStatus: 'Released',
+            invoiceStatus: $ready->invoice ?: 'None',
+            shipmentStatus: 'Cancelled (Pre-Pickup)',
+            awbStatus: $ready->awb ?: 'Not assigned',
+            stage: HardwareFulfilmentOperationalStage::BlockedReview,
+            nextAction: 'View',
+            nextUrl: route('inventory.hardware-fulfilments.show', $fulfilment),
+            blocker: 'Cancelled before pickup — ready for refund / Radium Money',
+            fulfilmentId: (int) $fulfilment->id,
+            supportOrderId: $fulfilment->support_order_id !== null ? (int) $fulfilment->support_order_id : null,
+            hasFulfilment: true,
+            source: $this->sourcePrefix((string) $fulfilment->source_id),
+            section: HardwareOperationsSection::Exceptions,
+            nextAnchor: null,
+            mutatingAction: false,
+            packagePhotoRecorded: $ready->packagePhotoRecorded(),
+            statusLabel: 'Cancelled before pickup',
+            productLines: $catalog['lines'],
+            productMissing: $catalog['missing'],
+            allocatedSerialNumbers: [],
+            expectedSerialQuantity: $ready->quantity,
+            productStatusLabel: $catalog['missing'] ? 'Product data missing' : null,
+            isB2bCustomer: $this->isB2bCommerce($order),
+        );
     }
 
     private function cancelledHistoricalDuplicateRow(HardwareFulfilment $fulfilment): HardwareFulfilmentOperationalRow
