@@ -725,9 +725,15 @@ final class FakeShiprocketGateway implements ShiprocketGateway
         };
     }
 
+    public ?ShiprocketCancelResult $nextCancelResult = null;
+
     public function cancelOrders(array $externalOrderIds): ShiprocketCancelResult
     {
         $this->cancels++;
+        if ($this->nextCancelResult !== null) {
+            return $this->nextCancelResult;
+        }
+
         $this->assertSuccessMode();
 
         return new ShiprocketCancelResult(

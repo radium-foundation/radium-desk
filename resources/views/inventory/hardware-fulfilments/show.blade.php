@@ -216,6 +216,21 @@
             <div class="alert alert-success py-2">{{ session('status') }}</div>
         @endif
 
+        @if(session('pre_pickup_cancelled'))
+            @php($ppc = session('pre_pickup_cancelled'))
+            <div class="alert alert-success py-2">
+                {{ $ppc['message'] ?? 'Cancellation completed.' }}
+                <span class="d-inline-flex flex-wrap gap-2 ms-1">
+                    @if(! empty($ppc['invoice_url']))
+                        <a class="btn btn-sm btn-outline-success" href="{{ $ppc['invoice_url'] }}">GST Invoice</a>
+                    @endif
+                    @if(! empty($ppc['order_url']))
+                        <a class="btn btn-sm btn-outline-success" href="{{ $ppc['order_url'] }}">Refund / Order</a>
+                    @endif
+                </span>
+            </div>
+        @endif
+
         @if($errors->any())
             <div class="alert alert-danger py-2" role="alert">{{ $errors->first() }}</div>
         @endif
@@ -293,9 +308,14 @@
                 @endif
 
                 <section class="hf-show-card hf-show-ship mb-3" id="hardware-shipment">
-                    <div class="hf-show-ship-title">
-                        <h2 class="hf-show-title">Shipping Details</h2>
-                        <p class="hf-show-kicker mb-0 mt-1">Shipping readiness</p>
+                    <div class="hf-show-ship-title d-flex flex-wrap justify-content-between align-items-start gap-2">
+                        <div>
+                            <h2 class="hf-show-title">Shipping Details</h2>
+                            <p class="hf-show-kicker mb-0 mt-1">Shipping readiness</p>
+                        </div>
+                        @if($canCancelBeforePickup ?? false)
+                            @include('inventory.hardware-fulfilments.fragments.cancel-before-pickup', ['fulfilment' => $fulfilment])
+                        @endif
                     </div>
 
                     <div class="hf-show-read">
@@ -804,7 +824,7 @@
                                 @endif
                                 <div>
                                     <dt>{{ $lineRequiresSerial ? 'Serial status' : 'Stock status' }}</dt>
-                                    <dd>{{ $lineSerialStatus }}</dd>
+                                    <dd><span class="text-nowrap">{{ $lineSerialStatus }}</span></dd>
                                 </div>
                             </dl>
                             @if($canAllocate && ! $lineComplete)

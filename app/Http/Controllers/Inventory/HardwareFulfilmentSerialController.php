@@ -37,7 +37,9 @@ use App\Models\InventoryBranch;
 use App\Models\Order;
 use App\Models\Shipment;
 use App\Models\User;
+use App\Services\CustomerCorrection\CustomerCorrectionEligibilityService;
 use App\Services\DashboardPersonalizationService;
+use App\Services\Hardware\HardwarePrePickupCancellationService;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentOperationalClassifier;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentStepper;
 use App\Services\HardwareFulfilment\HardwareAwaitingFulfilmentQueue;
@@ -62,7 +64,6 @@ use App\Services\HardwareFulfilment\HardwareShipmentEligibility;
 use App\Services\HardwareFulfilment\HardwareShipmentOperationalVisibilityBuilder;
 use App\Services\HardwareFulfilment\HardwareShipmentOrchestrationService;
 use App\Services\HardwareFulfilment\HardwareShipmentService;
-use App\Services\CustomerCorrection\CustomerCorrectionEligibilityService;
 use App\Services\Operations\OperationsRoleService;
 use App\Services\StatutoryInvoice\BuyerGstin;
 use App\Support\HardwareFulfilment\HardwareFulfilmentAccess;
@@ -411,8 +412,8 @@ class HardwareFulfilmentSerialController extends Controller
         HardwareFulfilment $fulfilment,
         HardwareReturnSerialReleaseEligibility $returnRelease,
         HardwarePostRtoActionEligibility $postRto,
-    ): View
-    {
+        HardwarePrePickupCancellationService $prePickupCancellation,
+    ): View {
         $this->assertCanOperateFulfilment($request, $fulfilment);
         $fulfilment->load([
             'commerceOrder.items',
@@ -467,6 +468,7 @@ class HardwareFulfilmentSerialController extends Controller
             'canPostRtoActions' => HardwarePostRtoActionAccess::allows($request->user())
                 && $postRto->isEligible($fulfilment),
             'postRtoSerialRequirements' => $postRto->isEligible($fulfilment) ? $requirements : [],
+            'canCancelBeforePickup' => $prePickupCancellation->isEligible($fulfilment),
         ]);
     }
 

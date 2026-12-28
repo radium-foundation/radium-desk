@@ -453,6 +453,46 @@ final class HardwareSupportOrderIdentitySyncService
     /**
      * @param  list<array{serial_number: string, disposition: string}>  $releasedSerials
      */
+    /**
+     * @param  list<string>  $serialNumbers
+     */
+    public function recordPrePickupCancellationRemark(
+        Incident $incident,
+        User $actor,
+        array $serialNumbers,
+        string $reason,
+        bool $shiprocketCancelled,
+    ): void {
+        if ($serialNumbers === []) {
+            return;
+        }
+
+        $body = 'Cancel before pickup. ';
+        $body .= $shiprocketCancelled
+            ? 'Shiprocket order cancelled. '
+            : 'No live Shiprocket cancel was required. ';
+        $body .= 'Returned serial'.(count($serialNumbers) > 1 ? 's' : '').' '
+            .implode(', ', $serialNumbers).'.';
+        $actorName = trim((string) ($actor->name ?? ''));
+        if ($actorName !== '') {
+            $body .= ' By '.$actorName.'.';
+        }
+        $cleanReason = trim($reason);
+        if ($cleanReason !== '') {
+            $body .= ' Reason: '.$cleanReason;
+        }
+
+        $this->createDedupedSystemRemark(
+            incident: $incident,
+            actor: $actor,
+            body: $body,
+            systemSource: 'hardware_pre_pickup_cancellation',
+        );
+    }
+
+    /**
+     * @param  list<array{serial_number: string, disposition: string}>  $releasedSerials
+     */
     public function recordReturnSerialReleasedRemark(
         Incident $incident,
         User $actor,

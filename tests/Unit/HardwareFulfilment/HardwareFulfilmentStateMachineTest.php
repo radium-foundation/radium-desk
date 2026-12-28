@@ -38,6 +38,25 @@ class HardwareFulfilmentStateMachineTest extends TestCase
         );
     }
 
+    public function test_pre_shipment_cancel_is_allowed_before_shipped(): void
+    {
+        $this->assertTrue(
+            HardwareFulfilmentState::SerialsAllocated->canTransitionTo(HardwareFulfilmentState::CancelledPreShipment),
+        );
+        $this->assertTrue(
+            HardwareFulfilmentState::InvoiceIssued->canTransitionTo(HardwareFulfilmentState::CancelledPreShipment),
+        );
+        $this->assertTrue(
+            HardwareFulfilmentState::ShipmentCreated->canTransitionTo(HardwareFulfilmentState::CancelledPreShipment),
+        );
+        $this->assertTrue(
+            HardwareFulfilmentState::AwbAssigned->canTransitionTo(HardwareFulfilmentState::CancelledPreShipment),
+        );
+        $this->assertFalse(
+            HardwareFulfilmentState::Shipped->canTransitionTo(HardwareFulfilmentState::CancelledPreShipment),
+        );
+    }
+
     public function test_out_of_order_and_skip_edges_are_closed(): void
     {
         $this->assertFalse(
