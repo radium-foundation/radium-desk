@@ -34,8 +34,13 @@ class UserTelegramChannel
             return;
         }
 
+        $parseMode = null;
+        if (method_exists($notification, 'userTelegramParseMode')) {
+            $parseMode = $notification->userTelegramParseMode();
+        }
+
         try {
-            $result = $this->telegram->sendMessage((string) $notifiable->telegram_chat_id, $message);
+            $result = $this->telegram->sendMessage((string) $notifiable->telegram_chat_id, $message, null, $parseMode);
 
             if (! $result->success && ! $result->skipped) {
                 Log::warning('user_telegram.notification.failed', [

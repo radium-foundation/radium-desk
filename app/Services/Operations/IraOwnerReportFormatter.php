@@ -11,6 +11,8 @@ class IraOwnerReportFormatter
 
     private const PRE_LINE_WIDTH = 27;
 
+    private const TEAM_LABEL_WIDTH = 7;
+
     public function __construct(
         private readonly IraBriefingFormatter $briefingFormatter,
     ) {}
@@ -242,23 +244,26 @@ class IraOwnerReportFormatter
      */
     private function eveningTeamSummaryRows(array $people, array $onLeave, array $extraWorking): array
     {
-        $rows = [$this->preRow('TEAM', 'SUMMARY', true)];
+        $rows = [$this->teamSummaryRow('TEAM', 'NAME', 'VALUE')];
 
-        foreach ($this->preRowsForLabel('Top', $this->peopleItemLines($people['highlights'] ?? [], highlight: true)) as $row) {
+        foreach ($this->teamSummaryRowsForLabel('Top', $this->peopleTeamItems($people['highlights'] ?? [], highlight: true)) as $row) {
             $rows[] = $row;
         }
 
-        foreach ($this->preRowsForLabel('Watch', $this->peopleItemLines($people['bottlenecks'] ?? [], highlight: false)) as $row) {
+        foreach ($this->teamSummaryRowsForLabel('Watch', $this->peopleTeamItems($people['bottlenecks'] ?? [], highlight: false)) as $row) {
             $rows[] = $row;
         }
 
-        foreach ($this->preRowsForLabel('L', $this->firstNames($onLeave)) as $row) {
+        foreach ($this->teamSummaryRowsForLabel('L', array_map(
+            fn (string $name): array => ['name' => $name, 'metric' => null],
+            $this->firstNames($onLeave),
+        )) as $row) {
             $rows[] = $row;
         }
 
-        $extraLines = $this->extraWorkingLines($extraWorking);
-        if ($extraLines !== []) {
-            foreach ($this->preRowsForLabel('Extra', $extraLines) as $row) {
+        $extraItems = $this->extraWorkingTeamItems($extraWorking);
+        if ($extraItems !== []) {
+            foreach ($this->teamSummaryRowsForLabel('Extra', $extraItems) as $row) {
                 $rows[] = $row;
             }
         }
@@ -267,43 +272,103 @@ class IraOwnerReportFormatter
     }
 
     /**
-     * @param  list<string>  $values
+     * @param  list<array{name: string, metric: ?string}>  $items
      * @return list<string>
      */
-    private function preRowsForLabel(string $label, array $values): array
+    private function teamSummaryRowsForLabel(string $label, array $items): array
     {
-        if ($values === []) {
-            return [$this->preRow($label, 'none')];
+        if ($items === []) {
+            return [$this->teamSummaryRow($label, 'none')];
         }
 
         $rows = [];
-        foreach ($values as $index => $value) {
-            $rows[] = $this->preRow($index === 0 ? $label : '', $value);
+        foreach ($items as $index => $item) {
+            $rows[] = $this->teamSummaryRow(
+                $index === 0 ? $label : '',
+                (string) ($item['name'] ?? ''),
+                isset($item['metric']) && $item['metric'] !== null && $item['metric'] !== ''
+                    ? (string) $item['metric']
+                    : null,
+            );
         }
 
         return $rows;
     }
 
+    private function teamSummaryRow(string $label, string $name, ?string $metric = null): string
+    {
+        $labelCol = $this->teamLabelColumn($label);
+        $innerWidth = self::PRE_LINE_WIDTH - self::TEAM_LABEL_WIDTH;
+
+        if ($metric === null || $metric === '') {
+            $name = $this->clip($name, $innerWidth);
+
+            return $this->escape($labelCol.$name);
+        }
+
+        $metric = $this->clip($metric, $innerWidth);
+        $metricLen = mb_strlen($metric);
+        $maxNameLen = max(1, $innerWidth - $metricLen - 1);
+        $name = $this->clip($name, $maxNameLen);
+        $gap = max(1, $innerWidth - mb_strlen($name) - $metricLen);
+
+        return $this->escape($labelCol.$name.str_repeat(' ', $gap).$metric);
+    }
+
+    private function teamLabelColumn(string $label): string
+    {
+        $label = $this->clip($label, self::TEAM_LABEL_WIDTH);
+
+        return mb_str_pad($label, self::TEAM_LABEL_WIDTH, ' ', STR_PAD_RIGHT);
+    }
+
     /**
      * @param  list<array{name: string, metric: string, value: int|string}>  $items
-     * @return list<string>
+     * @return list<array{name: string, metric: string}>
      */
-    private function peopleItemLines(array $items, bool $highlight): array
+    private function peopleTeamItems(array $items, bool $highlight): array
     {
         if ($items === []) {
             return [];
         }
 
-        $lines = [];
+        $out = [];
 
         foreach (array_slice($items, 0, 3) as $item) {
             $name = explode(' ', trim((string) ($item['name'] ?? 'Unknown')))[0] ?? 'Unknown';
             $value = (int) ($item['value'] ?? 0);
             $suffix = $this->peopleMetricSuffix((string) ($item['metric'] ?? ''), $highlight);
-            $lines[] = "{$name} ({$value} {$suffix})";
+            $out[] = [
+                'name' => $name,
+                'metric' => "{$value} {$suffix}",
+            ];
         }
 
-        return $lines;
+        return $out;
+    }
+
+    /**
+     * @param  list<array{name: string, overtime_label: string}>  $members
+     * @return list<array{name: string, metric: ?string}>
+     */
+    private function extraWorkingTeamItems(array $members): array
+    {
+        if ($members === []) {
+            return [];
+        }
+
+        $out = [];
+
+        foreach (array_slice($members, 0, 2) as $member) {
+            $name = explode(' ', trim((string) ($member['name'] ?? 'Unknown')))[0] ?? 'Unknown';
+            $label = trim((string) ($member['overtime_label'] ?? ''));
+            $out[] = [
+                'name' => $name,
+                'metric' => $label !== '' ? $label : null,
+            ];
+        }
+
+        return $out;
     }
 
     /**

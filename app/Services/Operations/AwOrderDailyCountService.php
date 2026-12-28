@@ -115,10 +115,14 @@ final class AwOrderDailyCountService
     /**
      * Start of the owner-brief AW cycle: previous 20:00 IST Evening Brief timestamp.
      */
-    public function previousEveningBriefAnchorAt(Carbon $at): Carbon
+    public function previousEveningBriefAnchorAt(Carbon $at, bool $forEveningBrief = false): Carbon
     {
         $tz = $this->reportingTimezone();
         $local = $at->copy()->timezone($tz);
+
+        if ($forEveningBrief) {
+            return $local->copy()->subDay()->setTime(20, 0, 0);
+        }
 
         $anchorDay = $local->copy();
         if ($local->format('H:i:s') <= '20:00:00') {

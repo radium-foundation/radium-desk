@@ -46,20 +46,32 @@ class TodoCompletedNotification extends Notification
         ];
     }
 
+    public function userTelegramParseMode(): string
+    {
+        return 'HTML';
+    }
+
     public function toUserTelegram(object $notifiable): string
     {
+        $escapedTitle = e($this->todo->title);
+        $escapedName = e($this->completedBy->name);
+        $escapedUrl = e(url(route('todos.show', $this->todo, false)));
+
         $lines = [
-            'To-Do completed',
-            $this->todo->title,
-            'By: '.$this->completedBy->name,
+            '✅ <b>To-Do Completed</b> · #'.$this->todo->id,
+            '',
+            "<b>{$escapedTitle}</b>",
+            '',
+            "👤 <b>By:</b> {$escapedName}",
         ];
 
         $note = trim((string) ($this->todo->completion_note ?? ''));
         if ($note !== '') {
-            $lines[] = 'Note: '.$note;
+            $lines[] = '📝 <b>Note:</b> '.e($note);
         }
 
-        $lines[] = url(route('todos.show', $this->todo, false));
+        $lines[] = '';
+        $lines[] = "<a href=\"{$escapedUrl}\">Open To-Do →</a>";
 
         return implode("\n", $lines);
     }

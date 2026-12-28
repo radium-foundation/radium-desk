@@ -164,4 +164,14 @@ class AwOrderDailyCountServiceTest extends TestCase
 
         $this->assertSame('2026-12-20 20:00:00', $anchor->format('Y-m-d H:i:s'));
     }
+
+    public function test_previous_evening_brief_anchor_for_evening_brief_ignores_seconds_after_2000(): void
+    {
+        $service = app(AwOrderDailyCountService::class);
+        $at = Carbon::parse('2026-12-21 20:00:02', 'Asia/Kolkata');
+
+        $anchor = $service->previousEveningBriefAnchorAt($at, forEveningBrief: true);
+
+        $this->assertSame('2026-12-20 20:00:00', $anchor->format('Y-m-d H:i:s'));
+    }
 }
