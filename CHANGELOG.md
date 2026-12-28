@@ -1,3 +1,10 @@
+## 4.2.280 — 2026-12-28 — Mobile leave-only access for non-admin staff (P1)
+
+- **Mobile Desk:** Authenticated staff who are not Super Admin / Admin / Operations Admin are restricted on mobile browsers to Leave Requests and required auth/absence-explanation routes; other Desk URLs redirect silently to leave requests (no warning banner). Admins and desktop sessions unchanged.
+- **Navigation:** Minimal sidebar/navbar on restricted mobile sessions (Leave Requests + Logout).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.279** / **`85d6e33e3`**.
+
 ## 4.2.279 — 2026-12-27 — Finance payment long-reference idempotency fix (P3)
 
 - **Finance Customer Payments:** Long bank narration `reference` values and max-length client `idempotency_key` values no longer overflow `VARCHAR(120)` on `customer_payments` / `payment_allocations` (fixes production 500 on `POST /finance/payments`). Legacy short keys are unchanged; long inputs use deterministic hashed keys.
