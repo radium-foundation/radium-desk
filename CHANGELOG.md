@@ -1,3 +1,10 @@
+## 4.2.288 — 2026-12-28 — Hardware fulfilment show less-clutter polish (P11 / P12)
+
+- **Hardware fulfilment show:** Declutter operator view — hide empty courier block, lift label/manifest/mark-ready actions into **Current step**, move Shiprocket audit IDs into **Advanced Details**, dedupe tracking sidebar, align Product & Serial grid (PR `#775`).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261228T083004Z` (`<24h`, verified).
+- Rollback target: **v4.2.287** / **`6293e89ae`**.
+
 ## 4.2.287 — 2026-12-28 — Hardware fulfilment show Blade compile hotfix (P10)
 
 - **Hotfix:** Fix production 500 on `/inventory/hardware-fulfilments/{id}` caused by `@php($ppc = …)` compiling to invalid PHP; use `@php` block for pre-pickup-cancelled flash payload.
