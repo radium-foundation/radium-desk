@@ -175,6 +175,7 @@ use App\Support\HardwareFulfilment\HardwareFulfilmentLinkIndex;
 use App\Support\Notifications\NotificationBellPreview;
 use App\Support\Notifications\NotificationCategoryMapper;
 use App\Support\Todos\TodoNavbarBadgeCounts;
+use App\Support\Workforce\MobileLeaveOnlyAccess;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
@@ -476,6 +477,14 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer(['layouts.app', 'layouts.partials.navbar'], function ($view): void {
             $view->with('performanceRuntime', app(PerformanceRuntimeConfig::class)->forBlade());
+        });
+
+        View::composer([
+            'layouts.app',
+            'layouts.partials.sidebar',
+            'layouts.partials.navbar',
+        ], function ($view): void {
+            $view->with('isMobileLeaveOnly', app(MobileLeaveOnlyAccess::class)->applies());
         });
 
         View::composer('layouts.partials.sidebar', function ($view): void {

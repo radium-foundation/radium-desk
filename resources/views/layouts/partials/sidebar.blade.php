@@ -5,32 +5,45 @@
 
 <aside class="app-sidebar" id="appSidebar" aria-label="Main navigation">
     <div class="brand d-flex align-items-center px-3">
-        <a href="{{ route('dashboard') }}"
+        <a href="{{ ($isMobileLeaveOnly ?? false) ? route('leave-requests.index') : route('dashboard') }}"
            class="app-sidebar-brand-link"
-           aria-label="Go to Dashboard"
-           title="Go to Dashboard">
+           aria-label="{{ ($isMobileLeaveOnly ?? false) ? 'Go to Leave Requests' : 'Go to Dashboard' }}"
+           title="{{ ($isMobileLeaveOnly ?? false) ? 'Go to Leave Requests' : 'Go to Dashboard' }}">
             @include('layouts.partials.brand-mark')
         </a>
     </div>
 
     <nav class="py-2">
         <ul class="nav flex-column app-sidebar-destinations">
-            @foreach($navigationSidebar as $menu)
-                @if($menu['visible'])
-                    @php($destination = $menu['destination'])
-                    <li class="nav-item">
-                        <a @class(['nav-link', 'active' => $destination['active']])
-                           href="{{ $destination['url'] }}"
-                           title="{{ $destination['title'] }}"
-                           data-nav-key="{{ $destination['key'] }}"
-                           @if($destination['active']) aria-current="page" @endif>
-                            <i class="bi {{ $destination['icon'] }} nav-icon me-2"></i>
-                            <span class="nav-label">{{ $destination['label'] }}</span>
-                        </a>
-                    </li>
-                @endif
-            @endforeach
-            @if(config('whatsapp_cloud.enabled'))
+            @if($isMobileLeaveOnly ?? false)
+                <li class="nav-item">
+                    <a @class(['nav-link', 'active' => request()->routeIs('leave-requests.*')])
+                       href="{{ route('leave-requests.index') }}"
+                       title="Leave Requests"
+                       data-nav-key="leave_requests.mobile_only"
+                       @if(request()->routeIs('leave-requests.*')) aria-current="page" @endif>
+                        <i class="bi bi-calendar2-week nav-icon me-2"></i>
+                        <span class="nav-label">Leave Requests</span>
+                    </a>
+                </li>
+            @else
+                @foreach($navigationSidebar as $menu)
+                    @if($menu['visible'])
+                        @php($destination = $menu['destination'])
+                        <li class="nav-item">
+                            <a @class(['nav-link', 'active' => $destination['active']])
+                               href="{{ $destination['url'] }}"
+                               title="{{ $destination['title'] }}"
+                               data-nav-key="{{ $destination['key'] }}"
+                               @if($destination['active']) aria-current="page" @endif>
+                                <i class="bi {{ $destination['icon'] }} nav-icon me-2"></i>
+                                <span class="nav-label">{{ $destination['label'] }}</span>
+                            </a>
+                        </li>
+                    @endif
+                @endforeach
+            @endif
+            @if(! ($isMobileLeaveOnly ?? false) && config('whatsapp_cloud.enabled'))
                 <li class="nav-item">
                     <a @class(['nav-link', 'active' => request()->routeIs('whatsapp-cloud.*')])
                        href="{{ route('whatsapp-cloud.inbox') }}"
@@ -45,7 +58,7 @@
                     </a>
                 </li>
             @endif
-            @if(config('inbound_email.enabled'))
+            @if(! ($isMobileLeaveOnly ?? false) && config('inbound_email.enabled'))
                 <li class="nav-item">
                     <a @class(['nav-link', 'active' => request()->routeIs('email-inbox.*')])
                        href="{{ route('email-inbox.index', ['needs_reply' => 1]) }}"
