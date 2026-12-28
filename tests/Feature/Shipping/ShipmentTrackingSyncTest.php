@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Shipping;
 
+use App\Contracts\Shipping\ShiprocketGateway;
 use App\Enums\CommerceOrderStatus;
 use App\Enums\HardwareFulfilmentState;
 use App\Enums\ShipmentStatus;
@@ -11,7 +12,10 @@ use App\Jobs\Shipping\RefreshShipmentProviderTrackJob;
 use App\Models\CommerceOrder;
 use App\Models\HardwareFulfilment;
 use App\Models\Shipment;
+use App\Services\Shipping\Data\ShiprocketTrackResult;
+use App\Services\Shipping\ShipmentProviderTrackRefreshService;
 use App\Services\Shipping\ShipmentTrackingBatchSelector;
+use Tests\Feature\Shipping\Support\FakeShiprocketGateway;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -81,19 +85,78 @@ class ShipmentTrackingSyncTest extends TestCase
         $this->assertNotContains($delivered->id, $ids);
     }
 
-    public function test_rto_rows_are_skipped_so_active_shipments_use_the_batch(): void
+    public function test_non_terminal_rto_shipments_remain_eligible_for_stale_polling(): void
     {
-        $rto = $this->shipment($this->commerce(), '400001', Carbon::now()->subDays(20), [
+        $inTransit = $this->shipment($this->commerce(), '400001', Carbon::now()->subDays(2), [
             'provider_track_normalized' => ShiprocketTrackNormalized::Rto->value,
+            'provider_track_status' => 'RTO IN INTRANSIT',
         ]);
-        $active = $this->shipment($this->commerce(), '400002', Carbon::now()->subDays(2), [
+        $initiated = $this->shipment($this->commerce(), '400002', Carbon::now()->subDays(2), [
+            'provider_track_normalized' => ShiprocketTrackNormalized::Rto->value,
+            'provider_track_status' => 'RTO Initiated',
+        ]);
+
+        $ids = app(ShipmentTrackingBatchSelector::class)->staleShipmentIds(10);
+
+        $this->assertContains($inTransit->id, $ids);
+        $this->assertContains($initiated->id, $ids);
+    }
+
+    public function test_terminal_rto_and_delivered_shipments_are_excluded_from_stale_polling(): void
+    {
+        $rtoDelivered = $this->shipment($this->commerce(), '410001', Carbon::now()->subDays(20), [
+            'provider_track_normalized' => ShiprocketTrackNormalized::Rto->value,
+            'provider_track_status' => 'RTO Delivered',
+        ]);
+        $rtoAcknowledged = $this->shipment($this->commerce(), '410002', Carbon::now()->subDays(20), [
+            'provider_track_normalized' => ShiprocketTrackNormalized::Rto->value,
+            'provider_track_status' => 'RTO Acknowledged',
+        ]);
+        $delivered = $this->shipment($this->commerce(), '410003', Carbon::now()->subDays(20), [
+            'provider_track_normalized' => ShiprocketTrackNormalized::Delivered->value,
+            'provider_track_status' => 'Delivered',
+        ]);
+        $active = $this->shipment($this->commerce(), '410004', Carbon::now()->subDays(2), [
             'provider_track_normalized' => ShiprocketTrackNormalized::InTransit->value,
         ]);
 
         $ids = app(ShipmentTrackingBatchSelector::class)->staleShipmentIds(10);
 
-        $this->assertNotContains($rto->id, $ids);
+        $this->assertNotContains($rtoDelivered->id, $ids);
+        $this->assertNotContains($rtoAcknowledged->id, $ids);
+        $this->assertNotContains($delivered->id, $ids);
         $this->assertContains($active->id, $ids);
+    }
+
+    public function test_refresh_updates_rto_in_intransit_shipment_to_delivered_when_gateway_reports_delivery(): void
+    {
+        $gateway = new FakeShiprocketGateway;
+        $gateway->trackByAwbQueue[] = new ShiprocketTrackResult(
+            provider: 'shiprocket',
+            status: 'delivered',
+            activities: [[
+                'awb' => '500001',
+                'current_status' => 'Delivered',
+                'current_status_id' => 7,
+            ]],
+            awb: '500001',
+        );
+        $this->app->instance(ShiprocketGateway::class, $gateway);
+
+        $shipment = $this->shipment($this->commerce(), '500001', Carbon::now()->subDays(2), [
+            'provider_track_normalized' => ShiprocketTrackNormalized::Rto->value,
+            'provider_track_status' => 'RTO IN INTRANSIT',
+        ]);
+
+        $ids = app(ShipmentTrackingBatchSelector::class)->staleShipmentIds(10);
+        $this->assertContains($shipment->id, $ids);
+
+        $result = app(ShipmentProviderTrackRefreshService::class)->refresh($shipment->fresh(), respectCooldown: false);
+
+        $this->assertSame(ShipmentProviderTrackRefreshService::RESULT_UPDATED, $result);
+        $fresh = $shipment->fresh();
+        $this->assertSame(ShiprocketTrackNormalized::Delivered->value, $fresh->provider_track_normalized);
+        $this->assertSame('Delivered', $fresh->provider_track_status);
     }
 
     public function test_tracking_defaults_poll_every_two_hours_and_keep_the_six_hour_cooldown(): void

@@ -23,10 +23,16 @@ final class ShipmentTrackingBatchSelector
             ->whereRaw('LOWER(COALESCE(shipments.provider, "")) != ?', ['external'])
             ->where(function ($query): void {
                 $query->whereNull('shipments.provider_track_normalized')
-                    ->orWhereNotIn('shipments.provider_track_normalized', [
-                        ShiprocketTrackNormalized::Delivered->value,
-                        ShiprocketTrackNormalized::Rto->value,
-                    ]);
+                    ->orWhere('shipments.provider_track_normalized', '!=', ShiprocketTrackNormalized::Delivered->value);
+            })
+            ->where(function ($query): void {
+                $query->whereNull('shipments.provider_track_normalized')
+                    ->orWhere('shipments.provider_track_normalized', '!=', ShiprocketTrackNormalized::Rto->value)
+                    ->orWhere(function ($query): void {
+                        $query->where('shipments.provider_track_normalized', '=', ShiprocketTrackNormalized::Rto->value)
+                            ->whereRaw("LOWER(COALESCE(shipments.provider_track_status, '')) NOT LIKE ?", ['%rto delivered%'])
+                            ->whereRaw("LOWER(COALESCE(shipments.provider_track_status, '')) NOT LIKE ?", ['%rto acknowledged%']);
+                    });
             })
             ->where(function ($query): void {
                 $query->whereNull('hardware_fulfilments.state')
