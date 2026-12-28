@@ -118,7 +118,7 @@ class HardwareExternalShipmentService
                 ]);
             }
 
-            $ready = $this->eligibility->quoteInputs($locked);
+            $ready = $this->eligibility->externalShipmentInputs($locked);
             $methodWasExternal = $locked->resolvedShippingMethod() === HardwareFulfilmentShippingMethod::External;
 
             $locked->forceFill([
