@@ -40,6 +40,32 @@ class DeviceClassResolverTest extends TestCase
         $this->assertSame(DeviceClass::Desktop, $this->resolver()->resolve($request));
     }
 
+    public function test_sec_ch_ua_mobile_hint_one_classifies_desktop_user_agent_as_mobile_and_sticks(): void
+    {
+        $request = $this->request(self::DESKTOP_UA);
+        $request->headers->set(DeviceClassResolver::CLIENT_HINT_MOBILE_HEADER, '?1');
+
+        $this->assertSame(DeviceClass::Mobile, $this->resolver()->resolve($request));
+        $this->assertSame(DeviceClass::Mobile->value, $request->session()->get(DeviceClassResolver::SESSION_KEY));
+    }
+
+    public function test_sec_ch_ua_mobile_hint_zero_keeps_desktop_user_agent_desktop(): void
+    {
+        $request = $this->request(self::DESKTOP_UA);
+        $request->headers->set(DeviceClassResolver::CLIENT_HINT_MOBILE_HEADER, '?0');
+
+        $this->assertSame(DeviceClass::Desktop, $this->resolver()->resolve($request));
+        $this->assertNull($request->session()->get(DeviceClassResolver::SESSION_KEY));
+    }
+
+    public function test_missing_sec_ch_ua_mobile_header_keeps_desktop_user_agent_desktop(): void
+    {
+        $request = $this->request(self::DESKTOP_UA);
+
+        $this->assertSame(DeviceClass::Desktop, $this->resolver()->resolve($request));
+        $this->assertNull($request->session()->get(DeviceClassResolver::SESSION_KEY));
+    }
+
     #[DataProvider('mobileUserAgents')]
     public function test_mobile_user_agents_are_mobile_even_when_the_hint_says_desktop(string $userAgent): void
     {

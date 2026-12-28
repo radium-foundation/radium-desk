@@ -24,6 +24,8 @@ final class DeviceClassResolver
 
     public const SESSION_KEY = 'desk_device_class';
 
+    public const CLIENT_HINT_MOBILE_HEADER = 'Sec-CH-UA-Mobile';
+
     private const MOBILE_USER_AGENT = '/android|iphone|ipad|ipod|opera mini|iemobile|webos|blackberry|windows phone|mobile/i';
 
     public function resolve(Request $request): DeviceClass
@@ -34,7 +36,9 @@ final class DeviceClassResolver
 
         $class = DeviceClass::Desktop;
 
-        if ($this->userAgentIsMobile($request->userAgent()) || $this->hintIsMobile($request)) {
+        if ($this->userAgentIsMobile($request->userAgent())
+            || $this->hintIsMobile($request)
+            || $this->clientHintIsMobile($request)) {
             $class = DeviceClass::Mobile;
         }
 
@@ -64,6 +68,11 @@ final class DeviceClassResolver
         }
 
         return $request->session()->get(self::SESSION_KEY) === DeviceClass::Mobile->value;
+    }
+
+    private function clientHintIsMobile(Request $request): bool
+    {
+        return trim((string) $request->headers->get(self::CLIENT_HINT_MOBILE_HEADER)) === '?1';
     }
 
     private function hintIsMobile(Request $request): bool
