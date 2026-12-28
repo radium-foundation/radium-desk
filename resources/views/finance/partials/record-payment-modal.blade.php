@@ -99,6 +99,7 @@
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                         <span class="small fw-semibold">Open invoices</span>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="lump-payment-fifo-btn">Auto-FIFO</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="lump-payment-clear-btn">Clear</button>
                         <span class="small text-muted ms-auto" id="lump-payment-summary-line">Allocated: ₹0.00 · Unallocated advance credit: ₹0.00</span>
                     </div>
                     <div class="border rounded" style="max-height: 220px; overflow-y: auto;" id="lump-payment-invoice-list"></div>
@@ -143,8 +144,10 @@
                 const lumpList = document.getElementById('lump-payment-invoice-list');
                 const lumpSummaryLine = document.getElementById('lump-payment-summary-line');
                 const lumpFifoBtn = document.getElementById('lump-payment-fifo-btn');
+                const lumpClearBtn = document.getElementById('lump-payment-clear-btn');
                 let currentInvoices = [];
                 let allocationIndex = 0;
+                let manualSelectionMode = false;
 
                 function formatMoney(value) {
                     const amount = Number(value || 0);
@@ -198,6 +201,40 @@
                     });
                 }
 
+                function allocatedTotalExcludingRow(excludeRow) {
+                    let allocated = 0;
+                    activeLumpRows().forEach(function (row) {
+                        if (row === excludeRow) {
+                            return;
+                        }
+                        const amountField = row.querySelector('.lump-invoice-amount');
+                        allocated += Number(amountField && amountField.value ? amountField.value : 0);
+                    });
+
+                    return allocated;
+                }
+
+                function clearLumpSelections() {
+                    manualSelectionMode = true;
+                    lumpList.querySelectorAll('.d-flex').forEach(function (row) {
+                        const check = row.querySelector('.lump-invoice-check');
+                        const amountField = row.querySelector('.lump-invoice-amount');
+                        const idField = row.querySelector('.lump-invoice-id-field');
+                        if (check) {
+                            check.checked = false;
+                        }
+                        if (amountField) {
+                            amountField.value = '0.00';
+                            amountField.disabled = true;
+                        }
+                        if (idField) {
+                            idField.disabled = true;
+                        }
+                    });
+                    reindexLumpAllocations();
+                    updateLumpSummary();
+                }
+
                 function distributeFifo() {
                     let remaining = Number(lumpTotalInput.value || 0);
                     if (!(remaining > 0)) {
@@ -245,6 +282,13 @@
                         const enabled = check.checked && Number(amountField.value || 0) > 0;
                         idField.name = enabled ? 'allocations[' + index + '][statutory_invoice_id]' : 'allocations_disabled[' + index + '][statutory_invoice_id]';
                         amountField.name = enabled ? 'allocations[' + index + '][amount]' : 'allocations_disabled[' + index + '][amount]';
+                        if (check.checked) {
+                            amountField.disabled = false;
+                            idField.disabled = false;
+                        } else {
+                            amountField.disabled = true;
+                            idField.disabled = true;
+                        }
                         if (enabled) {
                             index++;
                         }
@@ -259,8 +303,48 @@
                         allocated += Number(amountField && amountField.value ? amountField.value : 0);
                     });
                     const advance = Math.max(0, total - allocated);
-                    lumpSummaryLine.textContent = 'Allocated: ' + formatMoney(allocated) + ' · Unallocated advance credit: ' + formatMoney(advance);
+                    if (total > 0 && allocated > total + 0.005) {
+                        lumpSummaryLine.className = 'small text-danger ms-auto';
+                        lumpSummaryLine.textContent = 'Over-allocated by ' + formatMoney(allocated - total);
+                    } else {
+                        lumpSummaryLine.className = 'small text-muted ms-auto';
+                        lumpSummaryLine.textContent = 'Allocated: ' + formatMoney(allocated) + ' · Unallocated advance credit: ' + formatMoney(advance);
+                    }
                     reindexLumpAllocations();
+                }
+
+                function onLumpCheckboxChange(row) {
+                    manualSelectionMode = true;
+                    const check = row.querySelector('.lump-invoice-check');
+                    const amountField = row.querySelector('.lump-invoice-amount');
+                    const idField = row.querySelector('.lump-invoice-id-field');
+                    if (!check || !amountField) {
+                        return;
+                    }
+                    const outstanding = Number(row.getAttribute('data-outstanding') || 0);
+                    const total = Number(lumpTotalInput.value || 0);
+                    if (check.checked) {
+                        amountField.disabled = false;
+                        if (idField) {
+                            idField.disabled = false;
+                        }
+                        const allocatedOthers = allocatedTotalExcludingRow(row);
+                        const remaining = Math.max(0, total - allocatedOthers);
+                        if (Number(amountField.value || 0) <= 0) {
+                            if (total > 0) {
+                                amountField.value = Math.min(remaining, outstanding).toFixed(2);
+                            } else {
+                                amountField.value = outstanding.toFixed(2);
+                            }
+                        }
+                    } else {
+                        amountField.value = '0.00';
+                        amountField.disabled = true;
+                        if (idField) {
+                            idField.disabled = true;
+                        }
+                    }
+                    updateLumpSummary();
                 }
 
                 function bindLumpRowEvents(row) {
@@ -270,17 +354,32 @@
                         row.setAttribute('data-outstanding', outstanding.value);
                     }
                     if (check) {
-                        check.addEventListener('change', updateLumpSummary);
+                        check.addEventListener('change', function () {
+                            onLumpCheckboxChange(row);
+                        });
                     }
                     if (outstanding) {
-                        outstanding.addEventListener('input', updateLumpSummary);
+                        outstanding.addEventListener('input', function () {
+                            manualSelectionMode = true;
+                            updateLumpSummary();
+                        });
                     }
                 }
 
                 lumpTotalInput.addEventListener('input', function () {
+                    if (!manualSelectionMode) {
+                        distributeFifo();
+                    } else {
+                        updateLumpSummary();
+                    }
+                });
+                lumpFifoBtn.addEventListener('click', function () {
+                    manualSelectionMode = false;
                     distributeFifo();
                 });
-                lumpFifoBtn.addEventListener('click', distributeFifo);
+                if (lumpClearBtn) {
+                    lumpClearBtn.addEventListener('click', clearLumpSelections);
+                }
 
                 modal.addEventListener('show.bs.modal', function (event) {
                     const trigger = event.relatedTarget;
@@ -302,6 +401,7 @@
                         lumpDateInput.value = lumpForm.getAttribute('data-today') || lumpDateInput.value;
                         refreshIdempotency(lumpForm);
 
+                        manualSelectionMode = false;
                         const holder = document.getElementById(trigger.getAttribute('data-open-invoices-id') || '');
                         currentInvoices = holder ? JSON.parse(holder.textContent || '[]') : [];
                         renderLumpRows();
