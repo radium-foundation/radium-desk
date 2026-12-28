@@ -1,3 +1,10 @@
+## 4.2.287 — 2026-12-28 — Hardware fulfilment show Blade compile hotfix (P10)
+
+- **Hotfix:** Fix production 500 on `/inventory/hardware-fulfilments/{id}` caused by `@php($ppc = …)` compiling to invalid PHP; use `@php` block for pre-pickup-cancelled flash payload.
+- **Tests:** Hardware fulfilment show `assertOk()` in `HardwarePrePickupCancellationTest`.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.285** / **`16611e777`**.
+
 ## 4.2.286 — 2026-12-28 — Desk cancel-before-pickup for hardware fulfilments (P8)
 
 - **Hardware fulfilment:** Cancel Before Pickup (Shiprocket cancel when applicable, shipment marked cancelled, serial restock, `CancelledPreShipment`) with reason + parcel-held confirmation on fulfilment show.
