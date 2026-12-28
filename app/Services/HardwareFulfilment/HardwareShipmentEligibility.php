@@ -112,6 +112,62 @@ class HardwareShipmentEligibility
         ];
     }
 
+    /**
+     * Invoice, serials, branch, pickup, and shipping for external courier recording.
+     * Parcel dimensions are optional — external shipments do not require Shiprocket packaging.
+     *
+     * @return array{
+     *     invoice: StatutoryInvoice,
+     *     serials: list<string>,
+     *     branch: InventoryBranch,
+     *     pickup: string,
+     *     shipping: array<string, string>,
+     *     parcel?: array{weight: float, length: float, breadth: float, height: float},
+     *     parcel_source?: string
+     * }
+     */
+    public function externalShipmentInputs(HardwareFulfilment $fulfilment): array
+    {
+        if (HardwareFulfilmentEligibility::isFrozenForFulfilment((string) $fulfilment->source_id, $fulfilment->commerceOrder)) {
+            throw ValidationException::withMessages([
+                'fulfilment' => 'Frozen pending hardware orders cannot be shipped.',
+            ]);
+        }
+
+        $order = $fulfilment->commerceOrder;
+        if ($order === null) {
+            throw ValidationException::withMessages([
+                'fulfilment' => 'Hardware fulfilment is missing its commerce order.',
+            ]);
+        }
+
+        $this->requirePayment($fulfilment, $order);
+        $invoice = $this->requireInvoice($fulfilment, $order);
+        $serials = $this->requireSerials($fulfilment, $order);
+        $branch = $this->requireBranch($fulfilment);
+        $this->requireConsistentPhysicalBranch($fulfilment, $branch);
+        $pickup = $this->pickups->requireForBranch($branch);
+        $shipping = $this->requireShippingAddress($order, $fulfilment);
+
+        $out = [
+            'invoice' => $invoice,
+            'serials' => $serials,
+            'branch' => $branch,
+            'pickup' => $pickup,
+            'shipping' => $shipping,
+        ];
+
+        try {
+            [$parcel, $parcelSource] = $this->requireParcel($order, $fulfilment);
+            $out['parcel'] = $parcel;
+            $out['parcel_source'] = $parcelSource;
+        } catch (ValidationException) {
+            // External recording does not require parcel dimensions.
+        }
+
+        return $out;
+    }
+
     public function inspect(HardwareFulfilment $fulfilment): HardwareShipmentReadiness
     {
         return $this->inspectForOperationalQueue($fulfilment, fullShipmentInspect: true);
@@ -661,7 +717,7 @@ class HardwareShipmentEligibility
             try {
                 [$parcel, $parcelSource] = $this->requireParcel($order, $fulfilment);
             } catch (ValidationException) {
-                $blockers[] = 'Parcel packaging not attached';
+                // Parcel dimensions are informational for external shipping only.
             }
         }
 

@@ -331,6 +331,79 @@ class HardwareExternalShipmentTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_external_shipment_without_parcel_dimensions_is_allowed(): void
+    {
+        $fulfilment = $this->invoicedFulfilmentWithoutParcel('RDE901009', 'DELHI-RETAIL', pincode: '841437');
+        $this->external->selectShippingMethod(
+            $fulfilment,
+            HardwareFulfilmentShippingMethod::External,
+            $this->actor,
+        );
+        $fulfilment = $fulfilment->fresh(['commerceOrder.items', 'serials.inventorySerial.branch']);
+
+        $eligibility = app(HardwareShipmentEligibility::class);
+        $ready = $eligibility->inspect($fulfilment);
+        $classifier = app(HardwareFulfilmentOperationalClassifier::class);
+        $row = $classifier->fromFulfilment($fulfilment, $ready);
+
+        $this->assertTrue($ready->isExternalShipping);
+        $this->assertTrue($ready->canRecordExternalShipment);
+        $this->assertNotContains('Parcel packaging not attached', $ready->blockers);
+        $this->assertSame('Record External Shipment', $row->nextAction);
+
+        $this->actingAs($this->actor)
+            ->get(route('inventory.hardware-fulfilments.action-dialog', $fulfilment))
+            ->assertOk()
+            ->assertSee('hardware-action-external-shipment-form', false)
+            ->assertSee('Manual / External Courier', false);
+
+        $this->actingAs($this->actor)
+            ->post(route('inventory.hardware-fulfilments.external-shipment.store', $fulfilment), [
+                'courier_code' => 'dtdc',
+                'awb' => 'Z5003125775',
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $fulfilment = $fulfilment->fresh(['shipment']);
+        $this->assertSame(HardwareFulfilmentState::AwbAssigned, $fulfilment->state);
+        $this->assertSame('Z5003125775', $fulfilment->awb);
+        $this->assertSame('DTDC', $fulfilment->shipment?->courier_name);
+
+        $ready = $eligibility->inspect($fulfilment);
+        $row = $classifier->fromFulfilment($fulfilment, $ready);
+        $this->assertTrue($ready->canExternalDispatch);
+        $this->assertSame('Mark Dispatched', $row->nextAction);
+    }
+
+    public function test_start_shipment_action_dialog_shows_external_blockers_not_dead_end(): void
+    {
+        $fulfilment = $this->invoicedFulfilmentWithoutParcel('RDE901010', 'DELHI-RETAIL');
+        $this->external->selectShippingMethod(
+            $fulfilment,
+            HardwareFulfilmentShippingMethod::External,
+            $this->actor,
+        );
+        $order = $fulfilment->commerceOrder;
+        $this->assertNotNull($order);
+        $order->forceFill(['shipping_address_structured' => null])->save();
+
+        $fulfilment = $fulfilment->fresh(['commerceOrder.items', 'serials.inventorySerial.branch']);
+        $ready = app(HardwareShipmentEligibility::class)->inspect($fulfilment);
+        $row = app(HardwareFulfilmentOperationalClassifier::class)->fromFulfilment($fulfilment, $ready);
+
+        $this->assertSame('Start Shipment', $row->nextAction);
+        $this->assertFalse($ready->canRecordExternalShipment);
+        $this->assertContains('Shipping address incomplete', $ready->blockers);
+
+        $this->actingAs($this->actor)
+            ->get(route('inventory.hardware-fulfilments.action-dialog', $fulfilment))
+            ->assertOk()
+            ->assertSee('Shipping address incomplete', false)
+            ->assertSee('External shipment', false)
+            ->assertDontSee('Open Fulfilment to continue this order.', false);
+    }
+
     private function invoicedFulfilment(
         string $sourceId,
         string $branchCode,
@@ -341,6 +414,53 @@ class HardwareExternalShipmentTest extends TestCase
         app(HardwareFulfilmentInvoiceService::class)->issueInvoice($fulfilment);
 
         return $fulfilment->fresh(['commerceOrder.items', 'serials.inventorySerial.branch']) ?? $fulfilment;
+    }
+
+    private function invoicedFulfilmentWithoutParcel(
+        string $sourceId,
+        string $branchCode,
+        string $placeOfSupply = 'Bihar',
+        string $pincode = '452001',
+    ): HardwareFulfilment {
+        $fulfilment = $this->allocatedFulfilmentWithoutParcel($sourceId, $branchCode, $placeOfSupply, $pincode);
+        app(HardwareFulfilmentInvoiceService::class)->issueInvoice($fulfilment);
+
+        return $fulfilment->fresh(['commerceOrder.items', 'serials.inventorySerial.branch']) ?? $fulfilment;
+    }
+
+    private function allocatedFulfilmentWithoutParcel(
+        string $sourceId,
+        string $branchCode,
+        string $placeOfSupply = 'Bihar',
+        string $pincode = '452001',
+    ): HardwareFulfilment {
+        $fulfilment = $this->readyFulfilmentWithoutParcel($sourceId, $branchCode, $placeOfSupply, $pincode);
+        $serial = sprintf('SN-%s-001', $sourceId);
+        $this->stockAt($branchCode, [$serial]);
+        app(HardwareSerialAllocationService::class)->allocateSerials(
+            $fulfilment,
+            [$serial],
+            $this->actor,
+        );
+
+        return $fulfilment->fresh(['commerceOrder.items']) ?? $fulfilment;
+    }
+
+    private function readyFulfilmentWithoutParcel(
+        string $sourceId,
+        string $branchCode,
+        string $placeOfSupply,
+        string $pincode,
+    ): HardwareFulfilment {
+        $this->mapModel(951);
+        $fulfilment = $this->ingestHardware($sourceId, $placeOfSupply, $pincode, includeParcel: false);
+        $this->assignBranch($fulfilment, $branchCode);
+        app(HardwareFulfilmentWorkflowService::class)->transition(
+            $fulfilment,
+            HardwareFulfilmentState::ReadyForFulfilment,
+        );
+
+        return $fulfilment->fresh(['commerceOrder.items']) ?? $fulfilment;
     }
 
     private function allocatedFulfilment(
@@ -420,8 +540,12 @@ class HardwareExternalShipmentTest extends TestCase
         return $branch;
     }
 
-    private function ingestHardware(string $sourceId, string $placeOfSupply, string $pincode): HardwareFulfilment
-    {
+    private function ingestHardware(
+        string $sourceId,
+        string $placeOfSupply,
+        string $pincode,
+        bool $includeParcel = true,
+    ): HardwareFulfilment {
         $payload = [
             'channel' => StatutoryInvoiceChannel::RadiumBoxCom->value,
             'source_type' => 'commerce_order',
@@ -445,12 +569,6 @@ class HardwareExternalShipmentTest extends TestCase
                 'pincode' => $pincode,
                 'country' => 'India',
             ],
-            'parcel' => [
-                'weight' => 0.24,
-                'length' => 14,
-                'breadth' => 9,
-                'height' => 7,
-            ],
             'lines' => [[
                 'description' => 'MSO1300',
                 'sku' => '951',
@@ -466,6 +584,15 @@ class HardwareExternalShipmentTest extends TestCase
                 'model_id' => 951,
             ]],
         ];
+
+        if ($includeParcel) {
+            $payload['parcel'] = [
+                'weight' => 0.24,
+                'length' => 14,
+                'breadth' => 9,
+                'height' => 7,
+            ];
+        }
 
         $body = json_encode($payload, JSON_THROW_ON_ERROR);
         $timestamp = (string) time();

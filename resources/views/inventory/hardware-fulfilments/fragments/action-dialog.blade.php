@@ -219,7 +219,7 @@
                         ],
                         'submitLabel' => 'Generate Manifest',
                     ])
-                @elseif(in_array($action, ['Record External Shipment', 'Mark Dispatched'], true))
+                @elseif(in_array($action, ['Start Shipment', 'Record External Shipment', 'Mark Dispatched'], true))
                     @include('inventory.hardware-fulfilments.fragments.action-start-shipment', [
                         'showUrl' => $showUrl ?? null,
                         'prepError' => $prepError ?? null,
