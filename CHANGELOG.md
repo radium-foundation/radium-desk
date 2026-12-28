@@ -1,3 +1,14 @@
+## 4.2.289 — 2026-12-28 — Pre-pickup cancel UX, refund gate & stock notes (P13 / P14)
+
+- **Hardware fulfilment show:** Terminal cancelled-pre-shipment view — hide allocate, label, manifest, and dispatch noise after cancel-before-pickup (PR `#776`).
+- **Customer 360 drawer:** Cancelled pre-shipment note; hide allocate and label/manifest actions when fulfilment is cancelled before pickup.
+- **Refunds:** Allow refund request when all linked hardware fulfilments are cancelled pre-shipment and no serials remain allocated.
+- **Cancel banner:** Refund/Order link opens Dashboard search for the source order.
+- **Stock history:** Human-readable order references on serial allocation and return-release movements.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261228T083004Z` (`<24h`, verified).
+- Rollback target: **v4.2.288** / **`95a4cffa4`**.
+
 ## 4.2.288 — 2026-12-28 — Hardware fulfilment show less-clutter polish (P11 / P12)
 
 - **Hardware fulfilment show:** Declutter operator view — hide empty courier block, lift label/manifest/mark-ready actions into **Current step**, move Shiprocket audit IDs into **Advanced Details**, dedupe tracking sidebar, align Product & Serial grid (PR `#775`).
