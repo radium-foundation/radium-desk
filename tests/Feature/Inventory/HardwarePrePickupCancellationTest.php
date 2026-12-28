@@ -16,6 +16,7 @@ use App\Models\HardwareFulfilment;
 use App\Models\HardwareFulfilmentEvent;
 use App\Models\HardwareFulfilmentSerial;
 use App\Models\InventoryBranch;
+use App\Models\InventoryMovement;
 use App\Models\InventoryProduct;
 use App\Models\InventorySerial;
 use App\Models\InventoryUserBranch;
@@ -90,7 +91,9 @@ class HardwarePrePickupCancellationTest extends TestCase
                 'parcel_held_confirmed' => '1',
             ])
             ->assertRedirect(route('inventory.hardware-fulfilments.show', $fixture['fulfilment']))
-            ->assertSessionHas('pre_pickup_cancelled');
+            ->assertSessionHas('pre_pickup_cancelled', function (array $payload): bool {
+                return ($payload['order_url'] ?? null) === route('dashboard', ['q' => 'RBP3840']);
+            });
 
         $this->assertSame(1, $this->gateway->cancels);
 
@@ -110,6 +113,55 @@ class HardwarePrePickupCancellationTest extends TestCase
                 ->where('to_state', HardwareFulfilmentState::CancelledPreShipment)
                 ->exists()
         );
+
+        $movement = InventoryMovement::query()
+            ->where('serial_id', $fixture['serial']->id)
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($movement);
+        $this->assertSame(1, $movement->qty);
+        $this->assertStringContainsString('Order RBP3840 · Cancelled before pickup', (string) $movement->notes);
+        $this->assertStringNotContainsString('hardware_return_release:', (string) $movement->notes);
+    }
+
+    public function test_cancelled_pre_shipment_show_page_hides_allocate_and_dispatch_actions(): void
+    {
+        $operator = $this->hardwareOperator();
+        $fixture = $this->fixture(
+            sourceId: 'RBP3840SHOW',
+            state: HardwareFulfilmentState::AwbAssigned,
+            shipmentOverrides: [
+                'awb' => 'SR-AWB-3840SHOW',
+                'label_url' => 'https://example.test/label.pdf',
+                'manifest_url' => 'https://example.test/manifest.pdf',
+                'pickup_requested_at' => now(),
+                'provider_track_normalized' => ShiprocketTrackNormalized::OutForPickup->value,
+                'provider_track_status' => 'Out for Pickup',
+            ],
+        );
+
+        $this->actingAs($operator)
+            ->post(route('inventory.hardware-fulfilments.cancel-before-pickup.store', $fixture['fulfilment']), [
+                'reason' => 'Customer cancelled before courier pickup',
+                'parcel_held_confirmed' => '1',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($operator)
+            ->get(route('inventory.hardware-fulfilments.show', $fixture['fulfilment']->fresh()))
+            ->assertOk()
+            ->assertSee('CANCELLED PRE SHIPMENT')
+            ->assertSee('Cancelled in Shiprocket (Before Pickup)')
+            ->assertSee('Cancelled (Pre-Pickup)')
+            ->assertSee('Cancelled before pickup')
+            ->assertDontSee('Awaiting Serial')
+            ->assertDontSee('Allocate Serial')
+            ->assertDontSee('Ready for dispatch')
+            ->assertDontSee('Pickup Requested')
+            ->assertDontSee('Not tracked or unknown')
+            ->assertDontSee('Download Label')
+            ->assertDontSee('View Manifest')
+            ->assertDontSee('Download Manifest');
     }
 
     public function test_guard_rejects_in_transit_without_calling_shiprocket_or_restocking(): void

@@ -10,6 +10,7 @@ use App\Models\ChannelSkuMap;
 use App\Models\HardwareFulfilment;
 use App\Models\HardwareFulfilmentSerial;
 use App\Models\InventoryBranch;
+use App\Models\InventoryMovement;
 use App\Models\InventoryProduct;
 use App\Models\InventorySerial;
 use App\Models\InventoryUserBranch;
@@ -310,6 +311,13 @@ class HardwareFulfilmentSerialAllocationUiTest extends TestCase
         $this->assertSame(HardwareFulfilmentState::InvoiceIssued, $fresh->state);
         $this->assertSame('MUMBAI', $fresh->fulfilmentBranch?->code);
         $this->assertSame(InventorySerialStatus::Sold, InventorySerial::query()->where('serial_number', 'SN-UI-810')->value('status'));
+        $saleMovement = InventoryMovement::query()
+            ->where('serial_id', InventorySerial::query()->where('serial_number', 'SN-UI-810')->value('id'))
+            ->where('qty', -1)
+            ->latest('id')
+            ->first();
+        $this->assertNotNull($saleMovement);
+        $this->assertSame('Order RDE900810 · Allocated to fulfilment', $saleMovement->notes);
         $this->assertSame(1, StatutoryInvoice::query()->count());
         $this->assertSame(0, Shipment::query()->count());
         $callback = OutboxEvent::query()

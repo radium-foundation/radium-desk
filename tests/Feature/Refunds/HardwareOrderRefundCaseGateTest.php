@@ -18,14 +18,14 @@ use App\Models\Incident;
 use App\Models\InventoryBranch;
 use App\Models\InventoryProduct;
 use App\Models\InventorySerial;
-use App\Models\Shipment;
 use App\Models\Order;
 use App\Models\RefundRequest;
+use App\Models\Shipment;
 use App\Models\User;
 use App\Services\HardwareFulfilment\HardwareReturnSerialReleaseService;
 use App\Services\Inventory\InventoryStockService;
-use App\Services\Refunds\HardwareOrderRefundCaseGate;
 use App\Services\RefundRequestService;
+use App\Services\Refunds\HardwareOrderRefundCaseGate;
 use App\Support\Inventory\InventorySerialNumber;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -345,6 +345,94 @@ class HardwareOrderRefundCaseGateTest extends TestCase
         $gate = app(HardwareOrderRefundCaseGate::class);
         $this->expectException(ValidationException::class);
         $gate->assertMayCreateRefund($order, []);
+    }
+
+    public function test_gate_allows_standalone_refund_after_pre_pickup_cancellation_with_released_serials(): void
+    {
+        [$agent, $order] = $this->agentWithOrder('RBP-PREPICKUP-OK');
+        $branch = $this->hardwareBranch();
+        $commerce = $this->hardwareCommerce($order, $branch);
+        $fulfilment = HardwareFulfilment::query()->create([
+            'commerce_order_id' => $commerce->id,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => (string) $order->order_id,
+            'idempotency_key' => $commerce->idempotency_key,
+            'state' => HardwareFulfilmentState::CancelledPreShipment,
+            'support_order_id' => $order->id,
+            'fulfilment_branch_id' => $branch->id,
+            'ingested_at' => now(),
+        ]);
+        HardwareFulfilmentSerial::query()->create([
+            'hardware_fulfilment_id' => $fulfilment->id,
+            'commerce_order_item_id' => CommerceOrderItem::query()->create([
+                'commerce_order_id' => $commerce->id,
+                'line_no' => 1,
+                'sku' => 'GATE-PREPICKUP',
+                'catalog_sku' => 'GATE',
+                'shipping_line_kind' => 'physical_merchandise',
+                'requires_shipping' => true,
+                'description' => 'Gate device',
+                'qty' => 1,
+                'unit_price' => 1000,
+                'gst_percentage' => 18,
+                'taxable_value' => 847.46,
+                'tax_total' => 152.54,
+                'line_total' => 1000,
+            ])->id,
+            'line_no' => 1,
+            'position' => 1,
+            'serial_number' => 'SN-PREPICKUP-OK',
+            'status' => HardwareFulfilmentSerialStatus::Released,
+            'allocated_at' => now(),
+        ]);
+
+        app(HardwareOrderRefundCaseGate::class)->assertMayCreateRefund($order, []);
+        $this->assertTrue(true);
+    }
+
+    public function test_gate_blocks_cancelled_pre_shipment_when_serial_still_allocated(): void
+    {
+        [$agent, $order] = $this->agentWithOrder('RBP-PREPICKUP-ALLOC');
+        $branch = $this->hardwareBranch();
+        $commerce = $this->hardwareCommerce($order, $branch);
+        $fulfilment = HardwareFulfilment::query()->create([
+            'commerce_order_id' => $commerce->id,
+            'channel' => StatutoryInvoiceChannel::RadiumBoxCom,
+            'source_type' => 'commerce_order',
+            'source_id' => (string) $order->order_id,
+            'idempotency_key' => $commerce->idempotency_key,
+            'state' => HardwareFulfilmentState::CancelledPreShipment,
+            'support_order_id' => $order->id,
+            'fulfilment_branch_id' => $branch->id,
+            'ingested_at' => now(),
+        ]);
+        HardwareFulfilmentSerial::query()->create([
+            'hardware_fulfilment_id' => $fulfilment->id,
+            'commerce_order_item_id' => CommerceOrderItem::query()->create([
+                'commerce_order_id' => $commerce->id,
+                'line_no' => 1,
+                'sku' => 'GATE-PREPICKUP-ALLOC',
+                'catalog_sku' => 'GATE',
+                'shipping_line_kind' => 'physical_merchandise',
+                'requires_shipping' => true,
+                'description' => 'Gate device',
+                'qty' => 1,
+                'unit_price' => 1000,
+                'gst_percentage' => 18,
+                'taxable_value' => 847.46,
+                'tax_total' => 152.54,
+                'line_total' => 1000,
+            ])->id,
+            'line_no' => 1,
+            'position' => 1,
+            'serial_number' => 'SN-PREPICKUP-ALLOC',
+            'status' => HardwareFulfilmentSerialStatus::Allocated,
+            'allocated_at' => now(),
+        ]);
+
+        $this->expectException(ValidationException::class);
+        app(HardwareOrderRefundCaseGate::class)->assertMayCreateRefund($order, []);
     }
 
     public function test_gate_blocks_ready_for_fulfilment_and_serials_allocated(): void

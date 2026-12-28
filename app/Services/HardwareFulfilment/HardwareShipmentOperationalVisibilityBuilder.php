@@ -2,6 +2,7 @@
 
 namespace App\Services\HardwareFulfilment;
 
+use App\Enums\HardwareFulfilmentState;
 use App\Enums\ShipmentStatus;
 use App\Enums\ShiprocketTrackNormalized;
 use App\Models\HardwareFulfilment;
@@ -44,6 +45,10 @@ final class HardwareShipmentOperationalVisibilityBuilder
         HardwareShipmentReadiness $ready,
         HardwareFulfilment $fulfilment,
     ): HardwareShipmentOperationalVisibility {
+        if ($fulfilment->state === HardwareFulfilmentState::CancelledPreShipment) {
+            return $this->cancelledPreShipmentVisibility($boundShipment, $ready, $fulfilment);
+        }
+
         if ($ready->isExternalShipping) {
             return $this->externalVisibility($boundShipment, $ready, $fulfilment);
         }
@@ -122,6 +127,44 @@ final class HardwareShipmentOperationalVisibilityBuilder
             deskPickupEvidence: 'Not applicable',
             pickupEvidenceNote: 'Pickup cannot be requested until a provider shipment exists.',
             apiAuditRows: [],
+        );
+    }
+
+    private function cancelledPreShipmentVisibility(
+        ?Shipment $boundShipment,
+        HardwareShipmentReadiness $ready,
+        HardwareFulfilment $fulfilment,
+    ): HardwareShipmentOperationalVisibility {
+        $refs = HardwareShipmentMerchantReference::displayReferences($boundShipment, $fulfilment);
+
+        return new HardwareShipmentOperationalVisibility(
+            applies: true,
+            lifecycleHeadline: 'Cancelled before pickup',
+            lifecycleDetail: 'Shiprocket shipment cancelled and serial returned to branch stock.',
+            blocked: false,
+            blockedReason: null,
+            partialSuccess: false,
+            partialSuccessNote: null,
+            deskShipmentStatus: 'Cancelled (Pre-Pickup)',
+            shiprocketMerchantReference: $refs['display'],
+            merchantReferenceIsLegacyHw: $refs['legacy_hw'],
+            canonicalMerchantReference: $refs['canonical'],
+            externalShipmentId: $ready->providerShipmentId,
+            externalOrderId: $boundShipment?->external_order_id,
+            awb: $ready->awb,
+            courier: $ready->courier,
+            shiprocketTrackStatus: 'Cancelled before pickup',
+            shiprocketTrackNormalized: 'Cancelled before pickup',
+            courierMovementLabel: 'Cancelled before pickup',
+            providerStatusCode: $this->providerStatusCode($ready->providerTrackStatus, $boundShipment),
+            sanitizedProviderRejection: $this->sanitizeOperatorText($ready->providerRejection ?? $boundShipment?->last_error),
+            lastProviderTrackAt: $this->formatTimestamp($boundShipment?->provider_tracked_at),
+            trackFreshness: $this->trackFreshness($boundShipment),
+            lastProviderApiAt: $this->lastProviderApiAt($boundShipment),
+            labelAvailability: 'Not applicable',
+            deskPickupEvidence: 'Cancelled before pickup',
+            pickupEvidenceNote: 'Pickup is closed because this shipment was cancelled before pickup.',
+            apiAuditRows: $this->apiAuditRows($boundShipment),
         );
     }
 

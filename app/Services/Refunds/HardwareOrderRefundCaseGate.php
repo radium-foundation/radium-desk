@@ -2,6 +2,7 @@
 
 namespace App\Services\Refunds;
 
+use App\Enums\HardwareFulfilmentSerialStatus;
 use App\Enums\HardwareFulfilmentState;
 use App\Models\CommerceOrder;
 use App\Models\HardwareFulfilment;
@@ -64,6 +65,10 @@ final class HardwareOrderRefundCaseGate
             return;
         }
 
+        if ($this->cancelledPreShipmentWithReleasedSerials($order)) {
+            return;
+        }
+
         if (! $this->alreadyStoppedBeforeShipment($order)) {
             throw ValidationException::withMessages([
                 'order_id' => 'This unshipped hardware order cannot take a standalone refund. '
@@ -118,6 +123,30 @@ final class HardwareOrderRefundCaseGate
         }
 
         return $postRto->qualifiesReturnedRtoForStandaloneRefund($fulfilment);
+    }
+
+    private function cancelledPreShipmentWithReleasedSerials(Order $order): bool
+    {
+        $fulfilments = $this->linkedFulfilments($order);
+        if ($fulfilments->isEmpty()) {
+            return false;
+        }
+
+        foreach ($fulfilments as $fulfilment) {
+            if ($fulfilment->state !== HardwareFulfilmentState::CancelledPreShipment) {
+                return false;
+            }
+
+            $fulfilment->loadMissing('serials');
+            $hasAllocatedSerial = $fulfilment->serials->contains(
+                static fn ($row): bool => $row->status === HardwareFulfilmentSerialStatus::Allocated,
+            );
+            if ($hasAllocatedSerial) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function alreadyStoppedBeforeShipment(Order $order): bool

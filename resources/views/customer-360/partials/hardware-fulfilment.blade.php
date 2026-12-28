@@ -82,6 +82,7 @@
             || $deliveredHasDocuments
             || filled($package['tracking_url'] ?? null)
         );
+        $cancelledPreShipment = (bool) ($hardwareFulfilment['cancelledPreShipment'] ?? false);
     @endphp
     <section id="hardware-fulfilment"
              class="c360-section-card mb-3"
@@ -324,6 +325,8 @@
         @if($isRin)
             <p class="small mb-1 mt-3">Hardware cannot start yet.</p>
             <p class="small text-muted mb-2">Verified RIN → Desk hardware mapping is required.</p>
+        @elseif($cancelledPreShipment)
+            <p class="small text-muted mb-2 mt-3">Cancelled before pickup — ready for refund / Radium Money</p>
         @elseif($hardwareFulfilment['currentCaption'] ?? null)
             <p class="small text-muted mb-2 mt-3">{{ $hardwareFulfilment['currentCaption'] }}</p>
         @endif
@@ -335,7 +338,7 @@
             ])
         @endif
         <div class="c360-fulfilment-actions d-flex flex-wrap gap-2 align-items-center justify-content-start">
-            @if($showPrimary && $actionDialogUrl)
+            @if(! $cancelledPreShipment && $showPrimary && $actionDialogUrl)
                 <button type="button"
                         class="btn btn-sm btn-primary"
                         data-hardware-action-dialog="{{ $actionDialogUrl }}">
@@ -348,7 +351,7 @@
                 @if($hardwareFulfilment['showUrl'] ?? null)
                     <a class="btn btn-sm btn-outline-secondary c360-compact-action c360-shipment-action" href="{{ $hardwareFulfilment['showUrl'] }}" title="Open Fulfilment" aria-label="Open Fulfilment">Fulfilment</a>
                 @endif
-                @if(($hardwareFulfilment['canDownloadDocuments'] ?? false) && $ready && $row->fulfilmentId)
+                @if(! $cancelledPreShipment && ($hardwareFulfilment['canDownloadDocuments'] ?? false) && $ready && $row->fulfilmentId)
                     @include('inventory.hardware-fulfilments.fragments.document-downloads', [
                         'fulfilment' => $row->fulfilmentId,
                         'ready' => $ready,

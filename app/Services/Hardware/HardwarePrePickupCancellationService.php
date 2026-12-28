@@ -185,9 +185,11 @@ final class HardwarePrePickupCancellationService
                 'invoice_url' => $closed->statutory_invoice_id
                   ? route('finance.invoices.show', $closed->statutory_invoice_id)
                   : null,
-                'order_url' => $closed->support_order_id
-                  ? route('orders.show', $closed->support_order_id)
-                  : null,
+                'order_url' => filled($closed->source_id)
+                  ? route('dashboard', ['q' => (string) $closed->source_id])
+                  : ($closed->support_order_id
+                      ? route('dashboard', ['q' => (string) $closed->support_order_id])
+                      : null),
             ];
         });
     }
