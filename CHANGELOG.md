@@ -1,3 +1,9 @@
+## 4.2.285 — 2026-12-28 — Keep syncing non-terminal RTO shipments (P7)
+
+- **Shipment tracking batch:** Non-terminal `rto` rows (`RTO Initiated`, `RTO IN INTRANSIT`, etc.) stay in stale AWB polling; only `RTO Delivered` / `RTO Acknowledged` provider statuses are treated as terminal alongside `Delivered`.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.284** / **`3e9bbd159`**.
+
 ## 4.2.284 — 2026-12-28 — Evening Brief AWO window, TEAM layout, To-Do Telegram HTML (P6)
 
 - **Evening Brief:** `AWO` / `AWOC` use yesterday 20:00 IST → now when the evening brief runs at 20:00:02 (fixes a ~2s window reporting zero).
