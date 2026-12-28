@@ -1,3 +1,11 @@
+## 4.2.284 — 2026-12-28 — Evening Brief AWO window, TEAM layout, To-Do Telegram HTML (P6)
+
+- **Evening Brief:** `AWO` / `AWOC` use yesterday 20:00 IST → now when the evening brief runs at 20:00:02 (fixes a ~2s window reporting zero).
+- **Evening Brief TEAM:** Seven-character labels with names left-aligned and metrics right-aligned in the `pre` block.
+- **To-Do Completed Telegram:** HTML body with escaped content via optional `userTelegramParseMode()` on `UserTelegramChannel`.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.283** / **`781215f42`**.
+
 ## 4.2.283 — 2026-12-28 — Sec-CH-UA-Mobile client hint for device class (P4)
 
 - **Device classification:** Chromium mobile browsers sending `Sec-CH-UA-Mobile: ?1` are treated as mobile on the first request (even with a desktop User-Agent); `?0` or absent leaves laptop/desktop sessions unchanged.
