@@ -1,3 +1,9 @@
+## 4.2.283 — 2026-12-28 — Sec-CH-UA-Mobile client hint for device class (P4)
+
+- **Device classification:** Chromium mobile browsers sending `Sec-CH-UA-Mobile: ?1` are treated as mobile on the first request (even with a desktop User-Agent); `?0` or absent leaves laptop/desktop sessions unchanged.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.282** / **`b55cbdee0`**.
+
 ## 4.2.282 — 2026-12-28 — External courier in hardware popup without parcel blocker (P3)
 
 - **Hardware external shipping:** Record manual/external courier AWBs from the dashboard action popup without Shiprocket parcel dimensions; parcel info stays optional. **Start Shipment** on external orders opens the external shipment UI (or blocker list) instead of a dead-end “Open Fulfilment” message.
