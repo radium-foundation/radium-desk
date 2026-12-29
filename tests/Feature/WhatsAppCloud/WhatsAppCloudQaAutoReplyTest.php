@@ -18,6 +18,7 @@ use App\Models\StatutoryInvoiceDocument;
 use App\Models\User;
 use App\Models\WhatsAppAutoReplyRule;
 use App\Models\WhatsAppCloudMessage;
+use App\Services\ShortLinks\ShortLinkService;
 use App\Services\WhatsAppCloud\WhatsAppCloudQaAutoReplyService;
 use App\Services\WhatsAppCloud\WhatsAppCloudWebhookProcessor;
 use Database\Seeders\RolePermissionSeeder;
@@ -394,7 +395,7 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
             ->assertOk()
             ->assertJsonPath('action', 'ask_follow_up')
             ->assertJsonPath('reason', 'vague_greeting')
-            ->assertJsonPath('reply', 'Hello Ji, how can I help you?');
+            ->assertJsonPath('reply', 'Hi, how can I help you?');
     }
 
     public function test_vague_greeting_hi_uses_warm_personalized_english_with_desk_customer_name(): void
@@ -403,7 +404,7 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
 
         Order::factory()->create([
             'customer_phone' => '9876543210',
-            'customer_name' => 'RANJEET KUMAR',
+            'customer_name' => 'Rahul Kumar',
         ]);
 
         $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
@@ -416,7 +417,7 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
 
         $this->assertSame('ask_follow_up', $result['action']);
         $this->assertSame('vague_greeting', $result['reason']);
-        $this->assertSame('Hello Ranjeet Ji, how can I help you?', $result['reply']);
+        $this->assertSame('Hi Rahul, how can I help you?', $result['reply']);
     }
 
     public function test_vague_greeting_hi_falls_back_to_warm_generic_when_name_not_usable(): void
@@ -436,8 +437,35 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
 
             $this->assertSame('ask_follow_up', $result['action']);
             $this->assertSame('vague_greeting', $result['reason']);
-            $this->assertSame('Hello Ji, how can I help you?', $result['reply']);
+            $this->assertSame('Hi, how can I help you?', $result['reply']);
         }
+    }
+
+    public function test_vague_greeting_drops_short_and_all_caps_and_invalid_first_names(): void
+    {
+        $this->seedApprovedRule();
+        $service = app(WhatsAppCloudQaAutoReplyService::class);
+
+        Order::factory()->create([
+            'customer_phone' => '9876543210',
+            'customer_name' => 'MGN TRADERS',
+        ]);
+        $this->assertSame(
+            'Hi, how can I help you?',
+            $service->evaluate('hi', 'text', 'non_customer', true, '919876543210')['reply'],
+        );
+
+        Order::query()->where('customer_phone', '9876543210')->update(['customer_name' => 'md ali']);
+        $this->assertSame(
+            'Hi, how can I help you?',
+            $service->evaluate('hi', 'text', 'non_customer', true, '919876543210')['reply'],
+        );
+
+        Order::query()->where('customer_phone', '9876543210')->update(['customer_name' => 'R@hul!']);
+        $this->assertSame(
+            'Hi, how can I help you?',
+            $service->evaluate('hi', 'text', 'non_customer', true, '919876543210')['reply'],
+        );
     }
 
     public function test_vague_greeting_hindi_and_namaste_use_warm_personalized_hindi(): void
@@ -870,7 +898,7 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
         config(['short_links.enabled' => true]);
         $this->seedApprovedRule();
 
-        app(\App\Services\ShortLinks\ShortLinkService::class)->upsert([
+        app(ShortLinkService::class)->upsert([
             'slug' => 'drv',
             'target_url' => 'https://radiumbox.com/download',
             'source' => 'manual',

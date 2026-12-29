@@ -5,10 +5,10 @@ namespace App\Services\WhatsAppCloud;
 use App\Models\CommerceOrder;
 use App\Models\Order;
 use App\Models\WhatsAppAutoReplyRule;
-use App\Services\ShortLinks\ShortLinkService;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\Inbox\InboxReplyLanguageDetector;
+use App\Services\ShortLinks\ShortLinkService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
@@ -99,11 +99,10 @@ class WhatsAppCloudQaAutoReplyService
 
         if ($waId !== null && trim($waId) !== ''
             && $this->invoiceOfferService->hasActiveOffer($waId)
-            && $this->invoiceOfferService->isShortConfirmation($normalizedBody)) {
+            && $this->invoiceOfferService->isNaturalAffirmative($normalizedBody)) {
             return $this->applyShortLinksToResult([
                 'action' => 'reply',
                 'reason' => 'invoice_offer_confirmed',
-                'reply' => 'Sharing your GST invoice PDF here.',
                 'pending_invoice_send' => true,
             ]);
         }
@@ -293,13 +292,14 @@ class WhatsAppCloudQaAutoReplyService
             if ($consumed === null) {
                 return false;
             }
-            $result['reply'] = $consumed['reply'];
             $result['documents'] = $consumed['documents'];
+            $result['invoice_closing_reply'] = $consumed['closing_reply'] ?? null;
         }
 
         $documents = $result['documents'] ?? null;
         if (is_array($documents) && $documents !== []) {
-            if (filled($result['reply'] ?? null)) {
+            $pendingInvoiceSend = ($result['pending_invoice_send'] ?? false) === true;
+            if (! $pendingInvoiceSend && filled($result['reply'] ?? null)) {
                 $client->sendText(
                     $message->wa_id,
                     (string) $result['reply'],
@@ -307,9 +307,16 @@ class WhatsAppCloudQaAutoReplyService
                     preserveWaId: true,
                 );
             }
+            $documentIndex = 0;
             foreach ($documents as $document) {
                 if (! is_array($document) || ! filled($document['binary'] ?? null)) {
                     continue;
+                }
+                if ($documentIndex > 0) {
+                    $delay = $this->invoiceOfferService->pdfStaggerDelaySeconds();
+                    if ($delay > 0) {
+                        sleep($delay);
+                    }
                 }
                 $caption = (string) ($document['caption'] ?? '');
                 $client->sendMedia(
@@ -319,6 +326,15 @@ class WhatsAppCloudQaAutoReplyService
                     (string) ($document['mime'] ?? 'application/pdf'),
                     (string) ($document['filename'] ?? 'invoice.pdf'),
                     caption: $caption !== '' ? $caption : null,
+                    isAutoReply: true,
+                    preserveWaId: true,
+                );
+                $documentIndex++;
+            }
+            if ($pendingInvoiceSend && filled($result['invoice_closing_reply'] ?? null)) {
+                $client->sendText(
+                    $message->wa_id,
+                    (string) $result['invoice_closing_reply'],
                     isAutoReply: true,
                     preserveWaId: true,
                 );
@@ -390,7 +406,7 @@ class WhatsAppCloudQaAutoReplyService
         if ($firstName !== null) {
             return $useHindi
                 ? "नमस्ते {$firstName} जी, बताइए मैं आपकी क्या मदद कर सकती हूँ?"
-                : "Hello {$firstName} Ji, how can I help you?";
+                : "Hi {$firstName}, how can I help you?";
         }
 
         return $useHindi
@@ -468,28 +484,21 @@ class WhatsAppCloudQaAutoReplyService
             return null;
         }
 
-        $hadEmoji = (bool) preg_match('/\p{Extended_Pictographic}/u', $raw);
-        $stripped = preg_replace('/\p{Extended_Pictographic}/u', '', $raw) ?? $raw;
-        $stripped = preg_replace('/[^\p{L}\p{M}\s\'-]+/u', ' ', $stripped) ?? $stripped;
-        $stripped = trim(preg_replace('/\s+/u', ' ', $stripped) ?? '');
-
-        if ($stripped === '' || preg_match('/^\d+$/u', $stripped) === 1) {
-            return null;
-        }
-
-        $parts = preg_split('/\s+/u', $stripped, -1, PREG_SPLIT_NO_EMPTY);
+        $parts = preg_split('/\s+/u', $raw, -1, PREG_SPLIT_NO_EMPTY);
         $firstWord = trim((string) ($parts[0] ?? ''));
-        $lettersOnly = preg_replace('/[^\p{L}]/u', '', $firstWord) ?? '';
-        $letterCount = mb_strlen($lettersOnly, 'UTF-8');
-        if ($letterCount < 2) {
+        if ($firstWord === '' || preg_match('/^[A-Za-z]+$/', $firstWord) !== 1) {
             return null;
         }
 
-        if ($hadEmoji && $letterCount <= 3 && mb_strtoupper($lettersOnly, 'UTF-8') === $lettersOnly) {
+        if (strlen($firstWord) < 3) {
             return null;
         }
 
-        return mb_convert_case(mb_strtolower($firstWord, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
+        if ($firstWord === strtoupper($firstWord)) {
+            return null;
+        }
+
+        return ucfirst(strtolower($firstWord));
     }
 
     private function handoffTextForBody(string $body): string

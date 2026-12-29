@@ -13,6 +13,23 @@ final class StorefrontCustomerPortalUrl
         return $base.'/login';
     }
 
+    public static function loginUrlForOrderId(?string $orderId): string
+    {
+        return self::loginUrl(self::channelForOrderId($orderId));
+    }
+
+    public static function channelForOrderId(?string $orderId): ?StatutoryInvoiceChannel
+    {
+        $owner = BusinessOrderId::owner($orderId);
+
+        return match ($owner) {
+            'rdservice.in' => StatutoryInvoiceChannel::RdServiceIn,
+            'rdservice.net' => StatutoryInvoiceChannel::RdServiceNet,
+            'radiumbox.com' => StatutoryInvoiceChannel::RadiumBoxCom,
+            default => null,
+        };
+    }
+
     public static function baseUrl(?StatutoryInvoiceChannel $channel = null): string
     {
         $spoke = match ($channel) {

@@ -25,7 +25,16 @@ class WhatsAppIraInvoiceOfferService
     private const REQUEST_KEYWORDS = ['invoice', 'bill', 'gst', 'receipt'];
 
     /** @var list<string> */
-    private const CONFIRMATIONS = ['yes', 'y', 'haan', 'ha', 'ok', 'send', 'share', 'please send'];
+    private const AFFIRMATIVE_TOKENS = [
+        'yes', 'pls', 'please', 'send', 'share', 'bhej', 'bhejo', 'ha', 'haan', 'ji',
+        'ok', 'okay', 'sure', 'whatsapp', 'here', 'all', 'pdf', 'copy',
+    ];
+
+    /** @var list<string> */
+    private const NEGATIVE_PHRASES = [
+        'no', 'nahi', 'nope', 'not needed', 'no need', 'thanks', 'thank you',
+        'downloaded', 'got it', 'done', 'cancel', 'leave it',
+    ];
 
     public function __construct(
         private readonly WhatsAppIraPhoneOwnership $ownership,
@@ -51,7 +60,32 @@ class WhatsAppIraInvoiceOfferService
 
     public function isShortConfirmation(string $normalizedBody): bool
     {
-        return in_array($normalizedBody, self::CONFIRMATIONS, true);
+        return $this->isNaturalAffirmative($normalizedBody);
+    }
+
+    public function isNaturalAffirmative(string $normalizedBody): bool
+    {
+        $body = trim($normalizedBody);
+        if ($body === '' || $this->isNaturalNegative($body)) {
+            return false;
+        }
+
+        foreach (self::AFFIRMATIVE_TOKENS as $token) {
+            if (preg_match('/\b'.preg_quote($token, '/').'\b/u', $body) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function pdfStaggerDelaySeconds(): int
+    {
+        if (app()->environment('testing')) {
+            return 0;
+        }
+
+        return 4;
     }
 
     public function hasActiveOffer(string $waId): bool
@@ -74,22 +108,26 @@ class WhatsAppIraInvoiceOfferService
             'statutory_invoice_ids' => $ids,
         ], now()->addMinutes(self::CACHE_TTL_MINUTES));
 
-        $channel = $invoices[0]->channel instanceof StatutoryInvoiceChannel
-            ? $invoices[0]->channel
-            : StatutoryInvoiceChannel::tryFrom((string) $invoices[0]->channel);
-        $url = StorefrontCustomerPortalUrl::loginUrl($channel);
+        $orderId = trim((string) ($invoices[0]->source_order_id ?: $invoices[0]->source_id ?: ''));
+        $portalChannel = StorefrontCustomerPortalUrl::channelForOrderId($orderId !== '' ? $orderId : null);
+        if ($portalChannel === null) {
+            $portalChannel = $invoices[0]->channel instanceof StatutoryInvoiceChannel
+                ? $invoices[0]->channel
+                : StatutoryInvoiceChannel::tryFrom((string) $invoices[0]->channel);
+        }
+        $url = StorefrontCustomerPortalUrl::loginUrl($portalChannel);
         $count = count($invoices);
 
         $reply = $count === 1
-            ? 'You can log in and download your GST invoice anytime here: '.$url.'. Reply **YES** if you\'d like me to share the PDF right here on WhatsApp.'
-            : 'You have '.$count.' recent GST invoices. You can log in and download all of them anytime here: '.$url.'. Reply **YES** if you\'d like me to send all '.$count.' PDFs right here on WhatsApp.';
+            ? "Hi, you can download your GST invoice anytime by logging into your account here: {$url}\n\nWould you like me to share the PDF copy here on WhatsApp as well?"
+            : "Hi, I see {$count} recent orders under your number. You can download all {$count} GST invoices anytime from your account here: {$url}\n\nWould you like me to share the PDF copies here on WhatsApp as well?";
 
         return ['reply' => $reply];
     }
 
     /**
      * @return null|array{
-     *     reply: string,
+     *     closing_reply: string,
      *     documents: list<array{binary: string, filename: string, mime: string, caption: string}>
      * }
      */
@@ -126,14 +164,25 @@ class WhatsAppIraInvoiceOfferService
         }
 
         $count = count($documents);
-        $reply = $count === 1
-            ? 'Sharing your GST invoice PDF here.'
-            : 'Sharing all '.$count.' GST invoice PDFs here.';
+        $closingReply = $count === 1
+            ? 'Shared your invoice PDF above. Please let me know if you need anything else.'
+            : 'Shared all '.$count.' invoice PDFs above. Please let me know if you need anything else.';
 
         return [
-            'reply' => $reply,
+            'closing_reply' => $closingReply,
             'documents' => $documents,
         ];
+    }
+
+    private function isNaturalNegative(string $normalizedBody): bool
+    {
+        foreach (self::NEGATIVE_PHRASES as $phrase) {
+            if (preg_match('/\b'.preg_quote($phrase, '/').'\b/u', $normalizedBody) === 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

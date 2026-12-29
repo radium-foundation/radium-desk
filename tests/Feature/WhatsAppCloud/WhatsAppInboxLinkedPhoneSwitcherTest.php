@@ -133,6 +133,7 @@ class WhatsAppInboxLinkedPhoneSwitcherTest extends TestCase
         $secondary->assertSee('⇄ Primary: +91 88863 40672', false);
         $secondary->assertSee('Driver Installation Guide', false);
         $secondary->assertSee('sent to Primary +91 88863 40672', false);
+        $secondary->assertDontSee('`Driver Installation Guide`', false);
         $secondary->assertSee('Read', false);
         $secondary->assertSee('Hi I need help with order RDS22198', false);
         $secondaryHtml = (string) $secondary->getContent();

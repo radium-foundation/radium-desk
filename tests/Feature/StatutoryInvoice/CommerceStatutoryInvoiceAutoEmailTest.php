@@ -53,17 +53,24 @@ class CommerceStatutoryInvoiceAutoEmailTest extends TestCase
         $this->actor->assignRole(RolePermissionSeeder::ROLE_ADMIN);
     }
 
-    public function test_commerce_invoice_issuance_dispatches_idempotent_auto_email_job(): void
+    public function test_commerce_invoice_issuance_does_not_auto_dispatch_email_by_default(): void
     {
         Queue::fake();
         Mail::fake();
 
         $order = $this->commerceOrder('RDS-AUTO-EMAIL-1', 'auto-invoice@example.com');
-        $invoice = $this->invoices->issueFromCommerceOrder($order->fresh(['items']), $this->actor);
+        $this->invoices->issueFromCommerceOrder($order->fresh(['items']), $this->actor);
 
-        Queue::assertPushed(AutoEmailIssuedCommerceStatutoryInvoiceJob::class, function (AutoEmailIssuedCommerceStatutoryInvoiceJob $job) use ($invoice): bool {
-            return $job->statutoryInvoiceId === (int) $invoice->id;
-        });
+        Queue::assertNotPushed(AutoEmailIssuedCommerceStatutoryInvoiceJob::class);
+        Mail::assertNothingSent();
+    }
+
+    public function test_auto_email_job_is_idempotent_when_run_manually(): void
+    {
+        Mail::fake();
+
+        $order = $this->commerceOrder('RDS-AUTO-EMAIL-1B', 'auto-invoice@example.com');
+        $invoice = $this->invoices->issueFromCommerceOrder($order->fresh(['items']), $this->actor);
 
         (new AutoEmailIssuedCommerceStatutoryInvoiceJob((int) $invoice->id))
             ->handle(app(StatutoryInvoiceShareService::class));
@@ -80,6 +87,19 @@ class CommerceStatutoryInvoiceAutoEmailTest extends TestCase
             ->handle(app(StatutoryInvoiceShareService::class));
 
         Mail::assertSent(StatutoryInvoiceMail::class, 1);
+    }
+
+    public function test_commerce_invoice_issuance_dispatches_auto_email_when_config_enabled(): void
+    {
+        Queue::fake();
+        config(['statutory_invoices.commerce_auto_email_on_issuance' => true]);
+
+        $order = $this->commerceOrder('RDS-AUTO-EMAIL-1C', 'auto-invoice@example.com');
+        $invoice = $this->invoices->issueFromCommerceOrder($order->fresh(['items']), $this->actor);
+
+        Queue::assertPushed(AutoEmailIssuedCommerceStatutoryInvoiceJob::class, function (AutoEmailIssuedCommerceStatutoryInvoiceJob $job) use ($invoice): bool {
+            return $job->statutoryInvoiceId === (int) $invoice->id;
+        });
     }
 
     public function test_auto_email_skips_when_customer_email_is_missing(): void

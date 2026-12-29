@@ -137,23 +137,12 @@ class WhatsAppIraOrderLookupService
         $completed = $reference !== '' && ! $order->isAlreadyWhitelistedRef();
 
         if ($completed) {
-            $parts = [
-                'Order '.$orderId.' is Active/Completed.',
-                'Reference No.: '.$reference.'.',
-            ];
-            if ($serial !== '') {
-                $parts[] = 'Serial No.: '.$serial.'.';
-            }
-            if ($this->driverGuideAlreadySent($order)) {
-                $parts[] = 'The Driver Installation Guide was already sent to your registered number.';
-            }
-
-            return implode(' ', $parts);
+            return 'Hi, your Service for '.$orderId.' is already active. We\'ve also sent the driver guide. Are you facing any issue while using the device? Please let us know, we\'ll be happy to help you.';
         }
 
-        $reply = 'Order '.$orderId.' has confirmed payment. RD activation is currently in queue.';
+        $reply = 'Hi, we\'ve received your order '.$orderId.' and your Service is currently in process. You\'ll get the confirmation and driver guide shortly. Let us know if you need any help.';
         if ($serial === '') {
-            $reply .= ' Please share your device serial number right here so the team can process it faster.';
+            $reply .= ' If you can, please share your device serial number here so we can process it faster.';
         }
 
         return $reply;
@@ -193,9 +182,9 @@ class WhatsAppIraOrderLookupService
 
         $orderId = (string) ($commerce->source_id ?: $commerce->order_no);
         $courier = trim((string) ($shipment->courier_name ?? ''));
-        $courierPart = $courier !== '' ? $courier : 'courier';
+        $courierPart = $courier !== '' ? $courier : 'your courier';
 
-        return 'Order '.$orderId.': '.$courierPart.', AWB '.$awb.', latest status '.$status.'.';
+        return 'Hi, your order '.$orderId.' has been shipped with '.$courierPart.'. Tracking number '.$awb.' — it\'s '.$status.' right now. Tell us if you\'d like help tracking it.';
     }
 
     private function fallbackTrackingLabel(Shipment $shipment): string

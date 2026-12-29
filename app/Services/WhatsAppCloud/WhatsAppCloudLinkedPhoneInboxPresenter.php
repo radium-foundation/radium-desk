@@ -327,7 +327,7 @@ class WhatsAppCloudLinkedPhoneInboxPresenter
         $when = AppDateFormatter::format($at, 'd M, h:i A') ?? $at->format('d M, h:i A');
         $suffix = $delivery !== '' ? ' · '.$delivery : '';
 
-        return '`'.$name.'` sent to Primary '.$displayPrimary.' · '.$when.$suffix;
+        return $name.' sent to Primary '.$displayPrimary.' · '.$when.$suffix;
     }
 
     private function humanDeliveryStatus(string $status): string
