@@ -9,9 +9,15 @@ use App\Models\WhatsAppCloudMessage;
 use App\Models\WhatsAppTemplateDispatch;
 use App\Support\AppDateFormatter;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 class WhatsAppCloudLinkedPhoneInboxPresenter
 {
+    /**
+     * @var array<string, Collection<int, WhatsAppCloudMessage>>
+     */
+    private array $recentOutboundTemplatesByPrimaryWaId = [];
+
     /** @var list<string> */
     private const CROSS_PHONE_TEMPLATE_KEYS = [
         'driver_installation_guide',
@@ -116,15 +122,22 @@ class WhatsAppCloudLinkedPhoneInboxPresenter
             ];
         }
 
-        $alternates = $this->alternateContactsForPrimary($waId, $currentLast10);
+        $primaryOrder = $order;
+        if ($primaryOrder === null) {
+            $primaryOrder = Order::query()
+                ->whereIn('customer_phone', $this->phoneMatcher->matchVariants($currentLast10))
+                ->orderByDesc('id')
+                ->first();
+        }
+
+        $orderCodes = $primaryOrder?->order_id !== null && $primaryOrder->order_id !== ''
+            ? [(string) $primaryOrder->order_id]
+            : [];
+
+        $alternates = $this->alternateContactsForPrimary($waId, $currentLast10, $orderCodes);
         if ($alternates === []) {
             return $empty;
         }
-
-        $primaryOrder = Order::query()
-            ->whereIn('customer_phone', $this->phoneMatcher->matchVariants($currentLast10))
-            ->orderByDesc('id')
-            ->first();
 
         $first = $alternates[0];
 
@@ -149,33 +162,55 @@ class WhatsAppCloudLinkedPhoneInboxPresenter
     }
 
     /**
+     * @param  list<string>  $orderCodes
      * @return list<array{wa_id: string, phone: string}>
      */
-    private function alternateContactsForPrimary(string $primaryWaId, string $primaryLast10): array
+    private function alternateContactsForPrimary(string $primaryWaId, string $primaryLast10, array $orderCodes = []): array
     {
         $variants = $this->phoneMatcher->matchVariants($primaryLast10);
-        $orderCodes = Order::query()
-            ->whereIn('customer_phone', $variants)
-            ->orderByDesc('id')
-            ->limit(20)
-            ->pluck('order_id')
-            ->filter()
-            ->values()
-            ->all();
 
-        $contacts = WhatsAppCloudContact::query()
-            ->where(function ($query) use ($variants, $orderCodes): void {
-                $query->whereIn('linked_customer_phone', $variants);
-                if ($orderCodes !== []) {
-                    $query->orWhereIn('linked_order_id', $orderCodes);
-                }
-            })
-            ->orderByDesc('linked_at')
-            ->orderByDesc('id')
-            ->get();
+        if ($orderCodes === []) {
+            $orderCodes = Order::query()
+                ->whereIn('customer_phone', $variants)
+                ->orderByDesc('id')
+                ->limit(20)
+                ->pluck('order_id')
+                ->filter()
+                ->map(static fn ($code): string => (string) $code)
+                ->values()
+                ->all();
+        }
+
+        $contactsById = [];
+
+        if ($variants !== []) {
+            foreach (
+                WhatsAppCloudContact::query()
+                    ->whereIn('linked_customer_phone', $variants)
+                    ->orderByDesc('linked_at')
+                    ->orderByDesc('id')
+                    ->limit(25)
+                    ->get() as $contact
+            ) {
+                $contactsById[(int) $contact->id] = $contact;
+            }
+        }
+
+        if ($orderCodes !== []) {
+            foreach (
+                WhatsAppCloudContact::query()
+                    ->whereIn('linked_order_id', $orderCodes)
+                    ->orderByDesc('linked_at')
+                    ->orderByDesc('id')
+                    ->limit(25)
+                    ->get() as $contact
+            ) {
+                $contactsById[(int) $contact->id] = $contact;
+            }
+        }
 
         $alternates = [];
-        foreach ($contacts as $contact) {
+        foreach ($contactsById as $contact) {
             $altWaId = $this->phoneNormalizer->normalizeWaId((string) $contact->wa_id);
             if ($altWaId === '' || $altWaId === $primaryWaId) {
                 continue;
@@ -225,6 +260,8 @@ class WhatsAppCloudLinkedPhoneInboxPresenter
             ->orderBy('dispatched_at')
             ->get();
 
+        $templateMessagePool = $this->recentOutboundTemplatesForPrimary($primaryWaId, $since);
+
         $notes = [];
         $seen = [];
         foreach ($dispatches as $dispatch) {
@@ -239,7 +276,7 @@ class WhatsAppCloudLinkedPhoneInboxPresenter
             }
             $seen[$dedupe] = true;
 
-            $delivery = $this->deliveryStatusForPrimaryTemplate($primaryWaId, $templateKey, $at);
+            $delivery = $this->deliveryStatusForPrimaryTemplate($primaryWaId, $templateKey, $at, $templateMessagePool);
             $notes[] = [
                 'occurred_at' => $at->toIso8601String(),
                 'label' => $this->noteLabel($templateKey, (string) ($dispatch->template_display_name ?? ''), $displayPrimary, $at, $delivery),
@@ -293,22 +330,51 @@ class WhatsAppCloudLinkedPhoneInboxPresenter
         return $notes;
     }
 
-    private function deliveryStatusForPrimaryTemplate(string $primaryWaId, string $templateKey, Carbon $at): string
-    {
-        $message = WhatsAppCloudMessage::query()
-            ->where('wa_id', $primaryWaId)
-            ->where('direction', 'outbound')
-            ->orderByDesc('id')
-            ->get()
-            ->first(function (WhatsAppCloudMessage $row) use ($templateKey): bool {
-                $haystack = strtolower((string) ($row->body ?? '').' '.(string) ($row->message_type ?? ''));
+    private function deliveryStatusForPrimaryTemplate(
+        string $primaryWaId,
+        string $templateKey,
+        Carbon $at,
+        ?Collection $templateMessagePool = null,
+    ): string {
+        $pool = $templateMessagePool ?? $this->recentOutboundTemplatesForPrimary(
+            $primaryWaId,
+            $at->copy()->subMinutes(10),
+        );
 
-                return str_contains($haystack, $templateKey)
-                    || str_contains($haystack, str_replace('_', ' ', $templateKey))
-                    || $row->message_type === 'template';
-            });
+        $windowStart = $at->copy()->subMinutes(10);
+
+        $message = $pool->first(function (WhatsAppCloudMessage $row) use ($templateKey, $windowStart): bool {
+            if ($row->created_at !== null && $row->created_at->lt($windowStart)) {
+                return false;
+            }
+
+            $haystack = strtolower((string) ($row->body ?? '').' '.(string) ($row->message_type ?? ''));
+
+            return str_contains($haystack, $templateKey)
+                || str_contains($haystack, str_replace('_', ' ', $templateKey))
+                || $row->message_type === 'template';
+        });
 
         return $this->humanDeliveryStatus((string) ($message?->delivery_status ?? ''));
+    }
+
+    /**
+     * @return Collection<int, WhatsAppCloudMessage>
+     */
+    private function recentOutboundTemplatesForPrimary(string $primaryWaId, Carbon $since): Collection
+    {
+        if (! isset($this->recentOutboundTemplatesByPrimaryWaId[$primaryWaId])) {
+            $this->recentOutboundTemplatesByPrimaryWaId[$primaryWaId] = WhatsAppCloudMessage::query()
+                ->where('wa_id', $primaryWaId)
+                ->where('direction', 'outbound')
+                ->where('message_type', 'template')
+                ->where('created_at', '>=', $since)
+                ->orderByDesc('id')
+                ->limit(25)
+                ->get();
+        }
+
+        return $this->recentOutboundTemplatesByPrimaryWaId[$primaryWaId];
     }
 
     private function noteLabel(

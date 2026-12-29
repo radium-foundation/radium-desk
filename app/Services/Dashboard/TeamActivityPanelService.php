@@ -101,6 +101,7 @@ class TeamActivityPanelService
         }
 
         $itemsByAuditId = $this->presentItemsById($allAudits)->all();
+        $this->entryPresenter->preloadAssigneeNamesForAudits($allAudits);
         $presenceMetricsByUser = $this->presenceMetricsService->forUsers($userIds);
         $callMetricsByUser = $this->callMetricsService->forUsers($userIds);
         $ivrCallsTotalToday = $this->callMetricsService->teamIvrCallsTotalToday();
