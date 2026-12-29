@@ -153,4 +153,94 @@ class RefundRequest extends Model
 
         return $legacy !== '' ? $legacy : null;
     }
+
+    public function agentFacingRefundMethodLabel(): string
+    {
+        $rawApproved = strtolower(trim((string) ($this->attributes['approved_refund_method'] ?? '')));
+        if ($rawApproved === 'razorpay') {
+            return 'OPM (Razorpay)';
+        }
+
+        $approved = $this->approved_refund_method;
+        if ($approved instanceof ApprovedRefundMethod) {
+            return match ($approved) {
+                ApprovedRefundMethod::Wallet => 'Radium Money (Wallet)',
+                ApprovedRefundMethod::Cashfree => 'OPM (Cashfree)',
+                ApprovedRefundMethod::BankTransfer, ApprovedRefundMethod::Upi => 'OPM (Bank / UPI)',
+                ApprovedRefundMethod::Other => 'OPM',
+            };
+        }
+
+        return match ($this->customer_preferred_method) {
+            CustomerPreferredRefundMethod::Wallet => 'Radium Money (Wallet)',
+            CustomerPreferredRefundMethod::Opm => 'OPM',
+            default => 'OPM',
+        };
+    }
+
+    public function sanitizedVerificationReference(): ?string
+    {
+        foreach ([
+            $this->execution_transaction_id,
+            $this->execution_reference_no,
+            $this->refund_transaction_id,
+        ] as $candidate) {
+            $normalized = self::normalizeVerificationReference($candidate);
+            if ($normalized !== null) {
+                return $normalized;
+            }
+        }
+
+        return null;
+    }
+
+    public function agentFacingVerificationReferenceDetailLabel(): string
+    {
+        if ($this->usesWalletRefundMethod()) {
+            return 'Wallet Ref';
+        }
+
+        return 'Payout / Ref ID';
+    }
+
+    public function agentFacingRefundAmountLabel(): string
+    {
+        $refundAmount = $this->displayAmount();
+        $formatted = '₹'.number_format($refundAmount, 2);
+
+        $totalPaid = (float) ($this->total_paid_amount ?? 0);
+        if ($totalPaid <= 0 || $refundAmount >= $totalPaid) {
+            return $formatted;
+        }
+
+        $storedDeduction = (float) ($this->total_deduction ?? 0);
+        $impliedDeduction = $totalPaid - $refundAmount;
+        $deduction = max($storedDeduction, $impliedDeduction);
+
+        if ($deduction <= 0) {
+            return $formatted;
+        }
+
+        return $formatted.' (₹'.number_format($deduction, 2).' deducted)';
+    }
+
+    private function usesWalletRefundMethod(): bool
+    {
+        if ($this->approved_refund_method === ApprovedRefundMethod::Wallet) {
+            return true;
+        }
+
+        return $this->approved_refund_method === null
+            && $this->customer_preferred_method === CustomerPreferredRefundMethod::Wallet;
+    }
+
+    private static function normalizeVerificationReference(mixed $value): ?string
+    {
+        $trimmed = trim((string) ($value ?? ''));
+        if ($trimmed === '') {
+            return null;
+        }
+
+        return preg_replace('/\s+/', ' ', $trimmed);
+    }
 }

@@ -322,15 +322,24 @@ class CommercialStateResolver
     ): CommercialStateSnapshot {
         $completedAt = $refund->executed_at ?? $refund->closed_at ?? $refund->reviewed_at ?? $refund->updated_at;
         $approvedBy = $refund->reviewer?->name ?? $refund->executor?->name ?? '—';
-        $amount = '₹'.number_format($refund->displayAmount(), 2);
 
         $details = [
             ['label' => 'Refund Ref', 'value' => $refund->reference_no ?: '—'],
-            ['label' => 'Amount', 'value' => $amount],
+            ['label' => 'Method', 'value' => $refund->agentFacingRefundMethodLabel()],
+            ['label' => 'Amount', 'value' => $refund->agentFacingRefundAmountLabel()],
             ['label' => 'Approved By', 'value' => $approvedBy],
             ['label' => 'Completed On', 'value' => AppDateFormatter::datetime($completedAt) ?? '—'],
             ['label' => 'Status', 'value' => 'Commercially Closed'],
         ];
+
+        $verificationReference = $refund->sanitizedVerificationReference();
+        if ($verificationReference !== null) {
+            $payoutDetail = [
+                'label' => $refund->agentFacingVerificationReferenceDetailLabel(),
+                'value' => $verificationReference,
+            ];
+            array_splice($details, 3, 0, [$payoutDetail]);
+        }
 
         return new CommercialStateSnapshot(
             state: CommercialState::RefundCompleted,

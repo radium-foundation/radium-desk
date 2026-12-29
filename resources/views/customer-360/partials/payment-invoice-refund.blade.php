@@ -32,10 +32,17 @@
     @if($refunds->isNotEmpty())
         <ul class="c360-v2-refund-list" data-c360-v2-refunds>
             @foreach($refunds as $refund)
+                @php
+                    $verificationReference = $refund->sanitizedVerificationReference();
+                @endphp
                 <li data-c360-v2-refund-row>
                     <span>{{ $refund->reference_no }}</span>
-                    <span>₹{{ number_format((float) ($refund->refund_amount ?? $refund->amount ?? 0), 2) }}</span>
+                    <span>₹{{ number_format($refund->displayAmount(), 2) }}</span>
+                    <span>{{ $refund->agentFacingRefundMethodLabel() }}</span>
                     <span>{{ $refund->status?->label() ?? $refund->status }}</span>
+                    @if(filled($verificationReference))
+                        <span class="c360-stitch-muted">Ref: {{ $verificationReference }}</span>
+                    @endif
                 </li>
             @endforeach
         </ul>

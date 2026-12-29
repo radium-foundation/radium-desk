@@ -5,6 +5,7 @@ namespace Tests\Unit\Commercial;
 use App\Enums\ApprovedRefundMethod;
 use App\Enums\CommercialAction;
 use App\Enums\CommercialState;
+use App\Enums\CustomerPreferredRefundMethod;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use App\Enums\RefundStatus;
@@ -142,6 +143,68 @@ class CommercialStateResolverTest extends TestCase
         $snapshot = app(CommercialStateResolver::class)->forIncident($incident->fresh());
 
         $this->assertSame(CommercialState::RefundCompleted, $snapshot->state);
+    }
+
+    public function test_refund_completed_surfaces_method_payout_ref_and_deduction(): void
+    {
+        [$incident, $order, $agent] = $this->createIncident();
+        $refund = $this->createRefund(
+            $order,
+            $incident,
+            $agent,
+            RefundStatus::Completed,
+            ApprovedRefundMethod::Cashfree,
+        );
+        $refund->update([
+            'total_paid_amount' => 699.00,
+            'refund_amount' => 581.00,
+            'total_deduction' => 0.00,
+            'customer_preferred_method' => CustomerPreferredRefundMethod::Opm,
+            'execution_transaction_id' => 'REF_87a23c02-d6c0-41de-8f69-81bfe5553088',
+        ]);
+
+        $snapshot = app(CommercialStateResolver::class)->forIncident($incident->fresh());
+        $details = collect($snapshot->details);
+
+        $this->assertSame(
+            'OPM (Cashfree)',
+            $details->firstWhere('label', 'Method')['value'] ?? null,
+        );
+        $this->assertSame(
+            '₹581.00 (₹118.00 deducted)',
+            $details->firstWhere('label', 'Amount')['value'] ?? null,
+        );
+        $this->assertSame(
+            'REF_87a23c02-d6c0-41de-8f69-81bfe5553088',
+            $details->firstWhere('label', 'Payout / Ref ID')['value'] ?? null,
+        );
+    }
+
+    public function test_refund_completed_wallet_method_uses_wallet_ref_label(): void
+    {
+        [$incident, $order, $agent] = $this->createIncident();
+        $refund = $this->createRefund(
+            $order,
+            $incident,
+            $agent,
+            RefundStatus::Completed,
+            ApprovedRefundMethod::Wallet,
+        );
+        $refund->update([
+            'execution_transaction_id' => 'WL-REF-001',
+        ]);
+
+        $snapshot = app(CommercialStateResolver::class)->forIncident($incident->fresh());
+        $details = collect($snapshot->details);
+
+        $this->assertSame(
+            'Radium Money (Wallet)',
+            $details->firstWhere('label', 'Method')['value'] ?? null,
+        );
+        $this->assertSame(
+            'WL-REF-001',
+            $details->firstWhere('label', 'Wallet Ref')['value'] ?? null,
+        );
     }
 
     public function test_active_wallet_restoration_yields_service_restored_and_unblocks_actions(): void
