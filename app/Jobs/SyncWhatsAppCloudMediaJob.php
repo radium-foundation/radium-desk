@@ -4,9 +4,11 @@ namespace App\Jobs;
 
 use App\Models\WhatsAppCloudMessage;
 use App\Services\Storage\CloudflareR2Client;
+use App\Services\WhatsAppCloud\WhatsAppMediaAutoReadService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -131,6 +133,31 @@ class SyncWhatsAppCloudMediaJob implements ShouldQueue
         }
 
         $message->save();
+
+        $this->autoReadMedia($message, $bytes);
+    }
+
+    /**
+     * Best-effort follow-up. Media is already synced, so nothing here may escape.
+     */
+    private function autoReadMedia(WhatsAppCloudMessage $message, string $bytes): void
+    {
+        try {
+            if (! config('whatsapp_cloud.media_auto_read.enabled', false) || $message->direction !== 'inbound') {
+                return;
+            }
+
+            app(WhatsAppMediaAutoReadService::class)->handle($message, $bytes);
+        } catch (Throwable $exception) {
+            try {
+                Log::debug('whatsapp_cloud.media_auto_read_failed', [
+                    'message_id' => $message->id,
+                    'exception' => $exception::class,
+                ]);
+            } catch (Throwable) {
+                // Logging must not fail a completed media sync either.
+            }
+        }
     }
 
     public function failed(?Throwable $exception): void
