@@ -1,3 +1,11 @@
+## 4.2.290 — 2026-12-29 — Customer 360 refund method & payout ref clarity (P2 / P3 / PR #777)
+
+- **Refund presentation:** Agent-facing method labels (OPM vs Radium Money), sanitized payout/wallet execution refs, and partial-refund deduction hints on `RefundRequest`.
+- **Customer 360:** **Refund Completed** commercial state card shows Method, deduction-aware Amount, and Payout/Wallet Ref; refunds list shows method plus muted execution reference.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261228T083004Z` (`<24h`, verified).
+- Rollback target: **v4.2.289** / **`ec079a6bd`**.
+
 ## 4.2.289 — 2026-12-28 — Pre-pickup cancel UX, refund gate & stock notes (P13 / P14)
 
 - **Hardware fulfilment show:** Terminal cancelled-pre-shipment view — hide allocate, label, manifest, and dispatch noise after cancel-before-pickup (PR `#776`).
