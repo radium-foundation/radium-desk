@@ -1,3 +1,13 @@
+## 4.2.292 — 2026-12-29 — WhatsApp switcher, auto-email GST invoices, Ira order lookup (P8 / P9 / PR #779)
+
+- **WhatsApp Inbox:** Primary/alt phone switcher (`⇄ Primary` / `⇄ Alt`) without merging composers; muted secondary note when guide/invoice/tracking went to primary.
+- **GST invoices:** `AutoEmailIssuedCommerceStatutoryInvoiceJob` emails issued commerce tax invoices (skips invalid email / prior audit); Ira free 24h **YES** invoice flow; paid Meta `tax_invoice_pdf` not auto-sent on issuance.
+- **Ira:** Deterministic verified-phone order status for patterns like `RDS22198`; unverified / complaint wording still escalates to humans.
+- **Frontend:** `resources/css/app.css` updates (Vite build on deploy); queue worker restart for new job.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup:** `20261229T082717Z` (fresh `cloud_uploaded`).
+- Rollback target: **v4.2.291** / **`a32e55fda`**.
+
 ## 4.2.291 — 2026-12-29 — AW-* Ready Queue re-entry with amber badge (P5 / P6 / PR #778)
 
 - **Already-whitelisted (`AW-*`) refs:** Unlocked open cases re-enter Ready Queue / My Work with amber **Prior: AW-…** badge; untouched `AW-*` cases stay **Completed**.
