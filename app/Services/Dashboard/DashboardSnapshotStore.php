@@ -2,6 +2,7 @@
 
 namespace App\Services\Dashboard;
 
+use App\Services\AlreadyWhitelistedUnlockService;
 use App\Services\Operations\OperationsQueueClassifier;
 
 /**
@@ -34,6 +35,7 @@ class DashboardSnapshotStore
         $this->requestScopedOnly = false;
         $this->classificationIndex->forget();
         app(OperationsQueueClassifier::class)->forgetClassifications();
+        app(AlreadyWhitelistedUnlockService::class)->forget();
         app(OperatorDashboardCache::class)->forgetSnapshot();
     }
 

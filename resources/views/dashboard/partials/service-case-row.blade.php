@@ -5,7 +5,9 @@
     use App\Support\Dashboard\ScheduledAppointmentRowBadgePresenter;
 
     $order = $serviceCase->order;
-    $isCompleted = $order?->isTransactionLocked() ?? false;
+    $awUnlock = app(\App\Services\AlreadyWhitelistedUnlockService::class);
+    $isAwUnlocked = $awUnlock->isUnlockedForFreshRd($serviceCase);
+    $isCompleted = ($order?->isTransactionLocked() ?? false) && ! $isAwUnlocked;
     $searchParts = array_filter([
         $order?->order_id,
         $serviceCase->display_reference,
@@ -94,6 +96,12 @@
                 @endif
                 @if($serviceCase->high_priority)
                     @include('dashboard.partials.high-priority-badge')
+                @endif
+                @if($isAwUnlocked)
+                    @include('dashboard.partials.aw-prior-badge', [
+                        'order' => $order,
+                        'awPriorRef' => $order?->transaction_id,
+                    ])
                 @endif
                 @if(filled($commercialBadgeLabel))
                     <span class="dashboard-commercial-badge dashboard-commercial-badge--icon dashboard-commercial-badge--{{ $commercialState['state'] }}"

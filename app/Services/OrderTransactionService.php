@@ -51,14 +51,21 @@ class OrderTransactionService
         User $actor,
         bool $broadcast = true,
     ): Order {
+        $unlockService = app(AlreadyWhitelistedUnlockService::class);
+        $replacingAwRef = false;
+
         if ($order->isTransactionLocked()) {
             if (trim($transactionId) === trim($order->transaction_id ?? '')) {
                 return $order->fresh(['transactionAssigner']);
             }
 
-            throw ValidationException::withMessages([
-                'transaction_id' => 'This order is already completed and locked.',
-            ]);
+            if ($unlockService->canAssignFreshServiceReference($order)) {
+                $replacingAwRef = true;
+            } else {
+                throw ValidationException::withMessages([
+                    'transaction_id' => 'This order is already completed and locked.',
+                ]);
+            }
         }
 
         if ($order->isInquiryOrder()) {
@@ -77,6 +84,12 @@ class OrderTransactionService
             ]);
         }
 
+        if ($replacingAwRef && str_starts_with(strtoupper($transactionId), 'AW-')) {
+            throw ValidationException::withMessages([
+                'transaction_id' => 'Replace the Already Whitelisted reference with a real OEM Ref No.',
+            ]);
+        }
+
         $this->assertOrderHasValidSerialForServiceReference($order);
 
         $this->customerVerificationService->assertCanCompleteService($order, $actor);
@@ -89,7 +102,7 @@ class OrderTransactionService
         }
 
         try {
-            $freshOrder = DB::transaction(function () use ($order, $transactionId, $actor, $broadcast, $batchActive): Order {
+            $freshOrder = DB::transaction(function () use ($order, $transactionId, $actor, $broadcast, $batchActive, $replacingAwRef): Order {
                 $oldValues = [
                     'transaction_id' => $order->transaction_id,
                     'completed_at' => $order->completed_at?->toIso8601String(),
@@ -112,6 +125,9 @@ class OrderTransactionService
                     newValues: [
                         'transaction_id' => $freshOrder->transaction_id,
                         'completed_at' => $freshOrder->completed_at?->toIso8601String(),
+                        'old_transaction_id' => $oldValues['transaction_id'],
+                        'new_transaction_id' => $freshOrder->transaction_id,
+                        'replaced_aw_ref' => $replacingAwRef,
                     ],
                 );
 
@@ -132,6 +148,9 @@ class OrderTransactionService
                     newValues: [
                         'transaction_id' => $freshOrder->transaction_id,
                         'completed_at' => $freshOrder->completed_at?->toIso8601String(),
+                        'old_transaction_id' => $oldValues['transaction_id'],
+                        'new_transaction_id' => $freshOrder->transaction_id,
+                        'replaced_aw_ref' => $replacingAwRef,
                     ],
                 );
 
@@ -329,8 +348,11 @@ class OrderTransactionService
             ->whereIn('id', $incidentIds)
             ->get();
 
+        $unlockService = app(AlreadyWhitelistedUnlockService::class);
+
         $pendingIncidents = $incidents->filter(
-            fn (Incident $incident): bool => $incident->order !== null && ! $incident->order->isTransactionLocked()
+            fn (Incident $incident): bool => $incident->order !== null
+                && $unlockService->canAssignFreshServiceReference($incident->order, $incident)
         );
 
         $ordersToUpdate = $pendingIncidents
@@ -467,7 +489,7 @@ class OrderTransactionService
                     continue;
                 }
 
-                if ($incident->order->isTransactionLocked()) {
+                if (! app(AlreadyWhitelistedUnlockService::class)->canAssignFreshServiceReference($incident->order, $incident)) {
                     $failedIncidents[] = [
                         'incident_id' => $incidentId,
                         'message' => 'This order is already completed and locked.',

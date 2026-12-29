@@ -25,6 +25,12 @@
 <section class="c360-stitch-card c360-compact-top-card"
          data-c360-stitch-card="context"
          data-customer-360-section="compact-context">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        @include('dashboard.partials.aw-unlock-action', [
+            'incident' => $incident,
+            'order' => $order,
+        ])
+    </div>
     @if($showStatusBar)
         <div class="c360-compact-status-bar c360-compact-status-bar--{{ $statusBar['variant'] }}"
              data-customer-360-section="reported-issue">

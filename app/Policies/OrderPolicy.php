@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Order;
 use App\Models\User;
+use App\Services\AlreadyWhitelistedUnlockService;
 use Database\Seeders\RolePermissionSeeder;
 
 class OrderPolicy
@@ -45,6 +46,10 @@ class OrderPolicy
         }
 
         if (! $order->isTransactionLocked()) {
+            return true;
+        }
+
+        if (app(AlreadyWhitelistedUnlockService::class)->canAssignFreshServiceReference($order)) {
             return true;
         }
 

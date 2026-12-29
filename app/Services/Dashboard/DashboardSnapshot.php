@@ -8,6 +8,7 @@ use App\Enums\ServiceCaseSlaStatus;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\AlreadyWhitelistedUnlockService;
 use App\Services\Commercial\CommercialStateResolver;
 use App\Services\Operations\OperationsQueueClassifier;
 use App\Services\Operations\OperationsRoleService;
@@ -395,6 +396,7 @@ class DashboardSnapshot
             }
         } else {
             app(CommercialStateResolver::class)->primeCloseOutcomes($this->activeIncidents);
+            app(AlreadyWhitelistedUnlockService::class)->prefetch($this->activeIncidents);
 
             foreach ($queues as $queue) {
                 $buckets[$queue->value] = [];

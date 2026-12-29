@@ -6,11 +6,10 @@ use App\Enums\AssignmentOrigin;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use App\Enums\ServiceCaseSlaStatus;
-use App\Models\ServiceCaseCloseException;
-use App\Models\ServiceCaseCloseOutcome;
+use App\Services\AlreadyWhitelistedUnlockService;
 use App\Services\HardwareFulfilment\HardwareFulfilmentServiceCaseSyncService;
-use App\Services\SerialValidation\SerialPlaceholderService;
 use App\Services\Operations\BusinessHoursSlaCalculator;
+use App\Services\SerialValidation\SerialPlaceholderService;
 use App\Services\SettingService;
 use App\Support\AppDateFormatter;
 use Illuminate\Database\Eloquent\Builder;
@@ -136,7 +135,7 @@ class Incident extends Model
         return $this->belongsTo(Order::class, 'inquiry_origin_order_id');
     }
 
-    public function conversationWorkspaceSession(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function conversationWorkspaceSession(): HasOne
     {
         return $this->hasOne(ConversationWorkspaceSession::class);
     }
@@ -340,7 +339,15 @@ class Incident extends Model
 
     public function isPendingAdmin(): bool
     {
-        return $this->order !== null && ! $this->order->isTransactionLocked();
+        if ($this->order === null) {
+            return false;
+        }
+
+        if (! $this->order->isTransactionLocked()) {
+            return true;
+        }
+
+        return app(AlreadyWhitelistedUnlockService::class)->isUnlockedForFreshRd($this);
     }
 
     public function slaStatus(?Carbon $now = null): ServiceCaseSlaStatus

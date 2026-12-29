@@ -24,6 +24,10 @@
     'd-none d-lg-flex' => $sticky,
 ]) @if($sticky) id="service-case-sticky-actions" data-sticky-actions @endif @if(! $sticky) id="service-case-quick-actions" data-quick-actions @endif>
     <div class="d-flex flex-wrap gap-2 align-items-center">
+        @include('dashboard.partials.aw-unlock-action', [
+            'incident' => $incident,
+            'order' => $incident->order,
+        ])
         @if($canRemark)
             <button type="button"
                     class="btn btn-outline-primary btn-sm"

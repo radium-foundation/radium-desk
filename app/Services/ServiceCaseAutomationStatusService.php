@@ -65,7 +65,9 @@ class ServiceCaseAutomationStatusService
             return $this->statusCache[$incident->id] = ServiceCaseAutomationStatus::Completed;
         }
 
-        if ($incident->order !== null && $incident->order->isTransactionLocked()) {
+        if ($incident->order !== null
+            && $incident->order->isTransactionLocked()
+            && ! app(AlreadyWhitelistedUnlockService::class)->isUnlockedForFreshRd($incident)) {
             return $this->statusCache[$incident->id] = ServiceCaseAutomationStatus::Completed;
         }
 
