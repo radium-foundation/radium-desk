@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\BackupStatusController;
 use App\Http\Controllers\Admin\PerformanceIntelligenceController;
 use App\Http\Controllers\AdministrationHomeController;
+use App\Http\Controllers\AlreadyWhitelistedUnlockController;
 use App\Http\Controllers\ApprovalNumberController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\PasswordController;
@@ -487,6 +488,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::resource('incidents', IncidentController::class);
     Route::patch('incidents/{incident}/assignment', [ServiceCaseAssignmentController::class, 'update'])
         ->name('incidents.assignment.update');
+    Route::post('incidents/{incident}/aw-unlock', [AlreadyWhitelistedUnlockController::class, 'store'])
+        ->name('incidents.aw-unlock');
     Route::patch('incidents/{incident}/status', [ServiceCaseStatusController::class, 'update'])
         ->name('incidents.status.update');
     Route::get('incidents/{incident}/components/{component}', [WorkspaceComponentController::class, 'show'])

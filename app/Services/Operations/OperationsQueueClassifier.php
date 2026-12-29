@@ -8,6 +8,7 @@ use App\Enums\ServiceCaseAutomationStatus;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\AlreadyWhitelistedUnlockService;
 use App\Services\ServiceCaseAssignmentEligibilityService;
 use App\Services\ServiceCaseAutomationStatusService;
 
@@ -288,7 +289,11 @@ class OperationsQueueClassifier
             return true;
         }
 
-        return $incident->order !== null && $incident->order->isTransactionLocked();
+        if ($incident->order === null || ! $incident->order->isTransactionLocked()) {
+            return false;
+        }
+
+        return ! app(AlreadyWhitelistedUnlockService::class)->isUnlockedForFreshRd($incident);
     }
 
     public function isHardware(Incident $incident): bool

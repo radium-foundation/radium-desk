@@ -4,6 +4,7 @@ namespace App\Support\Customer360;
 
 use App\Models\Incident;
 use App\Models\Order;
+use App\Services\AlreadyWhitelistedUnlockService;
 
 class RdServiceStatusResolver
 {
@@ -33,9 +34,12 @@ class RdServiceStatusResolver
             ];
         }
 
+        $awaitingFreshRd = app(AlreadyWhitelistedUnlockService::class)
+            ->isUnlockedForFreshRd($incident);
+
         return [
-            'status' => $order->isTransactionLocked() ? 'Active' : 'Pending',
-            'variant' => $order->isTransactionLocked() ? 'success' : 'warning',
+            'status' => ($order->isTransactionLocked() && ! $awaitingFreshRd) ? 'Active' : 'Pending',
+            'variant' => ($order->isTransactionLocked() && ! $awaitingFreshRd) ? 'success' : 'warning',
         ];
     }
 

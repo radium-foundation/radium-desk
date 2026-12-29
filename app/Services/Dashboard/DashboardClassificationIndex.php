@@ -7,6 +7,7 @@ use App\Enums\OperationQueue;
 use App\Enums\ServiceCaseSlaStatus;
 use App\Models\Incident;
 use App\Models\User;
+use App\Services\AlreadyWhitelistedUnlockService;
 use App\Services\Commercial\CommercialStateResolver;
 use App\Services\Operations\OperationsQueueClassifier;
 use App\Services\ServiceCaseAssignmentService;
@@ -73,6 +74,7 @@ class DashboardClassificationIndex
                         'device_model',
                         'device_model_id',
                         'transaction_id',
+                        'completed_at',
                         'status',
                     ]);
                 },
@@ -189,6 +191,7 @@ class DashboardClassificationIndex
         $slaHardware = ['overdue_cases' => 0, 'warning_cases' => 0];
 
         app(CommercialStateResolver::class)->primeCloseOutcomes($incidents);
+        app(AlreadyWhitelistedUnlockService::class)->prefetch($incidents);
 
         foreach ($incidents as $incident) {
             $queue = $classifier->classify($incident);

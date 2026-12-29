@@ -945,6 +945,14 @@ class ServiceCaseAssignmentService
             );
 
             if (in_array($event, ['service_case.assigned', 'service_case.reassigned', 'service_case.escalated'], true)) {
+                app(AlreadyWhitelistedUnlockService::class)->maybeUnlockAfterAssignment(
+                    $freshIncident->loadMissing(['order', 'assignee.roles']),
+                    $assignee,
+                    $actor,
+                );
+
+                $freshIncident = $freshIncident->fresh(['assignee', 'order']) ?? $freshIncident;
+
                 $this->dashboardBroadcastService->serviceCaseAssigned($freshIncident, $actor);
 
                 if ($this->shouldRemoveFromAdminReadyQueue($freshIncident)) {
@@ -1150,6 +1158,12 @@ class ServiceCaseAssignmentService
 
     public function isVisibleInAdminReadyQueue(Incident $incident): bool
     {
+        $incident->loadMissing(['order']);
+
+        if (app(AlreadyWhitelistedUnlockService::class)->isUnlockedForFreshRd($incident)) {
+            return app(OperationsQueueClassifier::class)->isReadyForReferenceEntry($incident);
+        }
+
         if (! $this->hasManualSupportOwnership($incident)) {
             return true;
         }
@@ -1181,6 +1195,7 @@ class ServiceCaseAssignmentService
     public function prefetchAdminReadyVisibility(iterable $incidents): void
     {
         $classifier = app(OperationsQueueClassifier::class);
+        app(AlreadyWhitelistedUnlockService::class)->prefetch($incidents);
         /** @var array<int, Incident> $candidates */
         $candidates = [];
 
@@ -1188,6 +1203,12 @@ class ServiceCaseAssignmentService
             $incidentId = (int) $incident->id;
 
             if (array_key_exists($incidentId, $this->manualOwnershipReadyVisibilityMemo)) {
+                continue;
+            }
+
+            if (app(AlreadyWhitelistedUnlockService::class)->isUnlockedForFreshRd($incident)) {
+                $this->manualOwnershipReadyVisibilityMemo[$incidentId] = $classifier->isReadyForReferenceEntry($incident);
+
                 continue;
             }
 

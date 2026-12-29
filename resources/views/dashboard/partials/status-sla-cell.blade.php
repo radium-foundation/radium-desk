@@ -5,7 +5,8 @@
     use App\Support\Customer360\Customer360AgentLanguagePresenter;
 
     $slaStatus = $serviceCase->slaStatus();
-    $isCompleted = $order?->isTransactionLocked() ?? false;
+    $isAwUnlocked = app(\App\Services\AlreadyWhitelistedUnlockService::class)->isUnlockedForFreshRd($serviceCase);
+    $isCompleted = ($order?->isTransactionLocked() ?? false) && ! $isAwUnlocked;
     $commercialEnabled = is_array($commercialState ?? null);
     $durationLabel = match (true) {
         $isCompleted => Order::formatCompactDurationBetween($serviceCase->created_at, $order->completed_at),

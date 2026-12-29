@@ -123,6 +123,13 @@ class Order extends Model
         return filled($this->transaction_id);
     }
 
+    public function isAlreadyWhitelistedRef(): bool
+    {
+        $reference = strtoupper(trim((string) $this->transaction_id));
+
+        return $reference !== '' && str_starts_with($reference, 'AW-');
+    }
+
     public static function isInquiryOrderId(?string $orderId): bool
     {
         if ($orderId === null) {

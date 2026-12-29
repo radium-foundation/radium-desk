@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Models\WhatsAppThreadNote;
+use App\Services\AlreadyWhitelistedUnlockService;
 use App\Services\Bonvoice\BonvoiceAgentResolver;
 use App\Services\Bonvoice\BonvoiceCustomerCallService;
 use App\Services\Inbox\CustomerLastInteractedAgentResolver;
@@ -2314,7 +2315,7 @@ class WhatsAppCloudInboxService
         $incident->loadMissing(['order', 'assignee.roles']);
 
         $order = $incident->order;
-        if ($order === null || $order->isTransactionLocked()) {
+        if ($order === null || ! app(AlreadyWhitelistedUnlockService::class)->canAssignFreshServiceReference($order, $incident)) {
             return false;
         }
 

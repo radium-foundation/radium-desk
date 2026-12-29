@@ -5,7 +5,8 @@
     use App\Services\SerialValidation\SerialPlaceholderService;
 
     $order = $serviceCase->order;
-    $isCompleted = $order?->isTransactionLocked() ?? false;
+    $isAwUnlocked = app(\App\Services\AlreadyWhitelistedUnlockService::class)->isUnlockedForFreshRd($serviceCase);
+    $isCompleted = ($order?->isTransactionLocked() ?? false) && ! $isAwUnlocked;
     $commercialBlocksAssign = is_array($commercialState)
         && in_array(CommercialAction::AssignServiceReference->value, $commercialState['blocked_actions'] ?? [], true);
     $hasValidSerialForServiceReference = $order !== null
