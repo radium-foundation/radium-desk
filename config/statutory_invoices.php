@@ -348,4 +348,13 @@ return [
     */
     'billing_address_max_length' => 65535,
 
+    /*
+    | Commerce statutory tax invoices: do not email automatically on issuance.
+    | Agents and Ira send invoices only via explicit manual / on-demand flows.
+    */
+    'commerce_auto_email_on_issuance' => filter_var(
+        env('STATUTORY_COMMERCE_AUTO_EMAIL_ON_ISSUANCE', false),
+        FILTER_VALIDATE_BOOL,
+    ),
+
 ];

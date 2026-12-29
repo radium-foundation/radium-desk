@@ -15,6 +15,10 @@ class CommerceStatutoryInvoiceAutoEmailDispatcher
     public function dispatchIfEligible(StatutoryInvoice $invoice): void
     {
         try {
+            if (! config('statutory_invoices.commerce_auto_email_on_issuance', false)) {
+                return;
+            }
+
             if (! $this->isEligible($invoice)) {
                 return;
             }
