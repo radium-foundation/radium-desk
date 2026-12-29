@@ -5,7 +5,10 @@ namespace App\Services\Shipping;
 use App\Enums\ShiprocketTrackNormalized;
 use App\Models\Shipment;
 use App\Services\HardwareFulfilment\DeliveredHardwareIncidentAutoCloseService;
+use App\Services\HardwareFulfilment\HardwareFulfilmentCallbackOutboxWriter;
+use App\Services\Notifications\OperationalAlertHooks;
 use App\Services\Shipping\Data\ShiprocketTrackResult;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 final class ShipmentProviderTrackPersister
@@ -39,21 +42,24 @@ final class ShipmentProviderTrackPersister
             if ($fields->providerEddAt !== null) {
                 $updates['provider_edd_at'] = $fields->providerEddAt;
             }
-            if ($normalized['normalized'] === ShiprocketTrackNormalized::Delivered) {
-                if ($fields->providerDeliveredAt !== null) {
-                    $updates['provider_delivered_at'] = $fields->providerDeliveredAt;
-                } elseif ($fields->lastScanAt !== null) {
-                    $updates['provider_delivered_at'] = $fields->lastScanAt;
-                }
-            }
             if ($fields->trackingUrl !== null && blank($shipment->tracking_url)) {
                 $updates['tracking_url'] = $fields->trackingUrl;
             }
         }
 
-        $shipment->forceFill($updates)->save();
+        if ($normalized['normalized'] === ShiprocketTrackNormalized::Delivered) {
+            // Commit the delivered track and its callback together, so a failed
+            // enqueue leaves the shipment eligible for the next tracking poll.
+            $saved = DB::transaction(function () use ($shipment, $track, $updates, $previousNormalized): Shipment {
+                $shipment->forceFill($updates)->save();
 
-        $saved = $shipment->fresh() ?? $shipment;
+                return $this->recordDelivery($shipment, $track, $previousNormalized);
+            });
+        } else {
+            $shipment->forceFill($updates)->save();
+
+            $saved = $shipment->fresh() ?? $shipment;
+        }
 
         if ($normalized['normalized'] === ShiprocketTrackNormalized::Delivered) {
             try {
@@ -67,6 +73,37 @@ final class ShipmentProviderTrackPersister
         }
 
         $this->maybeDispatchShiprocketTrackingException($saved, $normalized['normalized'], $previousNormalized);
+
+        return $saved;
+    }
+
+    /**
+     * Stamp the first delivery time and enqueue the Box callback for a shipment
+     * whose track was just stored as delivered. Only the transition into
+     * delivered enqueues, so shipments delivered before this existed stay silent.
+     */
+    public function recordDelivery(Shipment $shipment, ShiprocketTrackResult $track, ?string $previousNormalized): Shipment
+    {
+        if (trim((string) $shipment->provider_track_normalized) !== ShiprocketTrackNormalized::Delivered->value) {
+            return $shipment->fresh() ?? $shipment;
+        }
+
+        if ($shipment->provider_delivered_at === null) {
+            $fields = $track->parsedFields;
+            $deliveredAt = $fields?->providerDeliveredAt ?? $fields?->lastScanAt ?? now();
+
+            // Conditional write: a concurrent or stale caller cannot overwrite the first value.
+            Shipment::query()
+                ->whereKey($shipment->id)
+                ->whereNull('provider_delivered_at')
+                ->update(['provider_delivered_at' => $shipment->fromDateTime($deliveredAt)]);
+        }
+
+        $saved = $shipment->fresh() ?? $shipment;
+
+        if (trim((string) $previousNormalized) !== ShiprocketTrackNormalized::Delivered->value) {
+            app(HardwareFulfilmentCallbackOutboxWriter::class)->enqueueDelivered($saved);
+        }
 
         return $saved;
     }
@@ -91,7 +128,7 @@ final class ShipmentProviderTrackPersister
         }
 
         try {
-            app(\App\Services\Notifications\OperationalAlertHooks::class)->shiprocketException(
+            app(OperationalAlertHooks::class)->shiprocketException(
                 $shipment,
                 $state,
                 $detail,

@@ -84,6 +84,7 @@ use App\Services\HardwareFulfilment\HardwareNeedsActionSqlQuery;
 use App\Services\HardwareFulfilment\HardwareSkuMapService;
 use App\Services\HardwareFulfilment\HardwareStuckOrdersSnapshotRefresher;
 use App\Services\HardwareFulfilment\HardwareStuckOrdersSnapshotStore;
+use App\Services\HardwareFulfilment\HttpBoxFulfilmentCallbackGateway;
 use App\Services\HardwareFulfilment\NullBoxFulfilmentCallbackGateway;
 use App\Services\Inbox\InboxAcknowledgmentDetector;
 use App\Services\Inbox\WhatsAppInboundNeedsReplyNoiseFilter;
@@ -404,7 +405,13 @@ class AppServiceProvider extends ServiceProvider
             HardwareCarrierProviderDocumentArchiver::class,
             static fn (): HardwareCarrierProviderDocumentArchiver => HardwareCarrierProviderDocumentArchiver::fromConfig(),
         );
-        $this->app->bind(BoxFulfilmentCallbackGateway::class, NullBoxFulfilmentCallbackGateway::class);
+        $this->app->bind(BoxFulfilmentCallbackGateway::class, function ($app) {
+            if (HttpBoxFulfilmentCallbackGateway::isConfigured()) {
+                return $app->make(HttpBoxFulfilmentCallbackGateway::class);
+            }
+
+            return $app->make(NullBoxFulfilmentCallbackGateway::class);
+        });
     }
 
     /**

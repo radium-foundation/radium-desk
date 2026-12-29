@@ -35,7 +35,8 @@ final class ShiprocketTrackPayloadParser
             $deliveredAt = $scan['at'] ?? null;
         }
         if ($deliveredAt === null && ! self::scanDeniesCustomerDelivery($scan)) {
-            $deliveredAt = self::parseTimestamp($tracking['delivered_date'] ?? $tracking['delivered_on'] ?? null);
+            $deliveredAt = self::parseTimestamp($tracking['delivered_date'] ?? $tracking['delivered_on'] ?? null)
+                ?? self::rowDeliveredAt($tracking);
         }
 
         return new ParsedShipmentTrackFields(
@@ -46,6 +47,46 @@ final class ShiprocketTrackPayloadParser
             providerDeliveredAt: $deliveredAt,
             trackingUrl: self::httpsTrackingUrl($tracking['track_url'] ?? $tracking['tracking_url'] ?? null),
         );
+    }
+
+    /**
+     * Shiprocket's track API reports `delivered_date` on each `shipment_track` row.
+     *
+     * @param  array<string, mixed>  $tracking
+     */
+    private static function rowDeliveredAt(array $tracking): ?Carbon
+    {
+        $rows = $tracking['shipment_track'] ?? null;
+        if (! is_array($rows)) {
+            return null;
+        }
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $status = strtolower(trim((string) ($row['current_status'] ?? $row['activity'] ?? '')));
+            if (ShiprocketTrackingNormalizer::indicatesRto($status)
+                || ShiprocketTrackingNormalizer::indicatesNonDelivery($status)) {
+                continue;
+            }
+
+            foreach (['delivered_date', 'delivered_on'] as $key) {
+                $value = $row[$key] ?? null;
+                if (! is_string($value) && ! is_int($value)) {
+                    continue;
+                }
+
+                $parsed = self::parseTimestamp($value);
+                // Reject placeholders such as "0000-00-00 00:00:00" or 0.
+                if ($parsed !== null && $parsed->year >= 2000) {
+                    return $parsed;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
