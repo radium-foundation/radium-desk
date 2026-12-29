@@ -30,6 +30,7 @@ readonly class CommunicationActionDefinition
         public array $variables,
         public CommunicationActionAutomationMetadata $automation,
         public bool $allowedOnClosedIncident = false,
+        public bool $enabled = true,
     ) {}
 
     /**
@@ -96,6 +97,7 @@ readonly class CommunicationActionDefinition
                 $config['allowed_on_closed_incident'] ?? false,
                 FILTER_VALIDATE_BOOL,
             ),
+            enabled: filter_var($config['enabled'] ?? true, FILTER_VALIDATE_BOOL),
         );
     }
 

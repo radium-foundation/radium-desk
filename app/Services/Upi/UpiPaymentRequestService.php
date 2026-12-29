@@ -52,6 +52,7 @@ class UpiPaymentRequestService
                 return [
                     'id' => $account->id,
                     'label' => $label,
+                    'short_label' => self::shortBankLabel($bankName),
                     'vpa' => $account->upiProfile?->vpa,
                 ];
             })
@@ -74,6 +75,18 @@ class UpiPaymentRequestService
     public function defaultReceivingAccount(): ?FinanceBankAccount
     {
         return $this->enabledReceivingAccounts()->first();
+    }
+
+    public static function shortBankLabel(string $bankName): string
+    {
+        $trimmed = trim($bankName);
+        if ($trimmed === '') {
+            return 'Bank';
+        }
+
+        $firstWord = strtok($trimmed, " \t");
+
+        return is_string($firstWord) && $firstWord !== '' ? $firstWord : $trimmed;
     }
 
     public function createRequest(

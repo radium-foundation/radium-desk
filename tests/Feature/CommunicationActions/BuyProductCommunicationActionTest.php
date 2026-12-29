@@ -9,10 +9,12 @@ use App\Models\AuditLog;
 use App\Models\DeviceModel;
 use App\Models\Incident;
 use App\Models\Order;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\CommunicationActions\CommunicationActionLifecycleAuditService;
 use App\Services\IncidentReferenceService;
 use App\Services\Notifications\NotificationAuditTrailService;
+use App\Services\SystemSettingsService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -39,6 +41,10 @@ class BuyProductCommunicationActionTest extends TestCase
             'interakt.templates.buy_product.language_code' => 'en',
             'interakt.templates.buy_product.enabled' => true,
         ]);
+
+        $actions = config('communication_actions.actions');
+        $actions['buy_product']['enabled'] = true;
+        config(['communication_actions.actions' => $actions]);
     }
 
     public function test_agent_can_execute_buy_product_and_records_audit_trail(): void
@@ -170,12 +176,12 @@ class BuyProductCommunicationActionTest extends TestCase
     private function enableNotificationChannels(array $settings): void
     {
         foreach ($settings as $key => $value) {
-            \App\Models\SystemSetting::query()->updateOrCreate(
+            SystemSetting::query()->updateOrCreate(
                 ['key' => $key],
                 ['value' => $value ? '1' : '0'],
             );
 
-            app(\App\Services\SystemSettingsService::class)->forget($key);
+            app(SystemSettingsService::class)->forget($key);
         }
     }
 }
