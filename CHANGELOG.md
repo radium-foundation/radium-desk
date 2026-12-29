@@ -1,3 +1,12 @@
+## 4.2.293 — 2026-12-29 — WA auto-reply allowlist, human Ira invoices & order lookup (P11 / P12 / PR #780 / PR #781)
+
+- **WhatsApp auto-replies:** Approved-host URL allowlist on rule save; audit trail on `WhatsAppAutoReplyRuleController`; QA shortening respects allowlist (`WhatsAppAutoReplyUrlAllowlist`).
+- **GST invoices:** `commerce_auto_email_on_issuance` default **false** — no automatic email on commerce invoice issuance; manual agent / Ira on-demand flows unchanged.
+- **Ira:** Warm RD order status replies (**no internal Reference No.**); storefront-aware customer portal URL; natural invoice confirmation (no **YES** gate); staggered PDF delivery with short closing line; greeting uses `Hi {name}` without `Ji`; cross-phone inbox note without backticks around template names.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261229T082717Z` (`<24h`, verified).
+- Rollback target: **v4.2.292** / **`d948390b9`**.
+
 ## 4.2.292 — 2026-12-29 — WhatsApp switcher, auto-email GST invoices, Ira order lookup (P8 / P9 / PR #779)
 
 - **WhatsApp Inbox:** Primary/alt phone switcher (`⇄ Primary` / `⇄ Alt`) without merging composers; muted secondary note when guide/invoice/tracking went to primary.
