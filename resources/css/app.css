@@ -27218,6 +27218,10 @@ a.c360-order-history-order-id:hover {
 .wa-inbox-chat-header__phone-row { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin-top: .15rem; }
 .wa-inbox-chat-header__phone-row--primary { margin-top: 0; align-items: center; }
 .wa-inbox-chat-header__phone { font-variant-numeric: tabular-nums; }
+.wa-inbox-linked-phone-pill { display: inline-flex; align-items: center; font-size: .68rem; font-weight: 600; line-height: 1; padding: .22rem .5rem; border-radius: 999px; border: 1px solid rgba(13,110,253,.28); color: #0b5ed7; background: rgba(13,110,253,.08); text-decoration: none; white-space: nowrap; }
+.wa-inbox-linked-phone-pill:hover { background: rgba(13,110,253,.16); color: #0a58ca; }
+.wa-inbox-cross-phone-note { align-self: center; text-align: center; font-size: .72rem; color: var(--bs-secondary-color); background: rgba(255,255,255,.75); border: 1px dashed rgba(0,0,0,.08); border-radius: 999px; padding: .25rem .75rem; max-width: 92%; }
+.wa-inbox-cross-phone-note a { margin-left: .4rem; font-weight: 600; }
 .wa-inbox-spam-btn { border-color: transparent; color: var(--bs-secondary-color); background: transparent; }
 .wa-inbox-spam-btn:hover { background: rgba(0,0,0,.04); }
 .wa-inbox-spam-btn--mark:hover { color: #dc3545; border-color: rgba(220,53,69,.35); background: rgba(220,53,69,.08); }

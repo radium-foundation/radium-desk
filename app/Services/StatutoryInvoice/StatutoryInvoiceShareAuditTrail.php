@@ -20,29 +20,37 @@ final class StatutoryInvoiceShareAuditTrail
         private readonly AuditLogService $auditLogService,
     ) {}
 
+    public function hasEmailBeenSent(StatutoryInvoice $invoice): bool
+    {
+        return AuditLog::query()
+            ->where('event', self::EVENT_EMAIL_SENT)
+            ->where('new_values->invoice_id', $invoice->id)
+            ->exists();
+    }
+
     public function recordEmailSent(
-        Incident $incident,
+        ?Incident $incident,
         StatutoryInvoice $invoice,
-        User $actor,
+        ?User $actor,
         string $recipientEmail,
     ): ?AuditLog {
         try {
             return $this->auditLogService->log(
-                userId: $actor->id,
+                userId: $actor?->id,
                 event: self::EVENT_EMAIL_SENT,
-                auditable: $incident,
+                auditable: $incident ?? $invoice,
                 newValues: [
                     'invoice_id' => $invoice->id,
                     'invoice_number' => (string) $invoice->invoice_number,
-                    'order_id' => $incident->order_id,
+                    'order_id' => $incident?->order_id ?? $invoice->support_order_id,
                     'recipient' => self::maskRecipient($recipientEmail),
                 ],
             );
         } catch (Throwable $exception) {
             Log::warning('statutory_invoice.email.audit_failed', [
-                'incident_id' => $incident->id,
+                'incident_id' => $incident?->id,
                 'invoice_id' => $invoice->id,
-                'actor_id' => $actor->id,
+                'actor_id' => $actor?->id,
                 'error' => $exception->getMessage(),
             ]);
 

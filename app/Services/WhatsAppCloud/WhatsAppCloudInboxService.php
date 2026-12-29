@@ -84,6 +84,7 @@ class WhatsAppCloudInboxService
         private readonly OperationsQueueClassifier $operationsQueueClassifier,
         private readonly InboxAcknowledgmentDetector $inboxAcknowledgmentDetector,
         private readonly WhatsAppInboundNeedsReplyNoiseFilter $whatsAppInboundNeedsReplyNoiseFilter,
+        private readonly WhatsAppCloudLinkedPhoneInboxPresenter $linkedPhoneInboxPresenter,
     ) {}
 
     /**
@@ -720,6 +721,8 @@ class WhatsAppCloudInboxService
             $findOrderUrl = route('dashboard', ['q' => trim((string) $customerPhone)]);
         }
 
+        $linkedPhone = $this->linkedPhoneInboxPresenter->present($waId, $contact);
+
         return [
             'messages' => $rows
                 ->filter(fn (WhatsAppCloudMessage $message): bool => $this->messageHasVisibleContent($message))
@@ -749,6 +752,8 @@ class WhatsAppCloudInboxService
                 'linked_order_id' => $contact?->linked_order_id,
                 'show_link_action' => ! $hasPrimaryDeskMatch && ! filled($contact?->linked_order_id),
             ],
+            'linked_phone_switcher' => $linkedPhone['switcher'],
+            'cross_phone_template_notes' => $linkedPhone['notes'],
         ];
     }
 

@@ -50,6 +50,8 @@
     $showSecondaryUnlink = (bool) ($secondaryLink['is_secondary'] ?? false);
     $showSecondaryLink = (bool) ($secondaryLink['show_link_action'] ?? false);
     $linkedOrderId = $secondaryLink['linked_order_id'] ?? null;
+    $linkedPhoneSwitcher = is_array($activeThread) ? ($activeThread['linked_phone_switcher'] ?? null) : null;
+    $crossPhoneTemplateNotes = is_array($activeThread) ? ($activeThread['cross_phone_template_notes'] ?? []) : [];
 @endphp
 <section class="wa-inbox-chat" @if($activeWaId) data-wa-active-id="{{ $activeWaId }}" @endif>
                 @if($activeWaId && is_array($activeThread))
@@ -59,6 +61,13 @@
                                 <h1 class="h6 mb-0">{{ $contactName }}</h1>
                                 <div class="wa-inbox-chat-header__phone-row text-muted small">
                                     <span class="wa-inbox-chat-header__phone">{{ $displayPhone }}</span>
+                                    @if(is_array($linkedPhoneSwitcher) && filled($linkedPhoneSwitcher['target_url'] ?? null))
+                                        <a href="{{ $linkedPhoneSwitcher['target_url'] }}"
+                                           class="wa-inbox-linked-phone-pill"
+                                           title="{{ $linkedPhoneSwitcher['label'] }}">
+                                            {{ $linkedPhoneSwitcher['label'] }}
+                                        </a>
+                                    @endif
                                     <form method="post"
                                           action="{{ route('whatsapp-cloud.threads.spam', $activeWaId) }}"
                                           class="d-inline mb-0">
@@ -76,6 +85,13 @@
                             @else
                                 <div class="wa-inbox-chat-header__phone-row wa-inbox-chat-header__phone-row--primary">
                                     <h1 class="h6 mb-0 wa-inbox-chat-header__phone">{{ $displayPhone }}</h1>
+                                    @if(is_array($linkedPhoneSwitcher) && filled($linkedPhoneSwitcher['target_url'] ?? null))
+                                        <a href="{{ $linkedPhoneSwitcher['target_url'] }}"
+                                           class="wa-inbox-linked-phone-pill"
+                                           title="{{ $linkedPhoneSwitcher['label'] }}">
+                                            {{ $linkedPhoneSwitcher['label'] }}
+                                        </a>
+                                    @endif
                                     <form method="post"
                                           action="{{ route('whatsapp-cloud.threads.spam', $activeWaId) }}"
                                           class="d-inline mb-0">
@@ -177,6 +193,7 @@
                         'activeMessages' => $activeMessages,
                         'crossChannelMarkers' => $crossChannelMarkers,
                         'internalNoteMarkers' => $internalNoteMarkers,
+                        'crossPhoneTemplateNotes' => $crossPhoneTemplateNotes,
                         'formatInboxTime' => $formatInboxTime,
                     ])
 

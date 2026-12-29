@@ -38,6 +38,19 @@
                 'author_name' => (string) ($note['author_name'] ?? 'Agent'),
             ];
         }
+        $crossPhoneTemplateNotes = $crossPhoneTemplateNotes ?? [];
+        foreach ($crossPhoneTemplateNotes as $note) {
+            if (! is_array($note)) {
+                continue;
+            }
+            $waTimelineItems[] = [
+                'kind' => 'cross_phone_note',
+                'at' => (string) ($note['occurred_at'] ?? ''),
+                'label' => (string) ($note['label'] ?? ''),
+                'switch_url' => isset($note['switch_url']) ? (string) $note['switch_url'] : null,
+                'switch_label' => isset($note['switch_label']) ? (string) $note['switch_label'] : null,
+            ];
+        }
         usort($waTimelineItems, static fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
     @endphp
     @foreach($waTimelineItems as $timelineItem)
@@ -55,6 +68,13 @@
             <div class="wa-inbox-internal-note-pill" role="note">
                 <span class="wa-inbox-internal-note-pill__meta">Internal note · {{ $timelineItem['author_name'] }} · {{ $formatInboxTime(isset($timelineItem['at']) ? \Illuminate\Support\Carbon::parse($timelineItem['at']) : null) }}</span>
                 <span>{{ $timelineItem['body'] }}</span>
+            </div>
+        @elseif(($timelineItem['kind'] ?? '') === 'cross_phone_note')
+            <div class="wa-inbox-cross-phone-note" role="note">
+                <span>{{ $timelineItem['label'] }}</span>
+                @if(! empty($timelineItem['switch_url']))
+                    <a href="{{ $timelineItem['switch_url'] }}">{{ $timelineItem['switch_label'] ?: 'Open Primary' }}</a>
+                @endif
             </div>
         @else
             @include('whatsapp-cloud.partials.message-bubble', ['msg' => $timelineItem['msg'], 'formatInboxTime' => $formatInboxTime])

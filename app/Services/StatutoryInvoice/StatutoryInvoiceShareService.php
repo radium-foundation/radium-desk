@@ -3,10 +3,15 @@
 namespace App\Services\StatutoryInvoice;
 
 use App\Enums\StatutoryInvoiceDocumentStatus;
+use App\Enums\StatutoryInvoiceDocumentType;
+use App\Enums\StatutoryInvoiceSourceType;
+use App\Enums\StatutoryInvoiceStatus;
 use App\Enums\WhatsAppTemplate;
 use App\Enums\WhatsAppTemplateTriggerSource;
 use App\Mail\StatutoryInvoiceMail;
+use App\Models\CommerceOrder;
 use App\Models\Incident;
+use App\Models\Order;
 use App\Models\StatutoryInvoice;
 use App\Models\User;
 use App\Services\Interakt\WhatsAppTemplateDispatcher;
@@ -98,6 +103,109 @@ class StatutoryInvoiceShareService
 
         return [
             'success' => true,
+            'message' => 'Invoice emailed to the customer.',
+        ];
+    }
+
+    /**
+     * Auto-email an issued commerce GST invoice. Skips quietly when email is
+     * missing/invalid, mail is disabled, the PDF is unavailable, or this
+     * invoice was already emailed.
+     *
+     * @return array{success: bool, skipped: bool, message: string}
+     */
+    public function emailIssuedCommerceInvoice(StatutoryInvoice $invoice): array
+    {
+        $sourceType = StatutoryInvoiceSourceType::tryFrom((string) $invoice->source_type);
+        if ($sourceType !== StatutoryInvoiceSourceType::CommerceOrder
+            || $invoice->status !== StatutoryInvoiceStatus::Issued
+            || $invoice->document_type !== StatutoryInvoiceDocumentType::TaxInvoice) {
+            return [
+                'success' => false,
+                'skipped' => true,
+                'message' => 'Invoice is not an issued commerce tax invoice.',
+            ];
+        }
+
+        if ($this->auditTrail->hasEmailBeenSent($invoice)) {
+            return [
+                'success' => true,
+                'skipped' => true,
+                'message' => 'Invoice email was already sent.',
+            ];
+        }
+
+        $commerce = CommerceOrder::query()
+            ->where('source_id', $invoice->source_id)
+            ->orderByDesc('id')
+            ->first();
+        $supportOrder = $invoice->support_order_id !== null
+            ? Order::query()->find($invoice->support_order_id)
+            : null;
+
+        $recipient = $this->contacts->resolveEmail($commerce)
+            ?? $this->contacts->resolveEmail($supportOrder);
+        if ($recipient === null || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
+            return [
+                'success' => false,
+                'skipped' => true,
+                'message' => 'Customer email address is not available.',
+            ];
+        }
+
+        if (! $this->mailSender->isEnabled()) {
+            return [
+                'success' => false,
+                'skipped' => true,
+                'message' => 'Email delivery is disabled.',
+            ];
+        }
+
+        try {
+            $binary = $this->pdfBinary($invoice);
+        } catch (Throwable) {
+            return [
+                'success' => false,
+                'skipped' => true,
+                'message' => 'The invoice PDF is not available.',
+            ];
+        }
+
+        $result = $this->mailSender->send(
+            $recipient,
+            new StatutoryInvoiceMail(
+                (string) $invoice->invoice_number,
+                (string) ($invoice->buyer_name ?: $commerce?->customer_name ?: $supportOrder?->customer_name ?: 'Customer'),
+                $binary,
+            ),
+        );
+
+        if (! $result['success']) {
+            Log::warning('statutory_invoice.email.failed', [
+                'invoice_id' => $invoice->id,
+                'actor_id' => null,
+            ]);
+
+            return [
+                'success' => false,
+                'skipped' => false,
+                'message' => 'The invoice email could not be sent.',
+            ];
+        }
+
+        Log::info('statutory_invoice.email.sent', [
+            'invoice_id' => $invoice->id,
+            'actor_id' => null,
+        ]);
+
+        $incident = $supportOrder !== null
+            ? Incident::query()->where('order_id', $supportOrder->id)->latest('id')->first()
+            : null;
+        $this->auditTrail->recordEmailSent($incident, $invoice, null, $recipient);
+
+        return [
+            'success' => true,
+            'skipped' => false,
             'message' => 'Invoice emailed to the customer.',
         ];
     }

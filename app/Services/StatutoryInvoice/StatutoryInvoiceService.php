@@ -73,6 +73,7 @@ class StatutoryInvoiceService
         private readonly CommerceBuyerGstMintGate $commerceBuyerGstMintGate,
         private readonly CommerceOrderBuyerGstB2cConversionService $buyerGstB2cConversions,
         private readonly CommerceOrderBuyerGstVerificationService $buyerGstVerification,
+        private readonly CommerceStatutoryInvoiceAutoEmailDispatcher $commerceAutoEmail,
     ) {}
 
     public function findBySource(
@@ -328,6 +329,7 @@ class StatutoryInvoiceService
             $this->linkCommerceOrder($order, $existing);
             $this->generateDocumentSafely($existing);
             $this->queueEinvoiceIfEligible($existing);
+            $this->commerceAutoEmail->dispatchIfEligible($existing);
 
             return $existing->load(['items', 'allocation', 'document']);
         }
@@ -436,6 +438,7 @@ class StatutoryInvoiceService
         $this->buyerGstB2cConversions->attachIssuedStatutoryInvoice($order, $invoice);
         $this->generateDocumentSafely($invoice);
         $this->queueEinvoiceIfEligible($invoice);
+        $this->commerceAutoEmail->dispatchIfEligible($invoice);
 
         return $invoice->load(['items', 'allocation', 'document']);
     }

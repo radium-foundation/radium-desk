@@ -742,25 +742,33 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
         );
 
         $this->assertSame('reply', $withPdf['action']);
-        $this->assertArrayHasKey('document', $withPdf);
-        $this->assertStringContainsString('INV-QA-210', (string) $withPdf['reply']);
+        $this->assertArrayNotHasKey('document', $withPdf);
+        $this->assertStringContainsString('Reply **YES**', (string) $withPdf['reply']);
+        $this->assertStringContainsString('/login', (string) $withPdf['reply']);
 
         Http::fake([
             'graph.facebook.com/*/media' => Http::response(['id' => 'media-upload-qa210'], 200),
-            'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.INV']]], 200),
+            'graph.facebook.com/*/messages' => Http::sequence()
+                ->push(['messages' => [['id' => 'wamid.INV1']]], 200)
+                ->push(['messages' => [['id' => 'wamid.INV2']]], 200)
+                ->push(['messages' => [['id' => 'wamid.INV3']]], 200)
+                ->push(['messages' => [['id' => 'wamid.INV4']]], 200),
         ]);
 
         $inbound = $this->inboundMessage('share invoice pdf');
         $this->assertTrue(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($inbound));
 
+        $confirm = $this->inboundMessage('YES', 'wamid.INBOUND-YES');
+        $this->assertTrue(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($confirm));
+
         $this->assertDatabaseHas('whatsapp_cloud_messages', [
-            'wamid' => 'wamid.INV',
             'direction' => 'outbound',
             'message_type' => 'document',
             'is_auto_reply' => 1,
         ]);
 
         StatutoryInvoiceDocument::query()->where('invoice_id', $invoice->id)->delete();
+        Cache::flush();
         $withoutPdf = app(WhatsAppCloudQaAutoReplyService::class)->evaluate(
             'share invoice',
             'text',
