@@ -1,3 +1,12 @@
+## 4.2.297 — 2026-12-29 — Team Activity polish + WhatsApp switcher speed (P27 / P29 / PR #785)
+
+- **Team Activity:** Assignment rows show `Assigned to <Name>` via batched user preload; serial updates show `old → new` when audit payloads include serial numbers; Presence sub-header spacing so columns do not collide with Latest Event.
+- **WhatsApp Inbox:** Bounded outbound template status lookups (10-minute window, limit 25) with per-request cache; alternate-contact discovery split into indexed phone vs order queries; reuses resolved primary `Order` for the primary switcher.
+- **Frontend:** `resources/css/app.css` (Vite build on deploy).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261229T082717Z` (`<24h`, verified).
+- Rollback target: **v4.2.296** / **`b9c3f201c`**.
+
 ## 4.2.296 — 2026-12-29 — WhatsApp media auto-reader for Ira order lookup (P24 / P25 / PR #784)
 
 - **WhatsApp media:** `WhatsAppMediaOrderExtractor` reads order codes and device serials from inbound PDFs (`pdftotext`) and JPEG/PNG images (Gemini).
