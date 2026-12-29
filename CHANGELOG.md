@@ -1,3 +1,11 @@
+## 4.2.295 — 2026-12-29 — AW prior blinking red dot (P19 / PR #783)
+
+- **Ready Queue / My Work:** Replaced amber **Prior: AW-…** text pill with compact pulsing red dot (`high-priority-dot`); full prior ref remains in `title` / `aria-label` / screen-reader text.
+- **Frontend:** `resources/css/app.css` (Vite build on deploy).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261229T082717Z` (`<24h`, verified).
+- Rollback target: **v4.2.294** / **`1e941bf42`**.
+
 ## 4.2.294 — 2026-12-29 — Shiprocket delivery time + RadiumBox delivered callbacks (P17 / PR #782)
 
 - **Shiprocket tracking:** Populate `shipments.provider_delivered_at` once when `provider_track_normalized` becomes `delivered`, reading `shipment_track[].delivered_date` with safe fallbacks.
