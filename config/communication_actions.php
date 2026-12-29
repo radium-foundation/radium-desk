@@ -127,6 +127,7 @@ return [
 
         'buy_rd_service' => [
             'key' => 'buy_rd_service',
+            'enabled' => filter_var(env('COMMUNICATION_ACTION_BUY_RD_SERVICE_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
             'name' => 'Buy RD Service',
             'description' => 'Share RD Service purchase information with the customer.',
             'icon' => 'bi-bag-check',
@@ -153,6 +154,7 @@ return [
 
         'buy_product' => [
             'key' => 'buy_product',
+            'enabled' => filter_var(env('COMMUNICATION_ACTION_BUY_PRODUCT_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
             'name' => 'Buy Product',
             'description' => 'Share product purchase information with the customer.',
             'icon' => 'bi-cart',

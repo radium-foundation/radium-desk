@@ -40,27 +40,57 @@ const readJsonError = async (response, fallback) => {
     return fallback;
 };
 
+const setSelectedBankAccount = (accountId) => {
+    const select = document.getElementById('upiQrBankAccount');
+    if (select) {
+        select.value = String(accountId);
+    }
+
+    document.querySelectorAll('#upiQrBankAccountToggle [data-upi-bank-id]').forEach((button) => {
+        const isActive = button.getAttribute('data-upi-bank-id') === String(accountId);
+        button.classList.toggle('active', isActive);
+        button.classList.toggle('btn-primary', isActive);
+        button.classList.toggle('btn-outline-secondary', !isActive);
+    });
+};
+
 const populateAccounts = (accounts, defaultId) => {
     const select = document.getElementById('upiQrBankAccount');
+    const toggleHost = document.getElementById('upiQrBankAccountToggle');
     if (!select) {
         return;
     }
 
     select.innerHTML = '';
+    if (toggleHost) {
+        toggleHost.innerHTML = '';
+    }
+
     const rows = accounts ?? [];
     rows.forEach((account) => {
         const option = document.createElement('option');
         option.value = String(account.id);
         option.textContent = account.label;
-        if (String(defaultId) === String(account.id)) {
-            option.selected = true;
-        }
         select.appendChild(option);
+
+        if (!toggleHost) {
+            return;
+        }
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-outline-secondary';
+        button.setAttribute('data-upi-bank-id', String(account.id));
+        button.textContent = account.short_label || account.label;
+        button.addEventListener('click', () => {
+            setSelectedBankAccount(account.id);
+        });
+        toggleHost.appendChild(button);
     });
 
-    if (!select.value && rows.length > 0) {
+    if (rows.length > 0) {
         const fallbackId = defaultId ?? rows[0].id;
-        select.value = String(fallbackId);
+        setSelectedBankAccount(fallbackId);
     }
 };
 
@@ -353,10 +383,8 @@ const openModal = async ({ name, phone, orderId } = {}) => {
 
     const nameInput = document.getElementById('upiQrCustomerName');
     const phoneInput = document.getElementById('upiQrCustomerPhone');
-    const orderInput = document.getElementById('upiQrOrderId');
     if (nameInput) nameInput.value = name ?? '';
     if (phoneInput) phoneInput.value = normalizedPhone;
-    if (orderInput) orderInput.value = orderId ?? '';
 
     const recentEl = document.getElementById('upiQrRecentRequests');
     if (recentEl) {

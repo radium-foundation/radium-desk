@@ -4,12 +4,15 @@ namespace App\Services\Operations;
 
 use App\Data\Operations\HumanEffortOutcomeMetrics;
 use App\Enums\OperationsKpiProfile;
+use App\Enums\OutgoingEmailMessageStatus;
 use App\Enums\RemarkOrigin;
 use App\Enums\WhatsAppTemplateTriggerSource;
 use App\Models\AuditLog;
 use App\Models\BonvoiceCallEvent;
+use App\Models\OutgoingEmailMessage;
 use App\Models\Remark;
 use App\Models\User;
+use App\Models\WhatsAppCloudMessage;
 use App\Support\Dashboard\TeamActivityKpiAuditQuery;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -89,6 +92,14 @@ class SupportActivityMetricsService
             $counts[$userId]['whatsapp'] = $count;
         }
 
+        foreach ($this->manualWhatsAppInboxCounts($userIds, $dayStart) as $userId => $count) {
+            $counts[$userId]['whatsapp'] += $count;
+        }
+
+        foreach ($this->manualEmailInboxCounts($userIds, $dayStart) as $userId => $count) {
+            $counts[$userId]['emails'] += $count;
+        }
+
         foreach ($this->manualRemarkCounts($userIds, $dayStart, $remarkEvents) as $userId => $count) {
             $counts[$userId]['remarks'] = $count;
         }
@@ -113,6 +124,43 @@ class SupportActivityMetricsService
             ->whereIn('event', $events)
             ->where('created_at', '>=', $dayStart)
             ->groupBy('user_id')
+            ->pluck('aggregate', 'user_id')
+            ->map(fn (mixed $count): int => (int) $count)
+            ->all();
+    }
+
+    /**
+     * @param  list<int>  $userIds
+     * @return array<int, int>
+     */
+    private function manualWhatsAppInboxCounts(array $userIds, Carbon $dayStart): array
+    {
+        return WhatsAppCloudMessage::query()
+            ->selectRaw('sent_by_user_id as user_id, COUNT(*) as aggregate')
+            ->whereIn('sent_by_user_id', $userIds)
+            ->where('direction', 'outbound')
+            ->where('is_auto_reply', false)
+            ->where('message_type', '!=', 'template')
+            ->where('created_at', '>=', $dayStart)
+            ->groupBy('sent_by_user_id')
+            ->pluck('aggregate', 'user_id')
+            ->map(fn (mixed $count): int => (int) $count)
+            ->all();
+    }
+
+    /**
+     * @param  list<int>  $userIds
+     * @return array<int, int>
+     */
+    private function manualEmailInboxCounts(array $userIds, Carbon $dayStart): array
+    {
+        return OutgoingEmailMessage::query()
+            ->selectRaw('sent_by_user_id as user_id, COUNT(*) as aggregate')
+            ->whereIn('sent_by_user_id', $userIds)
+            ->whereNotNull('in_reply_to_incoming_email_message_id')
+            ->where('status', OutgoingEmailMessageStatus::Sent)
+            ->where('sent_at', '>=', $dayStart)
+            ->groupBy('sent_by_user_id')
             ->pluck('aggregate', 'user_id')
             ->map(fn (mixed $count): int => (int) $count)
             ->all();

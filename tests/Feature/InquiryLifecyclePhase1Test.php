@@ -248,7 +248,7 @@ class InquiryLifecyclePhase1Test extends TestCase
         );
     }
 
-    public function test_product_order_retains_commercial_purchase_actions_in_menu_presenter_and_drawer(): void
+    public function test_product_order_hides_disabled_buy_actions_from_menu_by_default(): void
     {
         $agent = User::factory()->create();
         $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
@@ -291,16 +291,16 @@ class InquiryLifecyclePhase1Test extends TestCase
                 ->menuItems($incident->fresh(['order.deviceModel']), $agent),
         )->pluck('key')->all();
 
-        $this->assertContains('buy_rd_service', $menuKeys);
-        $this->assertContains('buy_product', $menuKeys);
+        $this->assertNotContains('buy_rd_service', $menuKeys);
+        $this->assertNotContains('buy_product', $menuKeys);
 
         $statusKeys = collect(
             app(Customer360CommunicationActionStatusPresenter::class)
                 ->forIncident($incident->fresh(['order.deviceModel']), $agent),
         )->pluck('key')->all();
 
-        $this->assertContains('buy_rd_service', $statusKeys);
-        $this->assertContains('buy_product', $statusKeys);
+        $this->assertNotContains('buy_rd_service', $statusKeys);
+        $this->assertNotContains('buy_product', $statusKeys);
 
         $drawerData = app(Customer360Service::class)->drawerData($incident->fresh(['order.deviceModel']));
         $this->assertSame('MFS 110', $drawerData['device']['product_name'] ?? null);
@@ -308,8 +308,8 @@ class InquiryLifecyclePhase1Test extends TestCase
         $this->actingAs($agent)
             ->get(route('dashboard.service-cases.customer-360', $incident))
             ->assertOk()
-            ->assertSee('data-workspace-communication-action-key="buy_rd_service"', false)
-            ->assertSee('data-workspace-communication-action-key="buy_product"', false);
+            ->assertDontSee('data-workspace-communication-action-key="buy_rd_service"', false)
+            ->assertDontSee('data-workspace-communication-action-key="buy_product"', false);
     }
 
     public function test_inquiry_omits_commercial_purchase_actions_from_eligibility_menu_and_drawer_payload(): void

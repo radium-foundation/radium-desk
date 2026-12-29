@@ -58,6 +58,7 @@ final class Customer360CommunicationActionStatusPresenter implements ProvidesCon
 
         return $this->registry
             ->all()
+            ->reject(fn ($definition): bool => ! $definition->enabled)
             ->reject(fn ($definition): bool => InquiryCommercialPurchaseActionPolicy::hidesFromCustomerSurfaces($incident, $definition->key))
             ->map(fn ($definition): array => $this->presentAction(
                 incident: $incident,

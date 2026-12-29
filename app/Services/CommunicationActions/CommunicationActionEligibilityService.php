@@ -59,6 +59,10 @@ class CommunicationActionEligibilityService
             return 'You must be signed in to use this action.';
         }
 
+        if (! $definition->enabled) {
+            return 'This communication action is not available.';
+        }
+
         if ($definition->executionMode !== CommunicationActionExecutionMode::Manual) {
             return 'This action is not available for manual execution.';
         }
@@ -138,6 +142,7 @@ class CommunicationActionEligibilityService
 
         return $this->registry
             ->all()
+            ->reject(fn (CommunicationActionDefinition $definition): bool => ! $definition->enabled)
             ->reject(fn (CommunicationActionDefinition $definition): bool => InquiryCommercialPurchaseActionPolicy::hidesFromCustomerSurfaces(
                 $incident,
                 $definition->key,
