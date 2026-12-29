@@ -62,6 +62,9 @@ class WhatsAppCloudQaAutoReplyService
         private readonly InboxReplyLanguageDetector $languageDetector,
         private readonly WhatsAppQaCustomerContextResolver $customerContextResolver,
         private readonly ShortLinkService $shortLinkService,
+        private readonly WhatsAppIraInvoiceOfferService $invoiceOfferService,
+        private readonly WhatsAppIraOrderLookupService $orderLookupService,
+        private readonly WhatsAppIraPhoneOwnership $phoneOwnership,
     ) {}
 
     /**
@@ -94,10 +97,38 @@ class WhatsAppCloudQaAutoReplyService
 
         $normalizedBody = $this->normalizeText($body);
 
+        if ($waId !== null && trim($waId) !== ''
+            && $this->invoiceOfferService->hasActiveOffer($waId)
+            && $this->invoiceOfferService->isShortConfirmation($normalizedBody)) {
+            return $this->applyShortLinksToResult([
+                'action' => 'reply',
+                'reason' => 'invoice_offer_confirmed',
+                'reply' => 'Sharing your GST invoice PDF here.',
+                'pending_invoice_send' => true,
+            ]);
+        }
+
         if ($segment === 'existing_customer' && $this->containsSensitiveKeyword($normalizedBody)) {
             return $this->applyShortLinksToResult([
                 'action' => 'handoff',
                 'reason' => 'sensitive_keyword',
+                'reply' => $handoffText,
+            ]);
+        }
+
+        if ($waId !== null && trim($waId) !== '' && $this->invoiceOfferService->isInvoiceRequest($normalizedBody)) {
+            $offer = $this->invoiceOfferService->offerForSender($waId);
+            if ($offer !== null) {
+                return $this->applyShortLinksToResult([
+                    'action' => 'reply',
+                    'reason' => 'invoice_offer',
+                    'reply' => $offer['reply'],
+                ]);
+            }
+
+            return $this->applyShortLinksToResult([
+                'action' => 'handoff',
+                'reason' => 'invoice_unverified',
                 'reply' => $handoffText,
             ]);
         }
@@ -109,6 +140,17 @@ class WhatsAppCloudQaAutoReplyService
                 'reason' => 'vague_greeting',
                 'reply' => $this->vagueGreetingReplyForBody($body, $normalizedBody, $waId, $contactName),
             ]);
+        }
+
+        if ($waId !== null && trim($waId) !== '') {
+            $orderLookup = $this->orderLookupService->lookup($body, $normalizedBody, $waId);
+            if ($orderLookup !== null) {
+                return $this->applyShortLinksToResult([
+                    'action' => 'reply',
+                    'reason' => 'deterministic_order_lookup',
+                    'reply' => $orderLookup['reply'],
+                ]);
+            }
         }
 
         $matchedRule = $this->matchApprovedRule($body, $normalizedBody, $segment, $onlyApproved);
@@ -129,6 +171,17 @@ class WhatsAppCloudQaAutoReplyService
 
         $dynamic = $this->resolveDynamicRuleReply($matchedRule, $body, $segment, $waId);
         if ($dynamic === null) {
+            if ($waId !== null && trim($waId) !== '') {
+                $orderLookup = $this->orderLookupService->lookup($body, $normalizedBody, $waId);
+                if ($orderLookup !== null) {
+                    return $this->applyShortLinksToResult([
+                        'action' => 'reply',
+                        'reason' => 'deterministic_order_lookup',
+                        'reply' => $orderLookup['reply'],
+                    ]);
+                }
+            }
+
             return $this->applyShortLinksToResult([
                 'action' => 'handoff',
                 'reason' => 'dynamic_context_unavailable',
@@ -207,6 +260,11 @@ class WhatsAppCloudQaAutoReplyService
         }
 
         $bodyForMatching = $this->combineRecentInboundText($message);
+        $currentBody = trim((string) ($message->body ?? ''));
+        if ($this->invoiceOfferService->hasActiveOffer((string) $message->wa_id)
+            && $this->invoiceOfferService->isShortConfirmation($this->normalizeText($currentBody))) {
+            $bodyForMatching = $currentBody;
+        }
 
         $result = $this->evaluate(
             $bodyForMatching,
@@ -229,26 +287,64 @@ class WhatsAppCloudQaAutoReplyService
         }
 
         $client = app(WhatsAppCloudClient::class);
-        $document = $result['document'] ?? null;
-        if (is_array($document) && filled($document['binary'] ?? null)) {
-            $caption = (string) ($document['caption'] ?? ($result['reply'] ?? ''));
-            $client->sendMedia(
-                (string) $message->wa_id,
-                'document',
-                (string) $document['binary'],
-                (string) ($document['mime'] ?? 'application/pdf'),
-                (string) ($document['filename'] ?? 'invoice.pdf'),
-                caption: $caption !== '' ? $caption : null,
-                isAutoReply: true,
-                preserveWaId: true,
-            );
-        } elseif (filled($result['reply'] ?? null)) {
-            $client->sendText(
-                $message->wa_id,
-                (string) $result['reply'],
-                isAutoReply: true,
-                preserveWaId: true,
-            );
+
+        if (($result['pending_invoice_send'] ?? false) === true) {
+            $consumed = $this->invoiceOfferService->consumeOfferAndBuildDocuments((string) $message->wa_id);
+            if ($consumed === null) {
+                return false;
+            }
+            $result['reply'] = $consumed['reply'];
+            $result['documents'] = $consumed['documents'];
+        }
+
+        $documents = $result['documents'] ?? null;
+        if (is_array($documents) && $documents !== []) {
+            if (filled($result['reply'] ?? null)) {
+                $client->sendText(
+                    $message->wa_id,
+                    (string) $result['reply'],
+                    isAutoReply: true,
+                    preserveWaId: true,
+                );
+            }
+            foreach ($documents as $document) {
+                if (! is_array($document) || ! filled($document['binary'] ?? null)) {
+                    continue;
+                }
+                $caption = (string) ($document['caption'] ?? '');
+                $client->sendMedia(
+                    (string) $message->wa_id,
+                    'document',
+                    (string) $document['binary'],
+                    (string) ($document['mime'] ?? 'application/pdf'),
+                    (string) ($document['filename'] ?? 'invoice.pdf'),
+                    caption: $caption !== '' ? $caption : null,
+                    isAutoReply: true,
+                    preserveWaId: true,
+                );
+            }
+        } else {
+            $document = $result['document'] ?? null;
+            if (is_array($document) && filled($document['binary'] ?? null)) {
+                $caption = (string) ($document['caption'] ?? ($result['reply'] ?? ''));
+                $client->sendMedia(
+                    (string) $message->wa_id,
+                    'document',
+                    (string) $document['binary'],
+                    (string) ($document['mime'] ?? 'application/pdf'),
+                    (string) ($document['filename'] ?? 'invoice.pdf'),
+                    caption: $caption !== '' ? $caption : null,
+                    isAutoReply: true,
+                    preserveWaId: true,
+                );
+            } elseif (filled($result['reply'] ?? null)) {
+                $client->sendText(
+                    $message->wa_id,
+                    (string) $result['reply'],
+                    isAutoReply: true,
+                    preserveWaId: true,
+                );
+            }
         }
 
         if (isset($result['rule']) && $result['rule'] instanceof WhatsAppAutoReplyRule) {
@@ -276,7 +372,8 @@ class WhatsAppCloudQaAutoReplyService
             ->exists()
             || CommerceOrder::query()
                 ->whereIn('customer_phone', $variants)
-                ->exists();
+                ->exists()
+            || $this->phoneOwnership->contactIsLinkedCustomer((string) $message->wa_id);
 
         return $exists ? 'existing_customer' : 'non_customer';
     }

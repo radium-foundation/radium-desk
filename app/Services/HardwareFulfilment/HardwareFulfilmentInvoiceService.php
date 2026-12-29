@@ -15,6 +15,7 @@ use App\Services\StatutoryInvoice\CommerceBuyerGstMintGate;
 use App\Services\StatutoryInvoice\CommerceOrderBillToResolver;
 use App\Services\StatutoryInvoice\CommerceOrderBuyerGstB2cConversionService;
 use App\Services\StatutoryInvoice\CommerceStatutoryBuyerGstinForMint;
+use App\Services\StatutoryInvoice\CommerceStatutoryInvoiceAutoEmailDispatcher;
 use App\Services\StatutoryInvoice\Data\StatutoryInvoiceLineDraft;
 use App\Services\StatutoryInvoice\Data\StatutoryInvoiceMintRequest;
 use App\Services\StatutoryInvoice\StatutoryDocumentService;
@@ -41,6 +42,7 @@ class HardwareFulfilmentInvoiceService
         private readonly CommerceBuyerGstMintGate $commerceBuyerGstMintGate,
         private readonly CommerceStatutoryBuyerGstinForMint $commerceBuyerGstinForMint,
         private readonly CommerceOrderBuyerGstB2cConversionService $buyerGstB2cConversions,
+        private readonly CommerceStatutoryInvoiceAutoEmailDispatcher $commerceAutoEmail,
     ) {}
 
     public function issueInvoice(HardwareFulfilment $fulfilment, ?User $actor = null): StatutoryInvoice
@@ -121,6 +123,8 @@ class HardwareFulfilmentInvoiceService
                 'message' => $exception->getMessage(),
             ]);
         }
+
+        $this->commerceAutoEmail->dispatchIfEligible($invoice);
 
         return $invoice->load(['items', 'allocation', 'document']);
     }
