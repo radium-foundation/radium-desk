@@ -1,3 +1,13 @@
+## 4.2.291 — 2026-12-29 — AW-* Ready Queue re-entry with amber badge (P5 / P6 / PR #778)
+
+- **Already-whitelisted (`AW-*`) refs:** Unlocked open cases re-enter Ready Queue / My Work with amber **Prior: AW-…** badge; untouched `AW-*` cases stay **Completed**.
+- **RD operators:** Auto-unlock on RD assign and explicit **Unlock for Fresh RD** (admin / operations_admin / superadmin); audit `service_case.aw_unlocked_for_rd`.
+- **Ref re-entry:** Admin/RD can replace an unlocked `AW-*` OEM ref with a real ref; strict lock for non-unlocked `AW-*`.
+- **Frontend:** Amber pill in `resources/css/app.css` (Vite build on deploy).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261228T083004Z` (`<24h`, verified).
+- Rollback target: **v4.2.290** / **`07efc2db3`**.
+
 ## 4.2.290 — 2026-12-29 — Customer 360 refund method & payout ref clarity (P2 / P3 / PR #777)
 
 - **Refund presentation:** Agent-facing method labels (OPM vs Radium Money), sanitized payout/wallet execution refs, and partial-refund deduction hints on `RefundRequest`.
