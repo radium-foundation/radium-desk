@@ -1,3 +1,13 @@
+## 4.2.298 — 2026-12-29 — Real WA/Email Customer Touches + compact UPI QR + disable deleted buy templates (P31 / P32 / PR #786)
+
+- **Team Activity:** Customer Touches now include batched manual WhatsApp Cloud inbox replies and email inbox replies alongside existing audit-based effort events (templates not double-counted).
+- **Send UPI QR:** Compact modal; bank segmented toggle; Order ID field removed from UI (backend `order_id` still optional).
+- **Communication actions:** `buy_rd_service` / `buy_product` default disabled (deleted Meta templates); set `INTERAKT_TEMPLATE_BUY_RD_SERVICE_ENABLED=false` and `INTERAKT_TEMPLATE_BUY_PRODUCT_ENABLED=false` on production `.env`.
+- **Frontend:** `resources/css/app.css`, `upi-qr-sender.js` (Vite build on deploy).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261229T082717Z` (`<24h`, verified).
+- Rollback target: **v4.2.297** / **`13a530e76`**.
+
 ## 4.2.297 — 2026-12-29 — Team Activity polish + WhatsApp switcher speed (P27 / P29 / PR #785)
 
 - **Team Activity:** Assignment rows show `Assigned to <Name>` via batched user preload; serial updates show `old → new` when audit payloads include serial numbers; Presence sub-header spacing so columns do not collide with Latest Event.
