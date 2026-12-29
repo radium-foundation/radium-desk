@@ -5,10 +5,10 @@ namespace App\Services\WhatsAppCloud;
 use App\Models\CommerceOrder;
 use App\Models\Order;
 use App\Models\WhatsAppAutoReplyRule;
-use App\Services\ShortLinks\ShortLinkService;
 use App\Models\WhatsAppCloudContact;
 use App\Models\WhatsAppCloudMessage;
 use App\Services\Inbox\InboxReplyLanguageDetector;
+use App\Services\ShortLinks\ShortLinkService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
@@ -62,6 +62,7 @@ class WhatsAppCloudQaAutoReplyService
         private readonly InboxReplyLanguageDetector $languageDetector,
         private readonly WhatsAppQaCustomerContextResolver $customerContextResolver,
         private readonly ShortLinkService $shortLinkService,
+        private readonly WhatsAppAutoReplyUrlAllowlist $autoReplyUrlAllowlist,
         private readonly WhatsAppIraInvoiceOfferService $invoiceOfferService,
         private readonly WhatsAppIraOrderLookupService $orderLookupService,
         private readonly WhatsAppIraPhoneOwnership $phoneOwnership,
@@ -805,10 +806,13 @@ class WhatsAppCloudQaAutoReplyService
      */
     private function applyShortLinksToResult(array $result): array
     {
+        $onlyApproved = fn (string $url): bool => $this->autoReplyUrlAllowlist->isUrlApproved($url);
+
         if (filled($result['reply'] ?? null)) {
             $result['reply'] = $this->shortLinkService->shortenUrlsInText(
                 (string) $result['reply'],
                 source: 'whatsapp_qa_auto_reply',
+                shouldShortenUrl: $onlyApproved,
             );
         }
 
@@ -816,6 +820,7 @@ class WhatsAppCloudQaAutoReplyService
             $result['document']['caption'] = $this->shortLinkService->shortenUrlsInText(
                 (string) $result['document']['caption'],
                 source: 'whatsapp_qa_auto_reply',
+                shouldShortenUrl: $onlyApproved,
             );
         }
 

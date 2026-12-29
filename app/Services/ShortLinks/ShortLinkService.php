@@ -161,8 +161,11 @@ class ShortLinkService
             ->first();
     }
 
-    public function shortenUrlsInText(string $text, string $source = 'whatsapp_auto_reply'): string
-    {
+    public function shortenUrlsInText(
+        string $text,
+        string $source = 'whatsapp_auto_reply',
+        ?callable $shouldShortenUrl = null,
+    ): string {
         if (! $this->enabled()) {
             return $text;
         }
@@ -171,7 +174,7 @@ class ShortLinkService
 
         return (string) preg_replace_callback(
             $pattern,
-            function (array $matches) use ($source): string {
+            function (array $matches) use ($source, $shouldShortenUrl): string {
                 $raw = $matches[0];
                 $url = $raw;
                 $trailing = '';
@@ -181,6 +184,10 @@ class ShortLinkService
                 }
 
                 if ($url === '') {
+                    return $raw;
+                }
+
+                if ($shouldShortenUrl !== null && ! $shouldShortenUrl($url)) {
                     return $raw;
                 }
 

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\WhatsAppAutoReplyRule;
+use App\Services\AuditLogService;
 use App\Services\WhatsAppCloud\WhatsAppAutoReplyUnmatchedQueryService;
+use App\Services\WhatsAppCloud\WhatsAppAutoReplyUrlAllowlist;
 use App\Services\WhatsAppCloud\WhatsAppCloudQaAutoReplyService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +20,11 @@ class WhatsAppAutoReplyRuleController extends Controller
      * @var list<string>
      */
     private const AFTER_REPLY_ACTIONS = ['wait_for_customer', 'ask_follow_up', 'hand_off_to_human'];
+
+    public function __construct(
+        private readonly AuditLogService $auditLogService,
+        private readonly WhatsAppAutoReplyUrlAllowlist $autoReplyUrlAllowlist,
+    ) {}
 
     public function index(Request $request, WhatsAppAutoReplyUnmatchedQueryService $unmatchedService): View
     {
@@ -55,7 +62,15 @@ class WhatsAppAutoReplyRuleController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validatedRulePayload($request);
-        WhatsAppAutoReplyRule::query()->create($data);
+        $rule = WhatsAppAutoReplyRule::query()->create($data);
+
+        $this->auditLogService->log(
+            userId: $request->user()?->id,
+            event: 'whatsapp_auto_reply_rule.created',
+            auditable: $rule,
+            newValues: $this->auditSnapshot($rule),
+            request: $request,
+        );
 
         return redirect()
             ->route('whatsapp-cloud.auto-replies.index')
@@ -64,16 +79,34 @@ class WhatsAppAutoReplyRuleController extends Controller
 
     public function update(Request $request, WhatsAppAutoReplyRule $rule): RedirectResponse
     {
+        $oldValues = $this->auditSnapshot($rule);
         $data = $this->validatedRulePayload($request);
         $rule->fill($data)->save();
+
+        $this->auditLogService->log(
+            userId: $request->user()?->id,
+            event: 'whatsapp_auto_reply_rule.updated',
+            auditable: $rule,
+            oldValues: $oldValues,
+            newValues: $this->auditSnapshot($rule),
+            request: $request,
+        );
 
         return redirect()
             ->route('whatsapp-cloud.auto-replies.index')
             ->with('status', 'Auto-reply rule updated.');
     }
 
-    public function destroy(WhatsAppAutoReplyRule $rule): RedirectResponse
+    public function destroy(Request $request, WhatsAppAutoReplyRule $rule): RedirectResponse
     {
+        $this->auditLogService->log(
+            userId: $request->user()?->id,
+            event: 'whatsapp_auto_reply_rule.deleted',
+            auditable: $rule,
+            oldValues: $this->auditSnapshot($rule),
+            request: $request,
+        );
+
         $rule->delete();
 
         return redirect()
@@ -84,12 +117,22 @@ class WhatsAppAutoReplyRuleController extends Controller
     public function toggleApproval(Request $request, WhatsAppAutoReplyRule $rule): RedirectResponse
     {
         $approve = ! $rule->is_approved;
+        $oldValues = ['is_approved' => $rule->is_approved];
 
         $rule->forceFill([
             'is_approved' => $approve,
             'approved_by' => $approve ? $request->user()?->id : null,
             'approved_at' => $approve ? now() : null,
         ])->save();
+
+        $this->auditLogService->log(
+            userId: $request->user()?->id,
+            event: 'whatsapp_auto_reply_rule.approval_toggled',
+            auditable: $rule,
+            oldValues: $oldValues,
+            newValues: ['is_approved' => $rule->is_approved],
+            request: $request,
+        );
 
         return redirect()
             ->route('whatsapp-cloud.auto-replies.index')
@@ -195,6 +238,11 @@ class WhatsAppAutoReplyRuleController extends Controller
             'team_notes' => ['nullable', 'string', 'max:10000'],
         ]);
 
+        $this->autoReplyUrlAllowlist->assertRepliesOnlyApprovedUrls(
+            $validated['reply_en'],
+            $validated['reply_hi'] ?? null,
+        );
+
         return [
             'code' => $validated['code'],
             'phase' => $validated['phase'],
@@ -224,5 +272,18 @@ class WhatsAppAutoReplyRuleController extends Controller
         }
 
         return array_values(array_unique($phrases));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function auditSnapshot(WhatsAppAutoReplyRule $rule): array
+    {
+        return [
+            'reply_en' => $rule->reply_en,
+            'reply_hi' => $rule->reply_hi,
+            'trigger_phrases' => $rule->trigger_phrases,
+            'is_approved' => $rule->is_approved,
+        ];
     }
 }
