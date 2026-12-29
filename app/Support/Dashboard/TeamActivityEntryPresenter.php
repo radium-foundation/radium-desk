@@ -5,13 +5,65 @@ namespace App\Support\Dashboard;
 use App\Data\RecentActivityItem;
 use App\Data\TeamActivityEntry;
 use App\Models\AuditLog;
+use App\Models\User;
 use Illuminate\Support\Str;
 
 class TeamActivityEntryPresenter
 {
+    /** @var array<int, string|null> */
+    private array $assigneeNamesByUserId = [];
+
     public function __construct(
         private readonly TeamActivityLabelFormatter $labelFormatter,
     ) {}
+
+    /**
+     * @param  iterable<int, AuditLog>  $audits
+     */
+    public function preloadAssigneeNamesForAudits(iterable $audits): void
+    {
+        $ids = [];
+
+        foreach ($audits as $audit) {
+            if (! $audit instanceof AuditLog) {
+                continue;
+            }
+
+            if (! in_array($audit->event, ['service_case.assigned', 'service_case.reassigned'], true)) {
+                continue;
+            }
+
+            $newValues = is_array($audit->new_values) ? $audit->new_values : [];
+
+            if (filled($newValues['assigned_to_user_id'] ?? null)) {
+                $ids[] = (int) $newValues['assigned_to_user_id'];
+            }
+        }
+
+        $ids = array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
+
+        if ($ids === []) {
+            return;
+        }
+
+        $missing = array_values(array_filter(
+            $ids,
+            fn (int $id): bool => ! array_key_exists($id, $this->assigneeNamesByUserId),
+        ));
+
+        if ($missing === []) {
+            return;
+        }
+
+        $names = User::query()
+            ->whereIn('id', $missing)
+            ->pluck('name', 'id');
+
+        foreach ($missing as $id) {
+            $name = $names[$id] ?? null;
+            $this->assigneeNamesByUserId[$id] = is_string($name) && $name !== '' ? $name : null;
+        }
+    }
 
     /**
      * @param  array<int, RecentActivityItem>  $itemsByAuditId
@@ -57,9 +109,8 @@ class TeamActivityEntryPresenter
             'service_case.status_changed' => filled($newValues['status'] ?? null)
                 ? 'Status → '.(string) $newValues['status']
                 : null,
-            'service_case.assigned', 'service_case.reassigned' => filled($newValues['assigned_to_user_id'] ?? null)
-                ? 'Assigned to user #'.(int) $newValues['assigned_to_user_id']
-                : null,
+            'service_case.assigned', 'service_case.reassigned' => $this->assignmentDescription($newValues),
+            'serial.assigned', 'serial.corrected_by_ira' => $this->serialUpdateDescription($oldValues, $newValues, $item),
             'whatsapp.template_sent' => filled($newValues['template_key'] ?? null)
                 ? 'Template: '.(string) $newValues['template_key']
                 : null,
@@ -84,5 +135,48 @@ class TeamActivityEntryPresenter
         }
 
         return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $newValues
+     */
+    private function assignmentDescription(array $newValues): ?string
+    {
+        if (! filled($newValues['assigned_to_user_id'] ?? null)) {
+            return null;
+        }
+
+        $userId = (int) $newValues['assigned_to_user_id'];
+        $name = $this->assigneeNamesByUserId[$userId] ?? null;
+
+        if (is_string($name) && $name !== '') {
+            return 'Assigned to '.$name;
+        }
+
+        return 'Assigned to user #'.$userId;
+    }
+
+    /**
+     * @param  array<string, mixed>  $oldValues
+     * @param  array<string, mixed>  $newValues
+     */
+    private function serialUpdateDescription(array $oldValues, array $newValues, RecentActivityItem $item): ?string
+    {
+        $newSerial = filled($newValues['serial_number'] ?? null)
+            ? trim((string) $newValues['serial_number'])
+            : '';
+        $oldSerial = filled($oldValues['serial_number'] ?? null)
+            ? trim((string) $oldValues['serial_number'])
+            : '';
+
+        if ($newSerial !== '' && $oldSerial !== '' && $oldSerial !== $newSerial) {
+            return $oldSerial.' → '.$newSerial;
+        }
+
+        if ($newSerial !== '') {
+            return 'Serial: '.$newSerial;
+        }
+
+        return filled($item->customerName) ? (string) $item->customerName : null;
     }
 }

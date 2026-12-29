@@ -12,7 +12,6 @@ use App\Support\Dashboard\RecentActivityPresenter;
 use App\Support\Dashboard\TeamActivityEntryPresenter;
 use App\Support\Dashboard\TeamActivityKpiAuditQuery;
 use App\Support\Dashboard\TeamActivityWorkforceStatus;
-use Illuminate\Support\Collection;
 
 class TeamActivityIraMemberBuilder
 {
@@ -48,6 +47,12 @@ class TeamActivityIraMemberBuilder
                 ->presentItemsById(collect([$latestAudit]))
                 ->all();
         }
+
+        $assigneePreloadAudits = $latestAudit instanceof AuditLog ? [$latestAudit] : [];
+        if ($expanded) {
+            $assigneePreloadAudits = array_merge($assigneePreloadAudits, $this->todayCountedAuditsForPresentation());
+        }
+        $this->entryPresenter->preloadAssigneeNamesForAudits($assigneePreloadAudits);
 
         $history = [];
 

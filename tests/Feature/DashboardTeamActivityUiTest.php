@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Enums\CompanyHolidayType;
 use App\Enums\IncidentSource;
 use App\Enums\LeaveRequestStatus;
 use App\Enums\TeamAvailabilityStatus;
 use App\Enums\WorkSessionEndReason;
 use App\Models\AuditLog;
+use App\Models\CompanyHoliday;
 use App\Models\Incident;
 use App\Models\LeaveRequest;
 use App\Models\Order;
@@ -15,6 +17,7 @@ use App\Models\User;
 use App\Models\WorkSession;
 use App\Services\Dashboard\TeamActivityPanelService;
 use App\Services\IncidentReferenceService;
+use App\Services\Operations\AttendanceRegisterService;
 use App\Services\Operations\PresenceEngineService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -263,9 +266,9 @@ class DashboardTeamActivityUiTest extends TestCase
             'session_duration_seconds' => 5400,
         ]);
 
-        app(\App\Services\Operations\AttendanceRegisterService::class)
+        app(AttendanceRegisterService::class)
             ->refreshDay($late, now()->startOfDay(), now());
-        app(\App\Services\Operations\AttendanceRegisterService::class)
+        app(AttendanceRegisterService::class)
             ->refreshDay($onTime, now()->startOfDay(), now());
 
         $panel = app(TeamActivityPanelService::class)->build();
@@ -316,9 +319,9 @@ class DashboardTeamActivityUiTest extends TestCase
             ->where('user_id', $weeklyOff->id)
             ->update(['weekly_off_days' => [now()->dayOfWeek]]);
 
-        app(\App\Services\Operations\AttendanceRegisterService::class)
+        app(AttendanceRegisterService::class)
             ->refreshDay($onLeave, now()->startOfDay(), now());
-        app(\App\Services\Operations\AttendanceRegisterService::class)
+        app(AttendanceRegisterService::class)
             ->refreshDay($weeklyOff, now()->startOfDay(), now());
 
         $html = $this->panelHtml($viewer);
@@ -342,13 +345,13 @@ class DashboardTeamActivityUiTest extends TestCase
         $viewer = $this->supervisor();
         $agent = $this->createAgent('Holiday Agent');
 
-        \App\Models\CompanyHoliday::query()->create([
+        CompanyHoliday::query()->create([
             'holiday_date' => now()->toDateString(),
             'name' => 'Independence Day',
-            'type' => \App\Enums\CompanyHolidayType::Company,
+            'type' => CompanyHolidayType::Company,
         ]);
 
-        app(\App\Services\Operations\AttendanceRegisterService::class)
+        app(AttendanceRegisterService::class)
             ->refreshDay($agent, now()->startOfDay(), now());
 
         $html = $this->panelHtml($viewer);
@@ -369,6 +372,9 @@ class DashboardTeamActivityUiTest extends TestCase
         $this->assertStringContainsString('team-activity-presence-layout', $html);
         $this->assertStringContainsString('team-activity-presence-metrics', $html);
         $this->assertStringContainsString('team-activity-presence-header', $html);
+        $this->assertStringContainsString('team-activity-presence-head', $html);
+        $this->assertStringContainsString('>Current<', $html);
+        $this->assertStringContainsString('>Sessions<', $html);
         $this->assertStringContainsString('team-activity-presence-legend-trigger', $html);
         $this->assertStringContainsString('aria-label="Presence status legend"', $html);
         $this->assertStringContainsString('Presence legend', $html);
@@ -436,15 +442,17 @@ class DashboardTeamActivityUiTest extends TestCase
         return $user->fresh(['workSchedule', 'roles']);
     }
 
-    private function createAssignmentAudit(User $agent): void
+    private function createAssignmentAudit(User $agent, ?User $assignee = null): void
     {
         [$incident] = $this->createIncident($agent);
+        $assignee ??= $agent;
 
         AuditLog::query()->create([
             'user_id' => $agent->id,
             'event' => 'service_case.assigned',
             'auditable_type' => $incident->getMorphClass(),
             'auditable_id' => $incident->id,
+            'new_values' => ['assigned_to_user_id' => $assignee->id],
             'created_at' => now(),
         ]);
     }
