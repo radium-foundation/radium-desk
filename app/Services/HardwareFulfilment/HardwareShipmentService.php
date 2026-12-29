@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\HardwareFulfilment\Data\HardwareAwbReconcileOutcome;
 use App\Services\HardwareFulfilment\Data\HardwareCourierReassignmentReconcileOutcome;
 use App\Services\HardwareFulfilment\Data\HardwareProviderCourierReassignOutcome;
+use App\Services\Notifications\OperationalAlertHooks;
 use App\Services\Shipping\Data\ShiprocketAwbResult;
 use App\Services\Shipping\Data\ShiprocketCourierOptionsRequest;
 use App\Services\Shipping\Data\ShiprocketCreateOrderResult;
@@ -676,13 +677,13 @@ class HardwareShipmentService
                 ])->save();
 
                 try {
-                    app(\App\Services\Notifications\OperationalAlertHooks::class)->shiprocketException(
+                    app(OperationalAlertHooks::class)->shiprocketException(
                         $shipment->fresh() ?? $shipment,
                         'awb_failed',
                         $message,
                         $actor,
                     );
-                } catch (\Throwable) {
+                } catch (Throwable) {
                     // Best-effort alert only.
                 }
 
@@ -1024,6 +1025,8 @@ class HardwareShipmentService
         $previousCourierName = $shipment->courier_name;
         $previousLabelUrl = $shipment->label_url;
 
+        $previousNormalized = $shipment->provider_track_normalized;
+
         $shipment->forceFill([
             'status' => ShipmentStatus::AwbAssigned,
             'awb' => $newAwb,
@@ -1069,6 +1072,8 @@ class HardwareShipmentService
             ],
         ]);
 
+        app(ShipmentProviderTrackPersister::class)->recordDelivery($shipment, $postTrack, $previousNormalized);
+
         return true;
     }
 
@@ -1094,6 +1099,8 @@ class HardwareShipmentService
 
         $track = $this->providerTrackForAwb($newAwb, $shipment);
         $normalized = ShiprocketTrackingNormalizer::normalize($track);
+
+        $previousNormalized = $shipment->provider_track_normalized;
 
         $shipment->forceFill([
             'status' => ShipmentStatus::AwbAssigned,
@@ -1140,6 +1147,8 @@ class HardwareShipmentService
                 'provider_track_normalized' => $normalized['normalized']->value,
             ],
         ]);
+
+        app(ShipmentProviderTrackPersister::class)->recordDelivery($shipment, $track, $previousNormalized);
     }
 
     private function providerTrackForAwb(string $awb, ?Shipment $shipment = null): ShiprocketTrackResult
@@ -1449,12 +1458,12 @@ class HardwareShipmentService
         ])->save();
 
         try {
-            app(\App\Services\Notifications\OperationalAlertHooks::class)->shiprocketException(
+            app(OperationalAlertHooks::class)->shiprocketException(
                 $shipment->fresh() ?? $shipment,
                 'awb_failed',
                 $message,
             );
-        } catch (\Throwable) {
+        } catch (Throwable) {
             // Best-effort alert only.
         }
     }

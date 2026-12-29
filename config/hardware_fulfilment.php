@@ -215,8 +215,10 @@ return [
     ],
 
     /*
-    | Desk → radiumbox.com fulfilment callback. Default off. Empty URL/secret
-    | means the worker must not call HTTP. Do not copy Admin/Box secrets.
+    | Desk → radiumbox.com fulfilment callback. Default off. The HTTP gateway is
+    | bound only when enabled is true and both URL and secret are set. The URL is
+    | the storefront origin or its full /api/desk/fulfilment-status endpoint.
+    | The secret must equal the storefront's DESK_CALLBACK_SECRET.
     */
     'callback' => [
         'enabled' => filter_var(env('HARDWARE_FULFILMENT_CALLBACK_ENABLED', false), FILTER_VALIDATE_BOOLEAN),

@@ -4,6 +4,7 @@ namespace App\Services\HardwareFulfilment;
 
 use App\Contracts\HardwareFulfilment\BoxFulfilmentCallbackGateway;
 use App\Enums\HardwareFulfilmentState;
+use App\Enums\StatutoryInvoiceChannel;
 use App\Models\HardwareFulfilment;
 use App\Models\OutboxEvent;
 use App\Services\HardwareFulfilment\Data\HardwareFulfilmentCallbackRequest;
@@ -45,6 +46,12 @@ class HardwareFulfilmentCallbackProcessor
         }
 
         if (! $isolated && ! $this->deliveryEnabled()) {
+            return;
+        }
+
+        // The storefront only accepts its own channel; other channels' fulfilments stay in Desk.
+        $channel = trim((string) ($payload['channel'] ?? ''));
+        if (! $isolated && $channel !== '' && $channel !== StatutoryInvoiceChannel::RadiumBoxCom->value) {
             return;
         }
 
