@@ -1,3 +1,12 @@
+## 4.2.296 — 2026-12-29 — WhatsApp media auto-reader for Ira order lookup (P24 / P25 / PR #784)
+
+- **WhatsApp media:** `WhatsAppMediaOrderExtractor` reads order codes and device serials from inbound PDFs (`pdftotext`) and JPEG/PNG images (Gemini).
+- **Ira:** Reuses the existing verified order lookup reply and takeover guards; unmatched or ambiguous media gets no lookup reply.
+- **Config:** `WHATSAPP_MEDIA_AUTO_READ_ENABLED` (default `false`), enabled in production with `gemini-3.5-flash-lite`.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261229T082717Z` (`<24h`, verified).
+- Rollback target: **v4.2.295** / **`35986ea44`**.
+
 ## 4.2.295 — 2026-12-29 — AW prior blinking red dot (P19 / PR #783)
 
 - **Ready Queue / My Work:** Replaced amber **Prior: AW-…** text pill with compact pulsing red dot (`high-priority-dot`); full prior ref remains in `title` / `aria-label` / screen-reader text.
