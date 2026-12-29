@@ -217,45 +217,14 @@ class WhatsAppCloudQaAutoReplyService
 
     public function processInboundMessage(WhatsAppCloudMessage $message): bool
     {
-        if (! config('whatsapp_cloud.enabled') || ! config('whatsapp_cloud.qa_auto_reply_enabled')) {
+        $segment = $this->eligibleSegment($message);
+        if ($segment === null) {
             return false;
         }
 
-        if ($message->direction !== 'inbound') {
-            return false;
-        }
-
-        if (WhatsAppCloudContact::query()
-            ->where('wa_id', $message->wa_id)
-            ->where('is_spam', true)
-            ->exists()) {
-            return false;
-        }
-
-        if (! $this->offlineAutoReplyService->hasLiveSupportAgent()
-            && config('whatsapp_cloud.offline_auto_reply_enabled')) {
-            return false;
-        }
-
-        if ($this->hasRecentHumanOutbound($message)) {
-            return false;
-        }
-
-        if ($this->hasHumanOutboundSinceInbound($message)) {
-            return false;
-        }
-
-        if ($this->shouldDeferBurstToNewerInbound($message)) {
-            return false;
-        }
-
-        $segment = $this->resolveSegment($message);
-
-        if (config('whatsapp_cloud.qa_auto_reply_phase') === 'phase_1' && $segment === 'existing_customer') {
-            return false;
-        }
-
-        if ($this->autoReplyCountLast24Hours($message) >= (int) config('whatsapp_cloud.qa_auto_reply_max_per_thread_24h', 2)) {
+        if (config('whatsapp_cloud.media_auto_read.enabled', false)
+            && in_array($message->message_type, self::MEDIA_TYPES, true)
+            && Cache::has(WhatsAppMediaAutoReadService::repliedKey($message))) {
             return false;
         }
 
@@ -370,6 +339,98 @@ class WhatsAppCloudQaAutoReplyService
         }
 
         return true;
+    }
+
+    /**
+     * Reply to inbound media only through the deterministic order lookup. Never hands off.
+     */
+    public function processMediaOrderLookup(WhatsAppCloudMessage $message, string $orderCode): bool
+    {
+        if ($this->eligibleSegment($message) === null) {
+            return false;
+        }
+
+        $context = $this->normalizeText($this->combineRecentInboundText($message).' '.(string) ($message->body ?? ''));
+        if ($this->containsSensitiveKeyword($context)) {
+            return false;
+        }
+
+        $lookup = $this->orderLookupService->lookup($orderCode, $context, (string) $message->wa_id);
+        if ($lookup === null) {
+            return false;
+        }
+
+        $reply = (string) $this->applyShortLinksToResult(['reply' => $lookup['reply']])['reply'];
+
+        $alreadyReplied = WhatsAppCloudMessage::query()
+            ->where('wa_id', $message->wa_id)
+            ->where('direction', 'outbound')
+            ->where('is_auto_reply', true)
+            ->where('created_at', '>=', now()->subDay())
+            ->where(function (Builder $query) use ($message, $reply): void {
+                $query->where('id', '>', $message->id)->orWhere('body', $reply);
+            })
+            ->exists();
+
+        if ($alreadyReplied || ! Cache::add(WhatsAppMediaAutoReadService::repliedKey($message), true, now()->addDay())) {
+            return false;
+        }
+
+        app(WhatsAppCloudClient::class)->sendText(
+            $message->wa_id,
+            $reply,
+            isAutoReply: true,
+            preserveWaId: true,
+        );
+
+        return true;
+    }
+
+    private function eligibleSegment(WhatsAppCloudMessage $message): ?string
+    {
+        if (! config('whatsapp_cloud.enabled') || ! config('whatsapp_cloud.qa_auto_reply_enabled')) {
+            return null;
+        }
+
+        if ($message->direction !== 'inbound') {
+            return null;
+        }
+
+        if (WhatsAppCloudContact::query()
+            ->where('wa_id', $message->wa_id)
+            ->where('is_spam', true)
+            ->exists()) {
+            return null;
+        }
+
+        if (! $this->offlineAutoReplyService->hasLiveSupportAgent()
+            && config('whatsapp_cloud.offline_auto_reply_enabled')) {
+            return null;
+        }
+
+        if ($this->hasRecentHumanOutbound($message)) {
+            return null;
+        }
+
+        if ($this->hasHumanOutboundSinceInbound($message)) {
+            return null;
+        }
+
+        if ($this->shouldDeferBurstToNewerInbound($message)) {
+            return null;
+        }
+
+        $segment = $this->resolveSegment($message);
+
+        if (config('whatsapp_cloud.qa_auto_reply_phase') === 'phase_1' && $segment === 'existing_customer') {
+            return null;
+        }
+
+        if ($this->autoReplyCountLast24Hours($message) >= (int) config('whatsapp_cloud.qa_auto_reply_max_per_thread_24h', 2)) {
+            return null;
+        }
+
+        return $segment;
     }
 
     public function resolveSegment(WhatsAppCloudMessage $message): string
