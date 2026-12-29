@@ -143,8 +143,13 @@ class AlreadyWhitelistedReadyQueueReentryTest extends TestCase
                 'commercialState' => null,
             ])->render();
 
-            $this->assertStringContainsString('Prior: '.$fresh->order->transaction_id, $rowHtml);
+            $priorLabel = 'Prior: '.$fresh->order->transaction_id;
+            $this->assertStringContainsString('data-aw-prior-badge', $rowHtml);
+            $this->assertStringContainsString('high-priority-dot', $rowHtml);
             $this->assertStringContainsString('dashboard-aw-prior-badge', $rowHtml);
+            $this->assertStringContainsString('title="'.$priorLabel.'"', $rowHtml);
+            $this->assertStringContainsString('aria-label="'.$priorLabel.'"', $rowHtml);
+            $this->assertStringContainsString('visually-hidden">'.$priorLabel.'</span>', $rowHtml);
         }
     }
 
