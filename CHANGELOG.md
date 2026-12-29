@@ -1,3 +1,12 @@
+## 4.2.294 — 2026-12-29 — Shiprocket delivery time + RadiumBox delivered callbacks (P17 / PR #782)
+
+- **Shiprocket tracking:** Populate `shipments.provider_delivered_at` once when `provider_track_normalized` becomes `delivered`, reading `shipment_track[].delivered_date` with safe fallbacks.
+- **RadiumBox callbacks:** Enqueue one `hardware.fulfilment.delivered` outbox event per eligible RadiumBox shipment on the delivery transition; `hardware_fulfilments.state` unchanged.
+- **HTTP gateway:** `HttpBoxFulfilmentCallbackGateway` bound when `HARDWARE_FULFILMENT_CALLBACK_ENABLED=true` plus callback URL and `DESK_CALLBACK_SECRET`; non-RadiumBox workflow callbacks are not sent to the storefront.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261229T082717Z` (`<24h`, verified).
+- Rollback target: **v4.2.293** / **`ea51cedff`**.
+
 ## 4.2.293 — 2026-12-29 — WA auto-reply allowlist, human Ira invoices & order lookup (P11 / P12 / PR #780 / PR #781)
 
 - **WhatsApp auto-replies:** Approved-host URL allowlist on rule save; audit trail on `WhatsAppAutoReplyRuleController`; QA shortening respects allowlist (`WhatsAppAutoReplyUrlAllowlist`).
