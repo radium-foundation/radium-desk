@@ -1,3 +1,12 @@
+## 4.2.306 — 2026-12-30 — POS counter add-ons for RD Service, warranty, and OTG (P21 / PR #795)
+
+- **POS counter:** Hardware cart lines can include optional **RD Service** (1/2/3 Yr), **Warranty** (1/2/3 Yr), and **OTG** (Type-C / Micro-USB).
+- **Sale records:** Selected add-ons appear on the sale page, internal invoice, and GST tax invoice.
+- **UPI:** Add-ons stay on the cart through UPI payment confirmation.
+- **Migrations:** 1 (`inventory_sale_lines.addons`, `DEPLOY_RUN_MIGRATIONS=1`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h`, verified).
+- Rollback target: **v4.2.305** / **`baaf851fc`**.
+
 ## 4.2.305 — 2026-12-30 — Leave detail UX, Ira auto-close attribution, review popover dismiss (P20 / PR #793)
 
 - **Leave requests:** `/leave-requests/{id}` shows leave details and actions first; stale **Manual review required** is hidden after a decision; Operational Impact is a compact summary with a full-breakdown toggle; Manage Leave uses **Edit Dates** and **Cancel Leave**.
