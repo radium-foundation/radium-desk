@@ -76,7 +76,7 @@ class LeavePolicyTriadCoverageTest extends TestCase
         ]);
     }
 
-    public function test_triad_all_three_manual_exception_still_blocked_on_approve(): void
+    public function test_triad_third_member_manual_exception_blocked_without_authorized_override_on_approve(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-08-05 10:00:00', 'Asia/Kolkata'));
 
@@ -100,10 +100,40 @@ class LeavePolicyTriadCoverageTest extends TestCase
         ]);
 
         $this->expectException(ValidationException::class);
-        $this->leaveService->approve($pending, $approver, 'Override', [
-            'authorized_override' => true,
-            'authorized_override_reason' => 'Must not waive triad coverage',
+        $this->leaveService->approve($pending, $approver, 'Coverage still applies');
+    }
+
+    public function test_triad_third_member_authorized_override_approves_despite_coverage(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-08-05 10:00:00', 'Asia/Kolkata'));
+
+        $users = $this->seedTriadMembers();
+        $approver = $this->approver();
+
+        foreach ([$users['shubhanshi'], $users['abhinav']] as $member) {
+            $leave = $this->leaveService->submit($member, [
+                'start_date' => '2026-08-07',
+                'end_date' => '2026-08-07',
+                'reason' => 'Approved',
+            ]);
+            $this->leaveService->approve($leave, $approver, 'Ok');
+        }
+
+        $pending = $this->leaveService->submit($users['kanchan'], [
+            'start_date' => '2026-08-07',
+            'end_date' => '2026-08-07',
+            'reason' => 'MEDICAL URGENCY',
+            'manual_exception' => true,
         ]);
+
+        $overrideReason = 'Medical urgency — triad coverage exception';
+        $approved = $this->leaveService->approve($pending, $approver, 'Authorized override', [
+            'authorized_override' => true,
+            'authorized_override_reason' => $overrideReason,
+        ]);
+
+        $this->assertTrue($approved->authorized_override);
+        $this->assertSame($overrideReason, $approved->authorized_override_reason);
     }
 
     /**

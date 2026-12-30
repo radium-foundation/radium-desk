@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Workforce;
 
+use App\Enums\LeaveApprovalSource;
 use App\Enums\LeaveRequestStatus;
+use App\Enums\WorkforceAuditEvent;
+use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\Operations\LeaveRequestService;
 use Database\Seeders\RolePermissionSeeder;
@@ -194,5 +197,97 @@ class LeavePolicySupportMumbaiCoverageTest extends TestCase
                 );
             }
         }
+    }
+
+    public function test_support_coverage_blocks_normal_approve_but_authorized_override_succeeds(): void
+    {
+        $approver = User::query()->where('email', 'shipra@radiumbox.com')->firstOrFail();
+        $first = User::query()->where('email', 'support-one@test.com')->firstOrFail();
+        $second = User::query()->where('email', 'support-two@test.com')->firstOrFail();
+
+        $this->leaveService->submit($first, [
+            'start_date' => self::THURSDAY,
+            'end_date' => self::THURSDAY,
+            'reason' => 'First come',
+        ]);
+
+        $pending = $this->leaveService->submit($second, [
+            'start_date' => self::THURSDAY,
+            'end_date' => self::THURSDAY,
+            'reason' => 'MEDICAL URGENCY',
+            'manual_exception' => true,
+        ]);
+
+        $this->expectException(ValidationException::class);
+        $this->leaveService->approve($pending, $approver, 'Coverage blocks standard approval');
+
+        $overrideReason = 'Medical urgency — Support coverage exception authorized';
+        $approved = $this->leaveService->approve($pending, $approver, 'Shipra authorized override', [
+            'authorized_override' => true,
+            'authorized_override_reason' => $overrideReason,
+        ]);
+
+        $this->assertSame(LeaveRequestStatus::Approved, $approved->status);
+        $this->assertSame(LeaveApprovalSource::AuthorizedOverride, $approved->approval_source);
+        $this->assertTrue($approved->authorized_override);
+        $this->assertSame($overrideReason, $approved->authorized_override_reason);
+
+        $audit = AuditLog::query()
+            ->where('auditable_id', $approved->id)
+            ->where('event', WorkforceAuditEvent::LeaveApproved->value)
+            ->first();
+
+        $this->assertNotNull($audit);
+        $this->assertTrue((bool) data_get($audit->new_values, 'authorized_override'));
+        $this->assertSame($overrideReason, data_get($audit->new_values, 'authorized_override_reason'));
+    }
+
+    public function test_authorized_override_on_approve_requires_reason(): void
+    {
+        $approver = User::query()->where('email', 'shipra@radiumbox.com')->firstOrFail();
+        $agent = User::query()->where('email', 'support-one@test.com')->firstOrFail();
+
+        $pending = $this->leaveService->submit($agent, [
+            'start_date' => self::THURSDAY,
+            'end_date' => self::THURSDAY,
+            'reason' => 'Pending review',
+            'manual_exception' => true,
+        ]);
+
+        $this->expectException(ValidationException::class);
+        $this->leaveService->approve($pending, $approver, 'Missing reason', [
+            'authorized_override' => true,
+            'authorized_override_reason' => '',
+        ]);
+    }
+
+    public function test_authorized_override_on_approve_requires_manage_permission(): void
+    {
+        config(['workforce.leave_approver.email' => 'reviewer-no-manage@test.com']);
+
+        $reviewer = User::factory()->create([
+            'email' => 'reviewer-no-manage@test.com',
+            'is_active' => true,
+        ]);
+        $reviewer->givePermissionTo('leave-requests.review');
+
+        $approverWithManage = User::query()->where('email', 'shipra@radiumbox.com')->firstOrFail();
+        $agent = User::query()->where('email', 'support-one@test.com')->firstOrFail();
+
+        $pending = $this->leaveService->submit($agent, [
+            'start_date' => self::THURSDAY,
+            'end_date' => self::THURSDAY,
+            'reason' => 'Needs override',
+            'manual_exception' => true,
+        ]);
+
+        $this->expectException(ValidationException::class);
+        $this->leaveService->approve($pending, $reviewer, 'No manage permission', [
+            'authorized_override' => true,
+            'authorized_override_reason' => 'Should be rejected',
+        ]);
+
+        $this->assertFalse($reviewer->can('leave-requests.manage'));
+        $this->assertTrue($approverWithManage->can('leave-requests.manage'));
     }
 }
