@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Inventory\PosLineAddons;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,6 +13,7 @@ class InventorySaleLine extends Model
         'sale_id',
         'product_id',
         'variant_id',
+        'addons',
         'qty',
         'unit_price',
         'gst_percentage',
@@ -23,6 +25,7 @@ class InventorySaleLine extends Model
     protected function casts(): array
     {
         return [
+            'addons' => 'array',
             'qty' => 'integer',
             'unit_price' => 'decimal:2',
             'gst_percentage' => 'decimal:2',
@@ -52,14 +55,24 @@ class InventorySaleLine extends Model
         return $this->hasMany(InventorySaleSerial::class, 'sale_line_id');
     }
 
+    public function addonsSummary(): string
+    {
+        return PosLineAddons::summary($this->addons);
+    }
+
     public function catalogLabel(): string
     {
         $sku = (string) ($this->product?->sku ?? '');
         $name = (string) ($this->product?->name ?? '');
-        if ($this->variant === null) {
-            return trim($sku.' — '.$name);
+        $label = $this->variant === null
+            ? trim($sku.' — '.$name)
+            : trim($sku.' / '.$this->variant->sku.' — '.$name.' ('.$this->variant->name.')');
+
+        $summary = $this->addonsSummary();
+        if ($summary !== '') {
+            $label .= ' ['.$summary.']';
         }
 
-        return trim($sku.' / '.$this->variant->sku.' — '.$name.' ('.$this->variant->name.')');
+        return $label;
     }
 }

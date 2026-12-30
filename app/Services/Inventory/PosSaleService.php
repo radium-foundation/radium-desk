@@ -23,6 +23,7 @@ use App\Services\StatutoryInvoice\BuyerGstin;
 use App\Services\StatutoryInvoice\PosStatutoryInvoiceIssuer;
 use App\Services\StatutoryInvoice\StatutoryInvoiceAccountingPolicy;
 use App\Support\Inventory\InventorySerialNumber;
+use App\Support\Inventory\PosLineAddons;
 use App\Support\Inventory\PosSalePaymentState;
 use App\Support\Inventory\PosRetailShippingGst;
 use App\Support\Inventory\PosSaleLineNormalizer;
@@ -57,7 +58,8 @@ class PosSaleService
      *     qty: int,
      *     serials?: list<string>|string|null,
      *     unit_price?: float|string|null,
-     *     discount?: float|string|null
+     *     discount?: float|string|null,
+     *     addons?: array<string, mixed>|null
      * }>  $lines
      */
     public function completeSale(
@@ -260,6 +262,9 @@ class PosSaleService
                     $saleLine = $sale->lines()->create([
                         'product_id' => $product->id,
                         'variant_id' => $variant?->id,
+                        'addons' => PosLineAddons::normalize(
+                            isset($line['addons']) && is_array($line['addons']) ? $line['addons'] : null,
+                        ),
                         'qty' => $qty,
                         'unit_price' => $unitPrice,
                         'gst_percentage' => $gst,
