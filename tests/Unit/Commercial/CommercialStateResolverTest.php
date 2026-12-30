@@ -9,13 +9,18 @@ use App\Enums\CustomerPreferredRefundMethod;
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use App\Enums\RefundStatus;
+use App\Enums\ServiceCaseCloseNotificationPreference;
+use App\Enums\ServiceCaseCloseReasonForClosing;
 use App\Models\AuditLog;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\RefundRequest;
+use App\Models\ServiceCaseCloseOutcome;
 use App\Models\User;
+use App\Services\Automation\CustomerWaitingLifecycleService;
 use App\Services\Commercial\CommercialServiceRestorationService;
 use App\Services\Commercial\CommercialStateResolver;
+use App\Services\HardwareFulfilment\DeliveredHardwareIncidentAutoCloseService;
 use App\Services\IncidentReferenceService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,7 +35,11 @@ class CommercialStateResolverTest extends TestCase
         parent::setUp();
 
         $this->seed(RolePermissionSeeder::class);
-        config(['commercial_state.enabled' => true]);
+        config([
+            'commercial_state.enabled' => true,
+            'cashfree.system_user_email' => 'ira-system@radium.local',
+            'automation.display_name' => 'Ira',
+        ]);
     }
 
     public function test_open_allows_all_commercial_actions(): void
@@ -86,6 +95,137 @@ class CommercialStateResolverTest extends TestCase
         $this->assertNotNull($closedBy);
         $this->assertSame($closer->name, $closedBy['value']);
         $this->assertNotSame($assignee->name, $closedBy['value']);
+    }
+
+    public function test_delivery_auto_close_resolves_closed_by_as_ira_even_when_assignee_is_human(): void
+    {
+        [$incident, , $assignee] = $this->createIncidentWithUsers();
+
+        $incident->update([
+            'status' => IncidentStatus::Closed->value,
+            'assigned_to_user_id' => $assignee->id,
+        ]);
+
+        AuditLog::query()->create([
+            'user_id' => null,
+            'event' => DeliveredHardwareIncidentAutoCloseService::AUDIT_EVENT,
+            'auditable_type' => $incident->getMorphClass(),
+            'auditable_id' => $incident->id,
+            'old_values' => ['status' => IncidentStatus::Open->value],
+            'new_values' => ['status' => IncidentStatus::Closed->value],
+        ]);
+
+        $snapshot = app(CommercialStateResolver::class)->forIncident($incident->fresh(['assignee', 'closeOutcomes.closer']));
+        $closedBy = collect($snapshot->details)->firstWhere('label', 'Closed By');
+
+        $this->assertNotNull($closedBy);
+        $this->assertSame('Ira', $closedBy['value']);
+        $this->assertNotSame($assignee->name, $closedBy['value']);
+    }
+
+    public function test_customer_waiting_auto_close_resolves_closed_by_as_ira(): void
+    {
+        [$incident, , $assignee] = $this->createIncidentWithUsers();
+        $system = User::factory()->create([
+            'name' => 'Ravi',
+            'email' => 'ira-system@radium.local',
+        ]);
+
+        $incident->update([
+            'status' => IncidentStatus::Closed->value,
+            'assigned_to_user_id' => $assignee->id,
+        ]);
+
+        AuditLog::query()->create([
+            'user_id' => $system->id,
+            'event' => 'service_case.status_changed',
+            'auditable_type' => $incident->getMorphClass(),
+            'auditable_id' => $incident->id,
+            'old_values' => ['status' => IncidentStatus::Open->value],
+            'new_values' => ['status' => IncidentStatus::Closed->value],
+        ]);
+        AuditLog::query()->create([
+            'user_id' => $system->id,
+            'event' => CustomerWaitingLifecycleService::EVENT_AUTO_CLOSED,
+            'auditable_type' => $incident->getMorphClass(),
+            'auditable_id' => $incident->id,
+            'old_values' => ['status' => IncidentStatus::Open->value],
+            'new_values' => ['status' => IncidentStatus::Closed->value],
+        ]);
+
+        $snapshot = app(CommercialStateResolver::class)->forIncident($incident->fresh(['assignee', 'closeOutcomes.closer']));
+        $closedBy = collect($snapshot->details)->firstWhere('label', 'Closed By');
+
+        $this->assertNotNull($closedBy);
+        $this->assertSame('Ira', $closedBy['value']);
+    }
+
+    public function test_automation_system_user_close_resolves_closed_by_as_ira(): void
+    {
+        [$incident, , $assignee] = $this->createIncidentWithUsers();
+        $system = User::factory()->create([
+            'name' => 'Ravi',
+            'email' => 'ira-system@radium.local',
+        ]);
+
+        $incident->update([
+            'status' => IncidentStatus::Closed->value,
+            'assigned_to_user_id' => $assignee->id,
+        ]);
+
+        ServiceCaseCloseOutcome::query()->create([
+            'incident_id' => $incident->id,
+            'reason_for_closing' => ServiceCaseCloseReasonForClosing::IssueResolved,
+            'closing_summary' => 'Closed by automation.',
+            'notification_preference' => ServiceCaseCloseNotificationPreference::No,
+            'closed_by' => $system->id,
+            'closed_at' => now(),
+        ]);
+
+        $outcome = $incident->fresh(['closeOutcomes.closer'])->closeOutcomes->first();
+        $this->assertNotNull($outcome);
+        $this->assertStringContainsString('Ira', $outcome->timelineBody());
+        $this->assertStringNotContainsString('Ravi', $outcome->timelineBody());
+
+        $snapshot = app(CommercialStateResolver::class)->forIncident($incident->fresh(['assignee', 'closeOutcomes.closer']));
+        $closedBy = collect($snapshot->details)->firstWhere('label', 'Closed By');
+
+        $this->assertNotNull($closedBy);
+        $this->assertSame('Ira', $closedBy['value']);
+    }
+
+    public function test_manual_human_close_still_shows_agent_name(): void
+    {
+        [$incident, , $assignee, $closer] = $this->createIncidentWithUsers();
+
+        $incident->update([
+            'status' => IncidentStatus::Closed->value,
+            'assigned_to_user_id' => $assignee->id,
+        ]);
+
+        ServiceCaseCloseOutcome::query()->create([
+            'incident_id' => $incident->id,
+            'reason_for_closing' => ServiceCaseCloseReasonForClosing::IssueResolved,
+            'closing_summary' => 'Closed by agent.',
+            'notification_preference' => ServiceCaseCloseNotificationPreference::No,
+            'closed_by' => $closer->id,
+            'closed_at' => now(),
+        ]);
+
+        AuditLog::query()->create([
+            'user_id' => $closer->id,
+            'event' => 'service_case.status_changed',
+            'auditable_type' => $incident->getMorphClass(),
+            'auditable_id' => $incident->id,
+            'old_values' => ['status' => IncidentStatus::Open->value],
+            'new_values' => ['status' => IncidentStatus::Closed->value],
+        ]);
+
+        $snapshot = app(CommercialStateResolver::class)->forIncident($incident->fresh(['assignee', 'closeOutcomes.closer']));
+        $closedBy = collect($snapshot->details)->firstWhere('label', 'Closed By');
+
+        $this->assertNotNull($closedBy);
+        $this->assertSame($closer->name, $closedBy['value']);
     }
 
     public function test_case_closed_closed_by_falls_back_to_assignee_when_no_outcome_or_audit(): void

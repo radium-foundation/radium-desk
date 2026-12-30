@@ -14,6 +14,9 @@ use App\Models\Incident;
 use App\Models\Order;
 use App\Models\RefundRequest;
 use App\Models\ServiceCaseCloseOutcome;
+use App\Services\Automation\CustomerWaitingLifecycleService;
+use App\Services\AutomationIdentityService;
+use App\Services\HardwareFulfilment\DeliveredHardwareIncidentAutoCloseService;
 use App\Support\AppDateFormatter;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
@@ -48,6 +51,7 @@ class CommercialStateResolver
 
     public function __construct(
         private readonly CommercialServiceRestorationService $restorationService,
+        private readonly AutomationIdentityService $automationIdentityService,
     ) {}
 
     public function enabled(): bool
@@ -401,11 +405,21 @@ class CommercialStateResolver
 
     private function resolveClosedByLabel(Incident $incident, ?ServiceCaseCloseOutcome $outcome): string
     {
+        $auditLog = $this->latestCloseAuditLog($incident);
+
+        if ($auditLog !== null && $this->auditLogIsAutomaticClose($auditLog)) {
+            return $this->automationIdentityService->automationActor()->displayName;
+        }
+
+        if ($outcome !== null && ($outcome->closed_by === null || $this->automationIdentityService->isAutomationActor($outcome->closer))) {
+            return $this->automationIdentityService->automationActor()->displayName;
+        }
+
         if (filled($outcome?->closer?->name)) {
             return (string) $outcome->closer->name;
         }
 
-        $auditCloser = $this->latestStatusClosedAuditActorName($incident);
+        $auditCloser = $this->latestStatusClosedAuditActorName($incident, $auditLog);
 
         if (filled($auditCloser)) {
             return $auditCloser;
@@ -414,23 +428,64 @@ class CommercialStateResolver
         return $incident->assignee?->name ?? '—';
     }
 
-    private function latestStatusClosedAuditActorName(Incident $incident): ?string
+    private function latestStatusClosedAuditActorName(Incident $incident, ?AuditLog $auditLog = null): ?string
     {
-        $auditLog = AuditLog::query()
+        $auditLog ??= $this->latestCloseAuditLog($incident);
+
+        if ($auditLog === null) {
+            return null;
+        }
+
+        if ($this->auditLogIsAutomaticClose($auditLog)) {
+            return $this->automationIdentityService->automationActor()->displayName;
+        }
+
+        $name = $auditLog->user?->name;
+
+        return filled($name) ? (string) $name : null;
+    }
+
+    private function latestCloseAuditLog(Incident $incident): ?AuditLog
+    {
+        return AuditLog::query()
             ->with('user')
             ->where('auditable_type', $incident->getMorphClass())
             ->where('auditable_id', $incident->id)
-            ->where('event', 'service_case.status_changed')
+            ->whereIn('event', [
+                'service_case.status_changed',
+                DeliveredHardwareIncidentAutoCloseService::AUDIT_EVENT,
+                CustomerWaitingLifecycleService::EVENT_AUTO_CLOSED,
+                CustomerWaitingLifecycleService::EVENT_LEGACY_CLEANUP_CLOSED,
+            ])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get()
             ->first(function (AuditLog $log): bool {
-                return ($log->new_values['status'] ?? null) === IncidentStatus::Closed->value;
+                if ($log->event !== 'service_case.status_changed') {
+                    return true;
+                }
+
+                $status = $log->new_values['status'] ?? null;
+
+                return in_array($status, [IncidentStatus::Closed->value, IncidentStatus::Resolved->value], true);
             });
+    }
 
-        $name = $auditLog?->user?->name;
+    private function auditLogIsAutomaticClose(AuditLog $auditLog): bool
+    {
+        if (in_array($auditLog->event, [
+            DeliveredHardwareIncidentAutoCloseService::AUDIT_EVENT,
+            CustomerWaitingLifecycleService::EVENT_AUTO_CLOSED,
+            CustomerWaitingLifecycleService::EVENT_LEGACY_CLEANUP_CLOSED,
+        ], true)) {
+            return true;
+        }
 
-        return filled($name) ? (string) $name : null;
+        if ($auditLog->user_id === null) {
+            return true;
+        }
+
+        return $this->automationIdentityService->isAutomationActor($auditLog->user);
     }
 
     private function resolutionDurationLabel(

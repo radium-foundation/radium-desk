@@ -8,7 +8,7 @@ import { initServiceCaseWhatsAppPanel, relocateServiceCaseWhatsAppPanel } from '
 import { initMoreMenu, closeMenu as closeMoreMenu, isMoreMenuOpen, openMoreMenuForHost } from './customer-360-more-menu';
 import { initConversationWorkspace } from './conversation-workspace';
 import { handleHttpAuthStatus } from './core/session-lifecycle';
-import { bindSendReviewPopover } from './customer-360-review-request';
+import { bindSendReviewPopover, closeSendReviewPopovers, hasOpenSendReviewPopover } from './customer-360-review-request';
 import { initUpiQrSender } from './upi-qr-sender';
 
 const SESSION_REASON = 'customer-360-drawer';
@@ -2766,6 +2766,13 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
             return;
         }
 
+        if (contentHost && hasOpenSendReviewPopover(contentHost)) {
+            event.preventDefault();
+            closeSendReviewPopovers(contentHost);
+
+            return;
+        }
+
         if (isMoreMenuOpen()) {
             event.preventDefault();
             closeMoreMenu();
@@ -2780,6 +2787,38 @@ export const initCustomer360Drawer = ({ pageRoot, showToast, initTooltips } = {}
     panel?.addEventListener('click', (event) => {
         if (event.target.closest('[data-workspace-trigger], [data-upi-qr-open]')) {
             return;
+        }
+
+        if (contentHost) {
+            const clickedDropdown = event.target instanceof Element
+                ? event.target.closest('.c360-send-review, .c360-shipment-overflow, .dropdown')
+                : null;
+
+            contentHost.querySelectorAll('.c360-send-review, .c360-shipment-overflow, .dropdown').forEach((host) => {
+                if (!(host instanceof HTMLElement) || host === clickedDropdown || host.contains(event.target)) {
+                    return;
+                }
+
+                const trigger = host.querySelector('[data-bs-toggle="dropdown"], [data-c360-send-review]');
+                const menu = host.querySelector('.dropdown-menu');
+                const isOpen = host.classList.contains('show')
+                    || trigger?.classList.contains('show')
+                    || trigger?.getAttribute('aria-expanded') === 'true'
+                    || menu?.classList.contains('show');
+
+                if (!isOpen) {
+                    return;
+                }
+
+                if (trigger instanceof HTMLElement) {
+                    globalThis.bootstrap?.Dropdown?.getInstance(trigger)?.hide();
+                    trigger.classList.remove('show');
+                    trigger.setAttribute('aria-expanded', 'false');
+                }
+
+                host.classList.remove('show');
+                menu?.classList.remove('show');
+            });
         }
 
         event.stopPropagation();

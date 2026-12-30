@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ServiceCaseCloseNotificationPreference;
 use App\Enums\ServiceCaseCloseReasonForClosing;
 use App\Enums\ServiceCaseCloseResolutionType;
+use App\Services\AutomationIdentityService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -125,18 +126,19 @@ class ServiceCaseCloseOutcome extends Model
             $lines[] = trim($this->closing_summary);
         }
 
-        if ($this->relationLoaded('closer') && $this->closer !== null) {
+        $closer = $this->relationLoaded('closer')
+            ? $this->closer
+            : ($this->closed_by !== null ? User::query()->find($this->closed_by) : null);
+        $automationIdentity = app(AutomationIdentityService::class);
+
+        if ($this->closed_by === null || $automationIdentity->isAutomationActor($closer)) {
             $lines[] = '';
             $lines[] = 'Closed By:';
-            $lines[] = $this->closer->firstName();
-        } elseif ($this->closed_by !== null) {
-            $closer = User::query()->find($this->closed_by);
-
-            if ($closer !== null) {
-                $lines[] = '';
-                $lines[] = 'Closed By:';
-                $lines[] = $closer->firstName();
-            }
+            $lines[] = $automationIdentity->automationActor()->displayName;
+        } elseif ($closer !== null) {
+            $lines[] = '';
+            $lines[] = 'Closed By:';
+            $lines[] = $closer->firstName();
         }
 
         if ($this->closed_at !== null) {

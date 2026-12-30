@@ -27,13 +27,6 @@
         </div>
     </div>
 
-    @if($operationalImpact)
-        @include('leave-requests.partials.operational-impact', [
-            'impact' => $operationalImpact,
-            'leaveRequest' => $leaveRequest,
-        ])
-    @endif
-
     <div class="row g-4">
         <div class="col-lg-8">
             <div class="card border-0 shadow-sm mb-4">
@@ -51,7 +44,7 @@
                             </dd>
                         @endif
 
-                        @if($leaveRequest->requires_manual_review)
+                        @if($leaveRequest->requires_manual_review && $leaveRequest->status === \App\Enums\LeaveRequestStatus::Pending)
                             <dt class="col-sm-3">Review</dt>
                             <dd class="col-sm-9"><span class="badge text-bg-warning">Manual review required</span></dd>
                         @endif
@@ -257,54 +250,67 @@
                     <div class="card-header bg-white py-3">
                         <h2 class="h6 mb-0">Manage Leave</h2>
                     </div>
-                    <div class="card-body d-grid gap-3">
-                        <form method="POST" action="{{ route('leave-requests.manage-update', $leaveRequest) }}">
-                            @csrf
-                            <div class="mb-2">
-                                <label class="form-label">Start date</label>
-                                <input type="date" name="proposed_start_date" class="form-control" value="{{ $leaveRequest->start_date?->toDateString() }}" required>
-                            </div>
-                            <div class="mb-2">
-                                <label class="form-label">End date</label>
-                                <input type="date" name="proposed_end_date" class="form-control" value="{{ $leaveRequest->end_date?->toDateString() }}" required>
-                            </div>
-                            <div class="mb-2">
-                                <label class="form-label">Duration</label>
-                                <select name="proposed_duration" class="form-select">
-                                    <option value="full_day" @selected($leaveRequest->duration?->value === 'full_day')>Full Day</option>
-                                    <option value="half_day" @selected($leaveRequest->duration?->value === 'half_day')>Half Day (exception)</option>
-                                </select>
-                            </div>
-                            <div class="mb-2 form-check">
-                                <input type="checkbox" name="half_day_exception" value="1" id="half_day_exception" class="form-check-input">
-                                <label class="form-check-label" for="half_day_exception">Confirm Management half-day exception</label>
-                            </div>
-                            <div class="mb-2">
-                                <label class="form-label">Reason</label>
-                                <textarea name="reason" rows="2" class="form-control" required></textarea>
-                            </div>
-                            <div class="mb-2">
-                                <label class="form-label">Review notes</label>
-                                <textarea name="review_notes" rows="2" class="form-control" required></textarea>
-                            </div>
-                            <button type="submit" class="btn btn-primary w-100">Update Leave</button>
-                        </form>
+                    <div class="card-body d-grid gap-2">
+                        <details>
+                            <summary class="btn btn-outline-primary w-100">Edit Dates</summary>
+                            <form method="POST" action="{{ route('leave-requests.manage-update', $leaveRequest) }}" class="mt-3">
+                                @csrf
+                                <div class="mb-2">
+                                    <label class="form-label">Start date</label>
+                                    <input type="date" name="proposed_start_date" class="form-control" value="{{ $leaveRequest->start_date?->toDateString() }}" required>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label">End date</label>
+                                    <input type="date" name="proposed_end_date" class="form-control" value="{{ $leaveRequest->end_date?->toDateString() }}" required>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label">Duration</label>
+                                    <select name="proposed_duration" class="form-select">
+                                        <option value="full_day" @selected($leaveRequest->duration?->value === 'full_day')>Full Day</option>
+                                        <option value="half_day" @selected($leaveRequest->duration?->value === 'half_day')>Half Day (exception)</option>
+                                    </select>
+                                </div>
+                                <div class="mb-2 form-check">
+                                    <input type="checkbox" name="half_day_exception" value="1" id="half_day_exception" class="form-check-input">
+                                    <label class="form-check-label" for="half_day_exception">Confirm Management half-day exception</label>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label">Reason</label>
+                                    <textarea name="reason" rows="2" class="form-control" required></textarea>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label">Review notes</label>
+                                    <textarea name="review_notes" rows="2" class="form-control" required></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-primary w-100">Update Leave</button>
+                            </form>
+                        </details>
 
-                        <form method="POST" action="{{ route('leave-requests.manage-cancel', $leaveRequest) }}">
-                            @csrf
-                            <div class="mb-2">
-                                <label class="form-label">Cancellation reason</label>
-                                <textarea name="reason" rows="2" class="form-control" required></textarea>
-                            </div>
-                            <div class="mb-2">
-                                <label class="form-label">Review notes</label>
-                                <textarea name="review_notes" rows="2" class="form-control" required></textarea>
-                            </div>
-                            <button type="submit" class="btn btn-outline-danger w-100">Cancel Leave</button>
-                        </form>
+                        <details>
+                            <summary class="btn btn-outline-danger w-100">Cancel Leave</summary>
+                            <form method="POST" action="{{ route('leave-requests.manage-cancel', $leaveRequest) }}" class="mt-3">
+                                @csrf
+                                <div class="mb-2">
+                                    <label class="form-label">Cancellation reason</label>
+                                    <textarea name="reason" rows="2" class="form-control" required></textarea>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label">Review notes</label>
+                                    <textarea name="review_notes" rows="2" class="form-control" required></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-outline-danger w-100">Cancel Leave</button>
+                            </form>
+                        </details>
                     </div>
                 </div>
             @endcan
         </div>
     </div>
+
+    @if($operationalImpact)
+        @include('leave-requests.partials.operational-impact', [
+            'impact' => $operationalImpact,
+            'leaveRequest' => $leaveRequest,
+        ])
+    @endif
 @endsection

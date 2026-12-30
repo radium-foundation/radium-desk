@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { bindSendReviewPopover, renderReviewPanel } from '../../resources/js/customer-360-review-request';
+import {
+    bindSendReviewPopover,
+    closeSendReviewPopovers,
+    hasOpenSendReviewPopover,
+    renderReviewPanel,
+} from '../../resources/js/customer-360-review-request';
 
 const productPayload = (overrides = {}) => ({
     order_code: 'RBP3060',
@@ -220,5 +225,57 @@ describe('customer 360 send review popover', () => {
             expect(JSON.parse(post[1].body).google_branch).toBe('delhi');
             expect(JSON.parse(post[1].body).signed_review_url).toBeUndefined();
         });
+    });
+
+    const mountOpenReviewPopover = () => {
+        document.body.innerHTML = `
+            <div data-customer-360-panel>
+                <div data-customer-360-content-host>
+                    <div class="dropdown c360-send-review show">
+                        <button type="button" data-c360-send-review data-bs-toggle="dropdown" aria-expanded="true" class="show">Review</button>
+                        <div class="dropdown-menu show" data-c360-send-review-panel>
+                            <button type="button" data-review-google-switch="mumbai">Mumbai</button>
+                            <button type="button" data-review-channel="email">Send</button>
+                        </div>
+                    </div>
+                    <button type="button" data-drawer-elsewhere>Elsewhere</button>
+                </div>
+            </div>
+        `;
+
+        return document.querySelector('[data-customer-360-content-host]');
+    };
+
+    it('closes the review popover when clicking outside it inside the drawer panel', () => {
+        const root = mountOpenReviewPopover();
+        bindSendReviewPopover(root);
+
+        expect(hasOpenSendReviewPopover(root)).toBe(true);
+
+        document.querySelector('[data-drawer-elsewhere]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+        expect(hasOpenSendReviewPopover(root)).toBe(false);
+        expect(document.querySelector('[data-c360-send-review]').getAttribute('aria-expanded')).toBe('false');
+        expect(document.querySelector('[data-c360-send-review-panel]').classList.contains('show')).toBe(false);
+    });
+
+    it('keeps the review popover open when clicking Mumbai Delhi or Send inside it', () => {
+        const root = mountOpenReviewPopover();
+        bindSendReviewPopover(root);
+
+        document.querySelector('[data-review-google-switch="mumbai"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(hasOpenSendReviewPopover(root)).toBe(true);
+
+        document.querySelector('[data-review-channel="email"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(hasOpenSendReviewPopover(root)).toBe(true);
+        expect(document.querySelector('[data-c360-send-review-panel]').classList.contains('show')).toBe(true);
+    });
+
+    it('closes open review popovers through the exported helper', () => {
+        const root = mountOpenReviewPopover();
+
+        closeSendReviewPopovers(root);
+
+        expect(hasOpenSendReviewPopover(root)).toBe(false);
     });
 });

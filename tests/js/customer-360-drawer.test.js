@@ -260,6 +260,39 @@ describe('initCustomer360Drawer', () => {
         expect(drawer?.isOpen()).toBe(false);
     });
 
+    it('closes an open review popover on escape without closing the drawer', async () => {
+        const pageRoot = setupDashboard();
+
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            text: async () => `
+                <div class="dropdown c360-send-review show">
+                    <button type="button" data-c360-send-review data-bs-toggle="dropdown" aria-expanded="true" class="show">Review</button>
+                    <div class="dropdown-menu show" data-c360-send-review-panel>
+                        <button type="button" data-review-channel="email">Send</button>
+                    </div>
+                </div>
+            `,
+        });
+
+        const drawer = initCustomer360Drawer({ pageRoot });
+
+        document.querySelector('tr[data-incident-id="42"]')?.dispatchEvent(
+            new MouseEvent('click', { bubbles: true }),
+        );
+
+        await vi.waitFor(() => {
+            expect(drawer?.isOpen()).toBe(true);
+            expect(document.querySelector('[data-c360-send-review-panel]')).not.toBeNull();
+        });
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+        expect(drawer?.isOpen()).toBe(true);
+        expect(document.querySelector('[data-c360-send-review-panel]')?.classList.contains('show')).toBe(false);
+        expect(document.querySelector('[data-c360-send-review]')?.getAttribute('aria-expanded')).toBe('false');
+    });
+
     it('allows workspace trigger clicks inside the drawer panel to bubble', () => {
         const pageRoot = setupDashboard();
 

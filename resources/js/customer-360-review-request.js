@@ -145,6 +145,95 @@ export const renderReviewPanel = (panel, payload, { confirmed = false } = {}) =>
     }
 };
 
+const dropdownSelector = '.c360-send-review, .c360-shipment-overflow';
+
+const dropdownTrigger = (host) => host?.querySelector('[data-bs-toggle="dropdown"], [data-c360-send-review]');
+
+const dropdownMenu = (host) => host?.querySelector('.dropdown-menu, [data-c360-send-review-panel]');
+
+const dropdownIsOpen = (host) => {
+    if (!(host instanceof Element)) {
+        return false;
+    }
+
+    const trigger = dropdownTrigger(host);
+    const menu = dropdownMenu(host);
+
+    return host.classList.contains('show')
+        || trigger?.classList.contains('show')
+        || trigger?.getAttribute('aria-expanded') === 'true'
+        || menu?.classList.contains('show');
+};
+
+const hideDropdownHost = (host) => {
+    if (!(host instanceof Element)) {
+        return;
+    }
+
+    const trigger = dropdownTrigger(host);
+    const menu = dropdownMenu(host);
+
+    if (trigger instanceof HTMLElement) {
+        globalThis.bootstrap?.Dropdown?.getInstance(trigger)?.hide();
+        trigger.classList.remove('show');
+        trigger.setAttribute('aria-expanded', 'false');
+    }
+
+    host.classList.remove('show');
+    menu?.classList.remove('show');
+};
+
+export const hasOpenSendReviewPopover = (root) => {
+    if (!(root instanceof Element) && root !== document) {
+        return false;
+    }
+
+    const scope = root instanceof Element ? root : document;
+
+    return Array.from(scope.querySelectorAll(dropdownSelector)).some((host) => dropdownIsOpen(host))
+        || Boolean(scope.querySelector('.dropdown-menu.show'));
+};
+
+export const closeSendReviewPopovers = (root) => {
+    if (!(root instanceof Element) && root !== document) {
+        return;
+    }
+
+    const scope = root instanceof Element ? root : document;
+
+    scope.querySelectorAll(dropdownSelector).forEach((host) => hideDropdownHost(host));
+    scope.querySelectorAll('.dropdown-menu.show').forEach((menu) => {
+        const host = menu.closest('.dropdown') ?? menu.parentElement;
+        hideDropdownHost(host);
+        menu.classList.remove('show');
+    });
+};
+
+const closeDropdownsOutsideClick = (root, event) => {
+    if (!(event.target instanceof Element)) {
+        return;
+    }
+
+    root.querySelectorAll(dropdownSelector).forEach((host) => {
+        if (!dropdownIsOpen(host) || host.contains(event.target)) {
+            return;
+        }
+
+        hideDropdownHost(host);
+    });
+};
+
+const bindC360DropdownDismiss = (root) => {
+    if (!(root instanceof Element) || root.dataset.c360DropdownDismissBound === '1') {
+        return;
+    }
+
+    root.dataset.c360DropdownDismissBound = '1';
+    root.addEventListener('click', (event) => {
+        closeDropdownsOutsideClick(root, event);
+    });
+};
+
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
 
 const readJson = async (response) => {
@@ -159,6 +248,8 @@ export const bindSendReviewPopover = (root, {
     fetchImpl = globalThis.fetch.bind(globalThis),
     toast = null,
 } = {}) => {
+    bindC360DropdownDismiss(root);
+
     root.querySelectorAll('[data-c360-send-review]').forEach((button) => {
         const host = button.closest('.c360-send-review');
         const panel = host?.querySelector('[data-c360-send-review-panel]');
