@@ -1,3 +1,11 @@
+## 4.2.303 — 2026-12-30 — Authorized leave coverage override on approve (P17 / P18 / PR #791)
+
+- **Leave requests:** Management-approved medical/urgent exceptions can bypass `LeaveCoverageGuard` on **approve** when **Authorized override** is checked (`leave-requests.manage` + reason). Overlapping-leave and payroll locks still enforced. Audit: `approval_source = authorized_override` on `LeaveApproved`.
+- **UI:** Checkbox label clarifies override scope on `leave-requests/show`.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h`, verified).
+- Rollback target: **v4.2.302** / **`65a6719bd`**.
+
 ## 4.2.302 — 2026-12-30 — Blind Customer 360 review send + icon-only popover (P15 / P16 / PR #790)
 
 - **Customer 360 Review:** Agents no longer see signed review URLs, copy actions, or `wa.me` links. **Radium Box Review** popover uses WhatsApp and Email icon buttons only.
