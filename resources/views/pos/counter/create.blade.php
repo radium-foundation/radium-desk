@@ -310,6 +310,7 @@
                 const matchSerialsPostUrl = @json($matchSerialsPostUrl);
                 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                 const oldLines = @json(array_values(old('lines', [])));
+                const addonOptions = @json($posLineAddonOptions);
 
                 const productInput = document.getElementById('pos-product-search');
                 const productResults = document.getElementById('pos-product-results');
@@ -677,7 +678,8 @@
                     return cart.find(function (item) {
                         return item.is_serialized
                             && item.product_id === pendingProduct.product.id
-                            && item.variant_id === variantId;
+                            && item.variant_id === variantId
+                            && addonSignature(item) === '';
                     }) || null;
                 }
 
@@ -849,8 +851,61 @@
                     return shipping * (rate / 100);
                 }
 
+                function emptyAddons() {
+                    return { rd_service: '', warranty: '', otg: '' };
+                }
+
+                function normalizeCartAddons(raw) {
+                    const addons = emptyAddons();
+                    if (!raw || typeof raw !== 'object') {
+                        return addons;
+                    }
+                    ['rd_service', 'warranty', 'otg'].forEach(function (key) {
+                        const value = raw[key] == null ? '' : String(raw[key]);
+                        if (value !== '' && addonOptions[key] && addonOptions[key][value]) {
+                            addons[key] = value;
+                        }
+                    });
+
+                    return addons;
+                }
+
+                function addonSignature(item) {
+                    const addons = normalizeCartAddons(item && item.addons);
+                    return (addons.rd_service || '') + '|' + (addons.warranty || '') + '|' + (addons.otg || '');
+                }
+
                 function serializedCartKey(item) {
-                    return item.product_id + ':' + (item.variant_id || 0);
+                    return item.product_id + ':' + (item.variant_id || 0) + ':' + addonSignature(item);
+                }
+
+                function shouldShowAddonSelectors(item) {
+                    return !!(item.is_serialized || item.rd_service_available || item.amc_available);
+                }
+
+                function addonSelectHtml(index, key, current, emptyLabel) {
+                    const options = addonOptions[key] || {};
+                    let html = '<select class="form-select form-select-sm pos-addon-select" data-index="' + index + '" data-addon-key="' + key + '">';
+                    html += '<option value="">' + emptyLabel + '</option>';
+                    Object.keys(options).forEach(function (value) {
+                        html += '<option value="' + value + '"' + (current === value ? ' selected' : '') + '>' + options[value] + '</option>';
+                    });
+                    html += '</select>';
+
+                    return html;
+                }
+
+                function addonSelectorsHtml(item, index) {
+                    if (!shouldShowAddonSelectors(item)) {
+                        return '';
+                    }
+                    const addons = normalizeCartAddons(item.addons);
+
+                    return '<div class="d-flex flex-wrap gap-1 mt-1 pos-addon-row">'
+                        + addonSelectHtml(index, 'rd_service', addons.rd_service, 'RD: None')
+                        + addonSelectHtml(index, 'warranty', addons.warranty, 'Warranty: Standard')
+                        + addonSelectHtml(index, 'otg', addons.otg, 'OTG: None')
+                        + '</div>';
                 }
 
                 function consolidateSerializedCart() {
@@ -895,7 +950,7 @@
                         const serialNote = item.serials.length ? '<div class="small text-muted">' + item.serials.join(', ') + '</div>' : '';
                         const variantNote = item.variant_name ? ' · ' + item.variant_name : '';
                         row.innerHTML =
-                            '<td>' + item.sku + ' — ' + item.name + variantNote + serialNote + '</td>' +
+                            '<td>' + item.sku + ' — ' + item.name + variantNote + serialNote + addonSelectorsHtml(item, index) + '</td>' +
                             '<td class="text-end"><input type="number" min="1" class="form-control form-control-sm text-end pos-qty" data-index="' + index + '" value="' + item.qty + '"' + (item.is_serialized ? ' readonly' : '') + '></td>' +
                             '<td class="text-end"><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end pos-price" data-index="' + index + '" value="' + money(item.unit_price) + '"></td>' +
                             '<td class="text-end"><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end pos-line-discount" data-index="' + index + '" value="' + money(item.discount) + '"></td>' +
@@ -1020,13 +1075,26 @@
                         add('discount', money(item.discount));
                         add('gst_percentage', String(item.gst_percentage));
                         add('serials', item.serials.join('\n'));
+                        const addons = normalizeCartAddons(item.addons);
+                        ['rd_service', 'warranty', 'otg'].forEach(function (key) {
+                            if (addons[key]) {
+                                const input = document.createElement('input');
+                                input.type = 'hidden';
+                                input.name = 'lines[' + index + '][addons][' + key + ']';
+                                input.value = addons[key];
+                                cartFields.appendChild(input);
+                            }
+                        });
                     });
                 }
 
                 function addQuantityItem(product, variant) {
                     const variantId = variant ? variant.id : null;
                     const existing = cart.find(function (item) {
-                        return item.product_id === product.id && item.variant_id === variantId && !item.is_serialized;
+                        return item.product_id === product.id
+                            && item.variant_id === variantId
+                            && !item.is_serialized
+                            && addonSignature(item) === '';
                     });
                     if (existing) {
                         existing.qty += 1;
@@ -1039,11 +1107,14 @@
                             name: product.name,
                             variant_name: variant ? variant.name : '',
                             is_serialized: false,
+                            rd_service_available: !!product.rd_service_available,
+                            amc_available: !!product.amc_available,
                             gst_percentage: product.gst_percentage,
                             unit_price: exclusiveUnitFromCatalogSellingPrice(catalogPrice, product.gst_percentage),
                             qty: 1,
                             discount: 0,
                             serials: [],
+                            addons: emptyAddons(),
                         });
                     }
                     renderCart();
@@ -1065,7 +1136,8 @@
                     const existing = cart.find(function (item) {
                         return item.is_serialized
                             && item.product_id === product.id
-                            && item.variant_id === variantId;
+                            && item.variant_id === variantId
+                            && addonSignature(item) === '';
                     });
 
                     if (existing) {
@@ -1080,11 +1152,14 @@
                             name: product.name,
                             variant_name: variant ? variant.name : '',
                             is_serialized: true,
+                            rd_service_available: !!product.rd_service_available,
+                            amc_available: !!product.amc_available,
                             gst_percentage: product.gst_percentage,
                             unit_price: exclusiveUnitFromCatalogSellingPrice(catalogPrice, product.gst_percentage),
                             qty: 1,
                             discount: 0,
                             serials: [normalized],
+                            addons: emptyAddons(),
                         });
                     }
 
@@ -1399,6 +1474,21 @@
                     renderCart();
                 });
 
+                cartBody.addEventListener('change', function (event) {
+                    const field = event.target;
+                    if (!field.classList || !field.classList.contains('pos-addon-select')) {
+                        return;
+                    }
+                    const index = parseInt(field.getAttribute('data-index'), 10);
+                    const addonKey = field.getAttribute('data-addon-key');
+                    if (Number.isNaN(index) || !cart[index] || !addonKey) {
+                        return;
+                    }
+                    cart[index].addons = normalizeCartAddons(cart[index].addons);
+                    cart[index].addons[addonKey] = field.value || '';
+                    renderCart();
+                });
+
                 cartBody.addEventListener('input', function (event) {
                     const field = event.target;
                     const index = parseInt(field.getAttribute('data-index'), 10);
@@ -1534,11 +1624,14 @@
                             name: 'Line',
                             variant_name: '',
                             is_serialized: serials.length > 0,
+                            rd_service_available: true,
+                            amc_available: true,
                             gst_percentage: parseFloat(line.gst_percentage || '18') || 18,
                             unit_price: parseFloat(line.unit_price || '0') || 0,
                             qty: parseInt(line.qty, 10) || 1,
                             discount: parseFloat(line.discount || '0') || 0,
                             serials: serials,
+                            addons: normalizeCartAddons(line.addons),
                         });
                     });
                 }

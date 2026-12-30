@@ -16,7 +16,8 @@ final class PosSaleLineNormalizer
      *     qty: int,
      *     serials?: list<string>|string|null,
      *     unit_price?: float|string|null,
-     *     discount?: float|string|null
+     *     discount?: float|string|null,
+     *     addons?: array<string, mixed>|null
      * }>  $lines
      * @return list<array{
      *     product_id: int,
@@ -24,13 +25,20 @@ final class PosSaleLineNormalizer
      *     qty: int,
      *     serials?: list<string>|string|null,
      *     unit_price?: float|string|null,
-     *     discount?: float|string|null
+     *     discount?: float|string|null,
+     *     addons?: array<string, string>|null
      * }>
      */
     public static function normalize(array $lines): array
     {
         if ($lines === []) {
             return [];
+        }
+
+        foreach ($lines as $index => $line) {
+            $lines[$index]['addons'] = PosLineAddons::normalize(
+                isset($line['addons']) && is_array($line['addons']) ? $line['addons'] : null,
+            );
         }
 
         $productIds = [];
@@ -60,7 +68,8 @@ final class PosSaleLineNormalizer
             }
 
             $variantId = ! empty($line['variant_id']) ? (int) $line['variant_id'] : null;
-            $key = $productId.':'.($variantId ?? 0);
+            $addonSig = PosLineAddons::signature($line['addons'] ?? null);
+            $key = $productId.':'.($variantId ?? 0).':'.$addonSig;
 
             if (! isset($merged[$key])) {
                 $serials = InventorySerialNumber::parseList($line['serials'] ?? []);

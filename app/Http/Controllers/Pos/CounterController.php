@@ -18,6 +18,7 @@ use App\Support\Finance\IndianStates;
 use App\Support\Inventory\InventoryBranchScope;
 use App\Support\Inventory\InventorySerialNumber;
 use App\Support\Inventory\PosAccess;
+use App\Support\Inventory\PosLineAddons;
 use App\Support\Inventory\PosSalePaymentState;
 use App\Support\Inventory\PosSerialMatchEvaluator;
 use App\Support\StatutoryInvoice\StatutoryBillingStructured;
@@ -102,6 +103,7 @@ class CounterController extends Controller
             'upiReceivingAccounts' => $this->upiIntents->enabledReceivingAccounts(),
             'canVerifyUpi' => PosAccess::allowsPermission($user, RolePermissionSeeder::PERMISSION_POS_PAYMENTS_VERIFY),
             'placeOfSupplyStates' => IndianStates::names(),
+            'posLineAddonOptions' => PosLineAddons::options(),
         ]);
     }
 
@@ -161,6 +163,10 @@ class CounterController extends Controller
             'lines.*.serials' => ['nullable', 'string'],
             'lines.*.unit_price' => ['nullable', 'numeric', 'min:0'],
             'lines.*.discount' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.addons' => ['nullable', 'array'],
+            'lines.*.addons.rd_service' => ['nullable', 'string', Rule::in(array_keys(PosLineAddons::RD_SERVICE))],
+            'lines.*.addons.warranty' => ['nullable', 'string', Rule::in(array_keys(PosLineAddons::WARRANTY))],
+            'lines.*.addons.otg' => ['nullable', 'string', Rule::in(array_keys(PosLineAddons::OTG))],
         ]);
 
         $data['payment_status'] = $data['payment_status'] ?? PosSalePaymentState::PAYMENT_STATUS_PAID;
@@ -187,6 +193,9 @@ class CounterController extends Controller
                 'serials' => $line['serials'] ?? '',
                 'unit_price' => $line['unit_price'] ?? null,
                 'discount' => $line['discount'] ?? 0,
+                'addons' => PosLineAddons::normalize(
+                    isset($line['addons']) && is_array($line['addons']) ? $line['addons'] : null,
+                ),
             ];
         }
 
@@ -349,6 +358,8 @@ class CounterController extends Controller
                     'sku' => $product->sku,
                     'name' => $product->name,
                     'is_serialized' => $product->is_serialized,
+                    'rd_service_available' => (bool) $product->rd_service_available,
+                    'amc_available' => (bool) $product->amc_available,
                     'gst_percentage' => (float) $product->gst_percentage,
                     'unit_price' => (float) $product->unit_price,
                     'available_qty' => (int) $rows->sum('available_qty'),
