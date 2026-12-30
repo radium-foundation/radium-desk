@@ -1,3 +1,12 @@
+## 4.2.307 — 2026-12-30 — HR half-day leave edit, expired UPI verify, Telegram leave line (P22 / PR #797)
+
+- **Leave requests:** Management **Edit Dates** can switch an approved manual-exception **Full Day** leave to **Half Day (exception)** without policy/coverage re-blocking when dates stay within the approved window; validation errors keep the edit form open.
+- **Customer UPI:** Expired WhatsApp/customer QR requests can be bank-verified when payment is confirmed; new customer requests default to **24h** expiry (POS counter UPI intents remain 60 min).
+- **Telegram:** Daily compact **Leave:** line lists names only (no full-day login hours).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h`, verified).
+- Rollback target: **v4.2.306** / **`08fe7797a`**.
+
 ## 4.2.306 — 2026-12-30 — POS counter add-ons for RD Service, warranty, and OTG (P21 / PR #795)
 
 - **POS counter:** Hardware cart lines can include optional **RD Service** (1/2/3 Yr), **Warranty** (1/2/3 Yr), and **OTG** (Type-C / Micro-USB).
