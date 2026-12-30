@@ -145,12 +145,73 @@ class AlreadyWhitelistedReadyQueueReentryTest extends TestCase
 
             $priorLabel = 'Prior: '.$fresh->order->transaction_id;
             $this->assertStringContainsString('data-aw-prior-badge', $rowHtml);
-            $this->assertStringContainsString('high-priority-dot', $rowHtml);
+            $this->assertStringContainsString('high-priority-dot--aw-prior', $rowHtml);
             $this->assertStringContainsString('dashboard-aw-prior-badge', $rowHtml);
+            $this->assertStringNotContainsString('high-priority-dot--combined', $rowHtml);
             $this->assertStringContainsString('title="'.$priorLabel.'"', $rowHtml);
             $this->assertStringContainsString('aria-label="'.$priorLabel.'"', $rowHtml);
             $this->assertStringContainsString('visually-hidden">'.$priorLabel.'</span>', $rowHtml);
+            $this->assertSame(1, $this->priorityDotCount($rowHtml));
         }
+    }
+
+    public function test_high_priority_only_ready_queue_row_renders_single_red_dot(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-29 11:00:00', 'Asia/Kolkata'));
+
+        $admin = $this->createAdmin('hp-only@radium.local', 'Avinash Jha');
+        $this->configureShiftAdmin($admin->id);
+
+        $incident = $this->createOpenAwCase($admin, $admin, 'OEM-HP-ONLY-1');
+        $incident->forceFill(['high_priority' => true])->save();
+        $fresh = $incident->fresh(['order', 'assignee.roles']);
+
+        $rowHtml = view('dashboard.partials.service-case-row', [
+            'serviceCase' => $fresh,
+            'canManageTransactions' => true,
+            'canSelectRows' => true,
+            'commercialState' => null,
+        ])->render();
+
+        $this->assertStringContainsString('data-bs-title="High Priority"', $rowHtml);
+        $this->assertStringContainsString('aria-label="High Priority"', $rowHtml);
+        $this->assertStringNotContainsString('data-aw-prior-badge', $rowHtml);
+        $this->assertStringNotContainsString('high-priority-dot--aw-prior', $rowHtml);
+        $this->assertStringNotContainsString('high-priority-dot--combined', $rowHtml);
+        $this->assertSame(1, $this->priorityDotCount($rowHtml));
+    }
+
+    public function test_high_priority_and_unlocked_aw_ready_queue_row_renders_single_purple_dot(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-29 11:00:00', 'Asia/Kolkata'));
+
+        $admin = $this->createAdmin('hp-aw@radium.local', 'Avinash Jha');
+        $jayram = $this->createAgent('jayram-hp-aw@radium.local', 'Jayram Kumar');
+        $this->configureShiftAdmin($admin->id);
+
+        $incident = $this->createOpenAwCase($jayram, $jayram, 'AW-RDSHPAW');
+        $incident->forceFill(['high_priority' => true])->save();
+
+        $incident = app(ServiceCaseAssignmentService::class)->reassign($incident, $admin, $jayram);
+        $fresh = $incident->fresh(['order', 'assignee.roles']);
+
+        $this->assertTrue(app(AlreadyWhitelistedUnlockService::class)->isUnlockedForFreshRd($fresh));
+
+        $combinedLabel = 'High Priority · Prior: '.$fresh->order->transaction_id;
+        $rowHtml = view('dashboard.partials.service-case-row', [
+            'serviceCase' => $fresh,
+            'canManageTransactions' => true,
+            'canSelectRows' => true,
+            'commercialState' => null,
+        ])->render();
+
+        $this->assertStringContainsString('data-aw-prior-badge', $rowHtml);
+        $this->assertStringContainsString('high-priority-dot--combined', $rowHtml);
+        $this->assertStringNotContainsString('high-priority-dot--aw-prior', $rowHtml);
+        $this->assertStringContainsString('title="'.$combinedLabel.'"', $rowHtml);
+        $this->assertStringContainsString('aria-label="'.$combinedLabel.'"', $rowHtml);
+        $this->assertStringContainsString('visually-hidden">'.$combinedLabel.'</span>', $rowHtml);
+        $this->assertSame(1, $this->priorityDotCount($rowHtml));
     }
 
     public function test_support_reassignment_does_not_auto_unlock_aw_order(): void
@@ -298,6 +359,11 @@ class AlreadyWhitelistedReadyQueueReentryTest extends TestCase
             ->assertSessionHasErrors('transaction_id');
 
         $this->assertSame('AW-RDSOLD', $incident->order->fresh()->transaction_id);
+    }
+
+    private function priorityDotCount(string $rowHtml): int
+    {
+        return preg_match_all('/<span[^>]*\bhigh-priority-dot\b/', $rowHtml);
     }
 
     private function createOpenAwCase(User $actor, User $assignee, string $transactionId): Incident

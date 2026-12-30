@@ -94,10 +94,14 @@
                         {{ $serviceCase->display_reference }}
                     </a>
                 @endif
-                @if($serviceCase->high_priority)
+                @if($serviceCase->high_priority && $isAwUnlocked)
+                    @include('dashboard.partials.high-priority-aw-combined-badge', [
+                        'order' => $order,
+                        'awPriorRef' => $order?->transaction_id,
+                    ])
+                @elseif($serviceCase->high_priority)
                     @include('dashboard.partials.high-priority-badge')
-                @endif
-                @if($isAwUnlocked)
+                @elseif($isAwUnlocked)
                     @include('dashboard.partials.aw-prior-badge', [
                         'order' => $order,
                         'awPriorRef' => $order?->transaction_id,

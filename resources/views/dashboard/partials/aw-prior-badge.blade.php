@@ -3,7 +3,7 @@
     $awPriorLabel = $awPriorRef !== '' ? 'Prior: '.$awPriorRef : '';
 @endphp
 @if($awPriorRef !== '')
-    <span class="high-priority-dot dashboard-aw-prior-badge"
+    <span class="high-priority-dot high-priority-dot--aw-prior dashboard-aw-prior-badge"
           data-aw-prior-badge
           title="{{ $awPriorLabel }}"
           aria-label="{{ $awPriorLabel }}"
