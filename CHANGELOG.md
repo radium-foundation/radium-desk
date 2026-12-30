@@ -1,3 +1,11 @@
+## 4.2.304 — 2026-12-30 — Leave override UX + reverse rejected approvals (P19 / PR #792)
+
+- **Leave requests:** Authorized override uses a single **review notes** field (optional separate override reason); inline **Override limit/coverage** on pending index rows; **Details** link to the leave page; duplicate workspace nav removed on `/leave-requests`.
+- **Service:** Managers with `leave-requests.manage` can re-approve **Rejected** requests via authorized override; audit includes `previous_status`.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h`, verified).
+- Rollback target: **v4.2.303** / **`4aba71b1a`**.
+
 ## 4.2.303 — 2026-12-30 — Authorized leave coverage override on approve (P17 / P18 / PR #791)
 
 - **Leave requests:** Management-approved medical/urgent exceptions can bypass `LeaveCoverageGuard` on **approve** when **Authorized override** is checked (`leave-requests.manage` + reason). Overlapping-leave and payroll locks still enforced. Audit: `approval_source = authorized_override` on `LeaveApproved`.
