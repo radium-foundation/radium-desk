@@ -1,3 +1,11 @@
+## 4.2.302 — 2026-12-30 — Blind Customer 360 review send + icon-only popover (P15 / P16 / PR #790)
+
+- **Customer 360 Review:** Agents no longer see signed review URLs, copy actions, or `wa.me` links. **Radium Box Review** popover uses WhatsApp and Email icon buttons only.
+- **WhatsApp:** Product reviews always send via Meta template `radium_product_review_request`; short links are minted only on send. Google Review WhatsApp works inside the 24-hour service window; outside the window, agents are directed to Email.
+- **Email:** Added policy-safe **Google Review** request mail for branch-specific Google links.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- Rollback target: **v4.2.301** / **`edd049e52`**.
+
 ## 4.2.301 — 2026-12-30 — 1-click Customer 360 product review send via Meta WhatsApp Cloud (P9 / P10 / PR #789)
 
 - **Customer 360 Review:** Product **WhatsApp** sends through Meta WhatsApp Cloud when enabled — `sendText` inside the 24-hour service window, otherwise template `radium_product_review_request` with customer name, order code, product name, and dynamic short-link button suffix.
