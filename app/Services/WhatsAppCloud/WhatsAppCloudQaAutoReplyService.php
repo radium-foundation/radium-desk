@@ -217,6 +217,8 @@ class WhatsAppCloudQaAutoReplyService
 
     public function processInboundMessage(WhatsAppCloudMessage $message): bool
     {
+        $message = $message->fresh() ?? $message;
+
         $segment = $this->eligibleSegment($message);
         if ($segment === null) {
             return false;
@@ -224,7 +226,7 @@ class WhatsAppCloudQaAutoReplyService
 
         if (config('whatsapp_cloud.media_auto_read.enabled', false)
             && in_array($message->message_type, self::MEDIA_TYPES, true)
-            && Cache::has(WhatsAppMediaAutoReadService::repliedKey($message))) {
+            && app(WhatsAppMediaAutoReadService::class)->shouldSuppressGenericMediaHandoff($message)) {
             return false;
         }
 
@@ -249,6 +251,13 @@ class WhatsAppCloudQaAutoReplyService
         }
 
         if (($result['action'] ?? '') === 'handoff') {
+            if (config('whatsapp_cloud.media_auto_read.enabled', false)
+                && in_array($message->message_type, self::MEDIA_TYPES, true)
+                && ($result['reason'] ?? '') === 'media_received'
+                && app(WhatsAppMediaAutoReadService::class)->shouldSuppressGenericMediaHandoff($message->fresh() ?? $message)) {
+                return false;
+            }
+
             $lockKey = "whatsapp_cloud:qa_handoff:{$message->phone_number_id}:{$message->wa_id}";
             if (! Cache::add($lockKey, true, now()->addHours(24))) {
                 return false;
@@ -346,6 +355,12 @@ class WhatsAppCloudQaAutoReplyService
      */
     public function processMediaOrderLookup(WhatsAppCloudMessage $message, string $orderCode): bool
     {
+        $message = $message->fresh() ?? $message;
+
+        if (app(WhatsAppMediaAutoReadService::class)->shouldSkipMediaOrderLookup($message)) {
+            return false;
+        }
+
         if ($this->eligibleSegment($message) === null) {
             return false;
         }
@@ -383,7 +398,27 @@ class WhatsAppCloudQaAutoReplyService
             preserveWaId: true,
         );
 
+        app(WhatsAppMediaAutoReadService::class)->markOrderLookupReplied($message);
+
         return true;
+    }
+
+    public function hasAutoReplySinceInbound(WhatsAppCloudMessage $message): bool
+    {
+        $inboundAt = $message->created_at ?? now();
+
+        return WhatsAppCloudMessage::query()
+            ->where('wa_id', $message->wa_id)
+            ->where('direction', 'outbound')
+            ->where('is_auto_reply', true)
+            ->where(function (Builder $query) use ($message, $inboundAt): void {
+                $query->where('created_at', '>', $inboundAt)
+                    ->orWhere(function (Builder $nested) use ($message, $inboundAt): void {
+                        $nested->where('created_at', $inboundAt)
+                            ->where('id', '>', $message->id);
+                    });
+            })
+            ->exists();
     }
 
     private function eligibleSegment(WhatsAppCloudMessage $message): ?string

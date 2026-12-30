@@ -18,9 +18,60 @@ class WhatsAppMediaAutoReadService
         private readonly WhatsAppIraOrderLookupService $orderLookup,
     ) {}
 
+    public const ORDER_LOOKUP_REPLIED_PAYLOAD_KEY = 'order_lookup_replied';
+
     public static function repliedKey(WhatsAppCloudMessage $message): string
     {
         return 'whatsapp_cloud:media_auto_read:replied:'.$message->id;
+    }
+
+    public function shouldSuppressGenericMediaHandoff(WhatsAppCloudMessage $message): bool
+    {
+        $fresh = $message->fresh() ?? $message;
+
+        if (Cache::has(self::repliedKey($fresh))) {
+            return true;
+        }
+
+        $autoRead = data_get($fresh->raw_payload, self::PAYLOAD_KEY);
+        if (! is_array($autoRead)) {
+            return false;
+        }
+
+        if (($autoRead[self::ORDER_LOOKUP_REPLIED_PAYLOAD_KEY] ?? false) === true) {
+            return true;
+        }
+
+        return filled($autoRead['resolved_order_code'] ?? null)
+            && app(WhatsAppCloudQaAutoReplyService::class)->hasAutoReplySinceInbound($fresh);
+    }
+
+    public function shouldSkipMediaOrderLookup(WhatsAppCloudMessage $message): bool
+    {
+        $fresh = $message->fresh() ?? $message;
+
+        if (Cache::has(self::repliedKey($fresh))) {
+            return true;
+        }
+
+        $autoRead = data_get($fresh->raw_payload, self::PAYLOAD_KEY);
+        if (is_array($autoRead) && ($autoRead[self::ORDER_LOOKUP_REPLIED_PAYLOAD_KEY] ?? false) === true) {
+            return true;
+        }
+
+        return app(WhatsAppCloudQaAutoReplyService::class)->hasAutoReplySinceInbound($fresh);
+    }
+
+    public function markOrderLookupReplied(WhatsAppCloudMessage $message): void
+    {
+        $payload = is_array($message->raw_payload) ? $message->raw_payload : [];
+        $autoRead = is_array($payload[self::PAYLOAD_KEY] ?? null) ? $payload[self::PAYLOAD_KEY] : [];
+        $autoRead[self::ORDER_LOOKUP_REPLIED_PAYLOAD_KEY] = true;
+        $payload[self::PAYLOAD_KEY] = $autoRead;
+        $message->raw_payload = $payload;
+        $message->saveQuietly();
+
+        Cache::add(self::repliedKey($message), true, now()->addDay());
     }
 
     public function handle(WhatsAppCloudMessage $message, string $bytes): void
@@ -45,7 +96,7 @@ class WhatsAppMediaAutoReadService
         $message->raw_payload = $payload;
         $message->saveQuietly();
 
-        if ($orderCode !== null) {
+        if ($orderCode !== null && ! $this->shouldSkipMediaOrderLookup($message)) {
             app(WhatsAppCloudQaAutoReplyService::class)->processMediaOrderLookup($message, $orderCode);
         }
     }

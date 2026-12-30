@@ -5,6 +5,7 @@ namespace Tests\Feature\WhatsAppCloud;
 use App\Enums\CommerceOrderStatus;
 use App\Enums\ShipmentStatus;
 use App\Enums\StatutoryInvoiceChannel;
+use App\Jobs\SendWhatsAppCloudQaAutoReplyJob;
 use App\Jobs\SyncWhatsAppCloudMediaJob;
 use App\Models\CommerceOrder;
 use App\Models\Order;
@@ -119,6 +120,66 @@ class WhatsAppMediaAutoReadTest extends TestCase
         app(WhatsAppMediaAutoReadService::class)->handle($message, $pdf);
         $this->assertFalse($service->processMediaOrderLookup($message, 'RDS22198'));
         $this->assertFalse($service->processInboundMessage($message));
+        $this->assertSame(1, $this->outboundCount());
+    }
+
+    public function test_delayed_generic_handoff_skipped_when_media_order_lookup_already_replied(): void
+    {
+        $this->rdOrder();
+        $pdf = "%PDF-1.4\nReceipt for order rds22198. No return after activation.";
+        $this->fakeHttp('application/pdf', $pdf);
+
+        $message = $this->sync('document');
+        $this->assertSame(1, $this->outboundCount());
+        $this->assertTrue($message->raw_payload['media_auto_read']['order_lookup_replied']);
+
+        Cache::forget(WhatsAppMediaAutoReadService::repliedKey($message));
+
+        $this->assertFalse(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($message));
+        (new SendWhatsAppCloudQaAutoReplyJob($message->id))->handle(app(WhatsAppCloudQaAutoReplyService::class));
+        $this->assertSame(1, $this->outboundCount());
+    }
+
+    public function test_generic_handoff_still_fires_when_media_auto_read_does_not_resolve_order(): void
+    {
+        $this->rdOrder();
+        $this->fakeHttp('image/jpeg', 'jpeg-bytes', $this->vision(['RDS99999']));
+
+        $message = $this->sync('image');
+        $this->assertSame(0, $this->outboundCount());
+        $this->assertFalse($message->raw_payload['media_auto_read']['order_lookup_replied'] ?? false);
+
+        $this->assertTrue(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($message->fresh()));
+        $this->assertSame(1, $this->outboundCount());
+    }
+
+    public function test_media_order_lookup_skipped_when_generic_handoff_already_sent_first(): void
+    {
+        config([
+            'whatsapp_cloud.qa_auto_reply_handoff_en' => 'Thanks, our team will review your file shortly.',
+        ]);
+        Http::fake([
+            'graph.facebook.com/*/messages' => fn () => Http::response(['messages' => [['id' => 'wamid.OUT'.Str::random(8)]]]),
+        ]);
+
+        $message = WhatsAppCloudMessage::query()->create([
+            'wamid' => 'wamid.IN.HANDOFF-FIRST',
+            'phone_number_id' => '100200300',
+            'wa_id' => self::WA_ID,
+            'customer_phone' => self::PHONE,
+            'direction' => 'inbound',
+            'message_type' => 'image',
+            'media_status' => 'synced',
+            'raw_payload' => ['message' => ['marker' => 'kept']],
+        ]);
+
+        $this->rdOrder();
+        $this->assertTrue(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($message));
+
+        $pdf = "%PDF-1.4\nReceipt for order rds22198.";
+        $this->fakeHttp('application/pdf', $pdf);
+
+        $this->assertFalse(app(WhatsAppCloudQaAutoReplyService::class)->processMediaOrderLookup($message->fresh(), 'RDS22198'));
         $this->assertSame(1, $this->outboundCount());
     }
 
