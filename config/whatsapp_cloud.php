@@ -22,6 +22,8 @@ return [
     ],
     'outbound_provider' => env('WHATSAPP_OUTBOUND_PROVIDER', 'interakt'),
     'upi_payment_request_template_language' => env('META_WHATSAPP_UPI_PAYMENT_REQUEST_TEMPLATE_LANG', 'en'),
+    'product_review_request_template_name' => env('META_WHATSAPP_PRODUCT_REVIEW_REQUEST_TEMPLATE', 'radium_product_review_request'),
+    'product_review_request_template_language' => env('META_WHATSAPP_PRODUCT_REVIEW_REQUEST_TEMPLATE_LANG', 'en'),
     'offline_auto_reply_enabled' => filter_var(env('META_WHATSAPP_OFFLINE_AUTO_REPLY_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
     'offline_auto_reply_cooldown_hours' => max(1, (int) env('META_WHATSAPP_OFFLINE_AUTO_REPLY_COOLDOWN_HOURS', 12)),
     'offline_auto_reply_message' => env(
@@ -285,6 +287,14 @@ return [
             'language' => 'en',
             'preview' => 'Hi {{1}}, we hope your {{2}} (order {{3}}) is working well. We would appreciate a quick review when you have a moment.',
             'variables' => ['customer_name', 'device_model', 'order_id'],
+        ],
+        [
+            'name' => 'radium_product_review_request',
+            'label' => 'Product Review Request',
+            'category' => 'Follow-up',
+            'language' => 'en',
+            'preview' => 'Hi {{1}}, thank you for your order {{2}}. If you have a moment, please share your honest feedback on {{3}}.',
+            'variables' => ['customer_name', 'order_id', 'product_name'],
         ],
     ],
 ];

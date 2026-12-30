@@ -52,6 +52,7 @@ class Customer360ProductReviewRequestTest extends TestCase
             'order_lookup.spokes.radiumbox_com.connect_timeout_seconds' => 3,
             'order_lookup.spokes.radiumbox_com.timeout_seconds' => 8,
             'services.reviews.google_business_url' => null,
+            'whatsapp_cloud.enabled' => false,
         ]);
     }
 
