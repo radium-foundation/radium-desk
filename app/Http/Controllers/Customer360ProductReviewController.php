@@ -28,10 +28,9 @@ class Customer360ProductReviewController extends Controller
 
         try {
             $input = $request->validate([
-                'channel' => ['required', Rule::in(['email', 'whatsapp', 'copy'])],
+                'channel' => ['required', Rule::in(['email', 'whatsapp'])],
                 'target' => ['nullable', Rule::in(['product', 'google'])],
                 'product_id' => ['nullable', 'string', 'max:64'],
-                'signed_review_url' => ['nullable', 'string', 'max:2000'],
                 'confirm_undelivered' => ['sometimes', 'boolean'],
                 'google_branch' => ['nullable', 'string', Rule::in(['mumbai', 'delhi'])],
             ]);

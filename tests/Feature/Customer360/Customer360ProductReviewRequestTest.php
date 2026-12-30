@@ -8,6 +8,7 @@ use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
 use App\Enums\ShipmentStatus;
 use App\Enums\StatutoryInvoiceChannel;
+use App\Mail\GoogleReviewRequestMail;
 use App\Mail\ProductReviewRequestMail;
 use App\Models\AuditLog;
 use App\Models\CommerceOrder;
@@ -85,17 +86,49 @@ class Customer360ProductReviewRequestTest extends TestCase
             ->assertJsonPath('products.0.review_submitted', true)
             ->assertJsonPath('products.0.rating', 5)
             ->assertJsonPath('products.1.product_id', '22')
+            ->assertJsonPath('products.1.has_review_link', true)
             ->assertJsonPath('google_business.recommended_branch', 'mumbai')
-            ->assertJsonPath('google_business.mumbai_url', 'https://ra8.in/mumbai');
+            ->assertJsonMissingPath('products.1.signed_review_url')
+            ->assertJsonMissingPath('products.1.message')
+            ->assertJsonMissingPath('google_business.url')
+            ->assertJsonMissingPath('google_business.mumbai_url')
+            ->assertJsonMissingPath('google_business.delhi_url')
+            ->assertJsonMissingPath('google_business.whatsapp_url');
 
         $this->assertMatchesRegularExpression('/^Sent · \d{2}:\d{2}$/', (string) $response->json('products.1.sent_label'));
         $this->assertStringNotContainsString('desk-integration-token', $response->getContent());
-        $this->assertStringNotContainsString('5 star', strtolower((string) $response->json('products.1.message')));
-        $this->assertStringContainsString('honest feedback', (string) $response->json('products.1.message'));
+        $this->assertStringNotContainsString(self::REVIEW_URL, $response->getContent());
+        $this->assertStringNotContainsString('https://ra8.in/mumbai', $response->getContent());
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
             && str_contains($request->url(), '/api/integrations/v1/orders/'.self::ORDER_CODE.'/review-links')
             && $request->hasHeader('Authorization', 'Bearer desk-integration-token'));
+    }
+
+    public function test_copied_audit_rows_are_not_labeled_as_sent(): void
+    {
+        [$operator, $incident] = $this->fixture();
+        $this->fakeReviewLinks([$this->product('22', 'BluPrints SAMPANN', submitted: false)]);
+
+        AuditLog::query()->create([
+            'user_id' => $operator->id,
+            'event' => ProductReviewRequestAuditTrail::EVENT_COPIED,
+            'auditable_type' => $incident->getMorphClass(),
+            'auditable_id' => $incident->id,
+            'new_values' => [
+                'channel' => 'copy',
+                'target' => 'product',
+                'order_code' => self::ORDER_CODE,
+                'product_id' => '22',
+                'product_name' => 'BluPrints SAMPANN',
+            ],
+        ]);
+
+        $this->actingAs($operator)
+            ->getJson(route('customer-360.orders.review-links', ['orderCode' => self::ORDER_CODE]))
+            ->assertOk()
+            ->assertJsonPath('products.0.sent_label', null)
+            ->assertJsonPath('products.0.sent_at', null);
     }
 
     public function test_radiumbox_not_found_is_a_client_error_and_not_a_server_error(): void
@@ -131,16 +164,19 @@ class Customer360ProductReviewRequestTest extends TestCase
         [$operator, $incident] = $this->fixture(customerEmail: 'buyer@example.com');
         $this->fakeReviewLinks([$this->product('22', 'BluPrints SAMPANN', submitted: false)]);
 
-        $this->actingAs($operator)
+        $response = $this->actingAs($operator)
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
                 'channel' => 'email',
                 'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
                 'confirm_undelivered' => true,
             ])
             ->assertOk()
             ->assertJsonPath('channel', 'email')
-            ->assertJsonPath('success', true);
+            ->assertJsonPath('success', true)
+            ->assertJsonMissingPath('message')
+            ->assertJsonMissingPath('whatsapp_url');
+
+        $this->assertStringNotContainsString(self::REVIEW_URL, $response->getContent());
 
         Mail::assertSent(ProductReviewRequestMail::class, function (ProductReviewRequestMail $mail): bool {
             $html = $mail->render();
@@ -165,30 +201,27 @@ class Customer360ProductReviewRequestTest extends TestCase
         ));
     }
 
-    public function test_copy_records_review_request_copied(): void
+    public function test_copy_channel_is_rejected(): void
     {
         [$operator] = $this->fixture();
         $this->fakeReviewLinks([$this->product('22', 'BluPrints SAMPANN', submitted: false)]);
 
-        $response = $this->actingAs($operator)
+        $this->actingAs($operator)
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
                 'channel' => 'copy',
                 'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
                 'confirm_undelivered' => true,
             ])
-            ->assertOk()
-            ->assertJsonPath('channel', 'copy');
+            ->assertStatus(422);
 
-        $this->assertMatchesRegularExpression('/^Sent · \d{2}:\d{2}$/', (string) $response->json('sent_label'));
         Mail::assertNothingSent();
-
-        $audit = AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_COPIED)->first();
-        $this->assertNotNull($audit);
-        $this->assertSame('copy', $audit->new_values['channel'] ?? null);
+        $this->assertSame(0, AuditLog::query()->whereIn('event', [
+            ProductReviewRequestAuditTrail::EVENT_SENT,
+            ProductReviewRequestAuditTrail::EVENT_COPIED,
+        ])->count());
     }
 
-    public function test_whatsapp_returns_a_prefilled_link_and_logs_the_channel(): void
+    public function test_whatsapp_requires_cloud_and_does_not_return_a_wa_me_link(): void
     {
         [$operator] = $this->fixture();
         $this->fakeReviewLinks([$this->product('22', 'BluPrints SAMPANN', submitted: false)]);
@@ -197,44 +230,13 @@ class Customer360ProductReviewRequestTest extends TestCase
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
                 'channel' => 'whatsapp',
                 'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
                 'confirm_undelivered' => true,
             ])
-            ->assertOk()
-            ->assertJsonPath('channel', 'whatsapp');
+            ->assertStatus(422);
 
-        $this->assertStringStartsWith('https://wa.me/919123456700?text=', (string) $response->json('whatsapp_url'));
+        $this->assertStringNotContainsString('wa.me', $response->getContent());
         Mail::assertNothingSent();
-
-        $audit = AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)->first();
-        $this->assertSame('whatsapp', $audit?->new_values['channel'] ?? null);
-    }
-
-    public function test_review_url_outside_radiumbox_is_rejected(): void
-    {
-        [$operator] = $this->fixture();
-
-        foreach ([
-            'https://evil.example/review/order/abc123',
-            'http://radiumbox.com/review/order/abc123',
-            'https://radiumbox.com.evil/review/order/abc123',
-            'https://radiumbox.com/account/abc123',
-        ] as $url) {
-            $this->actingAs($operator)
-                ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
-                    'channel' => 'copy',
-                    'product_id' => '22',
-                    'signed_review_url' => $url,
-                    'confirm_undelivered' => true,
-                ])
-                ->assertStatus(422);
-        }
-
-        Http::assertNothingSent();
-        $this->assertSame(0, AuditLog::query()->whereIn('event', [
-            ProductReviewRequestAuditTrail::EVENT_SENT,
-            ProductReviewRequestAuditTrail::EVENT_COPIED,
-        ])->count());
+        $this->assertSame(0, AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)->count());
     }
 
     public function test_guest_and_user_without_customer_360_access_are_rejected(): void
@@ -253,84 +255,54 @@ class Customer360ProductReviewRequestTest extends TestCase
 
     public function test_undelivered_shipment_requires_confirmation_before_send(): void
     {
-        [$operator] = $this->fixture();
-        $this->fakeReviewLinks([$this->product('22', 'BluPrints SAMPANN', submitted: false)]);
-
-        $this->actingAs($operator)
-            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
-                'channel' => 'copy',
-                'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
-            ])
-            ->assertStatus(409)
-            ->assertJsonPath('needs_confirmation', true)
-            ->assertJsonPath('message', 'Shipment not marked Delivered yet — send anyway?');
-
-        $this->assertSame(0, AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_COPIED)->count());
-    }
-
-    public function test_delivered_shipment_sends_without_an_extra_confirmation(): void
-    {
-        [$operator] = $this->fixture(delivered: true);
-        $this->fakeReviewLinks([$this->product('22', 'BluPrints SAMPANN', submitted: false)]);
-
-        $this->actingAs($operator)
-            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
-                'channel' => 'copy',
-                'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
-            ])
-            ->assertOk()
-            ->assertJsonPath('channel', 'copy');
-    }
-
-    public function test_copy_accepts_stale_signed_query_params_when_refetch_returns_fresh_link(): void
-    {
-        [$operator] = $this->fixture();
-        [$staleUrl, $freshUrl] = $this->staleAndFreshReviewUrls();
-
-        $response = $this->actingAs($operator)
-            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
-                'channel' => 'copy',
-                'product_id' => '22',
-                'signed_review_url' => $staleUrl,
-                'confirm_undelivered' => true,
-            ])
-            ->assertOk()
-            ->assertJsonPath('channel', 'copy');
-
-        $this->assertStringContainsString($freshUrl, (string) $response->json('message'));
-        $this->assertStringNotContainsString('signature=stale', (string) $response->json('message'));
-    }
-
-    public function test_whatsapp_accepts_stale_signed_query_params_when_refetch_returns_fresh_link(): void
-    {
-        [$operator] = $this->fixture();
-        [$staleUrl, $freshUrl] = $this->staleAndFreshReviewUrls();
-
-        $response = $this->actingAs($operator)
-            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
-                'channel' => 'whatsapp',
-                'product_id' => '22',
-                'signed_review_url' => $staleUrl,
-                'confirm_undelivered' => true,
-            ])
-            ->assertOk()
-            ->assertJsonPath('channel', 'whatsapp');
-
-        $this->assertStringContainsString(rawurlencode($freshUrl), (string) $response->json('whatsapp_url'));
-    }
-
-    public function test_email_accepts_stale_signed_query_params_when_refetch_returns_fresh_link(): void
-    {
         [$operator] = $this->fixture(customerEmail: 'buyer@example.com');
-        [$staleUrl, $freshUrl] = $this->staleAndFreshReviewUrls();
+        $this->fakeReviewLinks([$this->product('22', 'BluPrints SAMPANN', submitted: false)]);
 
         $this->actingAs($operator)
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
                 'channel' => 'email',
                 'product_id' => '22',
-                'signed_review_url' => $staleUrl,
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('needs_confirmation', true)
+            ->assertJsonPath('message', 'Shipment not marked Delivered yet — send anyway?');
+
+        $this->assertSame(0, AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)->count());
+    }
+
+    public function test_delivered_shipment_sends_without_an_extra_confirmation(): void
+    {
+        [$operator] = $this->fixture(customerEmail: 'buyer@example.com', delivered: true);
+        $this->fakeReviewLinks([$this->product('22', 'BluPrints SAMPANN', submitted: false)]);
+
+        $this->actingAs($operator)
+            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
+                'channel' => 'email',
+                'product_id' => '22',
+            ])
+            ->assertOk()
+            ->assertJsonPath('channel', 'email');
+    }
+
+    public function test_email_uses_the_fresh_server_side_review_link(): void
+    {
+        [$operator] = $this->fixture(customerEmail: 'buyer@example.com');
+        $freshUrl = self::REVIEW_URL.'?expires=1730000001&signature=fresh';
+
+        Http::fake([
+            'https://radiumbox.com/api/integrations/v1/orders/'.self::ORDER_CODE.'/review-links' => Http::response([
+                'order_code' => self::ORDER_CODE,
+                'products' => [
+                    $this->productWithUrl('22', 'BluPrints SAMPANN', $freshUrl, submitted: false),
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($operator)
+            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
+                'channel' => 'email',
+                'product_id' => '22',
+                'signed_review_url' => self::REVIEW_URL.'?expires=1730000000&signature=stale',
                 'confirm_undelivered' => true,
             ])
             ->assertOk()
@@ -345,69 +317,67 @@ class Customer360ProductReviewRequestTest extends TestCase
         });
     }
 
-    public function test_send_rejects_mismatched_product_path_or_unknown_product(): void
+    public function test_send_rejects_unknown_product(): void
     {
-        [$operator] = $this->fixture();
-        $freshUrl = self::REVIEW_URL.'?expires=1730000001&signature=fresh';
-
-        Http::fake([
-            'https://radiumbox.com/api/integrations/v1/orders/'.self::ORDER_CODE.'/review-links' => Http::response([
-                'order_code' => self::ORDER_CODE,
-                'products' => [
-                    $this->productWithUrl('22', 'BluPrints SAMPANN', $freshUrl, submitted: false),
-                ],
-            ], 200),
-        ]);
+        [$operator] = $this->fixture(customerEmail: 'buyer@example.com');
+        $this->fakeReviewLinks([$this->product('22', 'BluPrints SAMPANN', submitted: false)]);
 
         $this->actingAs($operator)
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
-                'channel' => 'copy',
+                'channel' => 'email',
                 'product_id' => '99',
-                'signed_review_url' => self::REVIEW_URL.'?expires=1730000000&signature=stale',
-                'confirm_undelivered' => true,
-            ])
-            ->assertStatus(422)
-            ->assertJsonPath('message', 'The review link does not match this order.');
-
-        $this->actingAs($operator)
-            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
-                'channel' => 'copy',
-                'product_id' => '22',
-                'signed_review_url' => 'https://radiumbox.com/review/order/other-order?expires=1&signature=x',
                 'confirm_undelivered' => true,
             ])
             ->assertStatus(422)
             ->assertJsonPath('message', 'The review link does not match this order.');
     }
 
-    public function test_google_business_row_is_omitted_until_configured(): void
+    public function test_google_business_row_is_omitted_until_configured_and_email_can_send(): void
     {
-        [$operator] = $this->fixture();
+        [$operator] = $this->fixture(customerEmail: 'buyer@example.com');
         $this->fakeReviewLinks([$this->product('22', 'BluPrints SAMPANN', submitted: false)]);
 
         $this->actingAs($operator)
             ->getJson(route('customer-360.orders.review-links', ['orderCode' => self::ORDER_CODE]))
             ->assertOk()
-            ->assertJsonPath('google_business.url', 'https://ra8.in/mumbai')
-            ->assertJsonPath('google_business.recommended_branch', 'mumbai');
+            ->assertJsonPath('google_business.recommended_branch', 'mumbai')
+            ->assertJsonMissingPath('google_business.url');
 
         config(['services.reviews.google_business_mumbai_url' => 'https://g.page/radium-mumbai']);
 
-        $this->actingAs($operator)
+        $response = $this->actingAs($operator)
             ->getJson(route('customer-360.orders.review-links', ['orderCode' => self::ORDER_CODE]))
             ->assertOk()
-            ->assertJsonPath('google_business.url', 'https://g.page/radium-mumbai');
+            ->assertJsonPath('google_business.recommended_branch', 'mumbai')
+            ->assertJsonMissingPath('google_business.url');
 
-        $this->actingAs($operator)
+        $this->assertStringNotContainsString('https://g.page/radium-mumbai', $response->getContent());
+
+        $send = $this->actingAs($operator)
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
-                'channel' => 'copy',
+                'channel' => 'email',
                 'target' => 'google',
+                'google_branch' => 'mumbai',
                 'confirm_undelivered' => true,
             ])
             ->assertOk()
-            ->assertJsonPath('channel', 'copy');
+            ->assertJsonPath('channel', 'email')
+            ->assertJsonMissingPath('message')
+            ->assertJsonMissingPath('whatsapp_url');
 
-        $audit = AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_COPIED)->first();
+        $this->assertStringNotContainsString('https://g.page/radium-mumbai', $send->getContent());
+
+        Mail::assertSent(GoogleReviewRequestMail::class, function (GoogleReviewRequestMail $mail): bool {
+            $html = $mail->render();
+
+            return $mail->hasTo('buyer@example.com')
+                && str_contains($html, 'honest feedback')
+                && str_contains($html, 'https://g.page/radium-mumbai')
+                && str_contains($html, 'Mumbai')
+                && ! str_contains(strtolower($html), '5 star');
+        });
+
+        $audit = AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)->first();
         $this->assertSame('google', $audit?->new_values['target'] ?? null);
         $this->assertStringNotContainsString('5 star', strtolower((string) $audit?->new_values['product_name']));
     }
@@ -436,26 +406,6 @@ class Customer360ProductReviewRequestTest extends TestCase
                 'products' => $products,
             ], 200),
         ]);
-    }
-
-    /**
-     * @return array{0: string, 1: string}
-     */
-    private function staleAndFreshReviewUrls(): array
-    {
-        $staleUrl = self::REVIEW_URL.'?expires=1730000000&signature=stale';
-        $freshUrl = self::REVIEW_URL.'?expires=1730000001&signature=fresh';
-
-        Http::fake([
-            'https://radiumbox.com/api/integrations/v1/orders/'.self::ORDER_CODE.'/review-links' => Http::response([
-                'order_code' => self::ORDER_CODE,
-                'products' => [
-                    $this->productWithUrl('22', 'BluPrints SAMPANN', $freshUrl, submitted: false),
-                ],
-            ], 200),
-        ]);
-
-        return [$staleUrl, $freshUrl];
     }
 
     /**
