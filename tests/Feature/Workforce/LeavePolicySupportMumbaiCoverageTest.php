@@ -255,10 +255,92 @@ class LeavePolicySupportMumbaiCoverageTest extends TestCase
         ]);
 
         $this->expectException(ValidationException::class);
-        $this->leaveService->approve($pending, $approver, 'Missing reason', [
+        $this->leaveService->approve($pending, $approver, '', [
             'authorized_override' => true,
             'authorized_override_reason' => '',
         ]);
+    }
+
+    public function test_authorized_override_approve_uses_review_notes_when_override_reason_omitted(): void
+    {
+        $approver = User::query()->where('email', 'shipra@radiumbox.com')->firstOrFail();
+        $first = User::query()->where('email', 'support-one@test.com')->firstOrFail();
+        $second = User::query()->where('email', 'support-two@test.com')->firstOrFail();
+
+        $this->leaveService->submit($first, [
+            'start_date' => self::THURSDAY,
+            'end_date' => self::THURSDAY,
+            'reason' => 'First come',
+        ]);
+
+        $pending = $this->leaveService->submit($second, [
+            'start_date' => self::THURSDAY,
+            'end_date' => self::THURSDAY,
+            'reason' => 'MEDICAL URGENCY',
+            'manual_exception' => true,
+        ]);
+
+        $this->expectException(ValidationException::class);
+        $this->leaveService->approve($pending, $approver, 'Coverage blocks standard approval');
+
+        $reviewNotes = 'Medical urgency — notes-only override reason';
+        $approved = $this->leaveService->approve($pending, $approver, $reviewNotes, [
+            'authorized_override' => true,
+        ]);
+
+        $this->assertSame(LeaveRequestStatus::Approved, $approved->status);
+        $this->assertSame($reviewNotes, $approved->authorized_override_reason);
+        $this->assertSame($reviewNotes, $approved->review_notes);
+    }
+
+    public function test_authorized_override_can_approve_rejected_leave_request(): void
+    {
+        $approver = User::query()->where('email', 'shipra@radiumbox.com')->firstOrFail();
+        $agent = User::query()->where('email', 'support-one@test.com')->firstOrFail();
+
+        $pending = $this->leaveService->submit($agent, [
+            'start_date' => self::THURSDAY,
+            'end_date' => self::THURSDAY,
+            'reason' => 'Accidental rejection recovery',
+            'manual_exception' => true,
+        ]);
+
+        $this->leaveService->reject($pending, $approver, 'Rejected in error');
+
+        $approved = $this->leaveService->approve($pending->fresh(), $approver, 'Correcting accidental rejection', [
+            'authorized_override' => true,
+        ]);
+
+        $this->assertSame(LeaveRequestStatus::Approved, $approved->status);
+        $this->assertSame(LeaveApprovalSource::AuthorizedOverride, $approved->approval_source);
+        $this->assertTrue($approved->authorized_override);
+
+        $audit = AuditLog::query()
+            ->where('auditable_id', $approved->id)
+            ->where('event', WorkforceAuditEvent::LeaveApproved->value)
+            ->latest('id')
+            ->first();
+
+        $this->assertNotNull($audit);
+        $this->assertSame('rejected', data_get($audit->new_values, 'previous_status'));
+    }
+
+    public function test_normal_approve_fails_on_rejected_leave_request(): void
+    {
+        $approver = User::query()->where('email', 'shipra@radiumbox.com')->firstOrFail();
+        $agent = User::query()->where('email', 'support-one@test.com')->firstOrFail();
+
+        $pending = $this->leaveService->submit($agent, [
+            'start_date' => self::THURSDAY,
+            'end_date' => self::THURSDAY,
+            'reason' => 'Should stay rejected',
+            'manual_exception' => true,
+        ]);
+
+        $this->leaveService->reject($pending, $approver, 'Rejected');
+
+        $this->expectException(ValidationException::class);
+        $this->leaveService->approve($pending->fresh(), $approver, 'Should not approve without override');
     }
 
     public function test_authorized_override_on_approve_requires_manage_permission(): void
