@@ -1,3 +1,12 @@
+## 4.2.301 — 2026-12-30 — 1-click Customer 360 product review send via Meta WhatsApp Cloud (P9 / P10 / PR #789)
+
+- **Customer 360 Review:** Product **WhatsApp** sends through Meta WhatsApp Cloud when enabled — `sendText` inside the 24-hour service window, otherwise template `radium_product_review_request` with customer name, order code, product name, and dynamic short-link button suffix.
+- **Frontend:** `customer-360-review-request.js` opens `wa.me` only when the backend returns `whatsapp_url`; Cloud sends show **Sent on WhatsApp**.
+- **Config:** `product_review_request_template_name` / `product_review_request_template_language` + inbox template preview in `config/whatsapp_cloud.php`.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261229T082717Z` (`<24h`, verified).
+- Rollback target: **v4.2.300** / **`d3280eea8`**.
+
 ## 4.2.300 — 2026-12-30 — Suppress duplicate generic handoff after media auto-read (P4 / P5 / PR #788)
 
 - **WhatsApp media auto-read / QA:** Delayed QA handoff reloads the inbound message and skips when media auto-read already sent an order lookup reply (cache, `media_auto_read.order_lookup_replied`, or outbound auto-reply after inbound).
