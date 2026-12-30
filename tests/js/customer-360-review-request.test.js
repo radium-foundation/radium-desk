@@ -138,6 +138,44 @@ describe('customer 360 send review popover', () => {
         });
     });
 
+    it('confirms a Cloud WhatsApp send without opening wa.me', async () => {
+        document.body.innerHTML = `
+            <meta name="csrf-token" content="csrf-token">
+            <div class="c360-send-review">
+                <button type="button" data-c360-send-review data-review-links-url="https://desk.test/links" data-review-request-url="https://desk.test/requests">Send Review</button>
+                <div data-c360-send-review-panel></div>
+            </div>
+        `;
+
+        const openUrl = vi.fn();
+        const toast = vi.fn();
+        const fetchImpl = vi.fn(async (url, options = {}) => {
+            if ((options.method || 'GET') === 'GET') {
+                return jsonResponse(productPayload());
+            }
+
+            return jsonResponse({
+                success: true,
+                channel: 'whatsapp',
+                sent_label: 'Sent · 17:21',
+                message: productPayload().products[0].message,
+                whatsapp_url: null,
+                delivery_mode: 'direct_text',
+            });
+        });
+
+        bindSendReviewPopover(document.body, { fetchImpl, clipboard: { writeText: vi.fn() }, openUrl, toast });
+        document.querySelector('[data-c360-send-review]').click();
+        await vi.waitFor(() => expect(document.querySelector('[data-review-channel="whatsapp"]')).not.toBeNull());
+
+        document.querySelector('[data-review-channel="whatsapp"]').click();
+        await vi.waitFor(() => {
+            expect(openUrl).not.toHaveBeenCalled();
+            expect(toast).toHaveBeenCalledWith('Sent on WhatsApp', 'success');
+            expect(document.body.textContent).toContain('Sent · 17:21');
+        });
+    });
+
     it('lets the agent switch Mumbai and Delhi Google review URLs', async () => {
         document.body.innerHTML = `
             <meta name="csrf-token" content="csrf-token">

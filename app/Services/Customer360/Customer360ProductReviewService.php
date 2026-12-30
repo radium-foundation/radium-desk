@@ -14,10 +14,13 @@ use App\Services\Notifications\NotificationCustomerContactResolver;
 use App\Services\Notifications\NotificationMailSender;
 use App\Services\RadiumBox\RadiumBoxReviewLinkClient;
 use App\Services\ShortLinks\ShortLinkService;
+use App\Services\WhatsAppCloud\WhatsAppCloudClient;
+use App\Services\WhatsAppCloud\WhatsAppCloudInboxService;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class Customer360ProductReviewService
 {
@@ -30,6 +33,8 @@ final class Customer360ProductReviewService
         private readonly ProductReviewStorefrontFallback $storefrontFallback,
         private readonly GoogleBusinessReviewLocator $googleLocator,
         private readonly ShortLinkService $shortLinks,
+        private readonly WhatsAppCloudClient $whatsAppCloud,
+        private readonly WhatsAppCloudInboxService $whatsAppInbox,
     ) {}
 
     public function authorizedOrder(User $user, string $orderCode): Order
@@ -302,6 +307,7 @@ final class Customer360ProductReviewService
         $email = $this->contacts->resolveEmail($order);
         $phone = $this->whatsappDigits($order->customer_phone);
         $whatsappUrl = null;
+        $deliveryMode = null;
 
         if ($channel === 'email') {
             if ($email === null) {
@@ -345,7 +351,17 @@ final class Customer360ProductReviewService
                 ]);
             }
 
-            $whatsappUrl = 'https://wa.me/'.$phone.'?text='.rawurlencode($message);
+            $delivery = $this->deliverWhatsApp(
+                order: $order,
+                actor: $actor,
+                target: $target,
+                productName: $productName,
+                phone: $phone,
+                message: $message,
+                reviewUrl: $reviewUrl,
+            );
+            $whatsappUrl = $delivery['whatsapp_url'];
+            $deliveryMode = $delivery['delivery_mode'];
         }
 
         $incident = $order->incidents()->latest('id')->first();
@@ -371,8 +387,117 @@ final class Customer360ProductReviewService
                 'sent_label' => $this->auditTrail->sentLabel($sentAt),
                 'message' => $message,
                 'whatsapp_url' => $whatsappUrl,
+                'delivery_mode' => $deliveryMode,
             ],
         ];
+    }
+
+    /**
+     * @return array{whatsapp_url: ?string, delivery_mode: ?string}
+     */
+    private function deliverWhatsApp(
+        Order $order,
+        User $actor,
+        string $target,
+        ?string $productName,
+        string $phone,
+        string $message,
+        string $reviewUrl,
+    ): array {
+        $waMe = [
+            'whatsapp_url' => 'https://wa.me/'.$phone.'?text='.rawurlencode($message),
+            'delivery_mode' => null,
+        ];
+
+        if ($target !== 'product' || ! $this->whatsAppCloudConfigured()) {
+            return $waMe;
+        }
+
+        $shortCode = $this->shortLinkPathCode($reviewUrl);
+
+        try {
+            if ($this->whatsAppInbox->customerPhoneWithin24HourServiceWindow($phone)) {
+                try {
+                    $this->whatsAppCloud->sendText($phone, $message, sentByUserId: $actor->id);
+
+                    return [
+                        'whatsapp_url' => null,
+                        'delivery_mode' => 'direct_text',
+                    ];
+                } catch (Throwable $exception) {
+                    if (! WhatsAppCloudClient::isOutsideServiceWindowError($exception)) {
+                        throw $exception;
+                    }
+
+                    Log::info('review_request.whatsapp.direct_text_outside_window', [
+                        'order_id' => $order->id,
+                        'actor_id' => $actor->id,
+                    ]);
+                }
+            }
+
+            if ($shortCode === null) {
+                return $waMe;
+            }
+
+            $customerName = trim((string) $order->customer_name);
+            $this->whatsAppCloud->sendTemplate(
+                $phone,
+                (string) config('whatsapp_cloud.product_review_request_template_name', 'radium_product_review_request'),
+                (string) config('whatsapp_cloud.product_review_request_template_language', 'en'),
+                [
+                    $customerName !== '' ? $customerName : 'Customer',
+                    (string) $order->order_id,
+                    filled($productName) ? (string) $productName : 'your product',
+                ],
+                urlButtonParameters: [$shortCode],
+                sentByUserId: $actor->id,
+            );
+
+            return [
+                'whatsapp_url' => null,
+                'delivery_mode' => 'whatsapp_template',
+            ];
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            Log::warning('review_request.whatsapp.failed', [
+                'order_id' => $order->id,
+                'actor_id' => $actor->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            throw ValidationException::withMessages([
+                'whatsapp' => 'The review request could not be sent on WhatsApp.',
+            ]);
+        }
+    }
+
+    private function whatsAppCloudConfigured(): bool
+    {
+        return config('whatsapp_cloud.enabled') === true
+            && filled(config('whatsapp_cloud.phone_number_id'))
+            && filled(config('whatsapp_cloud.access_token'));
+    }
+
+    private function shortLinkPathCode(string $reviewUrl): ?string
+    {
+        $parts = parse_url($reviewUrl);
+        if (! is_array($parts)) {
+            return null;
+        }
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if ($host === '' || ! $this->shortLinks->hostIsShortDomain($host)) {
+            return null;
+        }
+
+        $path = trim((string) ($parts['path'] ?? ''), '/');
+        if ($path === '' || str_contains($path, '/')) {
+            return null;
+        }
+
+        return $path;
     }
 
     /**

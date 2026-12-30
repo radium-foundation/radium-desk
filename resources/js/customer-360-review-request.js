@@ -303,7 +303,13 @@ export const bindSendReviewPopover = (root, {
                 }
 
                 paint();
-                toast?.(channel === 'email' ? 'Review request emailed to the customer.' : 'Review request recorded.', 'success');
+                const deliveredOnWhatsApp = channel === 'whatsapp' && text(body.whatsapp_url) === '';
+                toast?.(
+                    channel === 'email'
+                        ? 'Review request emailed to the customer.'
+                        : (deliveredOnWhatsApp ? 'Sent on WhatsApp' : 'Review request recorded.'),
+                    'success',
+                );
             } catch {
                 toast?.('The review request could not be sent.', 'danger');
                 action.disabled = false;
