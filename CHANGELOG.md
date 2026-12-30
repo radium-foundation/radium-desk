@@ -1,3 +1,11 @@
+## 4.2.300 — 2026-12-30 — Suppress duplicate generic handoff after media auto-read (P4 / P5 / PR #788)
+
+- **WhatsApp media auto-read / QA:** Delayed QA handoff reloads the inbound message and skips when media auto-read already sent an order lookup reply (cache, `media_auto_read.order_lookup_replied`, or outbound auto-reply after inbound).
+- **Race guards:** Media order lookup marks inbound payload when a reply is sent; skips when any auto-reply already exists for that inbound. `SendWhatsAppCloudQaAutoReplyJob` passes a freshly reloaded message into the QA service.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261229T082717Z` (`<24h`, verified).
+- Rollback target: **v4.2.299** / **`e6a6e8ce3`**.
+
 ## 4.2.299 — 2026-12-30 — Ready Queue single color-shifted priority dot (P2 / P3 / PR #787)
 
 - **Ready Queue:** At most one status dot per row — red (high priority only), amber (`Prior: AW-*` unlocked), or violet when both (tooltip `High Priority · Prior: AW-...`).
