@@ -298,6 +298,10 @@ class LeaveRequestService
             : '';
 
         if ($authorizedOverride && $overrideReason === '') {
+            $overrideReason = trim((string) $reviewNotes);
+        }
+
+        if ($authorizedOverride && $overrideReason === '') {
             throw ValidationException::withMessages([
                 'authorized_override_reason' => 'A reason is required for an authorized Management override.',
             ]);
@@ -323,7 +327,15 @@ class LeaveRequestService
 
             $this->assertCanReview($reviewer, $lockedLeaveRequest);
 
-            if ($lockedLeaveRequest->status !== LeaveRequestStatus::Pending) {
+            $previousStatus = $lockedLeaveRequest->status;
+
+            if ($authorizedOverride) {
+                if (! in_array($previousStatus, [LeaveRequestStatus::Pending, LeaveRequestStatus::Rejected], true)) {
+                    throw ValidationException::withMessages([
+                        'status' => 'Only pending or rejected leave requests can be approved with an authorized override.',
+                    ]);
+                }
+            } elseif ($previousStatus !== LeaveRequestStatus::Pending) {
                 throw ValidationException::withMessages([
                     'status' => 'Only pending leave requests can be approved.',
                 ]);
@@ -394,6 +406,7 @@ class LeaveRequestService
                     'self_approved' => $selfApproved,
                     'reviewed_at' => $lockedLeaveRequest->reviewed_at?->toIso8601String(),
                     'status' => $lockedLeaveRequest->status->value,
+                    'previous_status' => $previousStatus->value,
                     'review_notes' => $lockedLeaveRequest->review_notes,
                     'authorized_override' => $authorizedOverride,
                     'authorized_override_reason' => $authorizedOverride ? $overrideReason : null,

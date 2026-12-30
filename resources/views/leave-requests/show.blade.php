@@ -211,9 +211,8 @@
                                     <div class="mb-3">
                                         <div class="form-check">
                                             <input type="checkbox" class="form-check-input" name="authorized_override" value="1" id="authorized_override" @checked(old('authorized_override'))>
-                                            <label class="form-check-label" for="authorized_override">Authorized override (bypasses monthly limit &amp; coverage rules for medical/urgent exceptions)</label>
+                                            <label class="form-check-label" for="authorized_override">Override limit/coverage (medical/urgent exceptions)</label>
                                         </div>
-                                        <textarea name="authorized_override_reason" rows="2" class="form-control mt-2" placeholder="Override reason (required when checked)">{{ old('authorized_override_reason') }}</textarea>
                                     </div>
                                 @endcan
                                 <button type="submit" class="btn btn-success w-100">Approve Leave</button>
@@ -229,6 +228,27 @@
                             </form>
                         </div>
                     </div>
+                @endif
+
+                @if($leaveRequest->status === \App\Enums\LeaveRequestStatus::Rejected)
+                    @can('leave-requests.manage')
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-header bg-white py-3">
+                                <h2 class="h6 mb-0">Review</h2>
+                            </div>
+                            <div class="card-body">
+                                <form method="POST" action="{{ route('leave-requests.approve', $leaveRequest) }}">
+                                    @csrf
+                                    <input type="hidden" name="authorized_override" value="1">
+                                    <div class="mb-3">
+                                        <label for="override_rejected_review_notes" class="form-label">Approval note (required)</label>
+                                        <textarea id="override_rejected_review_notes" name="review_notes" rows="3" class="form-control" required>{{ old('review_notes') }}</textarea>
+                                    </div>
+                                    <button type="submit" class="btn btn-success w-100">Approve Leave (Override Rejection)</button>
+                                </form>
+                            </div>
+                        </div>
+                    @endcan
                 @endif
             @endcan
 

@@ -12,6 +12,7 @@
         <div class="flex-grow-1">
             <div class="d-flex flex-wrap align-items-baseline gap-2 mb-1">
                 <span class="fw-semibold">{{ $employeeName }}</span>
+                <a href="{{ route('leave-requests.show', $leaveRequest) }}" class="small text-muted text-decoration-none">Details</a>
                 <span class="text-muted">{{ $datesLabel }}</span>
                 <span class="badge text-bg-light border">{{ $leaveRequest->duration?->label() ?? 'Full Day' }}</span>
             </div>
@@ -34,6 +35,12 @@
                     placeholder="Approval note (required)"
                     required
                 >
+                @can('leave-requests.manage')
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input" name="authorized_override" value="1" id="authorized_override_{{ $leaveRequest->id }}">
+                        <label class="form-check-label small" for="authorized_override_{{ $leaveRequest->id }}">Override limit/coverage</label>
+                    </div>
+                @endcan
                 <button type="submit" class="btn btn-sm btn-success">Approve</button>
             </form>
 

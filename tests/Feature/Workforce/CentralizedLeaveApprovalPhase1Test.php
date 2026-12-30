@@ -321,14 +321,24 @@ class CentralizedLeaveApprovalPhase1Test extends TestCase
             'reason' => 'Need half day off for personal work',
         ]);
 
-        $this->actingAs($shipra)
+        $response = $this->actingAs($shipra)
             ->get(route('leave-requests.index'))
             ->assertOk()
             ->assertSee('Pending Leave Approvals')
             ->assertSee('Today')
             ->assertSee('Approve')
             ->assertSee('Reject')
-            ->assertSee('Need half day off for personal work');
+            ->assertSee('Need half day off for personal work')
+            ->assertSee('Override limit/coverage')
+            ->assertSee('Details', false);
+
+        $html = $response->getContent();
+        $this->assertNotFalse($html);
+        $this->assertSame(
+            1,
+            substr_count($html, 'aria-label="Control &amp; Admin workspace"'),
+            'Leave index should render the workspace nav once.',
+        );
 
         $this->actingAs($shipra)
             ->post(route('leave-requests.approve', $leave), [
@@ -391,6 +401,28 @@ class CentralizedLeaveApprovalPhase1Test extends TestCase
         $payload = $card->load($shipra);
         $this->assertSame(1, $payload->meta['count'] ?? 0);
         $this->assertSame('Upcoming leave', LeaveRequest::query()->find($payload->meta['items'][0]['id'])->reason);
+    }
+
+    public function test_rejected_leave_show_displays_override_approve_form_for_manager(): void
+    {
+        $shipra = $this->createShipra();
+        $agent = User::factory()->create(['is_active' => true]);
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $leave = $this->leaveService->submit($agent, [
+            'start_date' => '2026-08-03',
+            'end_date' => '2026-08-03',
+            'reason' => 'Medical emergency',
+        ]);
+
+        $this->leaveService->reject($leave, $shipra, 'Rejected in error');
+
+        $this->actingAs($shipra)
+            ->get(route('leave-requests.show', $leave))
+            ->assertOk()
+            ->assertSee('Approve Leave (Override Rejection)')
+            ->assertSee('name="authorized_override"', false)
+            ->assertDontSee('authorized_override_reason', false);
     }
 
     private function createShipra(): User
