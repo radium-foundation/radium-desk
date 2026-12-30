@@ -344,13 +344,15 @@ class LeaveRequestService
                     $authorizedOverride,
                 );
 
-                $this->leaveCoverageGuard->assertCoverageAllows(
-                    $requester,
-                    $effectiveStart,
-                    $effectiveEnd,
-                    excludeLeaveRequestIds: [$lockedLeaveRequest->id],
-                    countPendingPeerLeaves: false,
-                );
+                if (! $authorizedOverride) {
+                    $this->leaveCoverageGuard->assertCoverageAllows(
+                        $requester,
+                        $effectiveStart,
+                        $effectiveEnd,
+                        excludeLeaveRequestIds: [$lockedLeaveRequest->id],
+                        countPendingPeerLeaves: false,
+                    );
+                }
 
                 $this->assertNoOverlappingLeave(
                     user: $requester,
@@ -393,6 +395,8 @@ class LeaveRequestService
                     'reviewed_at' => $lockedLeaveRequest->reviewed_at?->toIso8601String(),
                     'status' => $lockedLeaveRequest->status->value,
                     'review_notes' => $lockedLeaveRequest->review_notes,
+                    'authorized_override' => $authorizedOverride,
+                    'authorized_override_reason' => $authorizedOverride ? $overrideReason : null,
                 ],
             );
 

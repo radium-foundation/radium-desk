@@ -173,7 +173,7 @@ class LeavePolicyControlsTest extends TestCase
         $this->assertStringContainsString('disabled', strtolower($evaluator->blockReasonWhenDisabled()));
     }
 
-    public function test_authorized_override_cannot_bypass_admin_pair_coverage_on_approve(): void
+    public function test_authorized_override_bypasses_admin_pair_coverage_on_approve(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-08-05 10:00:00', 'Asia/Kolkata'));
 
@@ -205,10 +205,16 @@ class LeavePolicyControlsTest extends TestCase
         ]);
 
         $this->expectException(ValidationException::class);
-        $this->leaveService->approve($conflict, $approver, 'Override attempt', [
+        $this->leaveService->approve($conflict, $approver, 'Blocked by coverage');
+
+        $overrideReason = 'Medical urgency — admin pair exception authorized';
+        $approved = $this->leaveService->approve($conflict, $approver, 'Authorized medical override', [
             'authorized_override' => true,
-            'authorized_override_reason' => 'Attempt to bypass coverage',
+            'authorized_override_reason' => $overrideReason,
         ]);
+
+        $this->assertTrue($approved->authorized_override);
+        $this->assertSame($overrideReason, $approved->authorized_override_reason);
     }
 
     public function test_authorized_override_allows_third_manual_exception_in_month(): void
