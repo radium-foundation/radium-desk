@@ -1,3 +1,11 @@
+## 4.2.299 — 2026-12-30 — Ready Queue single color-shifted priority dot (P2 / P3 / PR #787)
+
+- **Ready Queue:** At most one status dot per row — red (high priority only), amber (`Prior: AW-*` unlocked), or violet when both (tooltip `High Priority · Prior: AW-...`).
+- **Frontend:** `resources/css/app.css`, dashboard partials (`service-case-row`, `aw-prior-badge`, combined badge).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261229T082717Z` (`<24h`, verified).
+- Rollback target: **v4.2.298** / **`78e01ae5`**.
+
 ## 4.2.298 — 2026-12-29 — Real WA/Email Customer Touches + compact UPI QR + disable deleted buy templates (P31 / P32 / PR #786)
 
 - **Team Activity:** Customer Touches now include batched manual WhatsApp Cloud inbox replies and email inbox replies alongside existing audit-based effort events (templates not double-counted).
