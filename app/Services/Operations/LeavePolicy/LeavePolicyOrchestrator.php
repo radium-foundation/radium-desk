@@ -25,10 +25,11 @@ class LeavePolicyOrchestrator
         bool $manualException,
         ?Carbon $submittedAt = null,
         ?int $excludeLeaveRequestId = null,
+        bool $halfDayException = false,
     ): LeavePolicyEvaluation {
         $submittedAt ??= now();
 
-        $this->assertEmployeeDurationAllowed($duration);
+        $this->assertEmployeeDurationAllowed($duration, $halfDayException);
 
         if ($manualException) {
             $this->manualExceptionGuard->assertManualExceptionAllowedOnSubmit($requester, $requestedStart);

@@ -70,8 +70,7 @@ final class AgentPerformanceSuperAdminFormatter
             $label = $labels[$row->userId] ?? $row->name;
 
             if ($leave === LeaveDuration::FullDay) {
-                $login = $this->compactDuration($row->onlineSeconds);
-                $leaveLines[] = $label.($login !== '—' && $login !== '0:00' ? ' (Full Day · '.$login.' login)' : '');
+                $leaveLines[] = $label;
 
                 continue;
             }

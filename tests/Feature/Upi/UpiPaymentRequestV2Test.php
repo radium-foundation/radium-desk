@@ -30,6 +30,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -398,6 +399,74 @@ class UpiPaymentRequestV2Test extends TestCase
         $this->actingAs($this->staff)
             ->postJson(route('upi.payment-requests.ping-verifier', $request))
             ->assertUnprocessable();
+    }
+
+    public function test_customer_upi_request_defaults_to_twenty_four_hour_expiry(): void
+    {
+        config(['pos.customer_upi_request_expires_minutes' => 1440]);
+
+        $request = app(UpiPaymentRequestService::class)->createRequest(
+            $this->staff,
+            'Expiry Customer',
+            '9777666555',
+            10,
+            $this->account->id,
+        );
+
+        $this->assertNotNull($request->expires_at);
+        $this->assertTrue($request->expires_at->greaterThan(now()->addMinutes(1430)));
+        $this->assertTrue($request->expires_at->lessThanOrEqualTo(now()->addMinutes(1440)->addMinute()));
+    }
+
+    public function test_expired_customer_upi_request_can_be_verified(): void
+    {
+        $request = app(UpiPaymentRequestService::class)->createRequest(
+            $this->staff,
+            'Expired Customer',
+            '9666555444',
+            25,
+            $this->account->id,
+        );
+
+        $request->update([
+            'status' => UpiPaymentRequestStatus::Expired,
+            'expires_at' => now()->subHour(),
+        ]);
+
+        $verified = app(UpiPaymentRequestService::class)->verifyPayment(
+            $request->fresh(),
+            $this->verifier,
+            'UTREXPIRED1',
+            '25.00',
+            true,
+            false,
+        );
+
+        $this->assertSame(UpiPaymentRequestStatus::Verified, $verified->status);
+        $this->assertSame('UTREXPIRED1', $verified->utr);
+    }
+
+    public function test_cancelled_customer_upi_request_cannot_be_verified(): void
+    {
+        $request = app(UpiPaymentRequestService::class)->createRequest(
+            $this->staff,
+            'Cancelled Customer',
+            '9555444333',
+            15,
+            $this->account->id,
+        );
+
+        app(UpiPaymentRequestService::class)->cancel($request, $this->staff, 'Test cancel');
+
+        $this->expectException(ValidationException::class);
+        app(UpiPaymentRequestService::class)->verifyPayment(
+            $request->fresh(),
+            $this->verifier,
+            'UTRCANCEL1',
+            '15.00',
+            true,
+            false,
+        );
     }
 
     public function test_finance_workspace_shows_upi_verification_link_for_verifier(): void

@@ -136,7 +136,7 @@ class UpiPaymentRequestService
         }
 
         $profile = $account->upiProfile;
-        $minutes = (int) config('pos.upi_intent_expires_minutes', 60);
+        $minutes = (int) config('pos.customer_upi_request_expires_minutes', 1440);
 
         return DB::transaction(function () use (
             $actor,
@@ -276,17 +276,9 @@ class UpiPaymentRequestService
                     return $locked;
                 }
 
-                if ($locked->status !== UpiPaymentRequestStatus::Pending) {
+                if (! in_array($locked->status, [UpiPaymentRequestStatus::Pending, UpiPaymentRequestStatus::Expired], true)) {
                     throw ValidationException::withMessages([
-                        'request' => $locked->status === UpiPaymentRequestStatus::Expired
-                            ? 'This UPI payment request expired before it was verified.'
-                            : 'This UPI payment request is no longer pending.',
-                    ]);
-                }
-
-                if ($locked->expires_at !== null && $locked->expires_at->isPast()) {
-                    throw ValidationException::withMessages([
-                        'request' => 'This UPI payment request expired before it was verified.',
+                        'request' => 'This UPI payment request is no longer pending.',
                     ]);
                 }
 

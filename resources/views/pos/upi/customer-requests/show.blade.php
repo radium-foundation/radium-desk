@@ -60,10 +60,13 @@
             </div>
         </div>
         <div class="col-lg-6">
-            @if($paymentRequest->status === \App\Enums\UpiPaymentRequestStatus::Pending)
+            @if(in_array($paymentRequest->status, [\App\Enums\UpiPaymentRequestStatus::Pending, \App\Enums\UpiPaymentRequestStatus::Expired], true))
                 <div class="card border-0 shadow-sm mb-3">
                     <div class="card-body">
                         <h2 class="h6">Bank verification</h2>
+                        @if($paymentRequest->status === \App\Enums\UpiPaymentRequestStatus::Expired)
+                            <p class="text-muted small">This QR request expired, but you can still verify it if the payment is confirmed in the live bank account.</p>
+                        @endif
                         <form method="POST" action="{{ route('pos.upi.customer-requests.verify', $paymentRequest) }}" data-once-submit>
                             @csrf
                             <div class="mb-3">
@@ -91,11 +94,13 @@
                         </form>
                     </div>
                 </div>
-                <form method="POST" action="{{ route('pos.upi.customer-requests.cancel', $paymentRequest) }}" data-once-submit>
-                    @csrf
-                    <input type="hidden" name="reason" value="Cancelled from verification screen">
-                    <button class="btn btn-outline-secondary">Cancel request</button>
-                </form>
+                @if($paymentRequest->status === \App\Enums\UpiPaymentRequestStatus::Pending)
+                    <form method="POST" action="{{ route('pos.upi.customer-requests.cancel', $paymentRequest) }}" data-once-submit>
+                        @csrf
+                        <input type="hidden" name="reason" value="Cancelled from verification screen">
+                        <button class="btn btn-outline-secondary">Cancel request</button>
+                    </form>
+                @endif
             @endif
         </div>
     </div>

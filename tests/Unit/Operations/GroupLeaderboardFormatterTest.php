@@ -98,6 +98,21 @@ class GroupLeaderboardFormatterTest extends TestCase
         );
     }
 
+    public function test_super_admin_compact_leave_line_omits_full_day_login_hours(): void
+    {
+        $report = $this->report([
+            $this->row(1, 'Kanchan', 6 * 3600, 0, 0, 0),
+        ]);
+        $context = new AgentPerformanceGroupContext([1 => LeaveDuration::FullDay], []);
+
+        $detail = (new AgentPerformanceSuperAdminFormatter(new AgentPerformanceMessageChunker))
+            ->render($report, $context);
+
+        $this->assertStringContainsString('Leave: Kanchan', $detail);
+        $this->assertStringNotContainsString('Full Day ·', $detail);
+        $this->assertStringNotContainsString('login)', $detail);
+    }
+
     public function test_full_day_leave_is_unranked_and_half_day_follows_the_documented_policy(): void
     {
         $report = $this->report([

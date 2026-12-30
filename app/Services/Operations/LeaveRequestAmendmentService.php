@@ -269,7 +269,18 @@ class LeaveRequestAmendmentService
                 excludeLeaveRequestId: $lockedLeave->id,
             );
 
-            $this->assertCoverageForProposedDates($lockedLeave, $proposedStart, $proposedEnd, $proposedDuration);
+            $skipCoverageBlock = (bool) $lockedLeave->is_manual_exception
+                && $proposedStart->gte($previousStart)
+                && $proposedEnd->lte($previousEnd);
+
+            $this->assertCoverageForProposedDates(
+                $lockedLeave,
+                $proposedStart,
+                $proposedEnd,
+                $proposedDuration,
+                halfDayException: $halfDayException,
+                skipCoverageBlock: $skipCoverageBlock,
+            );
 
             $amendment = LeaveRequestAmendment::query()->create([
                 'leave_request_id' => $lockedLeave->id,
@@ -289,7 +300,7 @@ class LeaveRequestAmendmentService
                 'review_notes' => $data['review_notes'],
             ]);
 
-            $this->applyApprovedAmendment($lockedLeave, $amendment, $manager);
+            $this->applyApprovedAmendment($lockedLeave, $amendment, $manager, $halfDayException);
 
             $amendment = $amendment->fresh(['leaveRequest', 'requester', 'reviewer']);
 
@@ -373,6 +384,7 @@ class LeaveRequestAmendmentService
         LeaveRequest $leaveRequest,
         LeaveRequestAmendment $amendment,
         User $actor,
+        bool $halfDayException = false,
     ): void {
         $previousStart = $leaveRequest->start_date->copy()->startOfDay();
         $previousEnd = $leaveRequest->end_date->copy()->startOfDay();
@@ -415,6 +427,7 @@ class LeaveRequestAmendmentService
             manualException: (bool) $leaveRequest->is_manual_exception,
             submittedAt: $submittedAt,
             excludeLeaveRequestId: $leaveRequest->id,
+            halfDayException: $halfDayException,
         );
 
         $leaveRequest->fill([
@@ -589,6 +602,8 @@ class LeaveRequestAmendmentService
         Carbon $proposedStart,
         Carbon $proposedEnd,
         LeaveDuration $duration,
+        bool $halfDayException = false,
+        bool $skipCoverageBlock = false,
     ): void {
         $requester = $leaveRequest->user;
         if ($requester === null) {
@@ -603,7 +618,12 @@ class LeaveRequestAmendmentService
             manualException: (bool) $leaveRequest->is_manual_exception,
             submittedAt: $leaveRequest->created_at ?? now(),
             excludeLeaveRequestId: $leaveRequest->id,
+            halfDayException: $halfDayException,
         );
+
+        if ($skipCoverageBlock) {
+            return;
+        }
 
         $this->leaveCoverageGuard->lockCoverageGroupRows($requester);
         $this->leaveCoverageGuard->assertCoverageAllows(
