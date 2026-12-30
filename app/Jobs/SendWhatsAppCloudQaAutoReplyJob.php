@@ -26,6 +26,6 @@ class SendWhatsAppCloudQaAutoReplyJob implements ShouldQueue
             return;
         }
 
-        $qaAutoReplyService->processInboundMessage($message);
+        $qaAutoReplyService->processInboundMessage($message->fresh() ?? $message);
     }
 }
