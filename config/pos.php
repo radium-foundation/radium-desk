@@ -12,4 +12,6 @@ return [
     |
     */
     'upi_intent_expires_minutes' => (int) env('POS_UPI_INTENT_EXPIRES_MINUTES', 60),
+
+    'customer_upi_request_expires_minutes' => (int) env('POS_CUSTOMER_UPI_REQUEST_EXPIRES_MINUTES', 1440),
 ];

@@ -251,36 +251,36 @@
                         <h2 class="h6 mb-0">Manage Leave</h2>
                     </div>
                     <div class="card-body d-grid gap-2">
-                        <details>
+                        <details @if($errors->hasAny(['proposed_start_date', 'proposed_end_date', 'proposed_duration', 'half_day_exception', 'duration', 'reason', 'review_notes'])) open @endif>
                             <summary class="btn btn-outline-primary w-100">Edit Dates</summary>
                             <form method="POST" action="{{ route('leave-requests.manage-update', $leaveRequest) }}" class="mt-3">
                                 @csrf
                                 <div class="mb-2">
                                     <label class="form-label">Start date</label>
-                                    <input type="date" name="proposed_start_date" class="form-control" value="{{ $leaveRequest->start_date?->toDateString() }}" required>
+                                    <input type="date" name="proposed_start_date" class="form-control" value="{{ old('proposed_start_date', $leaveRequest->start_date?->toDateString()) }}" required>
                                 </div>
                                 <div class="mb-2">
                                     <label class="form-label">End date</label>
-                                    <input type="date" name="proposed_end_date" class="form-control" value="{{ $leaveRequest->end_date?->toDateString() }}" required>
+                                    <input type="date" name="proposed_end_date" class="form-control" value="{{ old('proposed_end_date', $leaveRequest->end_date?->toDateString()) }}" required>
                                 </div>
                                 <div class="mb-2">
                                     <label class="form-label">Duration</label>
                                     <select name="proposed_duration" class="form-select">
-                                        <option value="full_day" @selected($leaveRequest->duration?->value === 'full_day')>Full Day</option>
-                                        <option value="half_day" @selected($leaveRequest->duration?->value === 'half_day')>Half Day (exception)</option>
+                                        <option value="full_day" @selected(old('proposed_duration', $leaveRequest->duration?->value) === 'full_day')>Full Day</option>
+                                        <option value="half_day" @selected(old('proposed_duration', $leaveRequest->duration?->value) === 'half_day')>Half Day (exception)</option>
                                     </select>
                                 </div>
                                 <div class="mb-2 form-check">
-                                    <input type="checkbox" name="half_day_exception" value="1" id="half_day_exception" class="form-check-input">
+                                    <input type="checkbox" name="half_day_exception" value="1" id="half_day_exception" class="form-check-input" @checked(old('half_day_exception'))>
                                     <label class="form-check-label" for="half_day_exception">Confirm Management half-day exception</label>
                                 </div>
                                 <div class="mb-2">
                                     <label class="form-label">Reason</label>
-                                    <textarea name="reason" rows="2" class="form-control" required></textarea>
+                                    <textarea name="reason" rows="2" class="form-control" required>{{ old('reason') }}</textarea>
                                 </div>
                                 <div class="mb-2">
                                     <label class="form-label">Review notes</label>
-                                    <textarea name="review_notes" rows="2" class="form-control" required></textarea>
+                                    <textarea name="review_notes" rows="2" class="form-control" required>{{ old('review_notes') }}</textarea>
                                 </div>
                                 <button type="submit" class="btn btn-primary w-100">Update Leave</button>
                             </form>
