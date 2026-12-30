@@ -3,6 +3,7 @@
 namespace App\Services\Customer360;
 
 use App\Enums\ShiprocketTrackNormalized;
+use App\Mail\GoogleReviewRequestMail;
 use App\Mail\ProductReviewRequestMail;
 use App\Models\AuditLog;
 use App\Models\HardwareFulfilment;
@@ -24,6 +25,8 @@ use Throwable;
 
 final class Customer360ProductReviewService
 {
+    public const GOOGLE_WHATSAPP_OUTSIDE_WINDOW = 'Outside 24-hour WhatsApp window for Google Review — please send via Email instead.';
+
     public function __construct(
         private readonly RadiumBoxReviewLinkClient $client,
         private readonly ProductReviewLinkAllowlist $allowlist,
@@ -88,26 +91,20 @@ final class Customer360ProductReviewService
 
         foreach ($sourceProducts as $product) {
             $stamp = $sent['product:'.$product['product_id']] ?? null;
-            $reviewUrl = $product['signed_review_url'] !== null
-                ? $this->shortLinks->shorten((string) $product['signed_review_url'], source: 'customer360_review')
-                : null;
-            $message = $reviewUrl !== null
-                ? ProductReviewRequestMessage::forProduct($product['product_name'], (string) $order->order_id, $reviewUrl)
-                : null;
+            $freshUrl = is_string($product['signed_review_url'] ?? null) ? (string) $product['signed_review_url'] : '';
 
             $products[] = [
                 'product_id' => $product['product_id'],
                 'product_name' => $product['product_name'],
-                'signed_review_url' => $reviewUrl,
+                'has_review_link' => $freshUrl !== '' && $this->allowlist->allows($freshUrl),
                 'review_submitted' => $product['review_submitted'],
                 'rating' => $product['rating'],
-                'message' => $message,
                 'sent_at' => $stamp?->timezone('Asia/Kolkata')->toIso8601String(),
                 'sent_label' => $this->auditTrail->sentLabel($stamp),
             ];
         }
 
-        $google = $this->googleBusiness($order, $sent['google'] ?? null, $phone);
+        $google = $this->googleBusiness($order, $sent['google'] ?? null);
 
         return [
             'status' => 200,
@@ -148,12 +145,9 @@ final class Customer360ProductReviewService
         }
 
         $productId = trim((string) ($input['product_id'] ?? ''));
-        $submittedUrl = trim((string) ($input['signed_review_url'] ?? ''));
-        $resolvedSubmittedUrl = $this->shortLinks->resolvePublicUrl($submittedUrl) ?? $submittedUrl;
-
-        if ($productId === '' || ! $this->allowlist->allows($resolvedSubmittedUrl)) {
+        if ($productId === '') {
             throw ValidationException::withMessages([
-                'signed_review_url' => 'The review link must be a RadiumBox product review URL.',
+                'product_id' => 'A product is required to send this review request.',
             ]);
         }
 
@@ -177,25 +171,19 @@ final class Customer360ProductReviewService
         $candidates = $useFallback ? $this->storefrontFallback->products($order) : $fetched['products'];
         $product = null;
         foreach ($candidates as $candidate) {
-            if ($candidate['product_id'] !== $productId) {
-                continue;
-            }
-
-            $freshUrl = $candidate['signed_review_url'];
-            if (
-                $freshUrl !== null
-                && $this->allowlist->allows($freshUrl)
-                && $this->signedReviewUrlsReferToSameLink($resolvedSubmittedUrl, $freshUrl)
-            ) {
+            if (($candidate['product_id'] ?? null) === $productId) {
                 $product = $candidate;
+                break;
             }
-
-            break;
         }
 
-        if ($product === null) {
+        $freshUrl = is_array($product) && is_string($product['signed_review_url'] ?? null)
+            ? (string) $product['signed_review_url']
+            : '';
+
+        if ($product === null || $freshUrl === '' || ! $this->allowlist->allows($freshUrl)) {
             throw ValidationException::withMessages([
-                'signed_review_url' => 'The review link does not match this order.',
+                'product_id' => 'The review link does not match this order.',
             ]);
         }
 
@@ -206,7 +194,7 @@ final class Customer360ProductReviewService
         }
 
         $freshSignedReviewUrl = $this->shortLinks->shorten(
-            (string) $product['signed_review_url'],
+            $freshUrl,
             source: 'customer360_review',
         );
         $message = ProductReviewRequestMessage::forProduct($product['product_name'], (string) $order->order_id, $freshSignedReviewUrl);
@@ -228,42 +216,11 @@ final class Customer360ProductReviewService
         );
     }
 
-    private function signedReviewUrlsReferToSameLink(string $submittedUrl, string $freshUrl): bool
-    {
-        $submittedParts = parse_url($submittedUrl);
-        $freshParts = parse_url($freshUrl);
-
-        if (! is_array($submittedParts) || ! is_array($freshParts)) {
-            return false;
-        }
-
-        $submittedScheme = strtolower((string) ($submittedParts['scheme'] ?? ''));
-        $freshScheme = strtolower((string) ($freshParts['scheme'] ?? ''));
-        $submittedHost = strtolower((string) ($submittedParts['host'] ?? ''));
-        $freshHost = strtolower((string) ($freshParts['host'] ?? ''));
-
-        if ($submittedScheme === '' || $freshScheme === '' || $submittedHost === '' || $freshHost === '') {
-            return false;
-        }
-
-        if ($submittedScheme !== $freshScheme || $submittedHost !== $freshHost) {
-            return false;
-        }
-
-        return ($submittedParts['path'] ?? '') === ($freshParts['path'] ?? '');
-    }
-
     /**
      * @return array{status: int, body: array<string, mixed>}
      */
     private function sendGoogle(Order $order, User $actor, string $channel, ?string $googleBranch = null): array
     {
-        if ($channel === 'email') {
-            throw ValidationException::withMessages([
-                'channel' => 'Google review requests can be copied or opened on WhatsApp.',
-            ]);
-        }
-
         $resolved = $this->googleLocator->resolve($order, $googleBranch);
         $url = $resolved['url'] ?? $this->configuredGoogleUrl();
         if ($url === null) {
@@ -279,6 +236,10 @@ final class Customer360ProductReviewService
             ]);
         }
 
+        $branch = ($resolved['branch'] ?? GoogleBusinessReviewLocator::BRANCH_MUMBAI) === GoogleBusinessReviewLocator::BRANCH_DELHI
+            ? GoogleBusinessReviewLocator::BRANCH_DELHI
+            : GoogleBusinessReviewLocator::BRANCH_MUMBAI;
+
         return $this->dispatch(
             order: $order,
             actor: $actor,
@@ -288,6 +249,7 @@ final class Customer360ProductReviewService
             productName: 'Google review',
             message: $message,
             reviewUrl: $url,
+            googleBranch: $branch,
         );
     }
 
@@ -303,10 +265,10 @@ final class Customer360ProductReviewService
         ?string $productName,
         string $message,
         string $reviewUrl,
+        ?string $googleBranch = null,
     ): array {
         $email = $this->contacts->resolveEmail($order);
         $phone = $this->whatsappDigits($order->customer_phone);
-        $whatsappUrl = null;
         $deliveryMode = null;
 
         if ($channel === 'email') {
@@ -322,15 +284,20 @@ final class Customer360ProductReviewService
                 ]);
             }
 
-            $result = $this->mailSender->send(
-                $email,
-                new ProductReviewRequestMail(
+            $mail = $target === 'google'
+                ? new GoogleReviewRequestMail(
+                    customerName: trim((string) ($order->customer_name ?: 'Customer')),
+                    branchLabel: $googleBranch === GoogleBusinessReviewLocator::BRANCH_DELHI ? 'Delhi' : 'Mumbai',
+                    reviewUrl: $reviewUrl,
+                )
+                : new ProductReviewRequestMail(
                     customerName: trim((string) ($order->customer_name ?: 'Customer')),
                     productName: $productName ?: 'your product',
                     orderCode: (string) $order->order_id,
                     reviewUrl: $reviewUrl,
-                ),
-            );
+                );
+
+            $result = $this->mailSender->send($email, $mail);
 
             if (! $result['success']) {
                 Log::warning('review_request.email.failed', [
@@ -351,7 +318,7 @@ final class Customer360ProductReviewService
                 ]);
             }
 
-            $delivery = $this->deliverWhatsApp(
+            $deliveryMode = $this->deliverWhatsApp(
                 order: $order,
                 actor: $actor,
                 target: $target,
@@ -360,8 +327,6 @@ final class Customer360ProductReviewService
                 message: $message,
                 reviewUrl: $reviewUrl,
             );
-            $whatsappUrl = $delivery['whatsapp_url'];
-            $deliveryMode = $delivery['delivery_mode'];
         }
 
         $incident = $order->incidents()->latest('id')->first();
@@ -383,18 +348,13 @@ final class Customer360ProductReviewService
             'body' => [
                 'success' => true,
                 'channel' => $channel,
+                'delivery_mode' => $deliveryMode,
                 'sent_at' => $sentAt->timezone('Asia/Kolkata')->toIso8601String(),
                 'sent_label' => $this->auditTrail->sentLabel($sentAt),
-                'message' => $message,
-                'whatsapp_url' => $whatsappUrl,
-                'delivery_mode' => $deliveryMode,
             ],
         ];
     }
 
-    /**
-     * @return array{whatsapp_url: ?string, delivery_mode: ?string}
-     */
     private function deliverWhatsApp(
         Order $order,
         User $actor,
@@ -403,41 +363,23 @@ final class Customer360ProductReviewService
         string $phone,
         string $message,
         string $reviewUrl,
-    ): array {
-        $waMe = [
-            'whatsapp_url' => 'https://wa.me/'.$phone.'?text='.rawurlencode($message),
-            'delivery_mode' => null,
-        ];
-
-        if ($target !== 'product' || ! $this->whatsAppCloudConfigured()) {
-            return $waMe;
+    ): string {
+        if (! $this->whatsAppCloudConfigured()) {
+            throw ValidationException::withMessages([
+                'whatsapp' => 'WhatsApp Cloud is required to send this review request.',
+            ]);
         }
 
-        $shortCode = $this->shortLinkPathCode($reviewUrl);
-
         try {
-            if ($this->whatsAppInbox->customerPhoneWithin24HourServiceWindow($phone)) {
-                try {
-                    $this->whatsAppCloud->sendText($phone, $message, sentByUserId: $actor->id);
-
-                    return [
-                        'whatsapp_url' => null,
-                        'delivery_mode' => 'direct_text',
-                    ];
-                } catch (Throwable $exception) {
-                    if (! WhatsAppCloudClient::isOutsideServiceWindowError($exception)) {
-                        throw $exception;
-                    }
-
-                    Log::info('review_request.whatsapp.direct_text_outside_window', [
-                        'order_id' => $order->id,
-                        'actor_id' => $actor->id,
-                    ]);
-                }
+            if ($target === 'google') {
+                return $this->deliverGoogleWhatsApp($order, $actor, $phone, $message);
             }
 
+            $shortCode = $this->shortLinkPathCode($reviewUrl);
             if ($shortCode === null) {
-                return $waMe;
+                throw ValidationException::withMessages([
+                    'whatsapp' => 'The review request could not be sent on WhatsApp.',
+                ]);
             }
 
             $customerName = trim((string) $order->customer_name);
@@ -454,10 +396,7 @@ final class Customer360ProductReviewService
                 sentByUserId: $actor->id,
             );
 
-            return [
-                'whatsapp_url' => null,
-                'delivery_mode' => 'whatsapp_template',
-            ];
+            return 'whatsapp_template';
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
@@ -471,6 +410,29 @@ final class Customer360ProductReviewService
                 'whatsapp' => 'The review request could not be sent on WhatsApp.',
             ]);
         }
+    }
+
+    private function deliverGoogleWhatsApp(Order $order, User $actor, string $phone, string $message): string
+    {
+        if (! $this->whatsAppInbox->customerPhoneWithin24HourServiceWindow($phone)) {
+            throw ValidationException::withMessages([
+                'whatsapp' => self::GOOGLE_WHATSAPP_OUTSIDE_WINDOW,
+            ]);
+        }
+
+        try {
+            $this->whatsAppCloud->sendText($phone, $message, sentByUserId: $actor->id);
+        } catch (Throwable $exception) {
+            if (WhatsAppCloudClient::isOutsideServiceWindowError($exception)) {
+                throw ValidationException::withMessages([
+                    'whatsapp' => self::GOOGLE_WHATSAPP_OUTSIDE_WINDOW,
+                ]);
+            }
+
+            throw $exception;
+        }
+
+        return 'direct_text';
     }
 
     private function whatsAppCloudConfigured(): bool
@@ -503,7 +465,7 @@ final class Customer360ProductReviewService
     /**
      * @return array<string, mixed>|null
      */
-    private function googleBusiness(Order $order, ?CarbonInterface $sentAt, ?string $phone): ?array
+    private function googleBusiness(Order $order, ?CarbonInterface $sentAt): ?array
     {
         $resolved = $this->googleLocator->resolve($order);
         $url = $resolved['url'] ?? $this->configuredGoogleUrl();
@@ -511,21 +473,10 @@ final class Customer360ProductReviewService
             return null;
         }
 
-        $message = ProductReviewRequestMessage::forGoogle($url);
-
         return [
-            'url' => $url,
-            'message' => $message,
             'recommended_branch' => $resolved['branch'] ?? GoogleBusinessReviewLocator::BRANCH_MUMBAI,
-            'mumbai_url' => $resolved['mumbai_url'] ?? $url,
-            'delhi_url' => $resolved['delhi_url'] ?? $url,
-            'mumbai_message' => ProductReviewRequestMessage::forGoogle($resolved['mumbai_url'] ?? $url),
-            'delhi_message' => ProductReviewRequestMessage::forGoogle($resolved['delhi_url'] ?? $url),
             'sent_at' => $sentAt?->timezone('Asia/Kolkata')->toIso8601String(),
             'sent_label' => $this->auditTrail->sentLabel($sentAt),
-            'whatsapp_url' => $phone !== null
-                ? 'https://wa.me/'.$phone.'?text='.rawurlencode($message)
-                : null,
         ];
     }
 
@@ -615,10 +566,7 @@ final class Customer360ProductReviewService
         $incidentIds = $order->incidents()->pluck('id');
 
         $logs = AuditLog::query()
-            ->whereIn('event', [
-                ProductReviewRequestAuditTrail::EVENT_SENT,
-                ProductReviewRequestAuditTrail::EVENT_COPIED,
-            ])
+            ->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)
             ->where(function ($query) use ($order, $incidentIds): void {
                 $query->where(function ($orderQuery) use ($order): void {
                     $orderQuery

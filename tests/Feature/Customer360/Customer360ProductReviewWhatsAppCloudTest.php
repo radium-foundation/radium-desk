@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\ShortLink;
 use App\Models\User;
 use App\Models\WhatsAppCloudMessage;
+use App\Services\Customer360\Customer360ProductReviewService;
 use App\Services\Customer360\ProductReviewRequestAuditTrail;
 use App\Services\IncidentReferenceService;
 use Database\Seeders\RolePermissionSeeder;
@@ -53,7 +54,7 @@ class Customer360ProductReviewWhatsAppCloudTest extends TestCase
         ]);
     }
 
-    public function test_whatsapp_inside_service_window_sends_direct_text(): void
+    public function test_whatsapp_inside_service_window_still_sends_product_review_template(): void
     {
         [$operator] = $this->fixture();
         $this->recordInboundCustomerMessage();
@@ -63,25 +64,26 @@ class Customer360ProductReviewWhatsAppCloudTest extends TestCase
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
                 'channel' => 'whatsapp',
                 'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
                 'confirm_undelivered' => true,
             ])
             ->assertOk()
             ->assertJsonPath('channel', 'whatsapp')
-            ->assertJsonPath('whatsapp_url', null)
-            ->assertJsonPath('delivery_mode', 'direct_text');
+            ->assertJsonPath('delivery_mode', 'whatsapp_template')
+            ->assertJsonMissingPath('whatsapp_url')
+            ->assertJsonMissingPath('message');
 
         $this->assertMatchesRegularExpression('/^Sent · \d{2}:\d{2}$/', (string) $response->json('sent_label'));
+        $this->assertStringNotContainsString(self::REVIEW_URL, $response->getContent());
+        $this->assertStringNotContainsString('wa.me', $response->getContent());
 
         Http::assertSent(function (Request $request): bool {
             $payload = $request->data();
 
             return str_contains($request->url(), 'graph.facebook.com/v25.0/555666777/messages')
-                && ($payload['type'] ?? null) === 'text'
-                && ($payload['to'] ?? null) === self::CUSTOMER_PHONE
-                && str_contains((string) ($payload['text']['body'] ?? ''), 'honest feedback');
+                && ($payload['type'] ?? null) === 'template'
+                && ($payload['template']['name'] ?? null) === 'radium_product_review_request';
         });
-        Http::assertNotSent(fn (Request $request): bool => ($request->data()['type'] ?? null) === 'template');
+        Http::assertNotSent(fn (Request $request): bool => ($request->data()['type'] ?? null) === 'text');
 
         $audit = AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)->first();
         $this->assertNotNull($audit);
@@ -99,11 +101,10 @@ class Customer360ProductReviewWhatsAppCloudTest extends TestCase
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
                 'channel' => 'whatsapp',
                 'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
                 'confirm_undelivered' => true,
             ])
             ->assertOk()
-            ->assertJsonPath('whatsapp_url', null)
+            ->assertJsonMissingPath('whatsapp_url')
             ->assertJsonPath('delivery_mode', 'whatsapp_template');
 
         $shortCode = (string) ShortLink::query()->value('slug');
@@ -134,35 +135,14 @@ class Customer360ProductReviewWhatsAppCloudTest extends TestCase
         $this->assertStringContainsString('Hardware Buyer', (string) $stored->body);
         $this->assertStringContainsString(self::ORDER_CODE, (string) $stored->body);
         $this->assertStringContainsString('BluPrints SAMPANN', (string) $stored->body);
+        $this->assertStringNotContainsString(self::REVIEW_URL, (string) $stored->body);
+        $this->assertStringNotContainsString('https://ra8.in/', (string) $stored->body);
 
         $audit = AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)->first();
         $this->assertSame($operator->id, $audit?->user_id);
     }
 
-    public function test_whatsapp_falls_back_to_template_when_meta_rejects_direct_text(): void
-    {
-        [$operator] = $this->fixture();
-        $this->recordInboundCustomerMessage();
-        $this->fakeReviewLinksAndGraph(rejectDirectText: true);
-
-        $this->actingAs($operator)
-            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
-                'channel' => 'whatsapp',
-                'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
-                'confirm_undelivered' => true,
-            ])
-            ->assertOk()
-            ->assertJsonPath('whatsapp_url', null)
-            ->assertJsonPath('delivery_mode', 'whatsapp_template');
-
-        Http::assertSent(fn (Request $request): bool => ($request->data()['type'] ?? null) === 'text');
-        Http::assertSent(fn (Request $request): bool => ($request->data()['template']['name'] ?? null) === 'radium_product_review_request');
-
-        $this->assertSame(1, AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)->count());
-    }
-
-    public function test_whatsapp_keeps_wa_me_when_review_url_is_not_shortened(): void
+    public function test_whatsapp_fails_closed_when_review_url_is_not_shortened(): void
     {
         config(['short_links.enabled' => false]);
         [$operator] = $this->fixture();
@@ -172,18 +152,17 @@ class Customer360ProductReviewWhatsAppCloudTest extends TestCase
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
                 'channel' => 'whatsapp',
                 'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
                 'confirm_undelivered' => true,
             ])
-            ->assertOk()
-            ->assertJsonPath('delivery_mode', null);
+            ->assertStatus(422);
 
-        $this->assertStringStartsWith('https://wa.me/'.self::CUSTOMER_PHONE.'?text=', (string) $response->json('whatsapp_url'));
+        $this->assertStringNotContainsString('wa.me', $response->getContent());
         Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'graph.facebook.com'));
         $this->assertSame(0, ShortLink::query()->count());
+        $this->assertSame(0, AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)->count());
     }
 
-    public function test_whatsapp_keeps_wa_me_when_cloud_is_disabled(): void
+    public function test_whatsapp_fails_closed_when_cloud_is_disabled(): void
     {
         config(['whatsapp_cloud.enabled' => false]);
         [$operator] = $this->fixture();
@@ -193,17 +172,15 @@ class Customer360ProductReviewWhatsAppCloudTest extends TestCase
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
                 'channel' => 'whatsapp',
                 'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
                 'confirm_undelivered' => true,
             ])
-            ->assertOk()
-            ->assertJsonPath('delivery_mode', null);
+            ->assertStatus(422);
 
-        $this->assertStringStartsWith('https://wa.me/'.self::CUSTOMER_PHONE.'?text=', (string) $response->json('whatsapp_url'));
+        $this->assertStringNotContainsString('wa.me', $response->getContent());
         Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'graph.facebook.com'));
     }
 
-    public function test_google_whatsapp_stays_on_wa_me_when_cloud_is_enabled(): void
+    public function test_google_whatsapp_sends_direct_text_inside_the_service_window(): void
     {
         [$operator] = $this->fixture();
         $this->recordInboundCustomerMessage();
@@ -216,10 +193,57 @@ class Customer360ProductReviewWhatsAppCloudTest extends TestCase
                 'confirm_undelivered' => true,
             ])
             ->assertOk()
-            ->assertJsonPath('delivery_mode', null);
+            ->assertJsonPath('delivery_mode', 'direct_text')
+            ->assertJsonMissingPath('whatsapp_url')
+            ->assertJsonMissingPath('message');
 
-        $this->assertStringStartsWith('https://wa.me/'.self::CUSTOMER_PHONE.'?text=', (string) $response->json('whatsapp_url'));
+        $this->assertStringNotContainsString('wa.me', $response->getContent());
+        $this->assertStringNotContainsString('https://ra8.in/mumbai', $response->getContent());
+
+        Http::assertSent(function (Request $request): bool {
+            $payload = $request->data();
+
+            return str_contains($request->url(), 'graph.facebook.com/v25.0/555666777/messages')
+                && ($payload['type'] ?? null) === 'text'
+                && ($payload['to'] ?? null) === self::CUSTOMER_PHONE
+                && str_contains((string) ($payload['text']['body'] ?? ''), 'honest feedback');
+        });
+    }
+
+    public function test_google_whatsapp_outside_service_window_asks_for_email(): void
+    {
+        [$operator] = $this->fixture();
+        $this->fakeReviewLinksAndGraph();
+
+        $this->actingAs($operator)
+            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
+                'channel' => 'whatsapp',
+                'target' => 'google',
+                'confirm_undelivered' => true,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', Customer360ProductReviewService::GOOGLE_WHATSAPP_OUTSIDE_WINDOW);
+
         Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'graph.facebook.com'));
+        $this->assertSame(0, AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)->count());
+    }
+
+    public function test_google_whatsapp_asks_for_email_when_meta_rejects_direct_text(): void
+    {
+        [$operator] = $this->fixture();
+        $this->recordInboundCustomerMessage();
+        $this->fakeReviewLinksAndGraph(rejectDirectText: true);
+
+        $this->actingAs($operator)
+            ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
+                'channel' => 'whatsapp',
+                'target' => 'google',
+                'confirm_undelivered' => true,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', Customer360ProductReviewService::GOOGLE_WHATSAPP_OUTSIDE_WINDOW);
+
+        $this->assertSame(0, AuditLog::query()->where('event', ProductReviewRequestAuditTrail::EVENT_SENT)->count());
     }
 
     public function test_whatsapp_cloud_api_error_does_not_record_a_send(): void
@@ -239,7 +263,6 @@ class Customer360ProductReviewWhatsAppCloudTest extends TestCase
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
                 'channel' => 'whatsapp',
                 'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
                 'confirm_undelivered' => true,
             ])
             ->assertStatus(422)
@@ -258,7 +281,6 @@ class Customer360ProductReviewWhatsAppCloudTest extends TestCase
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => self::ORDER_CODE]), [
                 'channel' => 'whatsapp',
                 'product_id' => '22',
-                'signed_review_url' => self::REVIEW_URL,
                 'confirm_undelivered' => true,
             ])
             ->assertOk()

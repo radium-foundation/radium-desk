@@ -4,6 +4,7 @@ namespace Tests\Feature\Customer360;
 
 use App\Enums\IncidentSource;
 use App\Enums\IncidentStatus;
+use App\Mail\GoogleReviewRequestMail;
 use App\Models\Incident;
 use App\Models\Order;
 use App\Models\User;
@@ -11,6 +12,7 @@ use App\Services\IncidentReferenceService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class Customer360LegacyReviewFallbackTest extends TestCase
@@ -40,19 +42,23 @@ class Customer360LegacyReviewFallbackTest extends TestCase
             ], 404),
         ]);
 
-        $this->actingAs($operator)
+        $response = $this->actingAs($operator)
             ->getJson(route('customer-360.orders.review-links', ['orderCode' => 'RDP194']))
             ->assertOk()
             ->assertJsonPath('order_code', 'RDP194')
-            ->assertJsonPath('products.0.signed_review_url', 'https://radiumbox.com/product/single-iris-scanner-mantra-mis-100-v2')
-            ->assertJsonPath('google_business.mumbai_url', 'https://ra8.in/mumbai')
-            ->assertJsonPath('google_business.delhi_url', 'https://ra8.in/delhi')
-            ->assertJsonPath('google_business.recommended_branch', 'mumbai');
+            ->assertJsonPath('products.0.has_review_link', true)
+            ->assertJsonMissingPath('products.0.signed_review_url')
+            ->assertJsonPath('google_business.recommended_branch', 'mumbai')
+            ->assertJsonMissingPath('google_business.mumbai_url')
+            ->assertJsonMissingPath('google_business.delhi_url');
+
+        $this->assertStringNotContainsString('https://radiumbox.com/product/single-iris-scanner-mantra-mis-100-v2', $response->getContent());
+        $this->assertStringNotContainsString('https://ra8.in/mumbai', $response->getContent());
     }
 
     public function test_google_review_send_honors_mumbai_delhi_override(): void
     {
-        [$operator] = $this->fixture('RDP194', 'MIS 100 V2 Single Iris Scanner', '2026-11-29 11:55:48');
+        [$operator] = $this->fixture('RDP194', 'MIS 100 V2 Single Iris Scanner', '2026-11-29 11:55:48', 'buyer@example.com');
 
         Http::fake([
             'https://radiumbox.com/api/integrations/v1/orders/RDP194/review-links' => Http::response([
@@ -60,17 +66,24 @@ class Customer360LegacyReviewFallbackTest extends TestCase
             ], 404),
         ]);
 
+        config(['mail.enabled' => true]);
+        Mail::fake();
+
         $response = $this->actingAs($operator)
             ->postJson(route('customer-360.orders.review-requests', ['orderCode' => 'RDP194']), [
-                'channel' => 'copy',
+                'channel' => 'email',
                 'target' => 'google',
                 'google_branch' => 'delhi',
                 'confirm_undelivered' => true,
             ])
             ->assertOk()
-            ->assertJsonPath('channel', 'copy');
+            ->assertJsonPath('channel', 'email')
+            ->assertJsonMissingPath('message');
 
-        $this->assertStringContainsString('https://ra8.in/delhi', (string) $response->json('message'));
+        $this->assertStringNotContainsString('https://ra8.in/delhi', $response->getContent());
+        Mail::assertSent(GoogleReviewRequestMail::class, function (GoogleReviewRequestMail $mail): bool {
+            return str_contains($mail->render(), 'https://ra8.in/delhi');
+        });
     }
 
     public function test_pre_7_dec_rbp_falls_back_instead_of_404(): void
@@ -83,16 +96,19 @@ class Customer360LegacyReviewFallbackTest extends TestCase
             ], 404),
         ]);
 
-        $this->actingAs($operator)
+        $response = $this->actingAs($operator)
             ->getJson(route('customer-360.orders.review-links', ['orderCode' => 'RBP88']))
             ->assertOk()
-            ->assertJsonPath('products.0.signed_review_url', 'https://radiumbox.com/product/evolis-high-trust-regular-cleaning-kit-for-zenius-primacy-elypso-card-printers');
+            ->assertJsonPath('products.0.has_review_link', true)
+            ->assertJsonMissingPath('products.0.signed_review_url');
+
+        $this->assertStringNotContainsString('https://radiumbox.com/product/evolis-high-trust-regular-cleaning-kit-for-zenius-primacy-elypso-card-printers', $response->getContent());
     }
 
     /**
      * @return array{0: User, 1: Incident}
      */
-    private function fixture(string $orderCode, string $productName, string $createdAt): array
+    private function fixture(string $orderCode, string $productName, string $createdAt, ?string $customerEmail = null): array
     {
         $operator = User::factory()->create(['is_active' => true, 'name' => 'Review Agent']);
         $operator->assignRole(RolePermissionSeeder::ROLE_AGENT);
@@ -102,6 +118,7 @@ class Customer360LegacyReviewFallbackTest extends TestCase
             'product_name' => $productName,
             'customer_name' => 'Hardware Buyer',
             'customer_phone' => '919123456700',
+            'customer_email' => $customerEmail,
             'status' => 'active',
             'created_by' => $operator->id,
         ]);

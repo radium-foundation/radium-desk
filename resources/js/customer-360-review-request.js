@@ -32,19 +32,28 @@ const element = (tag, attributes = {}, label = '') => {
     return node;
 };
 
-const actionButton = (label, channel, product, disabled) => element('button', {
-    type: 'button',
-    class: 'btn btn-sm btn-outline-secondary',
-    disabled,
-    dataset: {
-        reviewChannel: channel,
-        reviewTarget: product.target || 'product',
-        reviewProductId: product.product_id || '',
-        reviewUrl: product.signed_review_url || product.url || '',
-        reviewMessage: product.message || '',
-        reviewGoogleBranch: product.google_branch || '',
-    },
-}, label);
+const iconActionButton = (channel, product, disabled) => {
+    const isWhatsApp = channel === 'whatsapp';
+    const button = element('button', {
+        type: 'button',
+        class: isWhatsApp ? 'btn btn-sm btn-outline-success' : 'btn btn-sm btn-outline-secondary',
+        disabled,
+        title: isWhatsApp ? 'Send via WhatsApp' : 'Send via Email',
+        'aria-label': isWhatsApp ? 'Send via WhatsApp' : 'Send via Email',
+        dataset: {
+            reviewChannel: channel,
+            reviewTarget: product.target || 'product',
+            reviewProductId: product.product_id || '',
+            reviewGoogleBranch: product.google_branch || '',
+        },
+    });
+    const icon = document.createElement('i');
+    icon.className = isWhatsApp ? 'bi bi-whatsapp' : 'bi bi-envelope';
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(icon);
+
+    return button;
+};
 
 export const renderReviewPanel = (panel, payload, { confirmed = false } = {}) => {
     panel.replaceChildren();
@@ -71,7 +80,11 @@ export const renderReviewPanel = (panel, payload, { confirmed = false } = {}) =>
     products.forEach((product) => {
         const row = element('div', { class: 'c360-send-review__row' });
         const title = element('div', { class: 'd-flex flex-wrap align-items-center gap-2' });
-        title.append(element('span', { class: 'fw-semibold small' }, text(product.product_name) || 'Product'));
+        title.append(element('span', { class: 'fw-semibold small' }, 'Radium Box Review'));
+
+        if (products.length > 1) {
+            title.append(element('span', { class: 'small text-muted' }, text(product.product_name) || 'Product'));
+        }
 
         if (product.review_submitted === true) {
             const badge = product.rating
@@ -86,13 +99,12 @@ export const renderReviewPanel = (panel, payload, { confirmed = false } = {}) =>
 
         row.append(title);
 
-        if (product.review_submitted !== true && text(product.signed_review_url) !== '') {
+        if (product.review_submitted !== true && product.has_review_link === true) {
             const actions = element('div', { class: 'd-flex flex-wrap gap-1' });
             const locked = needsConfirmation;
             actions.append(
-                actionButton('WhatsApp', 'whatsapp', product, locked || payload?.has_whatsapp !== true),
-                actionButton('Email', 'email', product, locked || payload?.can_email !== true),
-                actionButton('Copy', 'copy', product, locked),
+                iconActionButton('whatsapp', product, locked || payload?.has_whatsapp !== true),
+                iconActionButton('email', product, locked || payload?.can_email !== true),
             );
             row.append(actions);
         }
@@ -118,19 +130,15 @@ export const renderReviewPanel = (panel, payload, { confirmed = false } = {}) =>
             }, branch === 'mumbai' ? 'Mumbai' : 'Delhi');
             branchWrap.append(button);
         });
-        const branchUrl = selectedBranch === 'delhi' ? (google.delhi_url || google.url) : (google.mumbai_url || google.url);
-        const branchMessage = selectedBranch === 'delhi' ? (google.delhi_message || google.message) : (google.mumbai_message || google.message);
         const actions = element('div', { class: 'd-flex flex-wrap gap-1' });
         const googleProduct = {
             target: 'google',
-            url: branchUrl,
-            message: branchMessage,
             google_branch: selectedBranch,
         };
         const locked = needsConfirmation;
         actions.append(
-            actionButton('WhatsApp', 'whatsapp', googleProduct, locked || payload?.has_whatsapp !== true),
-            actionButton('Copy', 'copy', googleProduct, locked),
+            iconActionButton('whatsapp', googleProduct, locked || payload?.has_whatsapp !== true),
+            iconActionButton('email', googleProduct, locked || payload?.can_email !== true),
         );
         row.append(title, branchWrap, actions);
         panel.append(row);
@@ -149,8 +157,6 @@ const readJson = async (response) => {
 
 export const bindSendReviewPopover = (root, {
     fetchImpl = globalThis.fetch.bind(globalThis),
-    clipboard = globalThis.navigator?.clipboard,
-    openUrl = (url) => globalThis.open(url, '_blank', 'noopener,noreferrer'),
     toast = null,
 } = {}) => {
     root.querySelectorAll('[data-c360-send-review]').forEach((button) => {
@@ -234,17 +240,6 @@ export const bindSendReviewPopover = (root, {
             }
 
             const channel = action.dataset.reviewChannel || '';
-            const message = action.dataset.reviewMessage || '';
-
-            if (channel === 'copy') {
-                try {
-                    await clipboard?.writeText(message);
-                } catch {
-                    toast?.('The review message could not be copied.', 'danger');
-
-                    return;
-                }
-            }
 
             inFlight = true;
             action.disabled = true;
@@ -262,7 +257,6 @@ export const bindSendReviewPopover = (root, {
                         channel,
                         target: action.dataset.reviewTarget || 'product',
                         product_id: action.dataset.reviewProductId || null,
-                        signed_review_url: action.dataset.reviewUrl || null,
                         google_branch: action.dataset.reviewGoogleBranch || null,
                         confirm_undelivered: payload.delivered === false,
                     }),
@@ -284,10 +278,6 @@ export const bindSendReviewPopover = (root, {
                     return;
                 }
 
-                if (channel === 'whatsapp' && text(body.whatsapp_url) !== '') {
-                    openUrl(body.whatsapp_url);
-                }
-
                 const sentLabel = text(body.sent_label);
                 if (sentLabel !== '') {
                     const productId = action.dataset.reviewProductId || '';
@@ -303,11 +293,10 @@ export const bindSendReviewPopover = (root, {
                 }
 
                 paint();
-                const deliveredOnWhatsApp = channel === 'whatsapp' && text(body.whatsapp_url) === '';
                 toast?.(
                     channel === 'email'
                         ? 'Review request emailed to the customer.'
-                        : (deliveredOnWhatsApp ? 'Sent on WhatsApp' : 'Review request recorded.'),
+                        : 'Sent on WhatsApp',
                     'success',
                 );
             } catch {
