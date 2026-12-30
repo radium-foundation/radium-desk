@@ -1,3 +1,12 @@
+## 4.2.305 — 2026-12-30 — Leave detail UX, Ira auto-close attribution, review popover dismiss (P20 / PR #793)
+
+- **Leave requests:** `/leave-requests/{id}` shows leave details and actions first; stale **Manual review required** is hidden after a decision; Operational Impact is a compact summary with a full-breakdown toggle; Manage Leave uses **Edit Dates** and **Cancel Leave**.
+- **Case closure:** Automatic closures attribute **Closed By** to **Ira**.
+- **Customer 360:** The Review popover closes on outside click and Escape without closing the drawer.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h`, verified).
+- Rollback target: **v4.2.304** / **`6c9f94b2d`**.
+
 ## 4.2.304 — 2026-12-30 — Leave override UX + reverse rejected approvals (P19 / PR #792)
 
 - **Leave requests:** Authorized override uses a single **review notes** field (optional separate override reason); inline **Override limit/coverage** on pending index rows; **Details** link to the leave page; duplicate workspace nav removed on `/leave-requests`.
