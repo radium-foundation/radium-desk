@@ -1,3 +1,11 @@
+## 4.2.309 — 2026-12-31 — Shiprocket NDR/AWB alerts to dispatch team only (P4 / PR #801)
+
+- **Notifications:** Shiprocket NDR, AWB/label failures, pickup failures, and related exception bells route to the dispatch/hardware email list (Avinash, Dileep, Sumit) — not operations admin or superadmin inboxes.
+- **Routing:** `OperationalAlertType::ShiprocketException` uses `shiprocket_exception_emails`; role fallback is `hardware_team` only (no admin/superadmin merge).
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h` at release start; verified).
+- Rollback target: **v4.2.308** / **`fc2acf466`**.
+
 ## 4.2.308 — 2026-12-31 — Hardware product case close without transaction ID (P1 / PR #799)
 
 - **Service cases:** Agents can close hardware **product** order cases (e.g. `RBP*`) without assigning a service reference (`transaction_id`); at least one remark is still required.
