@@ -78,22 +78,53 @@ class ServiceCaseStatusServiceCloseRequirementsTest extends TestCase
         $this->assertSame(IncidentStatus::Closed, $incident->fresh()->status);
     }
 
-    public function test_agent_still_requires_transaction_id_for_hardware_case(): void
+    public function test_agent_can_close_product_order_case_without_transaction_id(): void
     {
         $agent = User::factory()->create();
         $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
 
         $incident = $this->createIncident(
-            orderId: 'RD-DEVICE-CLOSE-001',
+            orderId: 'RBP3833',
             cashfreePaymentId: null,
             transactionId: null,
         );
+
+        $this->assertTrue($incident->order?->isProductOrder());
 
         Remark::query()->create([
             'user_id' => $agent->id,
             'remarkable_type' => $incident->getMorphClass(),
             'remarkable_id' => $incident->id,
-            'body' => 'Attempting hardware close.',
+            'body' => 'Hardware support completed for RBP3833.',
+        ]);
+
+        app(ServiceCaseStatusService::class)->updateStatus(
+            incident: $incident,
+            status: IncidentStatus::Closed,
+            actor: $agent,
+        );
+
+        $this->assertSame(IncidentStatus::Closed, $incident->fresh()->status);
+    }
+
+    public function test_agent_still_requires_transaction_id_for_rd_service_order(): void
+    {
+        $agent = User::factory()->create();
+        $agent->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        $incident = $this->createIncident(
+            orderId: 'RDS12629',
+            cashfreePaymentId: null,
+            transactionId: null,
+        );
+
+        $this->assertFalse($incident->order?->isProductOrder());
+
+        Remark::query()->create([
+            'user_id' => $agent->id,
+            'remarkable_type' => $incident->getMorphClass(),
+            'remarkable_id' => $incident->id,
+            'body' => 'Attempting RD service close.',
         ]);
 
         $this->expectException(ValidationException::class);
