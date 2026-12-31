@@ -16,7 +16,6 @@ use App\Models\Order;
 use App\Models\RefundRequest;
 use App\Models\Shipment;
 use App\Models\User;
-use App\Notifications\IncomingCallAssistNotification;
 use App\Notifications\LateLoginGateNotification;
 use App\Notifications\OperationalAcplNotification;
 use App\Notifications\OperationalLowStockNotification;
@@ -25,10 +24,12 @@ use App\Notifications\RefundRequestSubmittedNotification;
 use App\Notifications\ServiceCaseAssignedNotification;
 use App\Notifications\ServiceCaseReassignedNotification;
 use App\Services\AutomationIdentityService;
-use App\Services\IncidentReferenceService;
-use App\Services\Notifications\OperationalAlertHooks;
-use App\Services\Operations\PresenceEngineService;
 use App\Services\Bonvoice\BonvoiceLiveCallAssistService;
+use App\Services\IncidentReferenceService;
+use App\Services\Notifications\NotificationRecipientResolver;
+use App\Services\Notifications\OperationalAlertHooks;
+use App\Services\Operations\LateLoginGateService;
+use App\Services\Operations\PresenceEngineService;
 use App\Services\RefundNotificationService;
 use App\Services\ServiceCaseAssignmentService;
 use Database\Seeders\RolePermissionSeeder;
@@ -38,6 +39,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class HighSignalNotificationRoutingTest extends TestCase
@@ -67,7 +69,13 @@ class HighSignalNotificationRoutingTest extends TestCase
                 'dileep@radiumbox.com',
                 'sumit@radiumbox.com',
             ],
+            'desk_notification_routing.shiprocket_exception_emails' => [
+                'avinash@radiumbox.com',
+                'dileep@radiumbox.com',
+                'sumit@radiumbox.com',
+            ],
             'desk_notification_routing.operational_alerts.low_stock' => 'desk_notification_routing.low_stock_emails',
+            'desk_notification_routing.operational_alerts.shiprocket_exception' => 'desk_notification_routing.shiprocket_exception_emails',
             'desk_notification_routing.ivr_persistent_bell_enabled' => false,
             'desk_notification_routing.acpl_sync_failed.failure_threshold' => 3,
             'desk_notification_routing.acpl_sync_failed.window_minutes' => 15,
@@ -184,13 +192,13 @@ class HighSignalNotificationRoutingTest extends TestCase
 
         config(['desk_notification_routing.late_login_blocked_emails' => ['shipra@radiumbox.com']]);
 
-        $gate = app(\App\Services\Operations\LateLoginGateService::class);
+        $gate = app(LateLoginGateService::class);
         $reflection = new \ReflectionClass($gate);
         $method = $reflection->getMethod('notifyRecipients');
         $method->setAccessible(true);
         $method->invoke(
             $gate,
-            app(\App\Services\Notifications\NotificationRecipientResolver::class)->lateLoginBlockedRecipients(),
+            app(NotificationRecipientResolver::class)->lateLoginBlockedRecipients(),
             'Late login blocked',
             'Blocked message',
             route('dashboard'),
@@ -279,6 +287,53 @@ class HighSignalNotificationRoutingTest extends TestCase
         $this->assertSame(1, $dileep->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
         $this->assertSame(1, $sumit->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
         $this->assertSame(0, $ravi->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+    }
+
+    #[DataProvider('shiprocketExceptionStatesExcludingRtoProvider')]
+    public function test_shiprocket_exception_states_notify_dispatch_team_not_ravi_or_shipra(
+        string $state,
+        string $detail,
+    ): void {
+        Cache::flush();
+
+        $avinash = User::factory()->create(['email' => 'avinash@radiumbox.com', 'is_active' => true]);
+        $dileep = User::factory()->create(['email' => 'dileep@radiumbox.com', 'is_active' => true]);
+        $sumit = User::factory()->create(['email' => 'sumit@radiumbox.com', 'is_active' => true]);
+        $ravi = User::factory()->create(['email' => 'ravi@radiumbox.com', 'is_active' => true]);
+        $ravi->assignRole(RolePermissionSeeder::ROLE_SUPERADMIN);
+        $shipra = User::factory()->create(['email' => 'shipra@radiumbox.com', 'is_active' => true]);
+        $shipra->assignRole(RolePermissionSeeder::ROLE_OPERATIONS_ADMIN);
+        $shipra->assignRole(RolePermissionSeeder::ROLE_ADMIN);
+
+        $shipment = Shipment::query()->create([
+            'shipment_no' => 'SH-EX-'.uniqid(),
+            'provider' => 'shiprocket',
+            'status' => 'awb_assigned',
+            'awb' => 'AWB-EX-'.uniqid(),
+            'idempotency_key' => 'ex:'.$state.':'.uniqid(),
+            'correlation_id' => (string) Str::uuid(),
+        ]);
+
+        app(OperationalAlertHooks::class)->shiprocketException($shipment, $state, $detail);
+
+        $this->assertSame(1, $avinash->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+        $this->assertSame(1, $dileep->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+        $this->assertSame(1, $sumit->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+        $this->assertSame(0, $ravi->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+        $this->assertSame(0, $shipra->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function shiprocketExceptionStatesExcludingRtoProvider(): array
+    {
+        return [
+            'ndr' => ['ndr', 'Delivery failed at hub'],
+            'awb_failed' => ['awb_failed', 'AWB generation failed'],
+            'label_failed' => ['label_failed', 'Label print failed'],
+            'pickup_failed' => ['pickup_failed', 'Courier pickup failed'],
+        ];
     }
 
     public function test_auto_assigned_service_case_still_sends_no_assignment_notification(): void

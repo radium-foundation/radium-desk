@@ -61,9 +61,6 @@ return [
         ],
         OperationalAlertType::ShiprocketException->value => [
             RolePermissionSeeder::ROLE_HARDWARE_TEAM,
-            RolePermissionSeeder::ROLE_OPERATIONS_ADMIN,
-            RolePermissionSeeder::ROLE_ADMIN,
-            RolePermissionSeeder::ROLE_SUPERADMIN,
         ],
         OperationalAlertType::Acpl->value => [
             RolePermissionSeeder::ROLE_OPERATIONS_ADMIN,

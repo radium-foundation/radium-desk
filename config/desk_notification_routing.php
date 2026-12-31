@@ -53,8 +53,23 @@ return [
         ),
     ))),
 
+    'shiprocket_exception_emails' => array_values(array_filter(array_map(
+        static fn (string $email): string => strtolower(trim($email)),
+        explode(
+            ',',
+            (string) env(
+                'DESK_NOTIFY_SHIPROCKET_EXCEPTION_EMAILS',
+                env(
+                    'DESK_NOTIFY_SHIPROCKET_RTO_EMAILS',
+                    'avinash@radiumbox.com,dileep@radiumbox.com,sumit@radiumbox.com',
+                ),
+            ),
+        ),
+    ))),
+
     'operational_alerts' => [
         OperationalAlertType::LowStock->value => 'desk_notification_routing.low_stock_emails',
+        OperationalAlertType::ShiprocketException->value => 'desk_notification_routing.shiprocket_exception_emails',
     ],
 
     'acpl_sync_failed' => [

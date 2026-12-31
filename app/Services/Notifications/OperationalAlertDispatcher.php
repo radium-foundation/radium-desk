@@ -11,13 +11,13 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Notification as NotificationFacade;
 
 class OperationalAlertDispatcher
 {
     public function __construct(
         private readonly NotificationRecipientResolver $recipientResolver,
     ) {}
+
     /**
      * @param  class-string<Notification>  $notificationClass
      */
@@ -74,7 +74,9 @@ class OperationalAlertDispatcher
         }
 
         $configuredRoles = config('operational_role_alerts.roles.'.$type->value, []);
-        $fallbackRoles = config('operational_role_alerts.fallback_roles', []);
+        $fallbackRoles = $type === OperationalAlertType::ShiprocketException
+            ? []
+            : config('operational_role_alerts.fallback_roles', []);
         $roleNames = array_values(array_unique(array_merge(
             is_array($configuredRoles) ? $configuredRoles : [],
             is_array($fallbackRoles) ? $fallbackRoles : [],
