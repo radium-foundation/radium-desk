@@ -1,3 +1,11 @@
+## 4.2.308 — 2026-12-31 — Hardware product case close without transaction ID (P1 / PR #799)
+
+- **Service cases:** Agents can close hardware **product** order cases (e.g. `RBP*`) without assigning a service reference (`transaction_id`); at least one remark is still required.
+- **RD Service:** Non-product RD Service orders still require a service reference before agent close.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h` at release start; verified).
+- Rollback target: **v4.2.307** / **`64954edd9`**.
+
 ## 4.2.307 — 2026-12-30 — HR half-day leave edit, expired UPI verify, Telegram leave line (P22 / PR #797)
 
 - **Leave requests:** Management **Edit Dates** can switch an approved manual-exception **Full Day** leave to **Half Day (exception)** without policy/coverage re-blocking when dates stay within the approved window; validation errors keep the edit form open.
