@@ -57,6 +57,8 @@ class OperationalRoleAlertsTest extends TestCase
             'desk_notification_routing.low_stock_emails' => [],
             'desk_notification_routing.operational_alerts.low_stock' => null,
             'desk_notification_routing.shiprocket_rto_emails' => [],
+            'desk_notification_routing.shiprocket_exception_emails' => [],
+            'desk_notification_routing.operational_alerts.shiprocket_exception' => 'desk_notification_routing.shiprocket_exception_emails',
         ]);
 
         $agent = $this->userWithRole(RolePermissionSeeder::ROLE_AGENT);
@@ -90,6 +92,9 @@ class OperationalRoleAlertsTest extends TestCase
         $shipment = $this->shipment('AWB-OPS-1');
         $hooks->shiprocketException($shipment, 'ndr', 'Delivery failed at hub');
         $this->assertGreaterThan(0, $hardware->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+        $this->assertSame(0, $admin->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+        $this->assertSame(0, $opsAdmin->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+        $this->assertSame(0, $superAdmin->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
         $this->assertSame(0, $agent->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
     }
 
@@ -176,9 +181,15 @@ class OperationalRoleAlertsTest extends TestCase
 
     public function test_shiprocket_ndr_tracking_dispatches_exception_alert(): void
     {
+        $hardware = $this->userWithRole(RolePermissionSeeder::ROLE_HARDWARE_TEAM);
         $admin = $this->userWithRole(RolePermissionSeeder::ROLE_ADMIN);
 
         Cache::flush();
+
+        config([
+            'desk_notification_routing.shiprocket_exception_emails' => [],
+            'desk_notification_routing.operational_alerts.shiprocket_exception' => 'desk_notification_routing.shiprocket_exception_emails',
+        ]);
 
         $shipment = $this->shipment('AWB-NDR-1');
         $shipment->forceFill([
@@ -195,7 +206,8 @@ class OperationalRoleAlertsTest extends TestCase
             'normalized' => ShiprocketTrackNormalized::Ndr,
         ]);
 
-        $this->assertSame(1, $admin->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+        $this->assertSame(1, $hardware->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
+        $this->assertSame(0, $admin->notifications()->where('type', OperationalShiprocketExceptionNotification::class)->count());
     }
 
     public function test_dispatcher_dispatch_safely_swallows_exceptions(): void
