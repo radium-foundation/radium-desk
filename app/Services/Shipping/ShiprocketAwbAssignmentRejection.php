@@ -22,6 +22,27 @@ final class ShiprocketAwbAssignmentRejection
         return str_contains(strtolower($error), 'given courier not serviceable');
     }
 
+    public static function isAlreadyAssigned(?string $error): bool
+    {
+        if ($error === null || trim($error) === '') {
+            return false;
+        }
+
+        $lower = strtolower($error);
+
+        return str_contains($lower, 'awb is already assigned')
+            || str_contains($lower, 'awb already assigned');
+    }
+
+    public static function isAlreadyAssignedRejection(ShiprocketAwbResult $result): bool
+    {
+        if ($result->retryable || $result->status === 'assigned' || filled($result->awb)) {
+            return false;
+        }
+
+        return self::isAlreadyAssigned($result->error);
+    }
+
     public static function isDefinitiveNoAwbAssignment(ShiprocketAwbResult $result): bool
     {
         if ($result->retryable || $result->status === 'assigned' || filled($result->awb)) {

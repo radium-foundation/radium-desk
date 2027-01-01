@@ -146,6 +146,48 @@ class HardwareFulfilmentShipAndLabelOrchestrationTest extends TestCase
         $this->assertSame(1, $this->fake->labels);
     }
 
+    public function test_ship_and_label_reconciles_provider_awb_when_assign_reports_already_assigned(): void
+    {
+        $this->fake->recommendedCourierId = '44';
+        $fulfilment = $this->invoicedFulfilment('RDE950099', 'DELHI-RETAIL');
+
+        $this->actingAs($this->admin)
+            ->post(route('inventory.hardware-fulfilments.confirm-recommended-courier.store', $fulfilment))
+            ->assertRedirect();
+
+        $this->actingAs($this->admin)
+            ->post(route('inventory.hardware-fulfilments.shipment.store', $fulfilment->fresh()))
+            ->assertRedirect();
+
+        $shipment = Shipment::query()->firstOrFail();
+        $providerAwb = '284931207584483';
+        $this->fake->seedAwb(
+            (string) $shipment->external_shipment_id,
+            $providerAwb,
+            '15084',
+            'Delhivery_Surface',
+        );
+        $this->fake->nextAssignMode = 'custom_rejected';
+        $this->fake->nextAssignRejectionError =
+            'AWB is already assigned with awb - '.$providerAwb.' and status - PICKUP GENERATED';
+
+        $this->actingAs($this->admin)
+            ->postJson(route('inventory.hardware-fulfilments.ship-and-label.store', $fulfilment->fresh()), [], [
+                'Accept' => 'application/json',
+            ])
+            ->assertOk()
+            ->assertJsonMissing(['message']);
+
+        $shipment = $shipment->fresh();
+        $this->assertSame($providerAwb, $shipment->awb);
+        $this->assertNotNull($shipment->label_url);
+        $this->assertSame(HardwareFulfilmentState::AwbAssigned, $fulfilment->fresh()->state);
+        $this->assertSame(1, $this->fake->creates);
+        $this->assertSame(1, $this->fake->awbs);
+        $this->assertSame(1, $this->fake->searches);
+        $this->assertSame(1, $this->fake->labels);
+    }
+
     public function test_two_click_path_completes_shipment_awb_and_label(): void
     {
         $this->fake->recommendedCourierId = '44';

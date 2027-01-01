@@ -50,4 +50,44 @@ class ShiprocketAwbAssignmentRejectionTest extends TestCase
 
         $this->assertFalse($result->isCourierNotServiceableRejection());
     }
+
+    #[Test]
+    public function test_already_assigned_messages_are_classified(): void
+    {
+        $this->assertTrue(ShiprocketAwbAssignmentRejection::isAlreadyAssigned(
+            'AWB is already assigned with routing code - DBR/MHB',
+        ));
+        $this->assertTrue(ShiprocketAwbAssignmentRejection::isAlreadyAssigned(
+            'AWB is already assigned with awb - 284931207584483 and status - PICKUP GENERATED',
+        ));
+        $this->assertFalse(ShiprocketAwbAssignmentRejection::isAlreadyAssigned(
+            'HTTP 400 — Given courier not serviceable.',
+        ));
+        $this->assertFalse(ShiprocketAwbAssignmentRejection::isAlreadyAssigned(
+            'Fake provider rejected AWB assignment.',
+        ));
+    }
+
+    #[Test]
+    public function test_already_assigned_rejection_requires_rejected_without_awb(): void
+    {
+        $result = new ShiprocketAwbResult(
+            provider: 'shiprocket',
+            status: 'rejected',
+            error: 'AWB is already assigned with routing code - DBR/MHB',
+            retryable: false,
+        );
+
+        $this->assertTrue($result->isAlreadyAssignedRejection());
+        $this->assertTrue(ShiprocketAwbAssignmentRejection::isAlreadyAssignedRejection($result));
+
+        $withAwb = new ShiprocketAwbResult(
+            provider: 'shiprocket',
+            status: 'rejected',
+            awb: '123',
+            error: 'AWB is already assigned with routing code - DBR/MHB',
+            retryable: false,
+        );
+        $this->assertFalse($withAwb->isAlreadyAssignedRejection());
+    }
 }
