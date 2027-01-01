@@ -1,3 +1,11 @@
+## 4.2.310 — 2026-01-01 — Weekly/monthly/FY agent performance Telegram to owner DM only (P1 / PR #803)
+
+- **Telegram:** Weekly, monthly, and FY agent performance leaderboards no longer post to the Radium Box team group by default; they route to the superadmin owner DM only unless `AGENT_PERFORMANCE_TELEGRAM_GROUP_WEEKLY_ENABLED`, `GROUP_MONTHLY_ENABLED`, or `GROUP_FY_ENABLED` is set.
+- **Config:** Per-period group switches `group_weekly_enabled`, `group_monthly_enabled`, and `group_fy_enabled` (default `false`); daily still uses `group_daily_enabled`.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h` at release start; verified).
+- Rollback target: **v4.2.309** / **`257052704`**.
+
 ## 4.2.309 — 2026-12-31 — Shiprocket NDR/AWB alerts to dispatch team only (P4 / PR #801)
 
 - **Notifications:** Shiprocket NDR, AWB/label failures, pickup failures, and related exception bells route to the dispatch/hardware email list (Avinash, Dileep, Sumit) — not operations admin or superadmin inboxes.
