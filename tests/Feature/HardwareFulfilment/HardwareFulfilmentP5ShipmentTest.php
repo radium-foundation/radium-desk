@@ -30,6 +30,7 @@ use App\Services\HardwareFulfilment\HardwareShipmentDocumentsService;
 use App\Services\HardwareFulfilment\HardwareShipmentEligibility;
 use App\Services\HardwareFulfilment\HardwareShipmentService;
 use App\Services\Inventory\InventoryStockService;
+use App\Services\Notifications\OperationalAlertHooks;
 use App\Services\Shipping\Data\ShiprocketSearchResult;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -949,6 +950,38 @@ class HardwareFulfilmentP5ShipmentTest extends TestCase
 
         $this->assertSame($ids, [$second->external_order_id, $second->external_shipment_id]);
         $this->assertSame(1, Shipment::query()->count());
+    }
+
+    public function test_assign_awb_auto_reconciles_when_shiprocket_reports_awb_already_assigned(): void
+    {
+        $fulfilment = $this->invoicedFulfilment('RDE960011', 'DELHI-RETAIL');
+        $this->shipments->createShipment($fulfilment);
+        $shipment = Shipment::query()->firstOrFail();
+        $providerAwb = '284931207584483';
+        $this->fake->seedAwb(
+            (string) $shipment->external_shipment_id,
+            $providerAwb,
+            '15084',
+            'Delhivery_Surface',
+        );
+        $this->fake->trackByAwbQueue = [
+            FakeShiprocketGateway::pickupGeneratedTrack($providerAwb),
+        ];
+        $this->fake->nextAssignMode = 'custom_rejected';
+        $this->fake->nextAssignRejectionError = 'AWB is already assigned with routing code - DBR/MHB';
+
+        $hooks = $this->mock(OperationalAlertHooks::class);
+        $hooks->shouldNotReceive('shiprocketException');
+
+        $assigned = $this->shipments->assignAwb($fulfilment->fresh(['shipment']), $this->actor);
+
+        $this->assertSame($providerAwb, $assigned->fresh()->awb);
+        $this->assertSame(1, $this->fake->awbs);
+        $this->assertSame(1, $this->fake->searches);
+        $this->assertNull($assigned->fresh()->failure_class);
+        $this->assertNull($assigned->fresh()->last_error);
+        $this->assertSame(HardwareFulfilmentState::AwbAssigned, $fulfilment->fresh()->state);
+        $this->assertSame('Pickup Generated', $assigned->fresh()->provider_track_status);
     }
 
     public function test_external_provider_awb_reconciles_without_assign_call_and_updates_courier(): void

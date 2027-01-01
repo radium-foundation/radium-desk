@@ -120,6 +120,8 @@ final class FakeShiprocketGateway implements ShiprocketGateway
 
     public ?string $nextAssignMode = null;
 
+    public ?string $nextAssignRejectionError = null;
+
     /**
      * @var list<string>
      */
@@ -366,6 +368,12 @@ final class FakeShiprocketGateway implements ShiprocketGateway
                 provider: $this->provider(),
                 status: 'rejected',
                 error: 'HTTP 400 — Given courier not serviceable.',
+                retryable: false,
+            ),
+            'custom_rejected' => new ShiprocketAwbResult(
+                provider: $this->provider(),
+                status: 'rejected',
+                error: $this->nextAssignRejectionError ?? 'Fake provider rejected AWB assignment.',
                 retryable: false,
             ),
             'retryable' => new ShiprocketAwbResult(

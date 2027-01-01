@@ -20,4 +20,9 @@ final class ShiprocketAwbResult
     {
         return ShiprocketAwbAssignmentRejection::isDefinitiveNoAwbAssignment($this);
     }
+
+    public function isAlreadyAssignedRejection(): bool
+    {
+        return ShiprocketAwbAssignmentRejection::isAlreadyAssignedRejection($this);
+    }
 }

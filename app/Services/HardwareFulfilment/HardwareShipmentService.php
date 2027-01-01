@@ -215,6 +215,10 @@ class HardwareShipmentService
             $outcome = $this->attemptAwbAssignment($fulfilment->fresh(), $alternate, $actor);
         }
 
+        if ($this->shouldReconcileAlreadyAssignedAwb($outcome)) {
+            return $this->reconcileAwbFromProviderSearch($fulfilment->fresh() ?? $fulfilment, $actor)->shipment;
+        }
+
         if (isset($outcome['shipment'])) {
             return $outcome['shipment'];
         }
@@ -676,15 +680,17 @@ class HardwareShipmentService
                     'last_error' => $message,
                 ])->save();
 
-                try {
-                    app(OperationalAlertHooks::class)->shiprocketException(
-                        $shipment->fresh() ?? $shipment,
-                        'awb_failed',
-                        $message,
-                        $actor,
-                    );
-                } catch (Throwable) {
-                    // Best-effort alert only.
+                if (! ShiprocketAwbAssignmentRejection::isAlreadyAssigned($message)) {
+                    try {
+                        app(OperationalAlertHooks::class)->shiprocketException(
+                            $shipment->fresh() ?? $shipment,
+                            'awb_failed',
+                            $message,
+                            $actor,
+                        );
+                    } catch (Throwable) {
+                        // Best-effort alert only.
+                    }
                 }
 
                 return ['rejected' => $message, 'result' => $result];
@@ -711,6 +717,23 @@ class HardwareShipmentService
         }
 
         return ShiprocketAwbAssignmentRejection::isCourierNotServiceable($outcome['rejected']);
+    }
+
+    /**
+     * @param  array{shipment?: Shipment, retryable?: string, rejected?: string, result?: ShiprocketAwbResult}  $outcome
+     */
+    private function shouldReconcileAlreadyAssignedAwb(array $outcome): bool
+    {
+        if (! isset($outcome['rejected'])) {
+            return false;
+        }
+
+        $result = $outcome['result'] ?? null;
+        if ($result instanceof ShiprocketAwbResult) {
+            return $result->isAlreadyAssignedRejection();
+        }
+
+        return ShiprocketAwbAssignmentRejection::isAlreadyAssigned($outcome['rejected']);
     }
 
     /**
@@ -1236,6 +1259,8 @@ class HardwareShipmentService
                 'selected_courier_by_user_id' => $actor?->id,
             ])->save();
         }
+
+        $this->persistProviderTrackAfterAwb($shipment->fresh() ?? $shipment, $fulfilment, $actor);
 
         ShipmentEvent::query()->create([
             'shipment_id' => $shipment->id,
