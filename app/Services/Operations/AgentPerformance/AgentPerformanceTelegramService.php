@@ -361,8 +361,8 @@ final class AgentPerformanceTelegramService
     }
 
     /**
-     * Daily group posts also require group_daily_enabled. Weekly, monthly, and
-     * FY keep using group_enabled alone.
+     * Team group posts require the matching period switch (daily, weekly,
+     * monthly, or FY). Unknown periods never post to the group.
      *
      * @param  list<string>  $selected
      */
@@ -372,11 +372,19 @@ final class AgentPerformanceTelegramService
             return false;
         }
 
-        if ($window->period === 'daily' && ! (bool) config('agent_performance_telegram.group_daily_enabled', false)) {
+        $periodSwitch = match ($window->period) {
+            'daily' => 'agent_performance_telegram.group_daily_enabled',
+            'weekly' => 'agent_performance_telegram.group_weekly_enabled',
+            'monthly' => 'agent_performance_telegram.group_monthly_enabled',
+            'fy' => 'agent_performance_telegram.group_fy_enabled',
+            default => null,
+        };
+
+        if ($periodSwitch === null) {
             return false;
         }
 
-        return true;
+        return (bool) config($periodSwitch, false);
     }
 
     /**
@@ -394,9 +402,9 @@ final class AgentPerformanceTelegramService
     }
 
     /**
-     * Weekly, monthly, FY, and daily (when the daily group switch is on) skip
-     * the owner DM once the group will receive that same period. Daily with
-     * the group switch off still DMs the owner, including Monday Sunday Duty.
+     * When the matching period group switch is on and the group will receive
+     * that period, the owner DM is skipped. With period switches off (the
+     * default for weekly, monthly, and FY), reports go to the owner DM only.
      *
      * @param  list<string>  $selected
      * @return list<string>

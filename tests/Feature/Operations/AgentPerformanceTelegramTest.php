@@ -833,7 +833,7 @@ class AgentPerformanceTelegramTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_group_periods_skip_the_owner_dm_and_daily_stays_owner_only(): void
+    public function test_weekly_monthly_and_fy_send_only_owner_dm_when_period_group_switches_are_off(): void
     {
         $owner = $this->superAdmin('900777');
         $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'BoardAgent');
@@ -845,6 +845,9 @@ class AgentPerformanceTelegramTest extends TestCase
             'agent_performance_telegram.enabled' => true,
             'agent_performance_telegram.group_enabled' => true,
             'agent_performance_telegram.group_daily_enabled' => false,
+            'agent_performance_telegram.group_weekly_enabled' => false,
+            'agent_performance_telegram.group_monthly_enabled' => false,
+            'agent_performance_telegram.group_fy_enabled' => false,
             'agent_performance_telegram.superadmin_enabled' => true,
             'agent_performance_telegram.owner_compact_mode' => false,
             'agent_performance_telegram.group_chat_id' => '-1001234567890',
@@ -858,6 +861,62 @@ class AgentPerformanceTelegramTest extends TestCase
 
         foreach ($clocks as $period => $clock) {
             Carbon::setTestNow(Carbon::parse($clock, 'Asia/Kolkata'));
+            AgentPerformanceTelegramReceipt::query()->delete();
+            Http::fake([
+                'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 70]], 200),
+            ]);
+
+            $exit = Artisan::call('operations:send-agent-performance-telegram', [
+                '--period' => $period,
+                '--audience' => 'all',
+            ]);
+
+            $this->assertSame(0, $exit, $period);
+            $chats = [];
+            Http::recorded()->each(function ($pair) use (&$chats): void {
+                $chats[] = (string) $pair[0]->data()['chat_id'];
+                $this->assertStringContainsString('BoardAgent', (string) $pair[0]->data()['text']);
+            });
+            $this->assertSame(['900777'], $chats, $period);
+            $this->assertNotContains('-1001234567890', $chats, $period);
+            $this->assertSame(0, AgentPerformanceTelegramReceipt::query()->where('period', $period)->where('audience', 'group')->count(), $period);
+            $this->assertSame(1, AgentPerformanceTelegramReceipt::query()->where('period', $period)->where('audience', 'superadmin')->where('target_id', (string) $owner->id)->count(), $period);
+
+            $preview = app(AgentPerformanceTelegramService::class)->run($period, null, 'all', true);
+            $this->assertSame([], $preview['group_messages'], $period);
+            $this->assertNotEmpty($preview['superadmin_messages'], $period);
+        }
+    }
+
+    public function test_group_periods_skip_the_owner_dm_when_period_group_switch_is_on_and_daily_stays_owner_only(): void
+    {
+        $owner = $this->superAdmin('900777');
+        $agent = $this->staff(RolePermissionSeeder::ROLE_AGENT, 'BoardAgent');
+        $this->workSession($agent, 3600, '2026-12-06 10:00:00', '2026-12-06 11:00:00', 0, true);
+        $this->workSession($agent, 3600, '2026-12-06 22:00:00', '2026-12-06 23:00:00', 0, true);
+        $this->workSession($agent, 3600, '2026-11-02 10:00:00', '2026-11-02 11:00:00', 0, true);
+        $this->workSession($agent, 3600, '2026-06-01 10:00:00', '2026-06-01 11:00:00', 0, true);
+        config([
+            'agent_performance_telegram.enabled' => true,
+            'agent_performance_telegram.group_enabled' => true,
+            'agent_performance_telegram.group_daily_enabled' => false,
+            'agent_performance_telegram.group_weekly_enabled' => true,
+            'agent_performance_telegram.group_monthly_enabled' => true,
+            'agent_performance_telegram.group_fy_enabled' => true,
+            'agent_performance_telegram.superadmin_enabled' => true,
+            'agent_performance_telegram.owner_compact_mode' => false,
+            'agent_performance_telegram.group_chat_id' => '-1001234567890',
+        ]);
+
+        $clocks = [
+            'weekly' => '2026-12-07 09:30:00',
+            'monthly' => '2026-12-01 10:00:00',
+            'fy' => '2027-04-01 10:15:00',
+        ];
+
+        foreach ($clocks as $period => $clock) {
+            Carbon::setTestNow(Carbon::parse($clock, 'Asia/Kolkata'));
+            AgentPerformanceTelegramReceipt::query()->delete();
             Http::fake([
                 'api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 70]], 200),
             ]);
@@ -1214,6 +1273,7 @@ class AgentPerformanceTelegramTest extends TestCase
             'agent_performance_telegram.enabled' => true,
             'agent_performance_telegram.group_enabled' => true,
             'agent_performance_telegram.group_daily_enabled' => false,
+            'agent_performance_telegram.group_weekly_enabled' => true,
             'agent_performance_telegram.group_chat_id' => '-1001234567890',
         ]);
         Http::fake([
