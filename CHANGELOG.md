@@ -1,3 +1,12 @@
+## 4.2.312 — 2026-01-02 — Ira WhatsApp portal URL, Q&A dedupe, technical handoff & auto-away noise (P1 / PR #807)
+
+- **Ira invoice links:** `StorefrontCustomerPortalUrl` ignores loopback, private IP, and non-HTTPS `order_lookup` spoke bases so customers get public HTTPS `/login` URLs on WhatsApp.
+- **Q&A auto-reply:** Combine inbound burst text only after the latest outbound message; 24h per-thread dedupe by rule code and identical reply body; technical-error phrases hand off to support instead of matching sales/renewal rules.
+- **Needs Reply:** Classify more WhatsApp Business auto-away greetings (English “thank you for contact” variants and common Hindi/Hinglish away text) as non-actionable when safety signals are absent.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h` at release start; verified).
+- Rollback target: **v4.2.311** / **`25bdc8c0c`**.
+
 ## 4.2.311 — 2026-01-01 — Auto-reconcile Shiprocket AWB already-assigned rejections (P2 / PR #805)
 
 - **Hardware fulfilment:** When Shiprocket `assign/awb` rejects with “AWB is already assigned”, Desk auto-binds the provider AWB via search (same as reconcile) so **Ship & Generate Label** completes in one click.
