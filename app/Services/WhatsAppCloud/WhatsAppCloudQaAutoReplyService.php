@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Cache;
 
 class WhatsAppCloudQaAutoReplyService
 {
+    public const QA_AUTO_REPLY_PAYLOAD_KEY = 'qa_auto_reply';
+
     /** @var list<string> */
     private const MEDIA_TYPES = ['image', 'document', 'audio', 'video', 'sticker'];
 
@@ -47,6 +49,10 @@ class WhatsAppCloudQaAutoReplyService
         'windows error',
         'rd error',
         'error code',
+        'temporary block',
+        'temporarily blocked',
+        'device block',
+        'device blocked',
     ];
 
     /** @var list<string> */
@@ -280,6 +286,20 @@ class WhatsAppCloudQaAutoReplyService
             return false;
         }
 
+        $reason = (string) ($result['reason'] ?? '');
+        if ($reason !== 'invoice_offer_confirmed') {
+            $recentIraAutoReply = WhatsAppCloudMessage::query()
+                ->where('wa_id', $message->wa_id)
+                ->where('direction', 'outbound')
+                ->where('is_auto_reply', true)
+                ->whereNotNull('raw_payload->'.self::QA_AUTO_REPLY_PAYLOAD_KEY)
+                ->where('created_at', '>=', now()->subMinutes(5))
+                ->exists();
+            if ($recentIraAutoReply) {
+                return false;
+            }
+        }
+
         if (($result['action'] ?? '') === 'handoff') {
             if (config('whatsapp_cloud.media_auto_read.enabled', false)
                 && in_array($message->message_type, self::MEDIA_TYPES, true)
@@ -378,8 +398,75 @@ class WhatsAppCloudQaAutoReplyService
         }
 
         $this->rememberQaRuleAutoReplySent($message, $result);
+        $this->stampOutboundQaAutoReplyMetadata($message, $result);
 
         return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    public function qaAutoReplyClearsNeedsReply(array $result): bool
+    {
+        $action = (string) ($result['action'] ?? 'none');
+        if ($action === 'handoff') {
+            return false;
+        }
+
+        if ($action === 'ask_follow_up' && ($result['reason'] ?? '') === 'vague_greeting') {
+            return true;
+        }
+
+        if ($action !== 'reply') {
+            return false;
+        }
+
+        $rule = $result['rule'] ?? null;
+        if ($rule instanceof WhatsAppAutoReplyRule && $rule->after_reply_action === 'hand_off_to_human') {
+            return false;
+        }
+
+        return true;
+    }
+
+    public static function outboundClearsNeedsReply(WhatsAppCloudMessage $message): bool
+    {
+        if ($message->direction !== 'outbound' || ! (bool) $message->is_auto_reply) {
+            return false;
+        }
+
+        $qa = data_get($message->raw_payload, self::QA_AUTO_REPLY_PAYLOAD_KEY);
+        if (is_array($qa) && array_key_exists('clears_needs_reply', $qa)) {
+            return (bool) $qa['clears_needs_reply'];
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    private function stampOutboundQaAutoReplyMetadata(WhatsAppCloudMessage $inbound, array $result): void
+    {
+        $meta = [
+            'action' => $result['action'] ?? null,
+            'reason' => $result['reason'] ?? null,
+            'clears_needs_reply' => $this->qaAutoReplyClearsNeedsReply($result),
+        ];
+
+        WhatsAppCloudMessage::query()
+            ->where('wa_id', $inbound->wa_id)
+            ->where('direction', 'outbound')
+            ->where('is_auto_reply', true)
+            ->where('id', '>', $inbound->id)
+            ->where('created_at', '>=', $inbound->created_at ?? now())
+            ->orderBy('id')
+            ->get()
+            ->each(function (WhatsAppCloudMessage $outbound) use ($meta): void {
+                $payload = is_array($outbound->raw_payload) ? $outbound->raw_payload : [];
+                $payload[self::QA_AUTO_REPLY_PAYLOAD_KEY] = $meta;
+                $outbound->forceFill(['raw_payload' => $payload])->save();
+            });
     }
 
     /**
@@ -423,12 +510,20 @@ class WhatsAppCloudQaAutoReplyService
             return false;
         }
 
-        app(WhatsAppCloudClient::class)->sendText(
+        $outbound = app(WhatsAppCloudClient::class)->sendText(
             $message->wa_id,
             $reply,
             isAutoReply: true,
             preserveWaId: true,
         );
+
+        $payload = is_array($outbound->raw_payload) ? $outbound->raw_payload : [];
+        $payload[self::QA_AUTO_REPLY_PAYLOAD_KEY] = [
+            'action' => 'reply',
+            'reason' => 'deterministic_order_lookup',
+            'clears_needs_reply' => true,
+        ];
+        $outbound->forceFill(['raw_payload' => $payload])->save();
 
         app(WhatsAppMediaAutoReadService::class)->markOrderLookupReplied($message);
 
@@ -792,6 +887,9 @@ class WhatsAppCloudQaAutoReplyService
         if ($normalizedBody === '') {
             return false;
         }
+
+        $collapsed = preg_replace('/\b(\S+)(?:\s+\1\b)+/iu', '$1', $normalizedBody);
+        $normalizedBody = trim($collapsed ?? $normalizedBody);
 
         if (in_array($normalizedBody, self::VAGUE_GREETINGS, true)) {
             return true;

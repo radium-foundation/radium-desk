@@ -108,6 +108,7 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
     composerControlsAbort = new AbortController();
     const { signal } = composerControlsAbort;
     composer.dataset.waComposerBound = '1';
+    let composerSendInFlight = false;
 
     const boot = readComposerBoot(pageRoot);
     const withinWindow = Boolean(boot.withinWindow);
@@ -461,7 +462,9 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
 
         if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
-            composer.requestSubmit();
+            if (!composerSendInFlight) {
+                composer.requestSubmit();
+            }
         }
     });
 
@@ -657,11 +660,16 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
         }
 
         event.preventDefault();
+        if (composerSendInFlight) {
+            return;
+        }
+
         const body = textarea.value.trim();
         if (!body) {
             return;
         }
 
+        composerSendInFlight = true;
         const composerMode = composer.dataset.composerMode || 'reply';
         const postUrl = composerMode === 'note'
             ? (composer.dataset.noteUrl || composer.action)
@@ -727,6 +735,7 @@ export const initWaComposerControls = (pageRoot, hooks = {}) => {
                 showAppToast(message, 'danger');
             }
         } finally {
+            composerSendInFlight = false;
             submitButtons.forEach((btn) => {
                 btn.disabled = false;
             });

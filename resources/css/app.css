@@ -27261,7 +27261,14 @@ a.c360-order-history-order-id:hover {
 .wa-inbox-thread-list { overflow-y: auto; flex: 1; }
 .wa-inbox-thread-item { display: block; padding: .65rem .75rem; text-decoration: none; color: inherit; border-bottom: 1px solid rgba(0,0,0,.04); }
 .wa-inbox-thread-item:hover { background: rgba(0,0,0,.03); }
-.wa-inbox-thread-item.is-active { background: rgba(25,135,84,.08); }
+.wa-inbox-thread-item.is-active {
+    background: #DBEAFE;
+    border-left: 4px solid #1D4ED8;
+    box-shadow: inset 0 0 0 1px rgba(29, 78, 216, .12);
+    color: #0f172a;
+}
+.wa-inbox-thread-item.is-active .wa-inbox-thread-title { font-weight: 800; color: #0f172a; }
+.wa-inbox-thread-item.is-active .wa-inbox-thread-preview { color: #334155; }
 .wa-inbox-thread-top, .wa-inbox-thread-bottom { display: flex; justify-content: space-between; gap: .5rem; align-items: center; }
 .wa-inbox-thread-desk { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: .15rem; }
 .wa-inbox-chat-header__identity { min-width: 0; flex: 1 1 auto; }
