@@ -1,3 +1,13 @@
+## 4.2.315 — 2026-01-02 — Smarter human-like Ira replies: model/L0 read, AWB tracking, auth & OEM tips (P4 / PR #813)
+
+- **Ira Read:** Vision extraction adds `device_model` and `is_l0_device`; inbox strip shows model chip and amber **L0** tag.
+- **Media auto-reply:** L0 upgrade + L1 buy link; device photo quotes model/serial and asks the concern; non-customer non-Radium invoices route to Rs. 99 support + RD registration links.
+- **Order tracking:** Hardware dispatch phrases and pasted 12–16 digit Shiprocket AWB replies with live status, courier, and tracking URL for verified owners.
+- **Text IQ:** Fingerprint “not capturing / not ready” auth tips (EN/HI) and OEM server-issue follow-up after recent agent server-side notes.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h` at release start; verified).
+- Rollback target: **v4.2.314** / **`f6eaa4478`**.
+
 ## 4.2.314 — 2026-01-02 — WhatsApp Inbox cleanup, dedupe guard & Ira Q&A polish (P3 / PR #811)
 
 - **Needs Reply:** Self-serve Ira auto-replies clear the queue (handoffs stay); linked secondary chats clear when completion/driver templates deliver on the linked Primary number.
