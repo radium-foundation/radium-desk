@@ -1,3 +1,13 @@
+## 4.2.316 — 2026-01-02 — Invoice serial PDF sync, KPI delay dots, staff pendency Telegram (P5 / PR #815)
+
+- **RD service invoices:** Strip empty `(Sr. No. )` on PDF lines; inject live Desk `serial_number` on presentation/regeneration without changing invoice number or totals.
+- **Orders:** Auto `regeneratePresentation` on linked statutory PDFs when `serial_number` updates (safe try/catch).
+- **Dashboard KPI strip:** Yellow/orange/red oldest-delay pill on WhatsApp and Email Intake cards (watchdog-aligned SLAs).
+- **Watchdog:** Pendency Telegram also goes to logged-in, on-duty staff (`pendency_staff_names` config) with deduped recipients.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h` at release start; verified).
+- Rollback target: **v4.2.315** / **`8413d8fa0`**.
+
 ## 4.2.315 — 2026-01-02 — Smarter human-like Ira replies: model/L0 read, AWB tracking, auth & OEM tips (P4 / PR #813)
 
 - **Ira Read:** Vision extraction adds `device_model` and `is_l0_device`; inbox strip shows model chip and amber **L0** tag.
