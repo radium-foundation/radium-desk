@@ -1,3 +1,14 @@
+## 4.2.314 — 2026-01-02 — WhatsApp Inbox cleanup, dedupe guard & Ira Q&A polish (P3 / PR #811)
+
+- **Needs Reply:** Self-serve Ira auto-replies clear the queue (handoffs stay); linked secondary chats clear when completion/driver templates deliver on the linked Primary number.
+- **Noise filter:** Hindi business welcomes, devotional auto-greetings, and sub-60s post-template greeting bounces (when no safety signal) skip Needs Reply.
+- **Agent sends:** 15-second server-side duplicate reply lock plus composer in-flight Send/Enter guard.
+- **Inbox UI:** Stronger blue selected-thread highlight in the left sidebar.
+- **Ira Q&A:** Duplicate-word vague greetings (`Hii Hii`), 5-minute per-thread auto-reply cooldown (except invoice PDF confirm), `temporary block` handoff guard, warmer Forgot Transaction ID opener (`Hi!` / `नमस्ते!`); default `qa_auto_reply_supervised_keep_needs_reply` **false**.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h` at release start; verified).
+- Rollback target: **v4.2.313** / **`1d7caf328`**.
+
 ## 4.2.313 — 2026-01-02 — Ira Read inbox strip and attachment-aware media handoff (P2 / PR #809)
 
 - **Media auto-read:** Gemini Vision + PDF text extraction now classify `attachment_type` (error screenshot, payment proof, device serial, invoice/order, other) with no extra API calls.
