@@ -81,6 +81,10 @@ class WhatsAppInboundNeedsReplyNoiseFilter
         $contactPhrases = [
             'thank you for contacting',
             'thanks for contacting',
+            'thank you for contact ',
+            'thanks for contact ',
+            'thank you for contact.',
+            'thanks for contact.',
             'thank you for reaching out',
             'thanks for reaching out',
             'thank you for messaging',
@@ -124,6 +128,29 @@ class WhatsAppInboundNeedsReplyNoiseFilter
             if (str_contains($normalized, $phrase)) {
                 return true;
             }
+        }
+
+        $multilingualAwayPhrases = [
+            'मुझे आपका मैसेज प्राप्त हुआ',
+            'आपका मैसेज प्राप्त हुआ',
+            'हम अभी उपलब्ध नहीं',
+            'हम जल्द ही आपसे संपर्क',
+            'reply soon',
+            'will reply soon',
+            'unavailable right now',
+        ];
+
+        foreach ($multilingualAwayPhrases as $phrase) {
+            if (str_contains($normalized, $phrase)) {
+                return true;
+            }
+        }
+
+        if (str_contains($normalized, 'जल्द ही')
+            && (str_contains($normalized, 'रिप्लाई')
+                || str_contains($normalized, 'जवाब')
+                || str_contains($normalized, 'संपर्क'))) {
+            return true;
         }
 
         if (str_contains($normalized, 'welcome to ')

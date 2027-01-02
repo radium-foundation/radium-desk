@@ -912,6 +912,82 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
         $this->assertStringNotContainsString('radiumbox.com/download', (string) ($result['reply'] ?? ''));
     }
 
+    public function test_inbound_after_ira_reply_does_not_recombine_prior_inbound_text(): void
+    {
+        Http::fake([
+            'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.TX1']]], 200),
+        ]);
+
+        WhatsAppAutoReplyRule::query()->create([
+            'code' => 'QA-TX',
+            'phase' => 'phase_1',
+            'segment' => 'non_customer',
+            'category' => 'Transaction',
+            'trigger_phrases' => ['forgot transaction'],
+            'reply_en' => 'Please open your email for the transaction ID.',
+            'is_approved' => true,
+            'approved_at' => now(),
+        ]);
+
+        $service = app(WhatsAppCloudQaAutoReplyService::class);
+        $base = Carbon::parse('2027-01-02 10:00:00');
+        Carbon::setTestNow($base);
+
+        $first = $this->inboundMessage('i forgot my transaction id', 'wamid.TX.IN1');
+        $first->forceFill(['created_at' => $base])->save();
+        $this->assertTrue($service->processInboundMessage($first->fresh()));
+
+        Carbon::setTestNow($base->copy()->addMinute());
+        $phoneOnly = $this->inboundMessage('9876543210', 'wamid.TX.IN2');
+        $phoneOnly->forceFill(['created_at' => $base->copy()->addMinute()])->save();
+
+        $this->assertFalse($service->processInboundMessage($phoneOnly->fresh()));
+        Http::assertSentCount(1);
+    }
+
+    public function test_same_qa_rule_is_not_sent_twice_within_24_hours(): void
+    {
+        Http::fake([
+            'graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.DEDUP1']]], 200),
+        ]);
+
+        $rule = $this->seedApprovedRule();
+        $service = app(WhatsAppCloudQaAutoReplyService::class);
+        $first = $this->inboundMessage('please send driver download link', 'wamid.DEDUP.IN1');
+
+        $this->assertTrue($service->processInboundMessage($first));
+
+        $second = $this->inboundMessage('driver download link again', 'wamid.DEDUP.IN2');
+        $this->assertFalse($service->processInboundMessage($second));
+        $this->assertSame(1, $rule->fresh()->hit_count);
+        Http::assertSentCount(1);
+    }
+
+    public function test_technical_error_message_does_not_trigger_rd_service_sales_reply(): void
+    {
+        Http::fake();
+        config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);
+
+        WhatsAppAutoReplyRule::query()->create([
+            'code' => 'QA-RD',
+            'phase' => 'phase_2',
+            'segment' => 'non_customer',
+            'category' => 'RD Service',
+            'trigger_phrases' => ['rd service'],
+            'reply_en' => 'Purchase or renew RD Service at https://rdservice.in/buy',
+            'is_approved' => true,
+            'approved_at' => now(),
+        ]);
+
+        $body = 'rd service integrity check failed error; file signature integrity';
+        $result = app(WhatsAppCloudQaAutoReplyService::class)->evaluate($body);
+
+        $this->assertSame('handoff', $result['action']);
+        $this->assertSame('technical_error', $result['reason']);
+        $this->assertStringNotContainsString('rdservice.in/buy', (string) ($result['reply'] ?? ''));
+        Http::assertNothingSent();
+    }
+
     public function test_bare_order_id_matches_qa_208_for_existing_customer(): void
     {
         config(['whatsapp_cloud.qa_auto_reply_phase' => 'phase_2']);

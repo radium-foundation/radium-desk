@@ -34,6 +34,8 @@ class WhatsAppInboundNeedsReplyNoiseFilterTest extends TestCase
             'tarunnkumaar' => ['Thank you for contacting www.tarunnkumaar.com'],
             'away combo' => ["Thank you for your message. We're unavailable right now, but will respond as soon as possible."],
             'ocean wonder style' => ['Thank you for contacting OCEAN WONDER'],
+            'contact without ing' => ['Thank you for contact Shankar Kumar. Business hours 9-6.'],
+            'hindi auto away' => ['Thank you for contact Shankar Kumar. मुझे आपका मैसेज प्राप्त हुआ है... मैं जल्द ही आपके का मैसेज का रिप्लाई करूंगा'],
         ];
     }
 
@@ -53,6 +55,7 @@ class WhatsAppInboundNeedsReplyNoiseFilterTest extends TestCase
             'order id' => ['Thank you for contacting us about RDS15439'],
             'error' => ['Thank you for your message. I have an error on screen'],
             'refund' => ['Thanks for contacting Radium, I need a refund'],
+            'hindi error' => ['मुझे आपका मैसेज प्राप्त हुआ error दिख रहा है'],
         ];
     }
 
