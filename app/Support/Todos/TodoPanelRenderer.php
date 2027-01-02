@@ -26,7 +26,7 @@ class TodoPanelRenderer
         return User::query()
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'email']);
+            ->get(['id', 'name', 'first_name', 'last_name', 'email']);
     }
 
     /**
@@ -41,7 +41,7 @@ class TodoPanelRenderer
         return User::query()
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'email']);
+            ->get(['id', 'name', 'first_name', 'last_name', 'email']);
     }
 
     /**

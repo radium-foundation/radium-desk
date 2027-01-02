@@ -48,6 +48,7 @@ class TodoAutoReminderService
             'today' => $now->copy()->setTime(18, 0, 0),
             'tomorrow' => $now->copy()->addDay()->setTime(11, 0, 0),
             'in_2h' => $now->copy()->addHours(2),
+            'next_week' => $now->copy()->next(Carbon::MONDAY)->setTime(11, 0, 0),
             default => null,
         };
     }

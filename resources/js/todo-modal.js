@@ -23,6 +23,53 @@ let documentTriggersBound = false;
 let documentEscapeBound = false;
 let activeModalApi = null;
 
+const syncQuickAddDuePreset = (root) => {
+    const scope = root instanceof HTMLFormElement
+        ? root
+        : root?.querySelector?.('[data-todo-quick-add]');
+    const presetSelect = scope?.querySelector('[data-todo-quick-add-due-preset]');
+    const customInput = scope?.querySelector('[data-todo-quick-add-custom-due]');
+
+    if (!presetSelect || !customInput) {
+        return;
+    }
+
+    const isCustom = presetSelect.value === 'custom';
+
+    customInput.hidden = !isCustom;
+    customInput.disabled = !isCustom;
+
+    if (!isCustom) {
+        customInput.value = customInput.defaultValue || customInput.value;
+    }
+};
+
+const bindQuickAddDuePreset = (root = document) => {
+    const hosts = root.querySelectorAll('[data-todo-quick-add]');
+
+    hosts.forEach((form) => {
+        if (!(form instanceof HTMLFormElement)) {
+            return;
+        }
+
+        if (form.dataset.todoQuickAddBound === '1') {
+            syncQuickAddDuePreset(form);
+
+            return;
+        }
+
+        form.dataset.todoQuickAddBound = '1';
+
+        form.addEventListener('change', (event) => {
+            if (event.target?.matches?.('[data-todo-quick-add-due-preset]')) {
+                syncQuickAddDuePreset(form);
+            }
+        });
+
+        syncQuickAddDuePreset(form);
+    });
+};
+
 const isTodoUrl = (url) => {
     try {
         const parsed = new URL(url, window.location.origin);
@@ -193,6 +240,7 @@ const createTodoModal = (root = document) => {
     const applyPanelHtml = (html, responseUrl = null) => {
         if (contentHost) {
             contentHost.innerHTML = html;
+            bindQuickAddDuePreset(contentHost);
         }
 
         syncModalListCount();
@@ -570,9 +618,13 @@ const updateTodoNavbarBadge = (openCount, overdueCount) => {
     badge?.remove();
 };
 
-const initTodoModal = () => createTodoModal(document);
+const initTodoModal = () => {
+    bindQuickAddDuePreset(document);
+    createTodoModal(document);
+};
 
 export {
+    bindQuickAddDuePreset,
     createTodoModal,
     initTodoModal,
     isCustomer360Open,

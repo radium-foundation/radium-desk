@@ -4,8 +4,10 @@ namespace App\Http\Requests;
 
 use App\Enums\TodoPriority;
 use App\Models\Todo;
+use App\Services\Todos\TodoAutoReminderService;
 use App\Support\Todos\TodoPanelRenderer;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Validation\Rules\RequiredIf;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
@@ -14,23 +16,23 @@ class StoreTodoRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
-        if ($this->filled('due_at') || ! $this->filled('due_preset')) {
+        $preset = (string) $this->input('due_preset', '');
+
+        if ($preset === 'custom') {
             return;
         }
 
-        $timezone = (string) config('app.timezone');
-        $dueAt = match ((string) $this->input('due_preset')) {
-            'today' => now($timezone)->setTime(18, 0, 0),
-            'tomorrow' => now($timezone)->addDay()->setTime(11, 0, 0),
-            'in_2h' => now($timezone)->addHours(2),
-            default => null,
-        };
+        if ($preset === '' || $preset === 'none') {
+            $this->merge(['due_at' => null]);
 
-        if ($dueAt !== null) {
-            $this->merge([
-                'due_at' => $dueAt->format('Y-m-d\TH:i'),
-            ]);
+            return;
         }
+
+        $dueAt = app(TodoAutoReminderService::class)->resolveDueFromPreset($preset);
+
+        $this->merge([
+            'due_at' => $dueAt?->format('Y-m-d\TH:i'),
+        ]);
     }
 
     public function authorize(): bool
@@ -52,9 +54,9 @@ class StoreTodoRequest extends FormRequest
                 'integer',
                 Rule::exists('users', 'id')->where(fn ($query) => $query->where('is_active', true)),
             ],
-            'due_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', 'date', new RequiredIf(fn () => (string) $this->input('due_preset') === 'custom')],
             'remind_at' => ['nullable', 'date'],
-            'due_preset' => ['nullable', 'string', Rule::in(['', 'none', 'today', 'tomorrow', 'in_2h'])],
+            'due_preset' => ['nullable', 'string', Rule::in(['', 'none', 'today', 'tomorrow', 'in_2h', 'next_week', 'custom'])],
             'quick' => ['nullable', 'boolean'],
             'panel' => ['nullable', 'boolean'],
         ];
