@@ -24021,6 +24021,22 @@ body.customer-360-drawer-open .app-sidebar {
     background: #1d4ed8;
 }
 
+.todo-panel__quick-add-custom-due {
+    flex: 0 1 auto;
+    min-width: 8.5rem;
+    max-width: 11rem;
+    padding: 0.2rem 0.45rem;
+    font-size: 0.72rem;
+    color: #475569;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+}
+
+.todo-panel__quick-add-custom-due:not([hidden]) {
+    display: block;
+}
+
 .todo-panel__filter-strip {
     display: flex;
     flex-wrap: wrap;

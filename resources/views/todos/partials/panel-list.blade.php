@@ -1,4 +1,5 @@
 @php
+    use App\Support\Todos\TodoAssignableUserLabel;
     use App\Support\Todos\TodoListFormat;
     /** @var \Illuminate\Contracts\Pagination\LengthAwarePaginator<\App\Models\Todo> $todos */
     /** @var array{status: string, scope: string, due: string, assignee_id: string} $filters */
@@ -40,6 +41,12 @@
         return route('todos.index', $params);
     };
     $activeDue = $filters['due'] ?? '';
+    $quickAddAssignees = $assignableUsers->reject(
+        static fn (\App\Models\User $user): bool => auth()->id() === $user->id,
+    )->values();
+    $quickAddAssigneeLabels = TodoAssignableUserLabel::labelsFor($quickAddAssignees);
+    $filterAssigneeLabels = TodoAssignableUserLabel::labelsFor($managerFilterUsers);
+    $defaultCustomDueAt = now(config('app.timezone'))->addDay()->setTime(11, 0)->format('Y-m-d\TH:i');
 @endphp
 
 <div
@@ -69,17 +76,29 @@
                         </option>
                     @endforeach
                 </select>
-                <select name="due_preset" class="todo-panel__quick-add-select" aria-label="Due date">
+                <select name="due_preset" class="todo-panel__quick-add-select" aria-label="Due date" data-todo-quick-add-due-preset>
                     <option value="none">No due</option>
                     <option value="in_2h">In 2 hrs</option>
                     <option value="today">Today 6 PM</option>
                     <option value="tomorrow">Tomorrow 11 AM</option>
+                    <option value="next_week">Next week</option>
+                    <option value="custom">Custom date…</option>
                 </select>
+                <input
+                    type="datetime-local"
+                    name="due_at"
+                    class="todo-panel__quick-add-custom-due"
+                    data-todo-quick-add-custom-due
+                    value="{{ $defaultCustomDueAt }}"
+                    aria-label="Custom due date and time"
+                    hidden
+                    disabled
+                >
                 @can('todos.assign')
                     <select name="assigned_to" class="todo-panel__quick-add-select" aria-label="Assignee">
                         <option value="">Me</option>
-                        @foreach($assignableUsers as $userOption)
-                            <option value="{{ $userOption->id }}">{{ $userOption->name }}</option>
+                        @foreach($quickAddAssignees as $userOption)
+                            <option value="{{ $userOption->id }}">{{ $quickAddAssigneeLabels[$userOption->id] ?? $userOption->name }}</option>
                         @endforeach
                     </select>
                 @endcan
@@ -184,7 +203,7 @@
                     <option value="" @selected(($filters['assignee_id'] ?? '') === '')>All assignees</option>
                     @foreach($managerFilterUsers as $userOption)
                         <option value="{{ $userOption->id }}" @selected((string) ($filters['assignee_id'] ?? '') === (string) $userOption->id)>
-                            {{ $userOption->name }}
+                            {{ $filterAssigneeLabels[$userOption->id] ?? $userOption->name }}
                         </option>
                     @endforeach
                 </select>
