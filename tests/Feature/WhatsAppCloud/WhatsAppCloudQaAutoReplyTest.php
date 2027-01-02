@@ -771,7 +771,10 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
 
         $this->assertSame('reply', $withPdf['action']);
         $this->assertArrayNotHasKey('document', $withPdf);
-        $this->assertStringContainsString('Reply **YES**', (string) $withPdf['reply']);
+        $this->assertStringContainsString(
+            'Would you like me to share the PDF copy here on WhatsApp as well?',
+            (string) $withPdf['reply'],
+        );
         $this->assertStringContainsString('/login', (string) $withPdf['reply']);
 
         Http::fake([
@@ -783,10 +786,9 @@ class WhatsAppCloudQaAutoReplyTest extends TestCase
                 ->push(['messages' => [['id' => 'wamid.INV4']]], 200),
         ]);
 
-        $inbound = $this->inboundMessage('share invoice pdf');
-        $this->assertTrue(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($inbound));
+        $this->assertTrue(Cache::has('wa:ira:invoice_offer:919876543210'));
 
-        $confirm = $this->inboundMessage('YES', 'wamid.INBOUND-YES');
+        $confirm = $this->inboundMessage('yes please share pdf', 'wamid.INBOUND-YES');
         $this->assertTrue(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($confirm));
 
         $this->assertDatabaseHas('whatsapp_cloud_messages', [
