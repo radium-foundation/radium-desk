@@ -11,6 +11,7 @@ final class BusinessWatchdogNotifier
 {
     public function __construct(
         private readonly SuperAdminTelegramRecipientService $recipients,
+        private readonly PendencyStaffTelegramRecipientService $pendencyStaffRecipients,
         private readonly TelegramBotService $telegram,
     ) {}
 
@@ -31,16 +32,41 @@ final class BusinessWatchdogNotifier
 
     public function send(string $message, bool $dryRun): bool
     {
+        return $this->sendToRecipients($message, $dryRun, $this->superAdminTelegramRecipients());
+    }
+
+    public function sendPendency(string $message, bool $dryRun): bool
+    {
+        $targets = $this->superAdminTelegramRecipients()
+            ->concat($this->pendencyStaffRecipients->eligibleRecipients())
+            ->unique(fn (User $user): string => (string) $user->id)
+            ->filter(fn (User $user): bool => $this->usableChatId($user->telegram_chat_id))
+            ->unique(fn (User $user): string => trim((string) $user->telegram_chat_id));
+
+        return $this->sendToRecipients($message, $dryRun, $targets);
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    private function superAdminTelegramRecipients(): \Illuminate\Support\Collection
+    {
+        return $this->recipients->eligibleSuperAdminTelegramRecipients()
+            ->filter(fn (User $user): bool => $this->usableChatId($user->telegram_chat_id))
+            ->values();
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, User>  $targets
+     */
+    private function sendToRecipients(string $message, bool $dryRun, \Illuminate\Support\Collection $targets): bool
+    {
         if ($dryRun || $message === '') {
             return $dryRun;
         }
 
-        $targets = $this->recipients->eligibleSuperAdminTelegramRecipients()
-            ->filter(fn (User $user): bool => $this->usableChatId($user->telegram_chat_id))
-            ->values();
-
         if ($targets->isEmpty()) {
-            Log::warning('Business watchdog: no authorized Super Admin Telegram recipient.');
+            Log::warning('Business watchdog: no Telegram recipients for message.');
 
             return false;
         }

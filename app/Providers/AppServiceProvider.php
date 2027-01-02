@@ -48,6 +48,7 @@ use App\Policies\TeamActivityPolicy;
 use App\Policies\Workforce360Policy;
 use App\Services\AI\Providers\NullAIProvider;
 use App\Services\AlreadyWhitelistedUnlockService;
+use App\Services\StatutoryInvoice\OrderStatutoryInvoicePresentationService;
 use App\Services\AssignReferenceBatchCoalescer;
 use App\Services\Automation\AutomationIdempotencyKeyGenerator;
 use App\Services\Automation\AutomationRuntime;
@@ -452,11 +453,16 @@ class AppServiceProvider extends ServiceProvider
         ], LogScheduledTaskTiming::class);
 
         Order::updated(function (Order $order): void {
-            if ($order->wasChanged('serial_number') && $order->isSerialLocked()) {
-                app(MissingSerialAutomationService::class)->markCompletedIfApplicable(
-                    $order->fresh(),
-                    'serial_resolved',
-                );
+            if ($order->wasChanged('serial_number')) {
+                app(OrderStatutoryInvoicePresentationService::class)
+                    ->regenerateLinkedInvoicesWhenSerialChanges($order);
+
+                if ($order->isSerialLocked()) {
+                    app(MissingSerialAutomationService::class)->markCompletedIfApplicable(
+                        $order->fresh(),
+                        'serial_resolved',
+                    );
+                }
             }
         });
 

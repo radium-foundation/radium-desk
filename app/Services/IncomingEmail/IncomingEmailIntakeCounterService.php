@@ -454,7 +454,7 @@ class IncomingEmailIntakeCounterService
     {
         $inboxWidget = app(EmailInboxService::class)->dashboardWidget();
         if ($inboxWidget !== null) {
-            return [
+            return app(\App\Services\Watchdog\ReplyPendencyWatchdogService::class)->attachEmailDashboardDelay([
                 'title' => 'Email Intake',
                 'subtitle' => 'Needs Reply',
                 'needs_attention' => (int) $inboxWidget['needs_attention'],
@@ -464,7 +464,7 @@ class IncomingEmailIntakeCounterService
                     'needs_attention' => $inboxWidget['hover']['needs_reply'],
                     'ignored' => [],
                 ],
-            ];
+            ]);
         }
 
         $attention = $this->attentionCategoryService->aggregateCounts();
@@ -472,7 +472,7 @@ class IncomingEmailIntakeCounterService
 
         $needsAttention = $attention['sales'] + $attention['orders'] + $attention['priority'];
 
-        return [
+        return app(\App\Services\Watchdog\ReplyPendencyWatchdogService::class)->attachEmailDashboardDelay([
             'title' => 'Email Intake',
             'subtitle' => 'Needs Attention',
             'needs_attention' => $needsAttention,
@@ -493,7 +493,7 @@ class IncomingEmailIntakeCounterService
                     ],
                 ],
             ],
-        ];
+        ]);
     }
 
     private function dashboardWidgetCacheKey(Carbon $statDate): string

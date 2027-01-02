@@ -84,8 +84,43 @@ final class RdServiceStatutoryDisplayName
 
         $normalized = preg_replace('/\s+/', ' ', $normalized) ?? $normalized;
         $normalized = preg_replace('/\s*-\s*-\s*/', ' - ', $normalized) ?? $normalized;
+        $normalized = self::stripEmptySerialPlaceholder($normalized);
 
         return trim($normalized, " \t\n\r\0\x0B-");
+    }
+
+    public static function stripEmptySerialPlaceholder(string $description): string
+    {
+        $normalized = preg_replace('/\s*-?\s*\(Sr\.?\s*No\.?\s*\)/iu', '', $description) ?? $description;
+        $normalized = preg_replace('/\s*-\s*-\s*/', ' - ', $normalized) ?? $normalized;
+
+        return trim($normalized, " \t\n\r\0\x0B-");
+    }
+
+    public static function applyDeskOrderSerial(string $description, ?string $serial): string
+    {
+        $serial = trim((string) $serial);
+        if ($serial === '') {
+            return self::stripEmptySerialPlaceholder($description);
+        }
+
+        $segment = '(Sr. No. '.$serial.')';
+        if (preg_match('/\(Sr\.?\s*No\.?\s*[^)]*\)/iu', $description) === 1) {
+            $updated = preg_replace('/\(Sr\.?\s*No\.?\s*[^)]*\)/iu', $segment, $description);
+
+            return is_string($updated) ? $updated : $description;
+        }
+
+        $parts = preg_split('/\s+-\s+/u', $description) ?: [];
+        if (count($parts) >= 2) {
+            $last = (string) array_pop($parts);
+            $parts[] = $segment;
+            $parts[] = $last;
+
+            return implode(' - ', $parts);
+        }
+
+        return rtrim($description).' - '.$segment;
     }
 
     /**

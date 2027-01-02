@@ -5,8 +5,12 @@ namespace Tests\Feature\Watchdog;
 use App\Enums\IncomingEmailDisposition;
 use App\Enums\IncomingEmailMessageStatus;
 use App\Models\IncomingEmailMessage;
+use App\Models\TeamMemberWorkSchedule;
 use App\Models\User;
 use App\Models\WhatsAppCloudMessage;
+use App\Services\Operations\PresenceEngineService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
@@ -167,6 +171,25 @@ class ReplyPendencyWatchdogServiceTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_pendency_alerts_include_logged_in_on_duty_staff_without_duplicates(): void
+    {
+        config([
+            'watchdog.pendency_staff_names' => ['Dileep', 'Abhinav'],
+            'watchdog.pendency_staff_session_window_minutes' => 30,
+        ]);
+
+        $this->staffTelegramRecipient('Dileep', '800111');
+        $this->staffTelegramRecipient('Abhinav', '800222', startSession: false);
+        $this->seedWhatsAppPending(16, 40);
+
+        Artisan::call('watchdog:check-pendencies');
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request): bool => (string) ($request->data()['chat_id'] ?? '') === self::OWNER_CHAT);
+        Http::assertSent(fn ($request): bool => (string) ($request->data()['chat_id'] ?? '') === '800111');
+        Http::assertSent(fn ($request): bool => (string) ($request->data()['chat_id'] ?? '') !== '800222');
+    }
+
     public function test_schedule_runs_every_fifteen_minutes_during_pendency_hours(): void
     {
         /** @var Schedule $schedule */
@@ -228,6 +251,43 @@ class ReplyPendencyWatchdogServiceTest extends TestCase
             'disposition' => $disposition,
             'received_at' => $at,
         ]);
+    }
+
+    private function staffTelegramRecipient(string $firstName, string $chatId, bool $startSession = true): User
+    {
+        $user = User::factory()->create([
+            'name' => $firstName.' Agent',
+            'first_name' => $firstName,
+            'telegram_chat_id' => $chatId,
+            'telegram_notifications_enabled' => true,
+            'is_active' => true,
+        ]);
+        $user->assignRole(RolePermissionSeeder::ROLE_AGENT);
+
+        TeamMemberWorkSchedule::query()->create([
+            'user_id' => $user->id,
+            'work_start_time' => '09:00:00',
+            'work_end_time' => '18:00:00',
+            'lunch_start_time' => '13:30:00',
+            'lunch_end_time' => '14:00:00',
+            'short_break_count' => 2,
+            'short_break_minutes' => 10,
+            'weekly_off_days' => [Carbon::SUNDAY],
+        ]);
+
+        if ($startSession) {
+            app(PresenceEngineService::class)->startSession($user->fresh(['workSchedule', 'roles']));
+            DB::table('sessions')->insert([
+                'id' => Str::random(40),
+                'user_id' => $user->id,
+                'ip_address' => '127.0.0.1',
+                'user_agent' => 'test',
+                'payload' => '',
+                'last_activity' => now()->getTimestamp(),
+            ]);
+        }
+
+        return $user->fresh(['workSchedule', 'roles']);
     }
 
     private function owner(): User

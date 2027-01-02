@@ -23,6 +23,123 @@ final class ReplyPendencyWatchdogService
     ) {}
 
     /**
+     * @return array{count: int, oldest_minutes: int}
+     */
+    public function whatsAppPendencyMetrics(?Carbon $now = null): array
+    {
+        $now = ($now ?? now())->copy()->timezone(WatchdogBusinessHours::timezone());
+        $sla = max(1, (int) config('watchdog.wa_pending_sla_minutes', 30));
+
+        return $this->whatsAppPending($now, $sla);
+    }
+
+    /**
+     * @return array{count: int, oldest_minutes: int}
+     */
+    public function emailPendencyMetrics(?Carbon $now = null): array
+    {
+        $now = ($now ?? now())->copy()->timezone(WatchdogBusinessHours::timezone());
+        $sla = max(1, (int) config('watchdog.email_pending_sla_minutes', 60));
+
+        return $this->emailPending($now, $sla);
+    }
+
+    public function formatKpiOldestLabel(int $minutes): string
+    {
+        if ($minutes <= 0) {
+            return '0m';
+        }
+
+        if ($minutes < 60) {
+            return $minutes.'m';
+        }
+
+        $hours = intdiv($minutes, 60);
+        $remain = $minutes % 60;
+
+        return $remain === 0 ? $hours.'h' : $hours.'h '.$remain.'m';
+    }
+
+    public function kpiDelayLevelForWhatsApp(int $needsAttention, int $oldestMinutes): ?string
+    {
+        return $this->kpiDelayLevel(
+            $needsAttention,
+            $oldestMinutes,
+            max(1, (int) config('watchdog.wa_pending_sla_minutes', 30)),
+            60,
+            120,
+            max(1, (int) config('watchdog.wa_pending_red_floor', 25)),
+        );
+    }
+
+    public function kpiDelayLevelForEmail(int $needsAttention, int $oldestMinutes): ?string
+    {
+        return $this->kpiDelayLevel(
+            $needsAttention,
+            $oldestMinutes,
+            max(1, (int) config('watchdog.email_pending_sla_minutes', 60)),
+            240,
+            720,
+            max(1, (int) config('watchdog.email_pending_red_floor', 25)),
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $widget
+     * @return array<string, mixed>
+     */
+    public function attachWhatsAppDashboardDelay(array $widget): array
+    {
+        $needsAttention = (int) ($widget['needs_attention'] ?? 0);
+        $metrics = $this->whatsAppPendencyMetrics();
+        $oldestMinutes = (int) ($metrics['oldest_minutes'] ?? 0);
+        $widget['oldest_minutes'] = $oldestMinutes;
+        $widget['oldest_label'] = $this->formatKpiOldestLabel($oldestMinutes);
+        $widget['delay_level'] = $this->kpiDelayLevelForWhatsApp($needsAttention, $oldestMinutes);
+
+        return $widget;
+    }
+
+    /**
+     * @param  array<string, mixed>  $widget
+     * @return array<string, mixed>
+     */
+    public function attachEmailDashboardDelay(array $widget): array
+    {
+        $needsAttention = (int) ($widget['needs_attention'] ?? 0);
+        $metrics = $this->emailPendencyMetrics();
+        $oldestMinutes = (int) ($metrics['oldest_minutes'] ?? 0);
+        $widget['oldest_minutes'] = $oldestMinutes;
+        $widget['oldest_label'] = $this->formatKpiOldestLabel($oldestMinutes);
+        $widget['delay_level'] = $this->kpiDelayLevelForEmail($needsAttention, $oldestMinutes);
+
+        return $widget;
+    }
+
+    private function kpiDelayLevel(
+        int $needsAttention,
+        int $oldestMinutes,
+        int $slaMinutes,
+        int $orangeMinutes,
+        int $redMinutes,
+        int $redFloor,
+    ): ?string {
+        if ($needsAttention === 0 || $oldestMinutes < $slaMinutes) {
+            return null;
+        }
+
+        if ($needsAttention >= $redFloor || $oldestMinutes >= $redMinutes) {
+            return 'red';
+        }
+
+        if ($oldestMinutes >= $orangeMinutes) {
+            return 'orange';
+        }
+
+        return 'yellow';
+    }
+
+    /**
      * @return array{status: string, messages: list<string>, sent: int, channels: list<array<string, mixed>>}
      */
     public function run(bool $dryRun, ?Carbon $now = null): array
@@ -50,7 +167,7 @@ final class ReplyPendencyWatchdogService
 
             foreach ($evaluation['messages'] as $message) {
                 $messages[] = $message;
-                if ($this->notifier->send($message, $dryRun)) {
+                if ($this->notifier->sendPendency($message, $dryRun)) {
                     $sent++;
                 }
             }
