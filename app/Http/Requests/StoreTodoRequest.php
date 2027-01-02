@@ -16,6 +16,10 @@ class StoreTodoRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        if (! $this->has('due_preset')) {
+            return;
+        }
+
         $preset = (string) $this->input('due_preset', '');
 
         if ($preset === 'custom') {

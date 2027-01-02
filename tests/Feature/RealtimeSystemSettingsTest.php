@@ -9,6 +9,7 @@ use App\Services\SystemSettingsService;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SystemSettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class RealtimeSystemSettingsTest extends TestCase
@@ -175,6 +176,12 @@ class RealtimeSystemSettingsTest extends TestCase
 
     public function test_dashboard_includes_realtime_data_attributes(): void
     {
+        Http::fake([
+            'rest.ably.io/*' => Http::response(['time' => 1], 200),
+            'realtime-pusher.ably.io/*' => Http::response([], 200),
+            '*' => Http::response([], 200),
+        ]);
+
         config([
             'broadcasting.default' => 'ably',
             'broadcasting.connections.ably.key' => 'public:secret',
