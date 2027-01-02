@@ -27497,6 +27497,8 @@ a.c360-order-history-order-id:hover {
 .wa-inbox-ira-read__chip { font-size: .68rem; font-weight: 600; padding: .05rem .35rem; border-radius: 999px; background: #fff; border: 1px solid #cbd5e1; color: #334155; }
 .wa-inbox-ira-read__chip--resolved { border-color: #38bdf8; background: #e0f2fe; color: #0c4a6e; }
 .wa-inbox-ira-read__chip--serial { border-color: #c4b5fd; background: #f5f3ff; color: #5b21b6; }
+.wa-inbox-ira-read__chip--model { border-color: #94a3b8; background: #fff; color: #0f172a; }
+.wa-inbox-ira-read__chip--l0 { border-color: #f59e0b; background: #fffbeb; color: #b45309; font-weight: 700; }
 .wa-inbox-media-placeholder { display: flex; align-items: center; gap: .55rem; max-width: 280px; padding: .5rem .6rem; border-radius: 10px; border: 1px solid var(--bs-border-color); background: rgba(0,0,0,.03); font-size: .82rem; line-height: 1.35; }
 .wa-inbox-media-placeholder--file { text-decoration: none; color: inherit; transition: background .15s ease, border-color .15s ease; align-items: flex-start; }
 .wa-inbox-media-placeholder--file:hover { background: rgba(0,0,0,.05); border-color: rgba(25,135,84,.35); color: inherit; }

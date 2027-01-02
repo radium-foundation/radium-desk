@@ -1226,6 +1226,8 @@ class WhatsAppCloudInboxService
      *     attachment_type: ?string,
      *     order_codes: list<string>,
      *     serial_numbers: list<string>,
+     *     device_model: ?string,
+     *     is_l0_device: bool,
      *     resolved_order_code: ?string,
      * }
      */
@@ -1246,7 +1248,11 @@ class WhatsAppCloudInboxService
         $resolved = trim((string) ($autoRead['resolved_order_code'] ?? ''));
         $resolved = $resolved !== '' ? strtoupper($resolved) : null;
 
-        if ($summary === '' && $orderCodes === [] && $serialNumbers === [] && $resolved === null) {
+        $deviceModel = trim((string) ($autoRead['device_model'] ?? ''));
+        $deviceModel = $deviceModel !== '' ? Str::limit($deviceModel, 60) : null;
+        $isL0Device = (bool) ($autoRead['is_l0_device'] ?? false);
+
+        if ($summary === '' && $orderCodes === [] && $serialNumbers === [] && $resolved === null && $deviceModel === null) {
             return null;
         }
 
@@ -1260,6 +1266,8 @@ class WhatsAppCloudInboxService
             'attachment_type' => $attachmentType,
             'order_codes' => $orderCodes,
             'serial_numbers' => $serialNumbers,
+            'device_model' => $deviceModel,
+            'is_l0_device' => $isL0Device,
             'resolved_order_code' => $resolved,
         ];
     }

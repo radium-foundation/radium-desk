@@ -33,6 +33,41 @@ class WhatsAppMediaOrderExtractorTest extends TestCase
         $this->assertSame('other', $extractor->normalizeAttachmentType('unknown_type'));
     }
 
+    public function test_infer_is_l0_device_flags_mfs100_and_clears_l1_models(): void
+    {
+        $extractor = app(WhatsAppMediaOrderExtractor::class);
+
+        $this->assertTrue($extractor->inferIsL0Device('Mantra MFS100', 'device label'));
+        $this->assertFalse($extractor->inferIsL0Device('Mantra MFS110 L1', ''));
+        $this->assertFalse($extractor->inferIsL0Device('Mantra MIS100V2', ''));
+    }
+
+    public function test_image_extract_includes_device_model_and_l0_flags(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => ['parts' => [[
+                        'text' => json_encode([
+                            'order_codes' => [],
+                            'serial_numbers' => ['10500999'],
+                            'summary' => 'MFS100 device label',
+                            'attachment_type' => 'device_serial',
+                            'device_model' => 'Mantra MFS100',
+                            'is_l0_device' => true,
+                        ]),
+                    ]]],
+                ]],
+            ]),
+        ]);
+
+        $result = app(WhatsAppMediaOrderExtractor::class)->extract($this->imageMessage(), 'img-bytes');
+
+        $this->assertNotNull($result);
+        $this->assertSame('Mantra MFS100', $result['device_model']);
+        $this->assertTrue($result['is_l0_device']);
+    }
+
     public function test_image_extract_includes_attachment_type_from_vision_json(): void
     {
         Http::fake([
