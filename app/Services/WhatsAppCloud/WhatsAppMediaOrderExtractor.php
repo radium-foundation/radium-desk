@@ -38,10 +38,12 @@ class WhatsAppMediaOrderExtractor
 
     private const VISION_PROMPT = <<<'PROMPT'
 Read this image sent by a customer of a biometric device and RD service store.
-Return ONLY a JSON object: {"order_codes": [], "serial_numbers": [], "summary": "", "attachment_type": "other"}
+Return ONLY a JSON object: {"order_codes": [], "serial_numbers": [], "summary": "", "attachment_type": "other", "device_model": "", "is_l0_device": false}
 - order_codes: order IDs starting with RDS, RBP, RB or RN followed by digits, exactly as printed.
 - serial_numbers: biometric device serial numbers, exactly as printed.
 - summary: one short neutral sentence describing the image.
+- device_model: concise biometric model if clearly printed (e.g. Mantra MFS100, Mantra MFS110 L1, Mantra MIS100V2, Morpho MSO1300 E3 L0, Startek FM220 L0), or "" if not legible.
+- is_l0_device: true ONLY when clearly an expired L0 device (MFS100, MSO1300 E2, MSO1300 E3 L0, FM220 L0, FM220U L0); false for L1 models (MFS110, MIS100V2, E3 L1) or when unsure.
 - attachment_type: exactly one of error_screenshot, payment_proof, device_serial, invoice_or_order, other.
   - error_screenshot: computer/mobile screen showing an error message, RD Service error, or Windows/app error.
   - payment_proof: UPI/bank/card/payment gateway receipt or transaction screenshot.
@@ -73,7 +75,7 @@ PROMPT;
     }
 
     /**
-     * @return null|array{order_codes: list<string>, serial_numbers: list<string>, summary: string, attachment_type: string}
+     * @return null|array{order_codes: list<string>, serial_numbers: list<string>, summary: string, attachment_type: string, device_model: string, is_l0_device: bool}
      */
     public function extract(WhatsAppCloudMessage $message, string $bytes): ?array
     {
@@ -142,12 +144,16 @@ PROMPT;
         $summary = $orderCodes === [] ? 'PDF attachment' : 'PDF mentioning '.implode(', ', $orderCodes);
         $lower = mb_strtolower($text);
 
-        return [
+        $attachmentType = $this->classifyPdfAttachmentType($lower, $orderCodes);
+
+        return $this->enrichDeviceFields([
             'order_codes' => $orderCodes,
             'serial_numbers' => $serials,
             'summary' => $summary,
-            'attachment_type' => $this->classifyPdfAttachmentType($lower, $orderCodes),
-        ];
+            'attachment_type' => $attachmentType,
+            'device_model' => $this->inferDeviceModelFromText($text),
+            'is_l0_device' => false,
+        ]);
     }
 
     /**
@@ -196,12 +202,80 @@ PROMPT;
         $serials = $this->stringList($decoded['serial_numbers'] ?? []);
         $summary = is_string($decoded['summary'] ?? null) ? $decoded['summary'] : '';
 
-        return [
+        return $this->enrichDeviceFields([
             'order_codes' => $this->orderCodes(implode(' ', $codes)),
             'serial_numbers' => $this->serialNumbers($serials),
             'summary' => Str::limit(trim((string) preg_replace('/[\s\p{C}]+/u', ' ', $summary)), 200),
             'attachment_type' => $this->normalizeAttachmentType($decoded['attachment_type'] ?? null),
+            'device_model' => is_string($decoded['device_model'] ?? null) ? (string) $decoded['device_model'] : '',
+            'is_l0_device' => (bool) ($decoded['is_l0_device'] ?? false),
+        ]);
+    }
+
+    /**
+     * @param  array{order_codes: list<string>, serial_numbers: list<string>, summary: string, attachment_type: string, device_model?: string, is_l0_device?: bool}  $result
+     * @return array{order_codes: list<string>, serial_numbers: list<string>, summary: string, attachment_type: string, device_model: string, is_l0_device: bool}
+     */
+    public function enrichDeviceFields(array $result): array
+    {
+        $model = Str::limit(trim((string) ($result['device_model'] ?? '')), 60);
+        $summary = (string) ($result['summary'] ?? '');
+        $visionL0 = (bool) ($result['is_l0_device'] ?? false);
+        $isL0 = $this->inferIsL0Device($model, $summary, $visionL0);
+
+        return [
+            'order_codes' => $result['order_codes'],
+            'serial_numbers' => $result['serial_numbers'],
+            'summary' => $summary,
+            'attachment_type' => $result['attachment_type'],
+            'device_model' => $model,
+            'is_l0_device' => $isL0,
         ];
+    }
+
+    public function inferIsL0Device(string $deviceModel, string $summary = '', bool $visionHint = false): bool
+    {
+        $haystack = strtoupper($deviceModel.' '.$summary);
+
+        if (preg_match('/\b(?:MFS110|MIS100V2)\b/', $haystack) === 1) {
+            return false;
+        }
+        if (preg_match('/\b(?:MSO1300\s*)?E3\s*L1\b/', $haystack) === 1) {
+            return false;
+        }
+        if (preg_match('/\bMFS100\b/', $haystack) === 1 && preg_match('/\bL1\b/', $haystack) !== 1) {
+            return true;
+        }
+        if (preg_match('/\bMSO1300\s*E2\b/', $haystack) === 1) {
+            return true;
+        }
+        if (preg_match('/\bMSO1300\s*E3\s*L0\b/', $haystack) === 1) {
+            return true;
+        }
+        if (preg_match('/\bFM220U?\s*L0\b/', $haystack) === 1) {
+            return true;
+        }
+
+        return $visionHint && preg_match('/\bL0\b/', $haystack) === 1;
+    }
+
+    private function inferDeviceModelFromText(string $text): string
+    {
+        $patterns = [
+            '/\b(?:Mantra|MORPHO|Morpho|Startek|STARTEK|Idemia)\s+[A-Z]{0,2}\s?[A-Za-z0-9]+(?:\s+[A-Za-z0-9]+){0,4}\b/u',
+            '/\bMFS(?:100|110)(?:\s+L1)?\b/i',
+            '/\bMIS100V2\b/i',
+            '/\bMSO1300\s*E[23](?:\s*L[01])?\b/i',
+            '/\bFM220U?(?:\s+L[01])?\b/i',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $text, $matches) === 1) {
+                return Str::limit(trim($matches[0]), 60);
+            }
+        }
+
+        return '';
     }
 
     public function normalizeAttachmentType(mixed $value): string

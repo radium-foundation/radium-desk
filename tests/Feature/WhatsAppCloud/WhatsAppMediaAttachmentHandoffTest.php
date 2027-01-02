@@ -99,7 +99,8 @@ class WhatsAppMediaAttachmentHandoffTest extends TestCase
         app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($message);
 
         $body = (string) WhatsAppCloudMessage::query()->where('direction', 'outbound')->value('body');
-        $this->assertStringContainsString('(10500999)', $body);
+        $this->assertStringContainsString('10500999', $body);
+        $this->assertStringContainsString('help you need', strtolower($body));
     }
 
     public function test_handoff_suppressed_when_order_lookup_already_replied(): void

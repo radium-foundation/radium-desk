@@ -191,6 +191,26 @@ class WhatsAppCloudQaAutoReplyService
                 ]);
             }
 
+            if ($waId !== null && trim($waId) !== '') {
+                $oemFollowUp = $this->resolveOemServerFollowUpReply($normalizedBody, $waId);
+                if ($oemFollowUp !== null) {
+                    return $this->applyShortLinksToResult([
+                        'action' => 'reply',
+                        'reason' => 'oem_server_follow_up',
+                        'reply' => $oemFollowUp,
+                    ]);
+                }
+            }
+
+            $authTips = $this->resolveFingerprintAuthTipsReply($body, $normalizedBody);
+            if ($authTips !== null) {
+                return $this->applyShortLinksToResult([
+                    'action' => 'reply',
+                    'reason' => 'fingerprint_auth_tips',
+                    'reply' => $authTips,
+                ]);
+            }
+
             return [
                 'action' => 'none',
                 'reason' => 'no_match',
@@ -279,7 +299,18 @@ class WhatsAppCloudQaAutoReplyService
         }
 
         if (($result['action'] ?? '') === 'handoff' && ($result['reason'] ?? '') === 'media_received') {
-            $result['reply'] = $this->mediaReceivedHandoffReply($message);
+            $smartMedia = $this->resolveSmartMediaReceivedReply(
+                $message,
+                $segment,
+                filled($message->contact_name) ? (string) $message->contact_name : null,
+            );
+            if ($smartMedia !== null) {
+                $result['action'] = 'reply';
+                $result['reason'] = $smartMedia['reason'];
+                $result['reply'] = $smartMedia['reply'];
+            } else {
+                $result['reply'] = $this->mediaReceivedHandoffReply($message);
+            }
         }
 
         if ($this->shouldSuppressDuplicateQaAutoReply($message, $result)) {
@@ -1306,5 +1337,212 @@ class WhatsAppCloudQaAutoReplyService
         return $isHindi
             ? 'आपकी फोटो मिल गई है — हमारी टीम इसे चेक करके जल्द ही जवाब देगी।'
             : 'Got your photo — our team is checking this and will reply shortly.';
+    }
+
+    /**
+     * @return null|array{reason: string, reply: string}
+     */
+    private function resolveSmartMediaReceivedReply(
+        WhatsAppCloudMessage $message,
+        string $segment,
+        ?string $contactName,
+    ): ?array {
+        $autoRead = data_get($message->raw_payload, WhatsAppMediaAutoReadService::PAYLOAD_KEY);
+        if (! is_array($autoRead)) {
+            return null;
+        }
+
+        $resolved = strtoupper(trim((string) ($autoRead['resolved_order_code'] ?? '')));
+        $hasMatchedOrder = $resolved !== '';
+        $attachmentType = app(WhatsAppMediaOrderExtractor::class)->normalizeAttachmentType($autoRead['attachment_type'] ?? 'other');
+        $isL0 = (bool) ($autoRead['is_l0_device'] ?? false);
+        $deviceModel = trim((string) ($autoRead['device_model'] ?? ''));
+        $contextBody = trim($this->combineRecentInboundText($message).' '.trim((string) ($message->body ?? '')));
+        $isHindi = $this->languageDetector->detect($contextBody)['code'] === 'hi';
+
+        if ($isL0 && ! $hasMatchedOrder) {
+            $prefix = $isHindi
+                ? 'UIDAI के नए नियमों के अनुसार L0 बायोमेट्रिक डिवाइस अब समर्थित नहीं हैं। आप L1 प्रमाणित डिवाइस खरीद सकते हैं:'
+                : 'Under UIDAI rules, L0 biometric devices are no longer supported. You can purchase an L1 certified device here:';
+
+            return [
+                'reason' => 'media_l0_upgrade',
+                'reply' => trim($prefix."\n\n".$this->configuredQuickReplyBody('buy-fp')),
+            ];
+        }
+
+        if ($attachmentType === 'invoice_or_order' && $segment === 'non_customer' && ! $hasMatchedOrder) {
+            $intro = $isHindi
+                ? "हमने इस दस्तावेज़ में कोई RADIUM ऑर्डर नहीं पाया। कृपया अपने मूल विक्रेता से संपर्क करें — उनके पास से आपको मुफ्त सहायता मिल सकती है।\n\nहम Rs. 99 में एक बार की तकनीकी सहायता भी दे सकते हैं:\n".$this->configuredQuickReplyBody('other-invoice-99')
+                : "We couldn't find a RADIUM order linked to this document. Please contact your original seller for support.\n\nWe can still help with one-time remote support for Rs. 99:\n".$this->configuredQuickReplyBody('other-invoice-99');
+
+            $rdBody = $this->configuredQuickReplyBody($isHindi ? 'rd-link-hi' : 'rd-link');
+
+            return [
+                'reason' => 'media_non_radium_invoice',
+                'reply' => trim($intro."\n\n".$rdBody),
+            ];
+        }
+
+        if ($attachmentType === 'device_serial' && ! $hasMatchedOrder && ! $isL0) {
+            $serials = is_array($autoRead['serial_numbers'] ?? null) ? $autoRead['serial_numbers'] : [];
+            $serial = '';
+            foreach ($serials as $candidate) {
+                if (is_string($candidate) || is_int($candidate)) {
+                    $token = strtoupper(trim((string) $candidate));
+                    if ($token !== '') {
+                        $serial = $token;
+                        break;
+                    }
+                }
+            }
+
+            if ($deviceModel !== '' || $serial !== '') {
+                $firstName = $this->resolveGreetingFirstName((string) $message->wa_id, $contactName);
+                $namePart = $firstName !== null ? ($isHindi ? " {$firstName} जी" : " {$firstName}") : '';
+
+                if ($isHindi) {
+                    if ($deviceModel !== '' && $serial !== '') {
+                        $body = "नमस्ते{$namePart}, आपकी फोटो में {$deviceModel} (सीरियल: {$serial}) दिख रहा है। कृपया बताइए इस डिवाइस में आपको क्या मदद चाहिए?";
+                    } elseif ($deviceModel !== '') {
+                        $body = "नमस्ते{$namePart}, आपकी फोटो में {$deviceModel} दिख रहा है। कृपया बताइए इस डिवाइस में आपको क्या मदद चाहिए?";
+                    } else {
+                        $body = "नमस्ते{$namePart}, आपकी फोटो में डिवाइस सीरियल {$serial} दिख रहा है। कृपया बताइए इस डिवाइस में आपको क्या मदद चाहिए?";
+                    }
+                } else {
+                    if ($deviceModel !== '' && $serial !== '') {
+                        $body = "Hi{$namePart}, I can see your {$deviceModel} (Serial: {$serial}). Could you please let me know what help you need with this device?";
+                    } elseif ($deviceModel !== '') {
+                        $body = "Hi{$namePart}, I can see your {$deviceModel}. Could you please let me know what help you need with this device?";
+                    } else {
+                        $body = "Hi{$namePart}, I can see device serial {$serial} in your photo. Could you please let me know what help you need with this device?";
+                    }
+                }
+
+                return [
+                    'reason' => 'media_device_concern',
+                    'reply' => $body,
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    private function configuredQuickReplyBody(string $shortcut): string
+    {
+        foreach (config('whatsapp_cloud.quick_replies', []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            if (($row['shortcut'] ?? '') === $shortcut) {
+                return trim((string) ($row['body'] ?? ''));
+            }
+        }
+
+        return '';
+    }
+
+    private function resolveFingerprintAuthTipsReply(string $body, string $normalizedBody): ?string
+    {
+        if (! $this->matchesFingerprintAuthTroubleReport($normalizedBody)) {
+            return null;
+        }
+
+        $isHindi = $this->languageDetector->detect($body)['code'] === 'hi'
+            || preg_match('/\b(?:nahi|ho raha|finger|fingar|readi|redi)\b/u', $normalizedBody) === 1;
+
+        if ($isHindi) {
+            return "कृपया ये आज़माएँ:\n1) स्कैनर का ग्लास साफ़, सूखे कपड़े से धीरे से पोंछें।\n2) हाथ धोकर अच्छी तरह सुखाएँ (अगर उंगलियाँ बहुत सूखी हैं तो थोड़ा लोशन लगाकर बचा हिस्सा पोंछ लें)।\n3) स्कैनर को सीधे काम करने वाले USB पोर्ट में लगाएँ (लूज़ OTG/हब से बचें) और RD Service रीस्टार्ट करें।\n4) अगर अभी भी एरर आए तो एरर का स्क्रीनशॉट भेजें।";
+        }
+
+        return "Please try these steps:\n1) Gently clean the scanner glass with a soft dry cloth.\n2) Wash and dry your hands (if fingers are very dry, rub a drop of lotion/oil and wipe off the excess).\n3) Plug the scanner into a direct USB port (avoid loose hubs/OTG cables) and restart RD Service.\n4) If an error still appears, please share a screenshot.";
+    }
+
+    private function matchesFingerprintAuthTroubleReport(string $normalizedBody): bool
+    {
+        if (str_contains($normalizedBody, 'fingerprint not capturing')
+            || str_contains($normalizedBody, 'finger scan nahi ho raha')) {
+            return true;
+        }
+
+        $hasFinger = str_contains($normalizedBody, 'finger') || str_contains($normalizedBody, 'fingar');
+        if (! $hasFinger) {
+            return false;
+        }
+
+        $hasCaptureIssue = str_contains($normalizedBody, 'not ready')
+            || str_contains($normalizedBody, 'not redi')
+            || str_contains($normalizedBody, 'not capturing')
+            || str_contains($normalizedBody, 'fail')
+            || str_contains($normalizedBody, 'nahi ho raha');
+
+        if ($hasCaptureIssue) {
+            return true;
+        }
+
+        $hasReady = str_contains($normalizedBody, 'ready') || str_contains($normalizedBody, 'readi');
+
+        return $hasReady && str_contains($normalizedBody, 'not');
+    }
+
+    private function resolveOemServerFollowUpReply(string $normalizedBody, string $waId): ?string
+    {
+        if (! $this->isOemServerIssueFollowUpMessage($normalizedBody)) {
+            return null;
+        }
+
+        $latestHuman = WhatsAppCloudMessage::query()
+            ->where('wa_id', $waId)
+            ->where('direction', 'outbound')
+            ->where('is_auto_reply', false)
+            ->where('created_at', '>=', now()->subDay())
+            ->orderByDesc('id')
+            ->first();
+
+        if ($latestHuman === null || ! $this->mentionsOemServerIssue((string) ($latestHuman->body ?? ''))) {
+            return null;
+        }
+
+        $isHindi = preg_match('/\b(?:abhi|avi|hai|problem|same)\b/u', $normalizedBody) === 1;
+
+        return $isHindi
+            ? 'Hi, abhi OEM server side se temporary issue chal raha hai — jaise hi server normal hota hai ya koi update aata hai, hum aapko turant inform kar denge.'
+            : 'Hi, there is still a temporary issue on the OEM server side — as soon as we receive an update or it\'s back to normal, we\'ll inform you right away.';
+    }
+
+    private function isOemServerIssueFollowUpMessage(string $normalizedBody): bool
+    {
+        if (strlen($normalizedBody) > 120) {
+            return false;
+        }
+
+        foreach (['same problem', 'still same', 'abhi bhi', 'avi v same', 'abhi tak', 'thik hua', 'ok hua'] as $phrase) {
+            if (str_contains($normalizedBody, $phrase)) {
+                return true;
+            }
+        }
+
+        return str_contains($normalizedBody, 'same') && str_contains($normalizedBody, 'problem');
+    }
+
+    private function mentionsOemServerIssue(string $body): bool
+    {
+        $normalized = $this->normalizeText($body);
+        foreach ([
+            'server side',
+            'server issue',
+            'server down',
+            'idemia server',
+            'mantra server',
+            'morpho server',
+            'startek server',
+        ] as $phrase) {
+            if (str_contains($normalized, $phrase)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
