@@ -36,6 +36,20 @@ class WhatsAppCloudQaAutoReplyService
     private const DYNAMIC_RULE_CODES = ['QA-208', 'QA-209', 'QA-210'];
 
     /** @var list<string> */
+    private const TECHNICAL_ERROR_PHRASES = [
+        'integrity check',
+        'file signature',
+        'error ',
+        'failed',
+        'biometric data did not match',
+        'device not found',
+        'changed os',
+        'windows error',
+        'rd error',
+        'error code',
+    ];
+
+    /** @var list<string> */
     private const VAGUE_GREETINGS = [
         'hi',
         'hello',
@@ -153,6 +167,14 @@ class WhatsAppCloudQaAutoReplyService
             }
         }
 
+        if ($this->containsTechnicalErrorSignal($normalizedBody)) {
+            return $this->applyShortLinksToResult([
+                'action' => 'handoff',
+                'reason' => 'technical_error',
+                'reply' => $handoffText,
+            ]);
+        }
+
         $matchedRule = $this->matchApprovedRule($body, $normalizedBody, $segment, $onlyApproved);
         if ($matchedRule === null) {
             if ($this->matchesSensitiveOrOrderId($normalizedBody, $segment)) {
@@ -247,6 +269,10 @@ class WhatsAppCloudQaAutoReplyService
         );
 
         if (($result['action'] ?? 'none') === 'none') {
+            return false;
+        }
+
+        if ($this->shouldSuppressDuplicateQaAutoReply($message, $result)) {
             return false;
         }
 
@@ -346,6 +372,8 @@ class WhatsAppCloudQaAutoReplyService
             $result['rule']->increment('hit_count');
             $result['rule']->forceFill(['last_hit_at' => now()])->save();
         }
+
+        $this->rememberQaRuleAutoReplySent($message, $result);
 
         return true;
     }
@@ -1005,15 +1033,27 @@ class WhatsAppCloudQaAutoReplyService
         $anchor = $message->created_at ?? now();
         $windowStart = $anchor->copy()->subMinutes(2);
 
-        $inbounds = WhatsAppCloudMessage::query()
+        $lastOutboundId = WhatsAppCloudMessage::query()
+            ->where('wa_id', $message->wa_id)
+            ->where('direction', 'outbound')
+            ->where('id', '<', $message->id)
+            ->orderByDesc('id')
+            ->value('id');
+
+        $inboundsQuery = WhatsAppCloudMessage::query()
             ->where('wa_id', $message->wa_id)
             ->where('direction', 'inbound')
             ->where('message_type', 'text')
             ->where('created_at', '>=', $windowStart)
             ->where('created_at', '<=', $anchor)
             ->where('id', '<=', $message->id)
-            ->orderBy('id')
-            ->get();
+            ->orderBy('id');
+
+        if ($lastOutboundId !== null) {
+            $inboundsQuery->where('id', '>', $lastOutboundId);
+        }
+
+        $inbounds = $inboundsQuery->get();
 
         $chunks = [];
         foreach ($inbounds as $inbound) {
@@ -1024,5 +1064,70 @@ class WhatsAppCloudQaAutoReplyService
         }
 
         return trim(implode(' ', $chunks));
+    }
+
+    private function containsTechnicalErrorSignal(string $normalizedBody): bool
+    {
+        if ($normalizedBody === '') {
+            return false;
+        }
+
+        foreach (self::TECHNICAL_ERROR_PHRASES as $phrase) {
+            if (str_contains($normalizedBody, $phrase)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    private function shouldSuppressDuplicateQaAutoReply(WhatsAppCloudMessage $message, array $result): bool
+    {
+        $action = (string) ($result['action'] ?? 'none');
+        if (! in_array($action, ['reply', 'handoff', 'ask_follow_up'], true)) {
+            return false;
+        }
+
+        $rule = $result['rule'] ?? null;
+        if ($rule instanceof WhatsAppAutoReplyRule) {
+            $cacheKey = $this->qaRuleSentCacheKey($message, $rule);
+            if (Cache::has($cacheKey)) {
+                return true;
+            }
+        }
+
+        $replyText = trim((string) ($result['reply'] ?? ''));
+        if ($replyText === '') {
+            return false;
+        }
+
+        return WhatsAppCloudMessage::query()
+            ->where('wa_id', $message->wa_id)
+            ->where('direction', 'outbound')
+            ->where('is_auto_reply', true)
+            ->where('body', $replyText)
+            ->where('created_at', '>=', now()->subDay())
+            ->exists();
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    private function rememberQaRuleAutoReplySent(WhatsAppCloudMessage $message, array $result): void
+    {
+        $rule = $result['rule'] ?? null;
+        if (! $rule instanceof WhatsAppAutoReplyRule) {
+            return;
+        }
+
+        Cache::add($this->qaRuleSentCacheKey($message, $rule), true, now()->addDay());
+    }
+
+    private function qaRuleSentCacheKey(WhatsAppCloudMessage $message, WhatsAppAutoReplyRule $rule): string
+    {
+        return 'whatsapp_cloud:qa_rule_sent:'.$message->phone_number_id.':'.$message->wa_id.':'.$rule->code;
     }
 }
