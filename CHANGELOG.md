@@ -1,3 +1,12 @@
+## 4.2.313 — 2026-01-02 — Ira Read inbox strip and attachment-aware media handoff (P2 / PR #809)
+
+- **Media auto-read:** Gemini Vision + PDF text extraction now classify `attachment_type` (error screenshot, payment proof, device serial, invoice/order, other) with no extra API calls.
+- **Ira handoff:** Photo/PDF `media_received` replies acknowledge what was sent (EN/HI) instead of the generic text handoff; order-lookup auto-reply and 24h handoff locks unchanged.
+- **WhatsApp Inbox:** Light “Ira Read” strip on inbound media bubbles shows summary plus order/serial chips from `media_auto_read`.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h` at release start; verified).
+- Rollback target: **v4.2.312** / **`624cc236a`**.
+
 ## 4.2.312 — 2026-01-02 — Ira WhatsApp portal URL, Q&A dedupe, technical handoff & auto-away noise (P1 / PR #807)
 
 - **Ira invoice links:** `StorefrontCustomerPortalUrl` ignores loopback, private IP, and non-HTTPS `order_lookup` spoke bases so customers get public HTTPS `/login` URLs on WhatsApp.
