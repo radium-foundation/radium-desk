@@ -151,6 +151,9 @@ class WhatsAppMediaAutoReadTest extends TestCase
 
         $this->assertTrue(app(WhatsAppCloudQaAutoReplyService::class)->processInboundMessage($message->fresh()));
         $this->assertSame(1, $this->outboundCount());
+        $body = (string) WhatsAppCloudMessage::query()->where('direction', 'outbound')->value('body');
+        $this->assertStringContainsString('photo', strtolower($body));
+        $this->assertStringNotContainsString('Thanks for sharing the details', $body);
     }
 
     public function test_media_order_lookup_skipped_when_generic_handoff_already_sent_first(): void
@@ -326,12 +329,13 @@ class WhatsAppMediaAutoReadTest extends TestCase
      * @param  list<string>  $codes
      * @param  list<string>  $serials
      */
-    private function vision(array $codes, array $serials = []): mixed
+    private function vision(array $codes, array $serials = [], string $attachmentType = 'other'): mixed
     {
         return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode([
             'order_codes' => $codes,
             'serial_numbers' => $serials,
             'summary' => 'Order screenshot',
+            'attachment_type' => $attachmentType,
         ])]]]]]]);
     }
 

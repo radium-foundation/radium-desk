@@ -27482,6 +27482,14 @@ a.c360-order-history-order-id:hover {
 .wa-inbox-bubble-badge-auto { font-size: .62rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: #6c757d; background: rgba(0,0,0,.06); border-radius: 4px; padding: .05rem .3rem; }
 .wa-inbox-placeholder { flex: 1; display: grid; place-items: center; }
 .wa-inbox-media-badge { font-size: .75rem; color: var(--bs-secondary-color); font-style: italic; }
+.wa-inbox-ira-read { margin-top: .45rem; padding: .45rem .55rem; border-radius: 8px; background: #f0f7ff; border: 1px solid #bae6fd; color: #0f172a; font-size: .78rem; line-height: 1.35; }
+.wa-inbox-ira-read__head { display: flex; align-items: center; margin-bottom: .2rem; }
+.wa-inbox-ira-read__badge { font-size: .62rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #0369a1; background: rgba(255, 255, 255, .75); border: 1px solid #7dd3fc; border-radius: 999px; padding: .05rem .4rem; }
+.wa-inbox-ira-read__summary { margin: 0 0 .3rem; color: #1e293b; }
+.wa-inbox-ira-read__chips { display: flex; flex-wrap: wrap; gap: .25rem; }
+.wa-inbox-ira-read__chip { font-size: .68rem; font-weight: 600; padding: .05rem .35rem; border-radius: 999px; background: #fff; border: 1px solid #cbd5e1; color: #334155; }
+.wa-inbox-ira-read__chip--resolved { border-color: #38bdf8; background: #e0f2fe; color: #0c4a6e; }
+.wa-inbox-ira-read__chip--serial { border-color: #c4b5fd; background: #f5f3ff; color: #5b21b6; }
 .wa-inbox-media-placeholder { display: flex; align-items: center; gap: .55rem; max-width: 280px; padding: .5rem .6rem; border-radius: 10px; border: 1px solid var(--bs-border-color); background: rgba(0,0,0,.03); font-size: .82rem; line-height: 1.35; }
 .wa-inbox-media-placeholder--file { text-decoration: none; color: inherit; transition: background .15s ease, border-color .15s ease; align-items: flex-start; }
 .wa-inbox-media-placeholder--file:hover { background: rgba(0,0,0,.05); border-color: rgba(25,135,84,.35); color: inherit; }

@@ -272,6 +272,10 @@ class WhatsAppCloudQaAutoReplyService
             return false;
         }
 
+        if (($result['action'] ?? '') === 'handoff' && ($result['reason'] ?? '') === 'media_received') {
+            $result['reply'] = $this->mediaReceivedHandoffReply($message);
+        }
+
         if ($this->shouldSuppressDuplicateQaAutoReply($message, $result)) {
             return false;
         }
@@ -1129,5 +1133,80 @@ class WhatsAppCloudQaAutoReplyService
     private function qaRuleSentCacheKey(WhatsAppCloudMessage $message, WhatsAppAutoReplyRule $rule): string
     {
         return 'whatsapp_cloud:qa_rule_sent:'.$message->phone_number_id.':'.$message->wa_id.':'.$rule->code;
+    }
+
+    private function mediaReceivedHandoffReply(WhatsAppCloudMessage $message): string
+    {
+        $contextBody = trim($this->combineRecentInboundText($message).' '.trim((string) ($message->body ?? '')));
+        $isHindi = $this->languageDetector->detect($contextBody)['code'] === 'hi';
+        $autoRead = data_get($message->raw_payload, WhatsAppMediaAutoReadService::PAYLOAD_KEY);
+        $attachmentType = is_array($autoRead)
+            ? app(WhatsAppMediaOrderExtractor::class)->normalizeAttachmentType($autoRead['attachment_type'] ?? 'other')
+            : 'other';
+        $messageType = (string) ($message->message_type ?? 'text');
+        $isDocument = $messageType === 'document' || str_contains(strtolower((string) $message->media_mime), 'pdf');
+
+        if (! is_array($autoRead)) {
+            return $this->warmMediaHandoffWithoutAutoRead($isDocument, $isHindi);
+        }
+
+        $serialNumbers = is_array($autoRead['serial_numbers'] ?? null) ? $autoRead['serial_numbers'] : [];
+
+        return match ($attachmentType) {
+            'error_screenshot' => $isHindi
+                ? 'आपका एरर स्क्रीनशॉट मिल गया है — मैंने इसे हमारी टेक्निकल सपोर्ट टीम को भेज दिया है, वे इसे चेक करके जल्द ही आपको गाइड करेंगे।'
+                : 'I saw the error screenshot you shared — I\'ve shared it with our technical support team so they can check the exact error and guide you shortly.',
+            'payment_proof' => $isHindi
+                ? 'आपका पेमेंट स्क्रीनशॉट मिल गया है — हमारी टीम पेमेंट डिटेल्स वेरिफाई कर रही है और जल्द ही आपको अपडेट करेगी।'
+                : 'Got your payment screenshot — our team is verifying the payment details and will update you shortly.',
+            'device_serial' => $this->deviceSerialMediaHandoffReply($serialNumbers, $isHindi),
+            'invoice_or_order' => $isHindi
+                ? 'आपका इनवॉइस/ऑर्डर डॉक्यूमेंट मिल गया है — हमारी टीम इसे चेक करके जल्द ही आपसे संपर्क करेगी।'
+                : 'I\'ve received your invoice/order document — our team is reviewing it and will get back to you shortly.',
+            default => $this->warmMediaHandoffWithoutAutoRead($isDocument, $isHindi),
+        };
+    }
+
+    /**
+     * @param  list<mixed>  $serialNumbers
+     */
+    private function deviceSerialMediaHandoffReply(array $serialNumbers, bool $isHindi): string
+    {
+        $clean = [];
+        foreach ($serialNumbers as $serial) {
+            if (! is_string($serial) && ! is_int($serial)) {
+                continue;
+            }
+            $token = strtoupper(trim((string) $serial));
+            if ($token !== '') {
+                $clean[] = $token;
+            }
+        }
+        $clean = array_values(array_unique($clean));
+
+        if (count($clean) === 1) {
+            $serial = $clean[0];
+
+            return $isHindi
+                ? "आपकी फोटो से डिवाइस का सीरियल नंबर ({$serial}) नोट कर लिया है — हमारी टीम इसे आपके ऑर्डर से चेक करके जल्द ही जवाब देगी।"
+                : "I've noted the device serial number ({$serial}) from your photo — our team is checking it against your order and will reply shortly.";
+        }
+
+        return $isHindi
+            ? 'आपके डिवाइस की फोटो मिल गई है — हमारी टीम सीरियल नंबर चेक करके जल्द ही आपको जवाब देगी।'
+            : 'Got the photo of your device — our team is checking the serial number details and will reply shortly.';
+    }
+
+    private function warmMediaHandoffWithoutAutoRead(bool $isDocument, bool $isHindi): string
+    {
+        if ($isDocument) {
+            return $isHindi
+                ? 'आपका डॉक्यूमेंट मिल गया है — हमारी टीम इसे चेक करके जल्द ही जवाब देगी।'
+                : 'Got your document — our team is checking this and will reply shortly.';
+        }
+
+        return $isHindi
+            ? 'आपकी फोटो मिल गई है — हमारी टीम इसे चेक करके जल्द ही जवाब देगी।'
+            : 'Got your photo — our team is checking this and will reply shortly.';
     }
 }

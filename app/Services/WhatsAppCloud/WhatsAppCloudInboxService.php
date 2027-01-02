@@ -1194,7 +1194,75 @@ class WhatsAppCloudInboxService
             'is_non_actionable_inbound' => $message->isNonActionableInbound(),
             'unsupported_notice' => $message->unsupportedInboundNotice(),
             'system_notice' => $this->nonActionableInboundNotice($message),
+            'media_auto_read' => $this->serializeMediaAutoReadForAgent($message),
         ];
+    }
+
+    /**
+     * @return null|array{
+     *     summary: string,
+     *     attachment_type: ?string,
+     *     order_codes: list<string>,
+     *     serial_numbers: list<string>,
+     *     resolved_order_code: ?string,
+     * }
+     */
+    private function serializeMediaAutoReadForAgent(WhatsAppCloudMessage $message): ?array
+    {
+        if ($message->direction !== 'inbound') {
+            return null;
+        }
+
+        $autoRead = data_get($message->raw_payload, WhatsAppMediaAutoReadService::PAYLOAD_KEY);
+        if (! is_array($autoRead)) {
+            return null;
+        }
+
+        $summary = trim((string) ($autoRead['summary'] ?? ''));
+        $orderCodes = $this->sanitizeMediaAutoReadStringList($autoRead['order_codes'] ?? null);
+        $serialNumbers = $this->sanitizeMediaAutoReadStringList($autoRead['serial_numbers'] ?? null);
+        $resolved = trim((string) ($autoRead['resolved_order_code'] ?? ''));
+        $resolved = $resolved !== '' ? strtoupper($resolved) : null;
+
+        if ($summary === '' && $orderCodes === [] && $serialNumbers === [] && $resolved === null) {
+            return null;
+        }
+
+        $attachmentType = trim((string) ($autoRead['attachment_type'] ?? ''));
+        $attachmentType = $attachmentType !== ''
+            ? app(WhatsAppMediaOrderExtractor::class)->normalizeAttachmentType($attachmentType)
+            : null;
+
+        return [
+            'summary' => $summary,
+            'attachment_type' => $attachmentType,
+            'order_codes' => $orderCodes,
+            'serial_numbers' => $serialNumbers,
+            'resolved_order_code' => $resolved,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function sanitizeMediaAutoReadStringList(mixed $values): array
+    {
+        if (! is_array($values)) {
+            return [];
+        }
+
+        $list = [];
+        foreach ($values as $value) {
+            if (! is_string($value) && ! is_int($value)) {
+                continue;
+            }
+            $token = strtoupper(trim((string) $value));
+            if ($token !== '') {
+                $list[$token] = $token;
+            }
+        }
+
+        return array_values($list);
     }
 
     private function threadNeedsReply(

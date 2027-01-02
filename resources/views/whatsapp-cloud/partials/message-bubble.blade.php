@@ -134,6 +134,10 @@
         @endif
     @endif
 
+    @if(! $outbound)
+        @include('whatsapp-cloud.partials.message-ira-read-strip', ['msg' => $msg])
+    @endif
+
     <div class="wa-inbox-bubble-meta">
         <span>{{ $formatInboxTime($createdAt) }}</span>
         @if($showInboundHindiTranslate)
