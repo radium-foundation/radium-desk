@@ -1,3 +1,11 @@
+## 4.2.318 — 2026-01-02 — To-Do full-form due_at fix + WhatsApp/realtime test hygiene (P8 / PR #819)
+
+- **To-Dos:** `+ Details` / API `todos.store` with explicit `due_at` and no `due_preset` no longer clears due date (P6 quick-add presets unchanged).
+- **Tests:** Invoice PDF Q&A assertion matches natural WhatsApp offer wording; dashboard realtime settings test avoids live Ably HTTP.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h` at release start; verified).
+- Rollback target: **v4.2.317** / **`74c768bec`**.
+
 ## 4.2.317 — 2026-01-02 — To-Do quick-add next week, custom due, first-name assignees (P6 / PR #817)
 
 - **To-Dos quick-add:** Due presets add **Next week** (next Monday 11:00 AM IST) and **Custom date…** with inline `datetime-local`.
