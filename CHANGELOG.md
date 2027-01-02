@@ -1,3 +1,11 @@
+## 4.2.317 — 2026-01-02 — To-Do quick-add next week, custom due, first-name assignees (P6 / PR #817)
+
+- **To-Dos quick-add:** Due presets add **Next week** (next Monday 11:00 AM IST) and **Custom date…** with inline `datetime-local`.
+- **Assignees:** Quick-add and manager filter show first-name labels; duplicate first names get last initial; logged-in user omitted below **Me**.
+- **Migrations:** none (`DEPLOY_RUN_MIGRATIONS=0`).
+- **DB backup (reuse):** `20261230T101911Z` (`<24h` at release start; verified).
+- Rollback target: **v4.2.316** / **`ba75c3e1d`**.
+
 ## 4.2.316 — 2026-01-02 — Invoice serial PDF sync, KPI delay dots, staff pendency Telegram (P5 / PR #815)
 
 - **RD service invoices:** Strip empty `(Sr. No. )` on PDF lines; inject live Desk `serial_number` on presentation/regeneration without changing invoice number or totals.
