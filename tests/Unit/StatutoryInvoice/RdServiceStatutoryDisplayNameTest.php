@@ -67,6 +67,41 @@ class RdServiceStatutoryDisplayNameTest extends TestCase
         );
     }
 
+    public function test_empty_serial_placeholder_is_stripped_from_normalized_description(): void
+    {
+        $legacy = 'IT Consulting & Support Service - (Sr. No. ) - 2 Years Unlimited';
+
+        $normalized = RdServiceStatutoryDisplayName::normalizeInvoiceDescription(
+            $legacy,
+            Carbon::parse(StatutoryInvoiceScope::STARTS_AT),
+        );
+
+        $this->assertSame('IT Consulting & Support Service - 2 Years Unlimited', $normalized);
+    }
+
+    public function test_apply_desk_order_serial_replaces_empty_placeholder_and_inserts_when_missing(): void
+    {
+        $withEmpty = 'IT Consulting & Support Service - (Sr. No. ) - 2 Years Unlimited';
+        $this->assertSame(
+            'IT Consulting & Support Service - (Sr. No. 9009099) - 2 Years Unlimited',
+            RdServiceStatutoryDisplayName::applyDeskOrderSerial($withEmpty, '9009099'),
+        );
+
+        $without = 'IT Consulting & Support Service - 2 Years Unlimited';
+        $this->assertSame(
+            'IT Consulting & Support Service - (Sr. No. 9009099) - 2 Years Unlimited',
+            RdServiceStatutoryDisplayName::applyDeskOrderSerial($without, '9009099'),
+        );
+
+        $this->assertStringContainsString(
+            '(Sr. No. 10500255)',
+            RdServiceStatutoryDisplayName::applyDeskOrderSerial(
+                'IT Consulting & Support Service - (Sr. No. 10500255) - 1 Year Unlimited',
+                '10500255',
+            ),
+        );
+    }
+
     public function test_rd_service_catalog_item_uses_canonical_display_name(): void
     {
         $category = new ServiceCategory([

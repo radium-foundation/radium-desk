@@ -1901,7 +1901,7 @@ class WhatsAppCloudInboxService
         $counts = $this->needsReplyCounts();
         $total = (int) ($counts['total'] ?? 0);
 
-        return [
+        return app(\App\Services\Watchdog\ReplyPendencyWatchdogService::class)->attachWhatsAppDashboardDelay([
             'title' => 'WhatsApp',
             'needs_attention' => $total,
             'url' => route('whatsapp-cloud.inbox', ['needs_reply' => 1]),
@@ -1912,7 +1912,7 @@ class WhatsAppCloudInboxService
                     ['label' => 'Others', 'count' => (int) ($counts['unknown'] ?? 0)],
                 ],
             ],
-        ];
+        ]);
     }
 
     /**

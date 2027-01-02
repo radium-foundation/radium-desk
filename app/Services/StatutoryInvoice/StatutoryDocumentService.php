@@ -5,10 +5,13 @@ namespace App\Services\StatutoryInvoice;
 use App\Enums\EInvoiceRecordStatus;
 use App\Enums\StatutoryInvoiceDocumentStatus;
 use App\Enums\StatutoryInvoiceSourceType;
+use App\Enums\StatutoryInvoiceChannel;
 use App\Models\CommerceOrder;
 use App\Models\HardwareFulfilment;
 use App\Models\InventorySale;
+use App\Models\Order;
 use App\Models\StatutoryInvoice;
+use App\Models\StatutoryInvoiceItem;
 use App\Models\StatutoryInvoiceDocument;
 use App\Services\HardwareFulfilment\HardwareFulfilmentWorkflowService;
 use App\Services\StatutoryInvoice\Data\StatutoryInvoicePaymentSummary;
@@ -142,10 +145,14 @@ class StatutoryDocumentService
 
     private function payloadFromInvoice(StatutoryInvoice $invoice): StatutoryInvoicePdfPayload
     {
+        $deskOrder = $this->resolveDeskOrderForRdSerialPresentation($invoice);
+        $commercialAt = $invoice->issued_at;
+
         $lines = [];
         foreach ($invoice->items as $line) {
+            $description = $this->presentLineDescriptionForPdf($invoice, $line, $deskOrder, $commercialAt);
             $lines[] = [
-                'description' => (string) $line->description,
+                'description' => $description,
                 'hsnSac' => (string) ($line->hsn_sac ?: ''),
                 'qty' => (int) $line->qty,
                 'unitPrice' => $this->formatMoney($line->unit_price),
@@ -219,6 +226,62 @@ class StatutoryDocumentService
     /**
      * @return array{shipping: ?string, email: ?string}
      */
+    private function presentLineDescriptionForPdf(
+        StatutoryInvoice $invoice,
+        StatutoryInvoiceItem $line,
+        ?Order $deskOrder,
+        mixed $commercialAt,
+    ): string {
+        $description = (string) $line->description;
+        if (! $this->lineQualifiesForRdSerialPresentation($invoice, $line)
+            && ! RdServiceStatutoryDisplayName::matchesDescription($description)) {
+            return $description;
+        }
+
+        $description = RdServiceStatutoryDisplayName::normalizeInvoiceDescription(
+            $description,
+            $commercialAt instanceof \Illuminate\Support\Carbon ? $commercialAt : null,
+        );
+
+        if ($this->lineQualifiesForRdSerialPresentation($invoice, $line)) {
+            return RdServiceStatutoryDisplayName::applyDeskOrderSerial(
+                $description,
+                filled($deskOrder?->serial_number) ? (string) $deskOrder->serial_number : null,
+            );
+        }
+
+        return RdServiceStatutoryDisplayName::stripEmptySerialPlaceholder($description);
+    }
+
+    private function lineQualifiesForRdSerialPresentation(StatutoryInvoice $invoice, StatutoryInvoiceItem $line): bool
+    {
+        if (trim((string) ($line->hsn_sac ?? '')) === '998313') {
+            return true;
+        }
+
+        return in_array($invoice->channel, [
+            StatutoryInvoiceChannel::RdServiceIn,
+            StatutoryInvoiceChannel::RdServiceNet,
+            StatutoryInvoiceChannel::DeskService,
+        ], true);
+    }
+
+    private function resolveDeskOrderForRdSerialPresentation(StatutoryInvoice $invoice): ?Order
+    {
+        if (filled($invoice->support_order_id)) {
+            $bySupport = Order::query()->find((int) $invoice->support_order_id);
+            if ($bySupport instanceof Order) {
+                return $bySupport;
+            }
+        }
+
+        $sourceId = trim((string) ($invoice->source_order_id ?: $invoice->source_id));
+
+        return $sourceId !== ''
+            ? Order::query()->where('order_id', $sourceId)->first()
+            : null;
+    }
+
     private function commercePresentation(StatutoryInvoice $invoice): array
     {
         if ((string) $invoice->source_type !== StatutoryInvoiceSourceType::CommerceOrder->value) {

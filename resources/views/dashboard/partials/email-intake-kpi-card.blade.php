@@ -21,7 +21,10 @@
         </div>
         <div class="dashboard-kpi-content">
             <div class="dashboard-kpi-label dashboard-email-intake-kpi__title">{{ $widget['title'] }}</div>
-            <div class="dashboard-kpi-value dashboard-email-intake-kpi__value">{{ number_format($widget['needs_attention']) }}</div>
+            <div class="dashboard-kpi-value dashboard-kpi-value--with-status dashboard-email-intake-kpi__value">
+                <span>{{ number_format($widget['needs_attention']) }}</span>
+                @include('dashboard.partials.dashboard-kpi-delay-pill', ['widget' => $widget])
+            </div>
         </div>
 
         <div class="dashboard-kpi-hover-popover dashboard-kpi-hover-popover--align-end dashboard-email-intake-kpi__hover" role="tooltip" aria-hidden="true">

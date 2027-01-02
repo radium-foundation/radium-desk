@@ -104,6 +104,19 @@ return [
 
     'pendency_worsen_ratio' => (float) env('OWNER_WATCHDOG_PENDENCY_WORSEN_RATIO', 0.50),
 
+    'pendency_staff_names' => array_values(array_filter(array_map(
+        static fn (string $name): string => trim($name),
+        explode(',', (string) env(
+            'OWNER_WATCHDOG_PENDENCY_STAFF_NAMES',
+            'Dileep,Abhinav,Shubhanshi,Jyotsana',
+        )),
+    ), static fn (string $name): bool => $name !== '')),
+
+    'pendency_staff_session_window_minutes' => (int) env(
+        'OWNER_WATCHDOG_PENDENCY_STAFF_SESSION_WINDOW_MINUTES',
+        30,
+    ),
+
     'monitored_sites' => [
         [
             'name' => 'radiumbox.com',
