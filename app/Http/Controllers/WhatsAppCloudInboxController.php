@@ -21,6 +21,7 @@ use App\Support\AppDateFormatter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -167,6 +168,22 @@ class WhatsAppCloudInboxController extends Controller
         }
 
         $body = $validated['body'];
+        $normalizedWaId = $this->phoneNormalizer->normalizeWaId($waId);
+        $userId = (int) ($request->user()?->id ?? 0);
+        $dedupeKey = 'wa:agent_reply_dedupe:'.$userId.':'.$normalizedWaId.':'.md5(trim($body));
+        if (! Cache::add($dedupeKey, true, 15)) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'ok' => true,
+                    'thread' => $this->inboxService->threadMessages($waId),
+                ]);
+            }
+
+            return redirect()
+                ->route('whatsapp-cloud.inbox', $this->whatsAppInboxRedirectParams($request, ['wa_id' => $waId]))
+                ->with('status', 'Message sent.');
+        }
+
         try {
             $body = $this->shortLinkService->shortenUrlsInText($body, 'whatsapp_agent_reply');
         } catch (Throwable $shortenException) {

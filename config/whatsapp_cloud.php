@@ -32,7 +32,7 @@ return [
     ),
     'qa_auto_reply_enabled' => (bool) env('META_WHATSAPP_QA_AUTO_REPLY_ENABLED', false),
     'qa_auto_reply_phase' => (string) env('META_WHATSAPP_QA_AUTO_REPLY_PHASE', 'phase_1'),
-    'qa_auto_reply_supervised_keep_needs_reply' => (bool) env('META_WHATSAPP_QA_SUPERVISED_KEEP_NEEDS_REPLY', true),
+    'qa_auto_reply_supervised_keep_needs_reply' => (bool) env('META_WHATSAPP_QA_SUPERVISED_KEEP_NEEDS_REPLY', false),
     'qa_auto_reply_max_per_thread_24h' => (int) env('META_WHATSAPP_QA_AUTO_REPLY_MAX_PER_THREAD', 2),
     'qa_auto_reply_human_mute_minutes' => max(1, (int) env('META_WHATSAPP_QA_AUTO_REPLY_HUMAN_MUTE_MINUTES', 120)),
     'qa_auto_reply_min_delay_seconds' => max(0, (int) env('META_WHATSAPP_QA_MIN_DELAY_SECONDS', 20)),

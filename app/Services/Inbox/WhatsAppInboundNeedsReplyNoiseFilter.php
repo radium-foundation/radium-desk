@@ -3,6 +3,7 @@
 namespace App\Services\Inbox;
 
 use App\Models\WhatsAppCloudMessage;
+use Illuminate\Support\Carbon;
 
 class WhatsAppInboundNeedsReplyNoiseFilter
 {
@@ -35,6 +36,10 @@ class WhatsAppInboundNeedsReplyNoiseFilter
         }
 
         if ($body !== '' && $this->isBusinessAutoAwayGreeting($body)) {
+            return false;
+        }
+
+        if ($body !== '' && $this->isRapidAutomatedGreetingBounce($message, $body)) {
             return false;
         }
 
@@ -159,7 +164,94 @@ class WhatsAppInboundNeedsReplyNoiseFilter
             return true;
         }
 
+        $hindiBusinessWelcome = [
+            'हमारे साथ जुड़ने के लिए',
+            'हमसे संपर्क करने के लिए धन्यवाद',
+            'संपर्क करने के लिए धन्यवाद',
+        ];
+        foreach ($hindiBusinessWelcome as $phrase) {
+            if (str_contains($body, $phrase)) {
+                return true;
+            }
+        }
+
+        if (str_contains($body, 'आपका स्वागत है')
+            && (str_contains($body, 'धन्यवाद')
+                || str_contains($body, 'कैसे मदद')
+                || str_contains($body, 'बताएं'))) {
+            return true;
+        }
+
+        if ($this->isDevotionalAutoGreeting($body, $normalized)) {
+            return true;
+        }
+
         return false;
+    }
+
+    private function isDevotionalAutoGreeting(string $body, string $normalized): bool
+    {
+        if (mb_strlen(trim($body)) > 120) {
+            return false;
+        }
+
+        $devotionalPhrases = [
+            'जय श्री श्याम',
+            'जय श्री राम',
+            'राधे राधे',
+            'हर हर महादेव',
+            'जय माता दी',
+            'ॐ नमः शिवाय',
+            'jai shree shyam',
+            'jai shree ram',
+            'radhe radhe',
+            'har har mahadev',
+        ];
+
+        foreach ($devotionalPhrases as $phrase) {
+            if (str_contains($body, $phrase) || str_contains($normalized, $phrase)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isRapidAutomatedGreetingBounce(WhatsAppCloudMessage $message, string $body): bool
+    {
+        if ($this->containsNeedsReplySafetySignal($body)) {
+            return false;
+        }
+
+        $inboundAt = $message->created_at;
+        if (! $inboundAt instanceof Carbon) {
+            return false;
+        }
+
+        $recentAutomatedOutbound = WhatsAppCloudMessage::query()
+            ->where('wa_id', $message->wa_id)
+            ->where('direction', 'outbound')
+            ->where(function ($query): void {
+                $query->where('is_auto_reply', true)
+                    ->orWhere('message_type', 'template');
+            })
+            ->where('created_at', '<', $inboundAt)
+            ->where('created_at', '>=', $inboundAt->copy()->subSeconds(60))
+            ->exists();
+
+        if (! $recentAutomatedOutbound) {
+            return false;
+        }
+
+        $normalized = $this->normalizeBusinessMessageText($body);
+
+        if (in_array($normalized, ['hi', 'hello', 'hey', 'hii', 'namaste', 'good morning', 'good evening'], true)) {
+            return true;
+        }
+
+        return $this->isBusinessAutoAwayGreeting($body)
+            || $this->isDevotionalAutoGreeting($body, $normalized)
+            || $this->isPunctuationOrSymbolOnlyPing($body);
     }
 
     private function containsNeedsReplySafetySignal(string $body): bool

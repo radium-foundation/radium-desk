@@ -75,9 +75,9 @@ class SyncWhatsAppQaCtaRulesCommand extends Command
         'find my transaction id',
     ];
 
-    private const FORGOT_TXN_REPLY_EN = 'No problem — I can help you find your transaction ID. Please share your registered mobile number, registered email ID, or your device serial number here so our team can look up your order and transaction ID quickly.';
+    private const FORGOT_TXN_REPLY_EN = 'Hi! No problem — I can help you find your transaction ID. Please share your registered mobile number, registered email ID, or your device serial number here so our team can look up your order and transaction ID quickly.';
 
-    private const FORGOT_TXN_REPLY_HI = 'कोई बात नहीं — मैं आपकी ट्रांजेक्शन आईडी ढूँढने में मदद कर सकती हूँ। कृपया अपना रजिस्टर्ड मोबाइल नंबर, रजिस्टर्ड ईमेल आईडी, या डिवाइस का सीरियल नंबर यहाँ साझा करें ताकि हम आपका ऑर्डर और ट्रांजेक्शन आईडी जल्दी देख सकें।';
+    private const FORGOT_TXN_REPLY_HI = 'नमस्ते! कोई बात नहीं — मैं आपकी ट्रांजेक्शन आईडी ढूँढने में मदद कर सकती हूँ। कृपया अपना रजिस्टर्ड मोबाइल नंबर, रजिस्टर्ड ईमेल आईडी, या डिवाइस का सीरियल नंबर यहाँ साझा करें ताकि हम आपका ऑर्डर और ट्रांजेक्शन आईडी जल्दी देख सकें।';
 
     public function handle(): int
     {
